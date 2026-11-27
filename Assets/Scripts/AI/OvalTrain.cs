@@ -57,8 +57,14 @@ public static class OvalTrain
             // A car in another lane whose line runs into ours just past it: the ideal line meets a side lane at
             // every entry, apex and exit (it is drawn on the side lines there), so a car on the ideal is in the
             // path of one in that side lane a few car lengths before their lines touch - followed from now.
-            if (!inLane && (stopped || !(g < ConvergeLookMetres && LinesMeet(self, self.ovalLane, d, d.CentreDistanceOnTrack,
-                                                                 d.CentreDistanceOnTrack + ConvergeAheadMetres))))
+            // Mid lane change we are still partly on the line we are leaving, so a car whose line runs into that one
+            // is in our path too - all but the car in that lane we are pulling out to pass.
+            if (!inLane && (stopped || !(g < ConvergeLookMetres
+                                         && (LinesMeet(self, self.ovalLane, d, d.CentreDistanceOnTrack,
+                                                       d.CentreDistanceOnTrack + ConvergeAheadMetres)
+                                             || self.LaneChanging && d.ovalLane != self.LaneChangeFrom
+                                                && LinesMeet(self, self.LaneChangeFrom, d, d.CentreDistanceOnTrack,
+                                                             d.CentreDistanceOnTrack + ConvergeAheadMetres)))))
                 continue;
             gap = g;
             aheadMps = SpeedOf(d);
@@ -92,15 +98,26 @@ public static class OvalTrain
     const float ConvergeAheadMetres = 50f;
     const float LineStepMetres = 5f;
 
-    // Whether `other` (holding a lane, not mid lane change) runs on a line that comes within LineClearance of
-    // `myLane`'s line anywhere from `from` to `to` (m along the lap). Every lane car on a track lays the same three
-    // lines, so both are read off `self`.
+    // Whether `other` (holding a lane) runs on a line that comes within LineClearance of `myLane`'s line anywhere from
+    // `from` to `to` (m along the lap). Every lane car on a track lays the same three lines, so both are read off
+    // `self`. A car mid lane change runs on both its lines at once, blended: it counts on the one it is leaving as well
+    // as the one it is moving to. Ignored altogether, a car on the ideal moving out to the Outside lane where the ideal
+    // hugs the Inside lane was invisible to the Inside lane car coming up beside it until the two were already
+    // touching (Texas two-wide pack, 2026-11-27: two sideswipes at 1540 m and 85 m).
     public static bool LinesMeet(SplineDriver self, Draftmaster.Tracks.OvalLanes.Lane myLane, SplineDriver other,
                                  float from, float to)
     {
+        if (other != null && other.LaneChanging)
+            return LineMeets(self, myLane, other, other.ovalLane, from, to)
+                   || LineMeets(self, myLane, other, other.LaneChangeFrom, from, to);
+        return LineMeets(self, myLane, other, other != null ? other.ovalLane : Draftmaster.Tracks.OvalLanes.Lane.None, from, to);
+    }
+
+    static bool LineMeets(SplineDriver self, Draftmaster.Tracks.OvalLanes.Lane myLane, SplineDriver other,
+                          Draftmaster.Tracks.OvalLanes.Lane theirs, float from, float to)
+    {
         const Draftmaster.Tracks.OvalLanes.Lane None = Draftmaster.Tracks.OvalLanes.Lane.None;
-        if (self == null || other == null || !self.LaneFollowing || !other.LaneFollowing || other.LaneChanging) return false;
-        var theirs = other.ovalLane;
+        if (self == null || other == null || !self.LaneFollowing || !other.LaneFollowing) return false;
         if (myLane == None || theirs == None) return false;
         if (theirs == myLane) return true;
         for (float x = from; ; x += LineStepMetres)

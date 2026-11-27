@@ -919,6 +919,11 @@ public class OvalPassingTests
                         r.contacts++;
                         if (clock <= LaunchWindowSeconds) r.launchContacts++;
                         r.incidents.Append($"\n  lap {lap}: contact {a} / {b} at {cd[a]:0} m ({along:0.00} m along, {across:0.00} m across, {v[a]:0.0} / {v[b]:0.0} m/s, changing {changing[a]} / {changing[b]})");
+                        string Move(int k) => changing[k]
+                            ? $"{splineType.GetProperty("LaneChangeFrom").GetValue(splines[k])}->{splineType.GetField("ovalLane").GetValue(splines[k])} {(float)splineType.GetProperty("LaneChangeProgress").GetValue(splines[k]):0.00}{((bool)splineType.GetProperty("LaneChangeAborting").GetValue(splines[k]) ? " aborting" : "")}"
+                            : $"{splineType.GetField("ovalLane").GetValue(splines[k])}";
+                        float signed = Mathf.Repeat(cd[a] - cd[b] + length * 0.5f, length) - length * 0.5f;
+                        r.incidents.Append($" [{a}: {Move(a)}, {b}: {Move(b)}; {(signed >= 0f ? a : b)} ahead]");
                     }
                     touching[a, b] = touch;
                     bool ab = total[a] > total[b];
