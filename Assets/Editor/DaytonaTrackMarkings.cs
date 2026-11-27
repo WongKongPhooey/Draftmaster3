@@ -74,43 +74,10 @@ public static class DaytonaTrackMarkings
         var strips = new List<TrackEnvironment.Strip>(env.strips ?? new TrackEnvironment.Strip[0]);
         strips.RemoveAll(s => System.Array.IndexOf(Labels, s.label) >= 0);
 
-        var yellow = AssetDatabase.LoadAssetAtPath<Material>(YellowMaterialPath);
-        var white = track.edgeLineMaterial != null ? track.edgeLineMaterial
-                  : AssetDatabase.LoadAssetAtPath<Material>(WhiteMaterialPath);
-        float whiteWidth = track.edgeLineWidth > 0f ? track.edgeLineWidth : 0.3f;
-        int paintOrder = track.edgeLineSortingOrder;
-        float apron = DaytonaPackageAuthoring.ApronMetres;
+        notes.Add(AddApronLines(strips, track, DaytonaPackageAuthoring.ApronMetres));
 
         TrackEnvironment.Strip Lap(string label, TrackEnvironment.LateralAnchor anchor, float offset, float width,
-                                   int order, Material material) => new TrackEnvironment.Strip
-        {
-            label = label,
-            useSpline = TrackEnvironment.SplineRef.Main,
-            anchor = anchor,
-            startSegmentIndex = 0,
-            startDistance = 0f,
-            endSegmentIndex = last,
-            endDistance = segs[last].length,
-            lateralOffset = offset,
-            width = width,
-            sortingOrder = order,
-            material = material,
-            uvLengthScale = 1f,
-        };
-
-        // The double yellow, straddling the infield edge (positive offset = right of travel = onto the road).
-        float yellowCentre = (YellowLineGap + YellowLineWidth) * 0.5f;
-        strips.Add(Lap(YellowTrackSideLabel, TrackEnvironment.LateralAnchor.LeftEdge, yellowCentre, YellowLineWidth,
-                       paintOrder, yellow));
-        strips.Add(Lap(YellowApronSideLabel, TrackEnvironment.LateralAnchor.LeftEdge, -yellowCentre, YellowLineWidth,
-                       paintOrder, yellow));
-        // The white line along the apron's grass edge, its outer edge on the apron's.
-        strips.Add(Lap(WhiteLineLabel, TrackEnvironment.LateralAnchor.LeftEdge, -(apron - whiteWidth * 0.5f), whiteWidth,
-                       paintOrder, white));
-        track.drawLeftEdgeLine = false;
-        EditorUtility.SetDirty(track);
-        notes.Add($"double yellow {YellowLineWidth} m lines {YellowLineGap} m apart on the infield edge ({(yellow != null ? yellow.name : "NO MATERIAL")}), " +
-                  $"white line {whiteWidth} m at the apron's grass edge {apron} m in, TrackBuilder left edge line off");
+                                   int order, Material material) => LapStrip(segs, label, anchor, offset, width, order, material);
 
         // Asphalt under the outside wall, all the way round.
         float wallPaving = WallPavingWidth(env);
@@ -152,6 +119,58 @@ public static class DaytonaTrackMarkings
         env.strips = strips.ToArray();
         EditorUtility.SetDirty(env);
         return string.Join("; ", notes);
+    }
+
+    // The paint at the bottom of the track, for any oval with an apron `apron` metres wide on the infield (left)
+    // side: the double yellow straddling the racing surface's infield edge and the white line along the apron's
+    // grass edge, replacing TrackBuilder's own left edge line. Replaces any earlier copy of these three strips.
+    // Shared with Texas (TexasApron).
+    public static string AddApronLines(List<TrackEnvironment.Strip> strips, TrackInfoV2 track, float apron)
+    {
+        var segs = track.segments;
+        strips.RemoveAll(s => s.label == YellowTrackSideLabel || s.label == YellowApronSideLabel || s.label == WhiteLineLabel);
+
+        var yellow = AssetDatabase.LoadAssetAtPath<Material>(YellowMaterialPath);
+        var white = track.edgeLineMaterial != null ? track.edgeLineMaterial
+                  : AssetDatabase.LoadAssetAtPath<Material>(WhiteMaterialPath);
+        float whiteWidth = track.edgeLineWidth > 0f ? track.edgeLineWidth : 0.3f;
+        int paintOrder = track.edgeLineSortingOrder;
+
+        // The double yellow, straddling the infield edge (positive offset = right of travel = onto the road).
+        float yellowCentre = (YellowLineGap + YellowLineWidth) * 0.5f;
+        strips.Add(LapStrip(segs, YellowTrackSideLabel, TrackEnvironment.LateralAnchor.LeftEdge, yellowCentre, YellowLineWidth,
+                            paintOrder, yellow));
+        strips.Add(LapStrip(segs, YellowApronSideLabel, TrackEnvironment.LateralAnchor.LeftEdge, -yellowCentre, YellowLineWidth,
+                            paintOrder, yellow));
+        // The white line along the apron's grass edge, its outer edge on the apron's.
+        strips.Add(LapStrip(segs, WhiteLineLabel, TrackEnvironment.LateralAnchor.LeftEdge, -(apron - whiteWidth * 0.5f), whiteWidth,
+                            paintOrder, white));
+        track.drawLeftEdgeLine = false;
+        EditorUtility.SetDirty(track);
+        return $"double yellow {YellowLineWidth} m lines {YellowLineGap} m apart on the infield edge ({(yellow != null ? yellow.name : "NO MATERIAL")}), " +
+               $"white line {whiteWidth} m at the apron's grass edge {apron} m in, TrackBuilder left edge line off";
+    }
+
+    // A strip the whole way round the main spline.
+    static TrackEnvironment.Strip LapStrip(TrackInfoV2.TrackSegment[] segs, string label, TrackEnvironment.LateralAnchor anchor,
+                                           float offset, float width, int order, Material material)
+    {
+        int last = segs.Length - 1;
+        return new TrackEnvironment.Strip
+        {
+            label = label,
+            useSpline = TrackEnvironment.SplineRef.Main,
+            anchor = anchor,
+            startSegmentIndex = 0,
+            startDistance = 0f,
+            endSegmentIndex = last,
+            endDistance = segs[last].length,
+            lateralOffset = offset,
+            width = width,
+            sortingOrder = order,
+            material = material,
+            uvLengthScale = 1f,
+        };
     }
 
     // [start, end] (end may run past the lap) as one or two spans inside [0, lap].

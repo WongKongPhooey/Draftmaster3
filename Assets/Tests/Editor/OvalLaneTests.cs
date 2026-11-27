@@ -432,6 +432,66 @@ public class OvalLaneTests
         return spline;
     }
 
+    // One car alone on the ideal line at Texas: the curvature of the path it actually drives (left +, 1/km), by 10 m,
+    // against the line it was given. A natural oval line only ever turns left; any right turn shows here.
+    [Test]
+    [Explicit("Diagnostic: Temp/texas_ideal_driven.txt")]
+    public void IdealLineDrivenCurvatureTrace()
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var conditions = Runtime("TrackConditions");
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            conditions.GetMethod("ApplyTrackTuning", new[] { typeof(string) }).Invoke(null, new object[] { TrackId });
+            float aiPace = (float)conditions.GetField("AiPaceMultiplier").GetValue(null);
+            SpawnTrack(TrackId);
+            var spline = BuildLaneCar("Ideal", 1.04f * aiPace, out var go, out var pvc, out var input);
+            var splineType = spline.GetType();
+            var lateralAt = splineType.GetMethod("LateralAt", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(float) }, null);
+            var centreDistance = splineType.GetProperty("CentreDistanceOnTrack");
+            var carLateral = splineType.GetProperty("CarLateral");
+            float length = (float)splineType.GetProperty("TrackLength").GetValue(spline);
+            var speedMps = pvc.GetType().GetProperty("SpeedMps");
+            Action si = Step(input), sp = Step(pvc), ss = Step(spline);
+            float dt = Time.fixedDeltaTime;
+            for (float t = 0f; t < 70f; t += dt) { si(); sp(); ss(); }   // two laps to settle
+
+            var pos = new List<Vector2>(); var cds = new List<float>(); var errs = new List<float>(); var lineLats = new List<float>(); var spd = new List<float>();
+            float startCd = Mathf.Repeat((float)centreDistance.GetValue(spline), length), travelled = 0f;
+            Vector2 last = go.transform.position;
+            while (travelled < length + 20f)
+            {
+                si(); sp(); ss();
+                Vector2 p = go.transform.position;
+                travelled += (p - last).magnitude;
+                last = p;
+                if (pos.Count > 0 && (p - pos[pos.Count - 1]).magnitude < 2f) continue;
+                float cd = Mathf.Repeat((float)centreDistance.GetValue(spline), length);
+                pos.Add(p); cds.Add(cd); spd.Add((float)speedMps.GetValue(pvc));
+                float ll = (float)lateralAt.Invoke(spline, new object[] { cd });
+                lineLats.Add(ll); errs.Add((float)carLateral.GetValue(spline) - ll);
+            }
+            var sb = new StringBuilder($"[IdealTrace] optimised={conditions.GetField("AiOptimisedOvalLine").GetValue(null)} lap {length:0} m\ncd\tcarLat\tlineLat\terr\tmph\tkDriven(1/km, 10m)\tkDriven(30m)\n");
+            int n = pos.Count;
+            float K(int i, int w)
+            {
+                int a = Mathf.Max(0, i - w), b = Mathf.Min(n - 1, i + w);
+                Vector2 u = pos[i] - pos[a], v = pos[b] - pos[i];
+                float den = u.magnitude * v.magnitude * (u + v).magnitude;
+                return den < 1e-6f ? 0f : 2f * (u.x * v.y - u.y * v.x) / den * 1000f;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                float k5 = K(i, 2), k15 = K(i, 7);
+                sb.Append($"{cds[i]:0}\t{lineLats[i] + errs[i]:0.00}\t{lineLats[i]:0.00}\t{errs[i]:+0.00;-0.00}\t{spd[i] * 2.237f:0}\t{k5:0.00}\t{k15:0.00}{(k5 < 0f ? "\tRIGHT" : "")}\n");
+            }
+            System.IO.File.WriteAllText("Temp/texas_ideal_driven.txt", sb.ToString());
+            Debug.Log(sb.ToString());
+        }
+        finally { calib.Invoke(null, new object[] { "" }); }
+    }
+
     // Draftmaster 2's lane controls: the player picks the lane (SplineDriver.forcedOvalLane) and the car moves into it,
     // stays in it, and makes no lane changes of its own. Inside -> outside -> ideal, one car at Texas.
     [Test]

@@ -64,6 +64,8 @@ public class TrackInfoV2 : ScriptableObject
     [HideInInspector] public float pitStartHeading;
     [Tooltip("Additive angle (deg) added to the auto-derived pit start heading. Use to angle the pit entry away from the main spline tangent.")]
     public float pitStartHeadingOffset = 0f;
+    [Tooltip("Sideways shift (m, positive = right of travel) of the pit lane's start off the main centreline at the pit entry node. Lets the main centreline move (Texas's apron moved it outward) while pit road stays where it was drawn.")]
+    public float pitStartLateralOffset = 0f;
     [Tooltip("Default width for the pit lane, in metres. 0 = inherit defaultWidth.")]
     public float pitDefaultWidth;
     [Tooltip("Pit-lane segments. Same format as the main spline.")]

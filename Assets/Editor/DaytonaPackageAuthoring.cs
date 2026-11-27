@@ -478,6 +478,11 @@ public static class DaytonaPackageAuthoring
     const string ApronFallbackMaterial = "Assets/Materials/TarmacLight.mat";
 
     static void EnsureApron(TrackEnvironment env, TrackInfoV2 geometry, TrackBuilder builder, List<string> notes)
+        => EnsureApron(env, geometry, builder, notes, ApronMetres);
+
+    // Shared with Texas (TexasApron), whose apron is carved out of the old racing surface.
+    public static void EnsureApron(TrackEnvironment env, TrackInfoV2 geometry, TrackBuilder builder, List<string> notes,
+                                   float apronMetres)
     {
         if (geometry.segments == null || geometry.segments.Length == 0) return;
         var strips = new List<TrackEnvironment.Strip>(env.strips ?? new TrackEnvironment.Strip[0]);
@@ -492,8 +497,8 @@ public static class DaytonaPackageAuthoring
             startDistance = 0f,
             endSegmentIndex = last,
             endDistance = geometry.segments[last].length,
-            lateralOffset = -ApronMetres * 0.5f,   // centred half its width outboard of the left edge
-            width = ApronMetres,
+            lateralOffset = -apronMetres * 0.5f,   // centred half its width outboard of the left edge
+            width = apronMetres,
             sortingOrder = env.runoffSortingOrder + 1,
             // Same asphalt as the racing surface, so the apron reads as one continuous paved band; the yellow
             // line is the only divide. Falls back to the run-off tarmac only if the road has no material.
@@ -504,7 +509,7 @@ public static class DaytonaPackageAuthoring
         });
         env.strips = strips.ToArray();
         EditorUtility.SetDirty(env);
-        notes.Add($"{ApronMetres} m apron in {(strips[strips.Count - 1].material != null ? strips[strips.Count - 1].material.name : "NO MATERIAL")}");
+        notes.Add($"{apronMetres} m apron in {(strips[strips.Count - 1].material != null ? strips[strips.Count - 1].material.name : "NO MATERIAL")}");
     }
 
     // ------------------------------------------------------------------ frames

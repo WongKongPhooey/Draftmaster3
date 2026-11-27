@@ -738,6 +738,11 @@ public class TrackBuilder : MonoBehaviour
 
         // Pit start locked to the pit entry node on the main spline. Use authored-segment walker (skips seam closure samples).
         track.SampleAuthoredSpline(track.pitEntryDistance, out Vector2 pitStartPos, out float pitStartHeading);
+        if (Mathf.Abs(track.pitStartLateralOffset) > 1e-4f)
+        {
+            float h = pitStartHeading * Mathf.Deg2Rad;
+            pitStartPos += new Vector2(Mathf.Sin(h), -Mathf.Cos(h)) * track.pitStartLateralOffset;   // right of travel
+        }
         pitStartHeading += track.pitStartHeadingOffset;
         track.pitStartPosition = pitStartPos;
         track.pitStartHeading = pitStartHeading;

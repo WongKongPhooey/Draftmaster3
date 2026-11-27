@@ -2182,6 +2182,10 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             }
             (tmp, _lateralProfile) = (_lateralProfile, tmp);
         }
+        // The rounding above works on the offset, not the world, so it can leave a metre-long wobble against the
+        // lap where the road's own curvature steps (a straight meeting a turn). An oval's optimised line turns
+        // one way only - see TurnOneWayOnly.
+        if (optimised && TrackConditions.AiLanes) TurnOptimisedLineOneWay();
 
         // An assigned oval lane. Ideal (single file) keeps the line just laid; Inside / Outside (side by side)
         // replace it outright with that lane, which is not relaxed like a line - BuildFromLines already smoothed it,
@@ -2283,6 +2287,75 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     }
 
     const int OvalLineRoundingPasses = 200;
+
+    void TurnOptimisedLineOneWay()
+    {
+        int n = _mainSamples.Count;
+        // A loop's closing sample sits on top of its first: left out (a zero-length chord has no bend) and given
+        // the first's offset again after.
+        int m = loop && n > 3 && (_mainSamples[n - 1].position - _mainSamples[0].position).sqrMagnitude < 0.25f ? n - 1 : n;
+        var centre = new Vector2[m];
+        var right = new Vector2[m];
+        var line = new float[m];
+        var lo = new float[m];
+        var hi = new float[m];
+        for (int i = 0; i < m; i++)
+        {
+            var s = _mainSamples[i];
+            centre[i] = s.position;
+            right[i] = new Vector2(s.tangent.y, -s.tangent.x).normalized;
+            line[i] = _lateralProfile[i];
+            lo[i] = _lineLo[i];
+            hi[i] = _lineHi[i];
+        }
+        line = TurnOneWayOnly(centre, right, line, lo, hi, loop);
+        for (int i = 0; i < n; i++) _lateralProfile[i] = line[i < m ? i : 0];
+    }
+
+    // An oval's line only ever turns the way the lap does - left at every oval on the calendar - in arcs of
+    // different radii, straight at most between them. Least squares doesn't promise that: where Texas's 20° kink
+    // met turn 1 the solve (and the trained line before it) wobbled the other way for a few metres. Any point
+    // that bends against the lap is put back on the chord between its neighbours, repeated until none does
+    // (or the road edge stops it). Straight is allowed, so a straight stays straight.
+    public static float[] TurnOneWayOnly(Vector2[] centre, Vector2[] right, float[] lateral, float[] lo, float[] hi, bool loop)
+    {
+        int m = lateral.Length;
+        if (m < 5) return lateral;
+        double turn = 0.0;
+        for (int i = 0; i < m; i++)
+        {
+            int a = i > 0 ? i - 1 : m - 1, b = i < m - 1 ? i + 1 : 0;
+            Vector2 u = centre[i] - centre[a], v = centre[b] - centre[i];
+            turn += u.x * v.y - u.y * v.x;
+        }
+        float lapSign = turn >= 0.0 ? 1f : -1f;
+        var line = (float[])lateral.Clone();
+        for (int pass = 0; pass < 400; pass++)
+        {
+            bool moved = false;
+            for (int i = 0; i < m; i++)
+            {
+                if (!loop && (i == 0 || i == m - 1)) continue;
+                int a = i > 0 ? i - 1 : m - 1, b = i < m - 1 ? i + 1 : 0;
+                Vector2 pa = centre[a] + right[a] * line[a], pi = centre[i] + right[i] * line[i], pb = centre[b] + right[b] * line[b];
+                Vector2 u = pi - pa, v = pb - pi;
+                float cross = (u.x * v.y - u.y * v.x) * lapSign;
+                if (cross >= -1e-5f * u.magnitude * v.magnitude) continue;
+                // Where the chord a-b crosses this sample's normal.
+                Vector2 chord = pb - pa;
+                float den = chord.x * right[i].y - chord.y * right[i].x;
+                if (Mathf.Abs(den) < 1e-6f) continue;
+                Vector2 w = pa - centre[i];
+                float s = (chord.x * w.y - chord.y * w.x) / den;
+                float target = Mathf.Clamp(s, lo[i], hi[i]);
+                if (Mathf.Abs(target - line[i]) < 1e-5f) continue;
+                line[i] = target;
+                moved = true;
+            }
+            if (!moved) break;
+        }
+        return line;
+    }
 
     // Track distance from main sample a forward to main sample b, across the start/finish wrap on a loop.
     float SampleGap(int a, int b)

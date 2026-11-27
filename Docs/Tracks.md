@@ -514,6 +514,22 @@ under anything it lays. `... > Texas > Report Layout Over Aerial` writes `Temp/t
 the photo); `... > Texas > Capture Rendered Preview` writes `Temp/texas_preview_*.png` (the package as the game
 draws it). Covered by `TexasPackageTests`.
 
+### Texas apron (2026-11-27)
+
+Texas has a 3.5 m apron along the bottom of the track like Daytona's (double yellow on the racing surface's
+infield edge, paved apron, white line at the grass) - but **carved out of the old racing surface**, not added
+beside it. `Draftmaster > Tracks > Texas > Carve Apron From Track Width` (`Assets/Editor/TexasApron.cs`, one-shot:
+it refuses once the environment has an `Apron` strip) did it: every segment 3.5 m narrower and the centreline
+1.75 m outward, so the outside edge and outside wall did not move (measured: <= 9 mm) and the paved band is as
+wide as before. Turns grew by angle x 1.75 m (lap 2355.6 -> 2366.6 m); drawn racing-line points kept their place
+on the ground, the 9 that landed on the apron pulled up to `SplineDriver.RoadEdgeMargin` above the yellow line;
+the trained line (`Resources/RacingLines/FortWorth.json`, with its side lines) remapped onto the new lap and eased
+off the apron; the infield wall offset grew by 3.5 m (same place) and the wall gaps in the turns kept their angle.
+Pit road did not move (0 mm): its entry/exit offsets keep their angle and the new
+`TrackInfoV2.pitStartLateralOffset` (-1.75) starts the pit lane on the old centreline.
+
+Texas's ideal line turns left only (2026-11-27): `SplineDriver.TurnOneWayOnly` puts any point of an oval's optimised line that bends against the lap back on its neighbours' chord, and `FortWorth.json`'s `lateral` (what the racing-line ribbon draws) is that same driven line - the old trained one wobbled right at the T1->T2 join. Retraining Texas would put the trained line back on the ribbon.
+
 ## Building the whole calendar
 
 `Draftmaster > Tracks > Build All Calendar Tracks` does layout, package and dressing for all 37 generated
