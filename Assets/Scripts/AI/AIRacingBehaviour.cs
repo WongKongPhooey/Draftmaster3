@@ -2133,7 +2133,10 @@ public class AIRacingBehaviour : MonoBehaviour
     // it already: no cap.
     float StopShortCap(float gap, float lat, float brakeShare, float clearance)
     {
-        if (Mathf.Abs(_spline.LateralOnTrack - lat) >= clearance - 0.8f) return float.MaxValue;
+        // Clear of it by where our body is, not where our plan has got to: steering out round it the plan leads the car
+        // across by a couple of metres, and reading the plan let a stall recovery at Watkins Glen accelerate to 29 mph
+        // with the body still in line with the wreck (2026-11-27).
+        if (Mathf.Abs(_spline.CarLateral - lat) >= clearance - 0.8f) return float.MaxValue;
         float room = Mathf.Max(0f, gap - 6f);
         return Mathf.Max(room > 0f ? 8f : stoppedCreepMph, Mathf.Sqrt(2f * followDecelMps2 * brakeShare * room) / MphToMps);
     }

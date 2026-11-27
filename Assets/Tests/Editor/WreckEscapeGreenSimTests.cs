@@ -339,7 +339,7 @@ public class WreckEscapeGreenSimTests
                          $"\n  car contacts: {string.Join("; ", carHits)}\n  wreck contacts: {string.Join("; ", wreckHits)}";
         var wreckEnd = new List<string>();
         for (int k = 0; k < wreck.Count; k++)
-            wreckEnd.Add($"{wreck[k].name} {wreckStart[k]:0.0}->{(float)centreProp.GetValue(wreck[k]):0.0} m {(float)mphProp.GetValue(wreck[k]):0} mph lat {(float)splineType.GetProperty("LateralOnTrack").GetValue(wreck[k]):0.0}");
+            wreckEnd.Add($"{wreck[k].name} {wreckStart[k]:0.0}->{(float)centreProp.GetValue(wreck[k]):0.0} m {(float)mphProp.GetValue(wreck[k]):0} mph lat {(float)splineType.GetProperty("LateralOnTrack").GetValue(wreck[k]):0.0} body {(float)splineType.GetProperty("CarLateral").GetValue(wreck[k]):0.0}");
         summary += "\n  wreck: " + string.Join("; ", wreckEnd) + $"\n  AI{TraceCar} approach:" + trace;
         Debug.Log(summary);
         if (!grass) return;   // diagnostic only: Watkins Glen's paved run-off may be enough on its own
