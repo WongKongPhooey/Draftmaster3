@@ -11,8 +11,10 @@ using UnityEngine;
 // sits stopped on the circuit too long — broken down, beached, wedged against the wall, facing the wrong way — is
 // retired: lifted off the circuit and parked on the far side of the infield wall, with room checked for it there.
 // Where a stretch has no infield wall it is parked well out in the infield instead, clear of every part of the road.
-// A car that stops close to or alongside the pit lane (pitBoxNearMetres) is put in its own pit box instead, and left
-// there as it is - out of the race, not repaired.
+// A car that stops close to the pit lane (pitBoxNearMetres) or anywhere on the stretch between the pit entry and exit
+// (the front stretch, however far the tri-oval bows out from pit road) is put in its own pit box instead, and left
+// there as it is - out of the race, not repaired. A car still limping when the green is signalled (pit road shut,
+// so unrepaired) is finished too, not restarted at limping pace in the middle of the pack.
 //
 // The move is never seen. Once the car is due to go its spot is picked and held for it, but the car stays where it
 // stopped (still on the circuit, still raising its yellow) until neither it nor the spot is inside any camera's
@@ -93,8 +95,9 @@ public class AIRetirement : MonoBehaviour
     public float alongMaxMetres = 240f;
 
     [Header("Retire to the pit box")]
-    [Tooltip("A car retiring within this many metres of the pit lane (its centreline, entry and exit included) is " +
-             "parked in its own pit box rather than over the infield wall, and left there unrepaired. 0 = never.")]
+    [Tooltip("A car retiring within this many metres of the pit lane (its centreline, entry and exit included), or " +
+             "anywhere on the stretch of the lap from the pit entry round to the pit exit, is parked in its own pit box " +
+             "rather than over the infield wall, and left there unrepaired. 0 = never.")]
     public float pitBoxNearMetres = 30f;
 
     [Header("Out of shot")]
@@ -211,7 +214,7 @@ public class AIRetirement : MonoBehaviour
         // broken but left in the queue, the queue drove it on round behind the safety car as if nothing had
         // happened until the out-of-shot wait ran out and it vanished from the middle of the train.
         if (!BrokenDown && RaceStart.IsCaution && !_spline.IsOnPit && _bodywork != null && (_input == null || !_input.enabled)
-            && Wrecked())
+            && (Wrecked() || TooBentToRestart()))
         {
             BreakDown();
             _brokeUnderCaution = true;
@@ -287,6 +290,12 @@ public class AIRetirement : MonoBehaviour
         && AIRetirementRule.BrokenDown(_bodywork.DamageLevel, breakdownDamage, _bodywork.WheelsOff, breakdownOnWheelOff,
                                        FrontCrush(), breakdownFrontCrush, _bodywork.DentAmount, breakdownDent);
 
+    // Bent enough to limp, and pit road has shut for this caution, so nobody will fix it before the restart.
+    bool TooBentToRestart() =>
+        _bodywork != null
+        && AIRetirementRule.TooBentToRestart(AIRetirementRule.Limping(_bodywork.DentAmount, limpDent, breakdownDent),
+                                             FullCourseCaution.GreenSignalled);
+
     float FrontCrush()
     {
         if (breakdownFrontCrush <= 0f || _bodywork == null) return 0f;
@@ -333,6 +342,7 @@ public class AIRetirement : MonoBehaviour
         string why = _car.FuelDry ? "out of fuel, " : _car.EngineBlown ? "engine blown, " : "";
         if (_bodywork.WheelsOff > 0) why += $"{_bodywork.WheelsOff} wheel(s) off, ";
         if (breakdownDent > 0f && _bodywork.DentAmount >= breakdownDent) why += $"dents {_bodywork.DentAmount:0.00}, ";
+        else if (TooBentToRestart()) why += $"dents {_bodywork.DentAmount:0.00} unrepaired at the restart, ";
         float crush = FrontCrush();
         if (breakdownFrontCrush > 0f && crush >= breakdownFrontCrush) why += $"nose in {crush:0.00} m, ";
         Debug.Log($"[AIRetire] {name} broke down ({why}damage {_bodywork.DamageLevel:0.00}) at {_spline.DistanceOnTrack:0} m" +
@@ -458,7 +468,9 @@ public class AIRetirement : MonoBehaviour
 
         Vector2 local = track.transform.InverseTransformPoint(transform.position);
         float nearSq = pitBoxNearMetres * pitBoxNearMetres;
-        bool near = false;
+        bool near = !_spline.IsOnPit
+                    && AIRetirementRule.AlongsidePitRoad(_spline.DistanceOnTrack, track.track.PitEntryDistanceOnLap,
+                                                         track.track.pitExitDistance, _spline.TrackLength);
         for (int i = 0; i < _pitSamples.Count && !near; i++)
             near = (_pitSamples[i].position - local).sqrMagnitude <= nearSq;
         if (!near) return false;

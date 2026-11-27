@@ -2183,9 +2183,10 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             (tmp, _lateralProfile) = (_lateralProfile, tmp);
         }
         // The rounding above works on the offset, not the world, so it can leave a metre-long wobble against the
-        // lap where the road's own curvature steps (a straight meeting a turn). An oval's optimised line turns
-        // one way only - see TurnOneWayOnly.
-        if (optimised && TrackConditions.AiLanes) TurnOptimisedLineOneWay();
+        // lap where the road's own curvature steps (a straight meeting a turn). An oval lane car's optimised line
+        // (the single-file ideal) turns one way only - see TurnOneWayOnly. Cars off the lanes (the player's Auto
+        // between lane hand-outs, wreck avoidance) keep the line as it was.
+        if (optimised && laneCar && TrackConditions.AiLanes) TurnOptimisedLineOneWay();
 
         // An assigned oval lane. Ideal (single file) keeps the line just laid; Inside / Outside (side by side)
         // replace it outright with that lane, which is not relaxed like a line - BuildFromLines already smoothed it,

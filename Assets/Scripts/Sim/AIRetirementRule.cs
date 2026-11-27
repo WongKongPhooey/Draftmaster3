@@ -129,6 +129,29 @@ namespace Draftmaster.Sim
         public static bool MoveForRestart(bool brokenDown, bool waitingSinceCaution, bool underCaution) =>
             brokenDown && waitingSinceCaution && !underCaution;
 
+        // Whether a car limping under a caution (Limping) is finished rather than restarted: the green has been
+        // signalled, so pit road has shut and nobody will repair it before the restart. Left in the queue it was
+        // handed back its own model at the green and limped at limpMph in the middle of a pack going flat out - the
+        // car behind ran into it (Daytona, 2026-11-27: three cars dented 0.08-0.12 in a 5-lap race too short to
+        // pit, 45 mph at the restart, Larson lost a wheel on them 3 s after the green).
+        public static bool TooBentToRestart(bool limping, bool greenSignalled) => limping && greenSignalled;
+
+        // Whether lap distance `d` lies on the stretch beside pit road, from the pit entry round to the pit exit
+        // (either may sit past the start/finish seam). A car stopped there is retired to its pit box: an oval's
+        // front stretch bows out from pit road through the tri-oval (Daytona 78 m at the start/finish line, Texas
+        // 74 m), so distance to pit road alone sent wrecks right by the line over the infield wall instead.
+        public static bool AlongsidePitRoad(float d, float pitEntry, float pitExit, float lap)
+        {
+            if (lap <= 0f) return false;
+            d = Repeat(d, lap);
+            pitEntry = Repeat(pitEntry, lap);
+            pitExit = Repeat(pitExit, lap);
+            if (Mathf.Approximately(pitEntry, pitExit)) return false;
+            return pitEntry < pitExit ? d >= pitEntry && d <= pitExit : d >= pitEntry || d <= pitExit;
+        }
+
+        static float Repeat(float v, float lap) => ((v % lap) + lap) % lap;
+
         // Practice and qualifying: whether an AI car out on a run is towed back to its pit box. There is no retiring
         // from a practice session - a car that has stopped on the circuit (crashed, beached, facing the wrong way)
         // is fetched by the truck and the crew fix it for its next run. Only a car out on a run (not parked in its

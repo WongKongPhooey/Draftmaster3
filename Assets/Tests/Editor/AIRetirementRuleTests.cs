@@ -183,4 +183,27 @@ public class AIRetirementRuleTests
         Assert.IsTrue(AIRetirementRule.BrokenDown(0.3f, 0f, 0, true, 0.49f, 0.25f, 0.02f, BreakDent), "so does the nose");
         Assert.IsFalse(AIRetirementRule.Limping(0.2f, 0f, BreakDent), "0 = no limping");
     }
+
+    [Test]
+    public void ACarStillBentWhenTheGreenIsSignalledIsFinishedNotRestarted()
+    {
+        // Daytona 2026-11-27: three cars limping in a race too short to pit restarted at 45 mph in the pack.
+        Assert.IsFalse(AIRetirementRule.TooBentToRestart(true, false), "pit road may still open: it can be repaired");
+        Assert.IsTrue(AIRetirementRule.TooBentToRestart(true, true), "pit road shut for the restart: finished");
+        Assert.IsFalse(AIRetirementRule.TooBentToRestart(false, true), "a straight car restarts");
+    }
+
+    [Test]
+    public void TheStretchFromPitEntryToPitExitIsAlongsidePitRoad()
+    {
+        // Daytona: entry 1970, exit 2727 of a 4023 m lap - the start/finish line (~2350) is 78 m from pit road.
+        Assert.IsTrue(AIRetirementRule.AlongsidePitRoad(2350f, 1970f, 2727f, 4023f));
+        Assert.IsFalse(AIRetirementRule.AlongsidePitRoad(1000f, 1970f, 2727f, 4023f), "the back straight");
+        // Texas: entry 2055, exit 507 - across the seam.
+        Assert.IsTrue(AIRetirementRule.AlongsidePitRoad(10f, 2055f, 507f, 2367f), "just past the line");
+        Assert.IsTrue(AIRetirementRule.AlongsidePitRoad(2300f, 2055f, 507f, 2367f), "the tri-oval");
+        Assert.IsFalse(AIRetirementRule.AlongsidePitRoad(1200f, 2055f, 507f, 2367f), "the back straight");
+        Assert.IsTrue(AIRetirementRule.AlongsidePitRoad(-20f, 2055f, 507f, 2367f), "a distance short of the seam wraps");
+        Assert.IsFalse(AIRetirementRule.AlongsidePitRoad(100f, 500f, 500f, 2367f), "no pit road");
+    }
 }
