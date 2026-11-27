@@ -701,10 +701,14 @@ public class AIRacingBehaviour : MonoBehaviour
             {
                 bool stoppedCar = aheadSpeed < yellowPassBelowMph || aheadWrecking;
                 // A stopped car is driven round on the wide side of the road — the side away from where it sits —
-                // not on whichever side the next corner favours.
-                float aroundAt = aheadLat;
+                // not on whichever side the next corner favours. Where it sits is its body (CarLateral), not where its
+                // brain still plans to be: a wrecked dynamic car's plan stays out on its line while the car itself has
+                // spun to a stop elsewhere (Texas back straight, 2026-11-27: plan 7.7, body 0.0 - Auto went round the
+                // plan and hit the car at 57 mph).
+                float stoppedLat = stoppedCar ? ahead.CarLateral : aheadLat;
+                float aroundAt = stoppedLat;
                 float aroundClear = ClearanceFor(ahead.transform, aheadSpeed);
-                overtakeDir = stoppedCar ? AroundSide(aheadLat, aheadGap, ref aroundAt, ref aroundClear) : ChooseOvertakeSide(aheadLat);
+                overtakeDir = stoppedCar ? AroundSide(stoppedLat, aheadGap, ref aroundAt, ref aroundClear) : ChooseOvertakeSide(aheadLat);
                 if (roadPassKeepSide && !stoppedCar && !Lanes && _commitTimer > 0f && ahead == _roadPassCar
                     && _commitDir != 0f && !SideOccupied(_commitDir))
                     overtakeDir = _commitDir;
@@ -719,7 +723,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 wantOvertake = overtakeDir != 0f; // 0 = both sides blocked → don't dive into traffic, just tuck in
                 if (wantOvertake) SetPassTarget(stoppedCar, aroundAt, aroundClear);
                 if (wantOvertake && stoppedCar && (keepSpeed || aheadWrecking))
-                    stopShortCap = Mathf.Min(stopShortCap, StopShortCap(aheadGap, aheadLat, keepSpeed ? ovalIncidentBrakeShare : 0.6f,
+                    stopShortCap = Mathf.Min(stopShortCap, StopShortCap(aheadGap, stoppedLat, keepSpeed ? ovalIncidentBrakeShare : 0.6f,
                                                                         ClearanceFor(ahead.transform, aheadSpeed)));
                 if (wantOvertake) _passPaceDelta = _spline.DesiredMph - ahead.DesiredMph;
                 if (wantOvertake && !Lanes) _roadPassCar = stoppedCar ? null : ahead;
@@ -1191,15 +1195,16 @@ public class AIRacingBehaviour : MonoBehaviour
                 // Held up by a car that has stopped: out round it on the wide side, clear of it (see below).
                 bool stoppedAhead = stallBlocker.CurrentMph < yellowPassBelowMph;
                 _recoveryAroundStopped = stoppedAhead;
+                float blockerLat = stoppedAhead ? stallBlocker.CarLateral : stallBlocker.LateralOnTrack;   // a stopped car's body
                 _recoveryDir = stoppedAhead
-                    ? (stallBlocker.LateralOnTrack < 0f ? 1f : -1f)
-                    : (stallBlocker.LateralOnTrack >= _spline.LateralOnTrack ? -1f : 1f);
-                float aroundAt = stallBlocker.LateralOnTrack;
+                    ? (blockerLat < 0f ? 1f : -1f)
+                    : (blockerLat >= _spline.LateralOnTrack ? -1f : 1f);
+                float aroundAt = blockerLat;
                 float aroundClear = stoppedPassClearance;
                 bool waitForWay = false;
                 if (stoppedAhead && runOffToAvoid)
                 {
-                    float gapSide = EscapeSide(stallBlocker.LateralOnTrack, LongitudinalGap(_spline, stallBlocker), out float edgeLat, ref aroundClear);
+                    float gapSide = EscapeSide(blockerLat, LongitudinalGap(_spline, stallBlocker), out float edgeLat, ref aroundClear);
                     if (gapSide != 0f) { _recoveryDir = gapSide; aroundAt = edgeLat; }
                     else waitForWay = _escapeWayBusy;
                 }
@@ -2047,7 +2052,7 @@ public class AIRacingBehaviour : MonoBehaviour
                     if (o.CurrentMph >= slowMph && !wrecking) continue;
                     float g = LongitudinalGap(_spline, o);
                     if (g < 0f || g > ahead + 30f) continue;
-                    float oLat = o.LateralOnTrack;
+                    float oLat = o.CarLateral;   // its body, not its plan (see stoppedLat)
                     float oClear = ClearanceFor(o.transform, o.CurrentMph);
                     // Where its body really reaches on this side: a car turned across the road in a wreck covers far
                     // more of it than a car-width round its path point (2.4 m up its nose), and going round one by
@@ -2121,7 +2126,7 @@ public class AIRacingBehaviour : MonoBehaviour
         return true;
     }
 
-    // Where a stopped car sits across the road: an AI car's brain, or the human car's own projection.
+    // Where a stopped car sits across the road: an AI car's body (CarLateral), or the human car's own projection.
     // The most we may carry toward a stopped car `gap` m up the road at `lat` across it, while still not out of its way:
     // whatever stops us short of it braking at `brakeShare` of followDecelMps2. Never a dead stop - a car only moves
     // sideways while it is rolling, and holding 0 inside the last 6 m turned one wreck into a stopped queue. Clear of
@@ -2158,7 +2163,7 @@ public class AIRacingBehaviour : MonoBehaviour
     {
         lateral = 0f;
         var sd = car.GetComponent<SplineDriver>();
-        if (sd != null && sd.enabled) { lateral = sd.LateralOnTrack; return true; }
+        if (sd != null && sd.enabled) { lateral = sd.CarLateral; return true; }   // its body, not its plan (see stoppedLat)
         var pvc = car.GetComponent<PlayerVehicleController>();
         if (pvc != null && pvc.ObstacleTrack == _spline.track) { lateral = pvc.TrackLateral; return true; }
         return false;
