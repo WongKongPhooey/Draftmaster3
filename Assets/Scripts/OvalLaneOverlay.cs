@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Play-mode overlay of the two fixed lanes an oval is raced in (Draftmaster.Tracks.OvalLanes, Docs/Oval-Lanes.md):
 // a thin cyan line for the inside lane, magenta for the outside lane - the same colours as TrackBuilder's scene
-// gizmo. Only on an oval; a road course has no lanes and draws nothing.
+// gizmo - and amber for the Middle lane between them (three abreast). Only on an oval; a road course has no lanes and draws nothing.
 //
 // Self-bootstraps like RacingLineDisplay: no scene wiring. Toggled from the pause menu ("Oval lanes", shown only
 // on an oval); the on/off state persists in PlayerPrefs.
@@ -22,6 +22,8 @@ public class OvalLaneOverlay : MonoBehaviour
     public int sortingOrder = 2;
     public Color insideColor = new Color(0.1f, 0.85f, 1f);
     public Color outsideColor = new Color(1f, 0.35f, 0.9f);
+    [Tooltip("The Middle lane (three abreast), halfway between the other two.")]
+    public Color middleColor = new Color(1f, 0.85f, 0.2f);
 
     TrackBuilder _builder;        // the track the overlay was last built (or found to have no lanes) for
     GameObject _go;
@@ -94,6 +96,9 @@ public class OvalLaneOverlay : MonoBehaviour
         var tris = new List<int>();
         AddLine(samples, inside, insideColor, _builder.track.closedLoop, verts, cols, tris);
         AddLine(samples, outside, outsideColor, _builder.track.closedLoop, verts, cols, tris);
+        var middle = new float[inside.Length];
+        for (int i = 0; i < middle.Length; i++) middle[i] = Draftmaster.Tracks.OvalLanes.MiddleOf(inside[i], outside[i]);
+        AddLine(samples, middle, middleColor, _builder.track.closedLoop, verts, cols, tris);
 
         var mesh = new Mesh { name = $"OvalLanes_{_builder.track.name}" };
         mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;

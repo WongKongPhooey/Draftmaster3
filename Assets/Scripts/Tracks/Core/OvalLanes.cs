@@ -15,8 +15,14 @@ namespace Draftmaster.Tracks
     {
         // Ideal: single file on the car's own racing line. Inside / Outside: two cars side by side, the one nearer
         // the infield on the inside line and the other on the outside line (BuildFromLines: the authored leftmost /
-        // rightmost AI lines on an anticlockwise oval).
-        public enum Lane { None = 0, Inside = 1, Outside = 2, Ideal = 3 }
+        // rightmost AI lines on an anticlockwise oval). Middle: the third of three abreast, halfway between them.
+        // Through a turn each car holds one of Inside / Middle / Outside (or the ideal, alone); off the turn a car
+        // on its own folds back onto the ideal, which on a straight is the Outside line itself, so the straight
+        // carries one, two or three lines as the field happens to be (SplineDriver.StepPairLanes).
+        public enum Lane { None = 0, Inside = 1, Outside = 2, Ideal = 3, Middle = 4 }
+
+        // The Middle lane's lateral from the other two: halfway between them.
+        public static float MiddleOf(float inside, float outside) => 0.5f * (inside + outside);
 
         [System.Serializable]
         public struct Spec
@@ -42,6 +48,9 @@ namespace Draftmaster.Tracks
             // ...and the outside lane may come this much closer to the outside edge there than outsideEdgeMargin, so
             // the shift up the banking is not used up by the edge (Texas: the trioval pair was already held off it).
             public float frontStretchOutsideEdgeRelief;
+            // BuildFromLines only: room for three abreast - the inside and outside lanes are kept at least two
+            // laneSpacings apart (before the spread above), so a Middle lane fits between them a full spacing off each.
+            public bool threeWide;
         }
 
         // A Cup car is about 2.0 m wide. Inside lane: half a car (1.0) + 0.8 m to the edge, so the inside tyres
@@ -62,7 +71,11 @@ namespace Draftmaster.Tracks
             outwardShift = 0.5f,
             frontStretchExtraSpacing = 0.8f,
             frontStretchOutwardShift = 1.1f,
-            frontStretchOutsideEdgeRelief = 0.4f,
+            // No relief any more (2026-11-28): single file now runs the Outside line down every straight (the ideal
+            // folds onto it), so it keeps the full outsideEdgeMargin off the wall there too. Three-wide spacing
+            // pushes the inside lane down instead.
+            frontStretchOutsideEdgeRelief = 0f,
+            threeWide = true,
         };
 
         // Whether the track with this id is raced in lanes: any kind but a road course, from the published
@@ -159,7 +172,8 @@ namespace Draftmaster.Tracks
                     hOut = Mathf.Clamp(hOut, lo, hi);
                     float spread = Mathf.Max(0f, spec.extraSpacing + front * spec.frontStretchExtraSpacing);
                     float shift = spec.outwardShift + front * spec.frontStretchOutwardShift;
-                    float gap = Mathf.Max(hOut - hIn, spec.laneSpacing) + spread;
+                    float minGap = spec.threeWide ? 2f * spec.laneSpacing : spec.laneSpacing;
+                    float gap = Mathf.Max(hOut - hIn, minGap) + spread;
                     if (gap > hOut - hIn || shift != 0f)
                     {
                         float mid = (hIn + hOut) * 0.5f + shift;
@@ -231,6 +245,36 @@ namespace Draftmaster.Tracks
             return weight;
 
             float Ease(float metresIn) => Mathf.SmoothStep(0f, 1f, easeMetres > 0f ? metresIn / easeMetres : 1f);
+        }
+
+        // Whether each centreline sample is in a turn (1) or not (0): its curvature, averaged over +/-`smoothingMetres`,
+        // at least `turnShare` of the lap's sharpest. The same reading FrontStretchWeight makes, so a trioval's short
+        // dog-legs (Texas's 20 degree kinks, taken flat) count as straight and the real turns as turns. All 0 on a lap
+        // that hardly turns.
+        public static float[] CornerMask(float[] distance, Vector2[] tangent, float loopLength,
+                                         float smoothingMetres = 120f, float turnShare = 0.6f)
+        {
+            int n = distance != null ? distance.Length : 0;
+            var mask = new float[n];
+            if (n < 3 || tangent == null || tangent.Length != n) return mask;
+            bool loop = loopLength > 0f;
+            var k = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + 1;
+                if (j >= n) { if (!loop) { k[i] = k[i - 1]; continue; } j = 0; }
+                float ds = distance[j] - distance[i];
+                if (ds <= 0f) ds += loopLength;
+                if (ds <= 1e-3f) { k[i] = i > 0 ? k[i - 1] : 0f; continue; }
+                Vector2 a = tangent[i], b = tangent[j];
+                k[i] = Mathf.Abs(Mathf.Atan2(a.x * b.y - a.y * b.x, Vector2.Dot(a, b))) / ds;
+            }
+            k = Smooth(distance, k, loopLength, smoothingMetres);
+            float max = 0f;
+            for (int i = 0; i < n; i++) max = Mathf.Max(max, k[i]);
+            if (max < 1e-4f) return mask;
+            for (int i = 0; i < n; i++) mask[i] = k[i] >= turnShare * max ? 1f : 0f;
+            return mask;
         }
 
         // `values` averaged over the samples within `halfWindow` metres either side of each sample. Wraps on a

@@ -168,8 +168,9 @@ public class OvalLaneTests
     }
 
     // Lanes from the AI lines open out and move up the banking (OvalLanes.Spec extraSpacing / outwardShift, more on the
-    // front stretch). Two lines 2 m apart in the middle of a 20 m road: the gap becomes laneSpacing + the spread, and
-    // the middle of the pair rises by the shift; at the outside edge the pair is held off it, still apart.
+    // front stretch). Two lines 2 m apart in the middle of a 20 m road: the gap becomes the least gap (two laneSpacings
+    // with room for three abreast, else one) + the spread, and the middle of the pair rises by the shift; at the outside
+    // edge the pair is held off it, still apart.
     [Test]
     public void LanesFromTheAILinesOpenOutAndMoveUp()
     {
@@ -182,11 +183,12 @@ public class OvalLaneTests
         for (int i = 0; i < n; i++) { d[i] = i * 2f; w[i] = 20f; a[i] = -1f; b[i] = 1f; front[i] = i < n / 2 ? 0f : 1f; }
         // Infield on the left (insideSide -1): height above the inside edge = half + lateral.
         OvalLanes.BuildFromLines(d, w, a, b, -1f, 0f, spec, out var inside, out var outside, 0f, front);
+        float minGap = spec.threeWide ? 2f * spec.laneSpacing : spec.laneSpacing;
         float hIn0 = 10f + inside[2], hOut0 = 10f + outside[2];
-        Assert.AreEqual(spec.laneSpacing + spec.extraSpacing, hOut0 - hIn0, 1e-3f, "spread, off the front stretch");
+        Assert.AreEqual(minGap + spec.extraSpacing, hOut0 - hIn0, 1e-3f, "spread, off the front stretch");
         Assert.AreEqual(10f + spec.outwardShift, (hIn0 + hOut0) * 0.5f, 1e-3f, "shift, off the front stretch");
         float hIn1 = 10f + inside[n - 2], hOut1 = 10f + outside[n - 2];
-        Assert.AreEqual(spec.laneSpacing + spec.extraSpacing + spec.frontStretchExtraSpacing, hOut1 - hIn1, 1e-3f);
+        Assert.AreEqual(minGap + spec.extraSpacing + spec.frontStretchExtraSpacing, hOut1 - hIn1, 1e-3f);
         Assert.AreEqual(10f + spec.outwardShift + spec.frontStretchOutwardShift, (hIn1 + hOut1) * 0.5f, 1e-3f);
         // Lines already up against the outside edge: held outsideEdgeMargin off it (less the front-stretch relief
         // there), the gap kept.
@@ -194,7 +196,7 @@ public class OvalLaneTests
         OvalLanes.BuildFromLines(d, w, a, b, -1f, 0f, spec, out inside, out outside, 0f, front);
         Assert.AreEqual(20f - spec.outsideEdgeMargin, 10f + outside[2], 1e-3f, "off the front stretch");
         Assert.AreEqual(20f - (spec.outsideEdgeMargin - spec.frontStretchOutsideEdgeRelief), 10f + outside[n - 2], 1e-3f);
-        Assert.GreaterOrEqual(outside[n - 2] - inside[n - 2], spec.laneSpacing + spec.extraSpacing - 1e-3f);
+        Assert.GreaterOrEqual(outside[n - 2] - inside[n - 2], minGap + spec.extraSpacing - 1e-3f);
     }
 
     // Texas: the lanes against the lines as drawn (the spec with no spread or shift), on the front stretch / trioval
@@ -274,9 +276,11 @@ public class OvalLaneTests
         Assert.Greater(frontFrom, -1200f, report);
         Assert.Less(frontTo, 600f, report);
         Assert.Greater(fGap / fN - fGap0 / fN, 0.5, "The lanes should open out on the trioval. " + report);
-        Assert.Greater((fMid - fMid0) / fN, 0.5, "The lanes should move up on the trioval. " + report);
+        // Up the banking, but no longer more there than elsewhere: since 2026-11-28 the pair is spaced for three
+        // abreast, and on the 12 m trioval that holds the Outside lane at outsideEdgeMargin off the wall (no relief -
+        // single file runs that line down the straight), so the outward shift is mostly used up by the edge.
+        Assert.Greater((fMid - fMid0) / fN, 0.3, "The lanes should move up on the trioval. " + report);
         Assert.Greater(tGap / tN - tGap0 / tN, 0.1, "The lanes should open out round the lap. " + report);
-        Assert.Greater((fMid - fMid0) / fN, (tMid - tMid0) / tN, "More on the trioval than elsewhere. " + report);
     }
 
     public class LaneResult
@@ -381,6 +385,33 @@ public class OvalLaneTests
     }
 
     // One AI car on the dynamic model at the start line in `lane`, built as GridSpawner builds a field car.
+    bool? _idealWithinLanes;   // set by a test to override SplineDriver.idealWithinLanes on the cars it builds
+
+    // Diagnostic: the single-file ideal's lap at Texas kept between the Inside and Outside lanes (single file on the
+    // Outside line down the straights, 2026-11-28) against the old ideal across the whole road.
+    [Test, Explicit("diagnostic: prints ideal-lane lap times both ways")]
+    public void IdealWithinLanesLapTimeAtTexas()
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var sb = new StringBuilder("[OvalLanes] Texas ideal lane, quickest driver:");
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            float aiPace = (float)Runtime("TrackConditions").GetField("AiPaceMultiplier").GetValue(null);
+            SpawnTrack(TrackId);
+            foreach (bool within in new[] { true, false })
+            {
+                _idealWithinLanes = within;
+                var r = DriveLane("Ideal", 1.04f * aiPace);
+                sb.Append("\n  ").Append(r.Report(within ? "within the lanes" : "whole road"));
+                foreach (var go in _cars) UnityEngine.Object.DestroyImmediate(go);
+                _cars.Clear();
+            }
+        }
+        finally { _idealWithinLanes = null; calib.Invoke(null, new object[] { "" }); }
+        Debug.Log(sb.ToString());
+    }
+
     Component BuildLaneCar(string lane, float pace, out GameObject go, out Component pvc, out Component input)
     {
         var trackType = Runtime("TrackBuilder");
@@ -405,6 +436,7 @@ public class OvalLaneTests
         Set(spline, "startDistance", 0f);
         Set(spline, "externalMotionController", true);
         Set(spline, "paceMultiplier", pace);
+        if (_idealWithinLanes.HasValue) Set(spline, "idealWithinLanes", _idealWithinLanes.Value);
         SetLane(spline, lane);
 
         pvc = go.AddComponent(pvcType);

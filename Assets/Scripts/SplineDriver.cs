@@ -1337,17 +1337,32 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     float _laneInsideSide = -1f;
     float _laneCooldown;
     float _passAdvantage;
-    float[] _insideLaneLine, _outsideLaneLine, _idealLaneLine;   // every lane's lateral per main sample (lane mode only)
+    float[] _insideLaneLine, _outsideLaneLine, _idealLaneLine, _middleLaneLine;   // every lane's lateral per main sample (lane mode only)
+    float[] _cornerMask;   // 1 on a main sample inside a turn, 0 off it (OvalLanes.CornerMask; lane mode only)
     float[] _authoredLeft, _authoredRight;   // the authored leftmost / rightmost lines, kept on the road (every build)
     float[] _laneBuildInside, _laneBuildOutside;
 
     // Lateral (m) of an oval lane's line at `distance` along the main track. 0 when the car has no lanes.
     public float LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane lane, float distance)
     {
-        var line = lane == Draftmaster.Tracks.OvalLanes.Lane.Outside ? _outsideLaneLine
-                 : lane == Draftmaster.Tracks.OvalLanes.Lane.Ideal ? _idealLaneLine
-                 : _insideLaneLine;
-        return line != null && lane != Draftmaster.Tracks.OvalLanes.Lane.None ? SampleAlongLine(line, distance, 0f) : 0f;
+        var line = LaneLine(lane);
+        return line != null ? SampleAlongLine(line, distance, 0f) : 0f;
+    }
+
+    // The laid line (lateral per main sample) for an oval lane; null for None or before a lane build.
+    float[] LaneLine(Draftmaster.Tracks.OvalLanes.Lane lane) =>
+        lane == Draftmaster.Tracks.OvalLanes.Lane.Outside ? _outsideLaneLine
+        : lane == Draftmaster.Tracks.OvalLanes.Lane.Ideal ? _idealLaneLine
+        : lane == Draftmaster.Tracks.OvalLanes.Lane.Middle ? _middleLaneLine
+        : lane == Draftmaster.Tracks.OvalLanes.Lane.Inside ? _insideLaneLine
+        : null;
+
+    // Whether the main track at `distance` is in a turn (OvalLanes.CornerMask): cars hold their lane through a turn
+    // and only fold back onto the ideal off it. False with no lanes laid.
+    public bool InCornerAt(float distance)
+    {
+        if (_cornerMask == null || _mainSamples == null || _cornerMask.Length != _mainSamples.Count) return false;
+        return SampleAlongLine(_cornerMask, distance, 0f) >= 0.5f;
     }
 
     // What a lane change adds on top of the line (ovalLane's lane) at `distance`: the rest of the way back to the old
@@ -1539,45 +1554,88 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         LaneChangesStarted++;
     }
 
-    // Single file on the ideal, side by side on the inside / outside lanes (idealWhenSingleFile). True when it
-    // started a move this step.
+    // Single file on the ideal; two abreast on the Inside / Outside lanes; three abreast on Inside / Middle / Outside
+    // (idealWhenSingleFile). Cars are ranked across the track - the one nearest the infield takes Inside, the one
+    // furthest out Outside, any between Middle - so the moves never cross. Through a turn a car holds the lane it is
+    // in; off it, once nobody is level with it, it folds back onto the ideal (which down a straight is the Outside line
+    // itself), so a straight carries one, two or three lines as the field happens to be. True when it started a move
+    // this step.
+    static readonly List<OvalPass.Beside> s_beside = new();
+
     bool StepPairLanes()
     {
         const Draftmaster.Tracks.OvalLanes.Lane Ideal = Draftmaster.Tracks.OvalLanes.Lane.Ideal,
                                                 Inside = Draftmaster.Tracks.OvalLanes.Lane.Inside,
+                                                Middle = Draftmaster.Tracks.OvalLanes.Lane.Middle,
                                                 Outside = Draftmaster.Tracks.OvalLanes.Lane.Outside;
         float window = ovalLane == Ideal ? alongsideEnterMetres : alongsideClearMetres;
-        bool alongside = OvalPass.TryFindAlongside(this, window, out float otherLat, out var otherLane);
+        int beside = OvalPass.FindAlongside(this, window, s_beside, 2);
         float side = _laneInsideSide;
-        float myIn = CarLateral * side, otherIn = otherLat * side;   // how far toward the infield
+        float here = CentreDistanceOnTrack;
 
-        if (alongside)
+        if (beside > 0)
         {
-            Draftmaster.Tracks.OvalLanes.Lane target;
-            if (ovalLane == Ideal)
+            float myIn = CarLateral * side;   // how far toward the infield
+            int rank = 0;   // cars level with us that are further toward the infield
+            bool insideTaken = false, outsideTaken = false;
+            for (int i = 0; i < beside; i++)
             {
-                // Take the side lane the car beside us is not in (or heading for); if it is on the ideal too, the
-                // one nearer the infield goes inside. Both cars read the same pair, so they always split.
-                // Where the ideal and the Inside lane are a pair of their own (IdealPairsWithInside), a car on the ideal
-                // with one inside it stays put: the two are already side by side on two lanes.
-                bool inner = otherLane == Inside || (otherLane != Outside && otherIn > myIn);
-                if (inner && IdealPairsWithInside) return false;
-                if (otherLane == Inside) target = Outside;
-                else if (otherLane == Outside) target = Inside;
-                else target = otherIn > myIn ? Outside : Inside;
+                var o = s_beside[i];
+                if (o.lateral * side > myIn) rank++;
+                if (o.lane == Inside) insideTaken = true;
+                if (o.lane == Outside) outsideTaken = true;
             }
-            else if (otherLane == ovalLane && (ovalLane == Inside ? otherIn > myIn : otherIn < myIn))
+            int count = beside + 1;
+            Draftmaster.Tracks.OvalLanes.Lane target = rank == 0 ? Inside : rank == count - 1 ? Outside : Middle;
+            // Two abreast: a car already in a side lane keeps it while the other side lane is the one left for the car
+            // beside it (the pair is already split), whichever of them is nearer the infield this instant.
+            if (count == 2 && (ovalLane == Inside && !insideTaken || ovalLane == Outside && !outsideTaken)) target = ovalLane;
+            // Where the ideal and the Inside lane are a pair of their own (IdealPairsWithInside), a car on the ideal
+            // with one inside it stays put: the two are already side by side on two lanes.
+            if (count == 2 && ovalLane == Ideal && target == Outside && IdealPairsWithInside) return false;
+            if (target == ovalLane) return false;
+            // Is staying where we are a risk: a car beside us in our lane, or on a line within a car's width and a
+            // little of ours? Then the move is made at once, even mid-corner, and never turned back. A car on the
+            // ideal always moves: the ideal crosses the side lanes. Otherwise (two abreast on Middle + a side lane,
+            // say) it is only tidying up into the Inside / Outside pair, made off the turn when the lane has room.
+            float myLine = LaneLateralAt(ovalLane, here);
+            bool urgent = ovalLane == Ideal;
+            for (int i = 0; i < beside && !urgent; i++)
             {
-                // Both in the same side lane: the one on the wrong side of the other moves over.
-                target = ovalLane == Inside ? Outside : Inside;
+                var o = s_beside[i];
+                if (o.lane == ovalLane || Mathf.Abs(o.lateral - myLine) < OvalTrain.LineClearance) urgent = true;
             }
-            else return false;   // in a side lane with a car alongside: hold it
-            // A car alongside is the reason to move, so the move is made even mid-corner and never turned back.
-            BeginLaneMove(target, null, true);
+            if (urgent)
+            {
+                BeginLaneMove(target, null, true);
+                return true;
+            }
+            if (_laneCooldown > 0f || TrainEmergency || InCornerAt(here)) return false;
+            var tidy = OvalPass.Spec;
+            float move = Mathf.Abs(LaneLateralAt(target, here) - myLine);
+            float vt = OvalTrain.SpeedOf(this);
+            if (!CornerAllowsLaneChange(vt, Draftmaster.Sim.LaneChange.MoveDuration(tidy, move), tidy.maxCornerAccel)) return false;
+            if (!OvalPass.TargetLaneClear(this, target, 0f, tidy.abortShare)) return false;
+            BeginLaneMove(target, null, false);
             return true;
         }
 
-        if (ovalLane == Ideal) { _pairPassing = null; return false; }
+        if (ovalLane == Ideal)
+        {
+            _pairPassing = null;
+            // Not level with anyone, but close to a car whose lane the ideal is about to run into (turning in off a
+            // straight, where the ideal leaves the Outside line for the apex with a car just behind on the Inside):
+            // take the side lane now, while it is still the line we are on, rather than dive across its nose.
+            if (TryFindConvergingNeighbour(out var theirLane, out float theirLat))
+            {
+                Draftmaster.Tracks.OvalLanes.Lane keep = theirLane == Inside ? Outside
+                    : theirLane == Outside ? Inside
+                    : CarLateral * side < theirLat * side ? Outside : Inside;
+                BeginLaneMove(keep, null, true);
+                return true;
+            }
+            return false;
+        }
         // Out of line on a pass: stay out until we are clear ahead of the car being passed (or the pass has stalled
         // for pairPassGiveUpSeconds, or it has dropped out of reach).
         if (_pairPassing != null)
@@ -1591,10 +1649,12 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             _pairPassing = null;
         }
         if (_laneCooldown > 0f || TrainEmergency) return false;
+        // Through a turn a car holds its lane; it aims for the ideal off the turn - unless the ideal would run it into
+        // a car close by in another lane.
+        if (InCornerAt(here) || TryFindConvergingNeighbour(out _, out _)) return false;
         // Single file again: back onto the ideal once it has room (the room a move under way keeps) and the corner
         // allows the sideways move.
         var spec = OvalPass.Spec;
-        float here = CentreDistanceOnTrack;
         float spacing = Mathf.Abs(LaneLateralAt(Ideal, here) - LaneLateralAt(ovalLane, here));
         if (spacing > 0.05f)
         {
@@ -1604,6 +1664,43 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         }
         BeginLaneMove(Ideal, null, false);
         return true;
+    }
+
+    [Tooltip("A car on the ideal (or about to fold back onto it) treats a car in another lane this close, centre to centre along the track, as running with it if the ideal meets that car's lane within convergeLookMetres: it keeps a side lane instead of diving across that car's nose.")]
+    public float convergeCloseMetres = 14f;
+    [Tooltip("How far ahead (m) the ideal is checked for running into a close car's lane (convergeCloseMetres).")]
+    public float convergeLookMetres = 120f;
+
+    // A lane car close by (within convergeCloseMetres along) in a side lane whose line is apart from the ideal here
+    // but meets it within convergeLookMetres - a car the ideal would carry us into. Not one on the ideal's own line
+    // already: that is a car in our train, not one beside us.
+    bool TryFindConvergingNeighbour(out Draftmaster.Tracks.OvalLanes.Lane lane, out float lateral)
+    {
+        lane = Draftmaster.Tracks.OvalLanes.Lane.None;
+        lateral = 0f;
+        float len = TrackLength;
+        if (len <= 0f || _idealLaneLine == null) return false;
+        float myD = CentreDistanceOnTrack;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == this || !d.isActiveAndEnabled || d.IsOnPit || !d.LaneFollowing) continue;
+            if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
+            var theirs = d.ovalLane;
+            if (theirs == Draftmaster.Tracks.OvalLanes.Lane.None || theirs == Draftmaster.Tracks.OvalLanes.Lane.Ideal) continue;
+            float along = Mathf.Repeat(d.CentreDistanceOnTrack - myD + len * 0.5f, len) - len * 0.5f;
+            if (Mathf.Abs(along) >= convergeCloseMetres) continue;
+            float from = myD + Mathf.Min(0f, along);
+            if (Mathf.Abs(LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Ideal, from) - LaneLateralAt(theirs, from)) < OvalTrain.LineClearance
+                || Mathf.Abs(LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Ideal, myD) - LaneLateralAt(theirs, myD)) < OvalTrain.LineClearance)
+                continue;   // one line already: a train
+            if (!OvalTrain.LinesMeet(this, Draftmaster.Tracks.OvalLanes.Lane.Ideal, d, myD, myD + convergeLookMetres)) continue;
+            lane = theirs;
+            lateral = d.CarLateral;
+            return true;
+        }
+        return false;
     }
 
     // Lays the line, curvature and speed plan for ovalLane now if it has changed since they were last laid (otherwise
@@ -1976,9 +2073,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         if (!_laneSwapReady || ovalLane == Draftmaster.Tracks.OvalLanes.Lane.None) return false;
         if (!ReferenceEquals(_laneSwapSamples, _mainSamples) || _laneSwapAiLanes != TrackConditions.AiLanes
             || _laneSwapPack != TrackConditions.AiPackRacing) return false;
-        var lane = ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Outside ? _outsideLaneLine
-                 : ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Inside ? _insideLaneLine
-                 : _idealLaneLine;
+        var lane = LaneLine(ovalLane);
         if (lane == null || _lateralProfile == null || lane.Length != _lateralProfile.Length) return false;
         _builtLane = ovalLane;
         LaneFollowing = true;
@@ -1994,7 +2089,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         LaneFollowing = false;
         laneAvoidLateral = 0f;
         _builtLane = ovalLane;
-        _insideLaneLine = _outsideLaneLine = _idealLaneLine = null;
+        _insideLaneLine = _outsideLaneLine = _idealLaneLine = _middleLaneLine = null;
         if (_mainSamples == null || _mainSamples.Count == 0 || track == null || track.track == null || _anchors == null)
         {
             _lateralProfile = null;
@@ -2196,17 +2291,26 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         if (laneCar)
         {
             LaneFollowing = true;
-            _laneSwapTrainedInUse = TrainedLineInUse;
-            if (ovalLane != Draftmaster.Tracks.OvalLanes.Lane.Ideal) TrainedLineInUse = false;
             _insideLaneLine = _laneBuildInside;
             _outsideLaneLine = _laneBuildOutside;
+            _middleLaneLine = new float[n];
+            for (int i = 0; i < n; i++) _middleLaneLine[i] = Draftmaster.Tracks.OvalLanes.MiddleOf(_insideLaneLine[i], _outsideLaneLine[i]);
+            _cornerMask = CornerMaskFor();
             double towardInside = 0.0;
             for (int i = 0; i < n; i++) towardInside += _insideLaneLine[i] - _outsideLaneLine[i];
             _laneInsideSide = towardInside < 0.0 ? -1f : 1f;
             _idealLaneLine = (float[])_lateralProfile.Clone();
-            var lane = ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Outside ? _outsideLaneLine
-                     : ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Inside ? _insideLaneLine
-                     : _idealLaneLine;
+            // The single-file line kept between the Inside and Outside lanes (idealWithinLanes): off a turn it runs
+            // the Outside line itself, so a car alone and a car on the Outside lane are one line, not two a car's
+            // width apart, and it never runs nearer the wall than the Outside lane does.
+            if (ovalLanes && idealWithinLanes)
+            {
+                _idealLaneLine = IdealWithinLanes(_idealLaneLine);
+                TrainedLineInUse = false;
+            }
+            _laneSwapTrainedInUse = TrainedLineInUse;
+            if (ovalLane != Draftmaster.Tracks.OvalLanes.Lane.Ideal) TrainedLineInUse = false;
+            var lane = LaneLine(ovalLane) ?? _idealLaneLine;
             for (int i = 0; i < n; i++)
             {
                 float w = _mainSamples[i].width;
@@ -2229,6 +2333,90 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             _laneSwapPack = TrackConditions.AiPackRacing;
         }
     }
+
+    [Tooltip("Oval lane cars (not plate packs): the single-file ideal is solved between the Inside and Outside lanes rather than across the whole road, so down a straight it is the Outside line itself (one line, not two a car's width apart) and it never runs nearer the wall than the Outside lane. Off = the ideal uses the whole road, as before 2026-11-28.")]
+    public bool idealWithinLanes = true;
+
+    // The ideal kept between the Inside and Outside lanes: the minimum-curvature line inside that band, from `start`
+    // (the ideal as laid on the whole road, clamped into it), rounded off and turned one way only as OptimisedIdeal's
+    // is. Solved once per track shape and shared: every lane car lays the same lanes.
+    static readonly Dictionary<TrackInfoV2, (int n, float length, long stamp, float[] ideal)> s_laneBandIdeal = new();
+
+    float[] IdealWithinLanes(float[] start)
+    {
+        int n = _mainSamples.Count;
+        var info = track.track;
+        if (s_laneBandIdeal.TryGetValue(info, out var hit) && hit.n == n && Mathf.Approximately(hit.length, _mainLength)
+            && hit.stamp == info.RacingLineStamp)
+            return (float[])hit.ideal.Clone();
+        int m = loop && n > 3 && (_mainSamples[n - 1].position - _mainSamples[0].position).sqrMagnitude < 0.25f ? n - 1 : n;
+        var centre = new Vector2[m];
+        var right = new Vector2[m];
+        var lo = new float[m];
+        var hi = new float[m];
+        var seed = new float[m];
+        for (int i = 0; i < m; i++)
+        {
+            var s = _mainSamples[i];
+            centre[i] = s.position;
+            right[i] = new Vector2(s.tangent.y, -s.tangent.x).normalized;
+            lo[i] = Mathf.Min(_insideLaneLine[i], _outsideLaneLine[i]);
+            hi[i] = Mathf.Max(_insideLaneLine[i], _outsideLaneLine[i]);
+            seed[i] = Mathf.Clamp(start[i], lo[i], hi[i]);
+        }
+        var solved = Draftmaster.Sim.MinCurvatureLine.Solve(centre, right, lo, hi, seed, loop);
+        solved = RoundOff(solved, OvalLineRoundingPasses);
+        // No snapping onto a lane where the line runs just off one (Texas's trioval: ~1 m under the Outside lane for
+        // 100 m at a time). Tried 2026-11-28: it put bends against the lap where the snap starts and stops, the speed
+        // plan braked for them, and the planned lap went 28.9 -> 29.3-38.4 s. Lines that close are one line to the
+        // lane logic anyway (OvalTrain.LineClearance).
+        solved = TurnOneWayOnly(centre, right, solved, lo, hi, loop);
+        var ideal = new float[n];
+        for (int i = 0; i < n; i++) ideal[i] = solved[i < m ? i : 0];
+        s_laneBandIdeal[info] = (n, _mainLength, info.RacingLineStamp, ideal);
+        return (float[])ideal.Clone();
+
+        // Each point eased toward the middle of its neighbours' chord, in world space, kept in the band.
+        float[] RoundOff(float[] line, int passes)
+        {
+            for (int pass = 0; pass < passes; pass++)
+            {
+                var nxt = (float[])line.Clone();
+                for (int i = 0; i < m; i++)
+                {
+                    int a = i > 0 ? i - 1 : (loop ? m - 1 : 0), b = i < m - 1 ? i + 1 : (loop ? 0 : m - 1);
+                    if (a == i || b == i) continue;
+                    Vector2 pa = centre[a] + right[a] * line[a], pb = centre[b] + right[b] * line[b];
+                    float target = Vector2.Dot(0.5f * (pa + pb) - centre[i], right[i]);
+                    nxt[i] = Mathf.Clamp(Mathf.Lerp(line[i], target, 0.5f), lo[i], hi[i]);
+                }
+                line = nxt;
+            }
+            return line;
+        }
+    }
+
+    // The band ideal is solved once per track shape; a sweep that changes how it is solved clears it.
+    public static void ClearLaneBandIdeals() => s_laneBandIdeal.Clear();
+
+    static readonly Dictionary<TrackInfoV2, (int n, float length, float[] mask)> s_cornerMasks = new();
+
+    float[] CornerMaskFor()
+    {
+        int n = _mainSamples.Count;
+        var info = track.track;
+        if (s_cornerMasks.TryGetValue(info, out var hit) && hit.n == n && Mathf.Approximately(hit.length, _mainLength))
+            return hit.mask;
+        var distance = new float[n];
+        var tangent = new Vector2[n];
+        for (int i = 0; i < n; i++) { distance[i] = _mainSamples[i].distance; tangent[i] = _mainSamples[i].tangent; }
+        var mask = Draftmaster.Tracks.OvalLanes.CornerMask(distance, tangent, loop ? _mainLength : 0f);
+        s_cornerMasks[info] = (n, _mainLength, mask);
+        return mask;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetLaneBandCaches() { s_laneBandIdeal.Clear(); s_cornerMasks.Clear(); }
 
     // The minimum-curvature line through the road (less RoadEdgeMargin) for this track, solved once and shared by
     // every car on it: it depends only on the geometry, and each car's own lineFactor is blended on afterwards.

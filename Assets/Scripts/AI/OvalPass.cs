@@ -105,6 +105,47 @@ public static class OvalPass
         return found;
     }
 
+    // One car level with another (FindAlongside): where it is across the track, and the lane it holds or is moving to
+    // (None for a car with no lane, such as a free-driven human car).
+    public struct Beside
+    {
+        public float lateral;
+        public OvalLanes.Lane lane;
+        public float along;   // centre to centre along the track, + ahead
+    }
+
+    // Every car level with `self` - centre to centre within `window` metres along the track, on the main track - up to
+    // `max` of them, nearest first, into `into` (cleared first). How many abreast the field is here.
+    public static int FindAlongside(SplineDriver self, float window, System.Collections.Generic.List<Beside> into, int max)
+    {
+        into.Clear();
+        if (self == null || self.TrackLength <= 0f) return 0;
+        float len = self.TrackLength;
+        float myD = self.CentreDistanceOnTrack;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
+            float along = Along(d.CentreDistanceOnTrack - myD, len);
+            if (Mathf.Abs(along) >= window) continue;
+            into.Add(new Beside { lateral = d.CarLateral, lane = d.LaneFollowing ? d.ovalLane : OvalLanes.Lane.None, along = along });
+        }
+        var obstacles = RaceObstacles.All;
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            var p = obstacles[i];
+            if (p == null || p.ObstacleTrack != self.track) continue;
+            float along = Along(p.TrackDistance - myD, len);
+            if (Mathf.Abs(along) >= window) continue;
+            into.Add(new Beside { lateral = p.TrackLateral, lane = OvalLanes.Lane.None, along = along });
+        }
+        into.Sort((a, b) => Mathf.Abs(a.along).CompareTo(Mathf.Abs(b.along)));
+        if (into.Count > max) into.RemoveRange(max, into.Count - max);
+        return into.Count;
+    }
+
     // A signed gap along the lap wrapped into (-len / 2, len / 2]: + ahead, - behind.
     static float Along(float g, float len)
     {

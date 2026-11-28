@@ -582,6 +582,42 @@ Sims: `OvalPassingTests` start / launch / trioval cases and `FormationLapSimTest
 as before; Martinsville (a safety car x pit-exit graze), Chicago (pit-exit merge, 28 -> 11 contacts) and Darlington
 (6.5 m stagger at the green) fail the same on the commit before. Not play-tested.
 
+## Three lines in the turns, one to three down the straights (2026-11-28)
+
+The live rule on every oval that races in lanes (not plate packs: Daytona / Talladega keep `AIRacingBehaviour`'s pack
+grooves, untouched). It replaces "single file on the ideal, side by side inside / outside" above.
+
+- **In a turn** each car holds one of three lines: `Inside`, `Middle` (new, `OvalLanes.Lane.Middle`: halfway between
+  the other two, `OvalLanes.MiddleOf`) or `Outside`, or the ideal if it is alone. A turn is
+  `OvalLanes.CornerMask` (curvature averaged over ±120 m at least 60% of the lap's sharpest, the same reading as
+  `FrontStretchWeight`, so Texas's trioval kinks count as straight). `SplineDriver.InCornerAt` reads it.
+- **Off the turn** a car with nobody level with it folds back onto the ideal. The ideal for a lane car is now solved
+  *between* the Inside and Outside lanes (`SplineDriver.idealWithinLanes`, `IdealWithinLanes`), so down a straight it
+  **is** the Outside line, never a car's width off it and never nearer the wall than the Outside lane. Its speed plan
+  laps Texas in 28.85 s against 29.22 s for the old whole-road ideal. Snapping it onto a lane wherever it runs just off
+  one was tried and dropped: the snap's ends bent the line against the lap and the plan went to 29.3-38.4 s. Lines
+  within `OvalTrain.LineClearance` (2.4 m) are one line to the train and lane-change checks anyway.
+- **Two level** (`OvalPass.FindAlongside`, the same 6.5 / 9 m windows): Inside + Outside. **Three level**: Inside /
+  Middle / Outside. Cars are ranked by how far toward the infield they are, so moves never cross. A move is made at
+  once (a split, never turned back) when staying put is a risk: on the ideal, a car beside us in our lane, or one
+  within `OvalTrain.LineClearance` of our line. Otherwise (Middle + a side lane, say) it is a tidy-up, made off the
+  turn when the lane has room.
+- **Very close, not yet level**: a car on the ideal with a car within `convergeCloseMetres` (14 m) in a side lane that
+  the ideal runs into within `convergeLookMetres` (120 m) takes the side lane on the other side now - turning in off a
+  straight, the ideal leaves the Outside line for the apex across the nose of a car just behind on the Inside. On a
+  straight that move costs nothing (ideal = Outside). The same check stops a car folding back onto the ideal there.
+  A car behind whose line meets ours still lifts in the train (`OvalTrain.LinesMeet`).
+- **Lane spacing**: `OvalLanes.Spec.threeWide` (default on) keeps the Inside and Outside lanes at least two
+  `laneSpacing`s (6.4 m) apart before the spread, so a Middle lane fits 3.2 m+ off each. `frontStretchOutsideEdgeRelief`
+  is 0 now: single file runs the Outside line down the front stretch, so it keeps the full 1.8 m off the edge there.
+- The overlay draws the Middle lane in amber between the cyan Inside and magenta Outside.
+
+Texas numbers (lane probe, 2026-11-28): Inside-Outside at least 7.0 m apart; Outside at least 1.80 m off the edge;
+on the back straight the ideal is on the Outside line to within 0.2 m from 1180 m to 1420 m (before: ideal 1.4 m off
+the edge, 1.6 m from the Outside lane - the 2026-11-28 live wreck at 1182 m was a car moving Inside -> Outside into a
+car moving Outside -> Ideal). Stretches with the ideal 0.15-2.0 m off a side lane: 1293 m -> 790 m.
+Sims (2026-11-28, 17 Texas lane/passing/audit tests all pass): 44-car green deep in the trioval 7 -> 0 contacts (the ideal turning in across a car just behind on the Inside, fixed by the close-car check); two-wide pack at the green 1 -> 0; `SingleFileRunsTheIdeal_SideBySideSplitsInsideAndOutside`, failing since early November, now passes (0 contacts, 0 train emergencies, splits 100%). Ideal-lane lap for the quickest driver 30.58 -> 30.86 s; closest to the outside wall 1.44 -> 2.56 m (`OvalLaneTests.IdealWithinLanesLapTimeAtTexas`, Explicit). No sim yet puts three cars abreast on purpose. Not play-tested.
+
 ## Not done yet
 
 - **Live races not yet play-tested.** The director has only been run in the sim.
