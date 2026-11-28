@@ -66,6 +66,25 @@ public class TrackBuilder : MonoBehaviour
     public bool BoxesFromEntryLine => pitBoxFirstOffset >= 0f && track != null;
     public float PitBoxLaneTo(float pitLen) => Mathf.Clamp(pitLen - Mathf.Max(0f, pitBoxLaneEndOffset), 0f, pitLen);
 
+    [Tooltip("Where the pit speed limit starts when the track authors no pit entry line: this many metres before the first pit box.")]
+    public float pitSpeedLineLeadMetres = 40f;
+    // Distance down the pit lane (m) where the speed limit starts: the authored pit entry line, else
+    // pitSpeedLineLeadMetres short of the first box. Not the start of the lane - that peels off the track in the
+    // turn (Texas: lap 2055 m, 181 m before the first box), and a limit there had the player's car, run onto the
+    // apron by accident, cut from race speed to the limit in a step, and every AI car braking for pit road in the
+    // turn (Josh, 2026-11-28).
+    public float PitSpeedLineDistance
+    {
+        get
+        {
+            if (track == null) return 0f;
+            float exit = track.PitExitLineDistance;
+            if (track.pitEntryLineDistance > 0.01f) return track.PitEntryLineDistance;
+            if (!HasPitBoxLane) return 0f;
+            return Mathf.Clamp(PitBoxLaneFrom(track.PitLaneLength) - Mathf.Max(0f, pitSpeedLineLeadMetres), 0f, exit);
+        }
+    }
+
     // How many boxes the strip is cut into. One answer for the painted lines, the gizmo and anything else
     // that needs it before GridSpawner has run and published the real layout through PitLane.Configure.
     public int ResolvePitBoxCount()
@@ -395,6 +414,7 @@ public class TrackBuilder : MonoBehaviour
         _pitMesh = BuildRibbonMesh(pitSamples, false, $"Pit_{track.name}",
                                    PixelArt.UvScale(mr.sharedMaterial));
         mf.sharedMesh = _pitMesh;
+        BuildPitSpeedLines(pitSamples);
 
         // Second lane on the box side (PitBoxSide): the grey strip the pit boxes sit on. Shares its inner
         // edge with the pit ribbon so the two read as one paved surface. Its span is trimmed by the
@@ -485,6 +505,73 @@ public class TrackBuilder : MonoBehaviour
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterial = pitBoxLineMaterial != null ? pitBoxLineMaterial : BuildBoxLineMaterial();
+        mr.sortingOrder = pitBoxLineSortingOrder;
+    }
+
+    [Header("Pit Speed Lines")]
+    [Tooltip("Paint the pit entry line (where the speed limit starts, PitSpeedLineDistance) and the pit exit line (where it ends) across pit road.")]
+    public bool buildPitSpeedLines = true;
+    public Color pitSpeedLineColor = new Color(1f, 0.82f, 0.1f, 1f);
+    [Tooltip("Width (m, along the lane) of the painted pit entry and exit lines.")]
+    public float pitSpeedLineWidth = 0.6f;
+
+    // The two yellow lines across pit road: the entry line with its paint just past the speed line (cross it and the
+    // limit is on), the exit line with its paint just short of the exit line (cross it and you are free). Kerb to
+    // kerb across the driving lane and the box strip. Same sprite-queue quads as the box lines.
+    void BuildPitSpeedLines(List<Sample> pitSamples)
+    {
+        if (!buildPitSpeedLines || pitSpeedLineWidth <= 0f || pitSamples == null || pitSamples.Count < 2 || track == null) return;
+        float pitLen = pitSamples[pitSamples.Count - 1].distance;
+        float w = pitSpeedLineWidth;
+        float entry = Mathf.Clamp(PitSpeedLineDistance, 0f, Mathf.Max(0f, pitLen - w));
+        float exit = Mathf.Clamp(track.PitExitLineDistance, w, pitLen);   // unauthored: the end of the lane
+
+        var verts = new List<Vector3>(8);
+        var uvs = new List<Vector2>(8);
+        var tris = new List<int>(12);
+        var colors = new List<Color>(8);
+        void Line(float from, float to)
+        {
+            float at = (from + to) * 0.5f;
+            var s = SamplePitAt(at, pitSamples);
+            float half = s.width * 0.5f;
+            float lo = -half, hi = half;
+            // Across the box strip too, but only where the strip is: short of the first box or past the last it is grass.
+            if (HasPitBoxLane && at >= PitBoxLaneFrom(pitLen) && at <= PitBoxLaneTo(pitLen))
+            {
+                lo = Mathf.Min(lo, PitBoxLaneOuterLateral);
+                hi = Mathf.Max(hi, PitBoxLaneOuterLateral);
+            }
+            Vector3 right = new Vector3(s.normal.x, s.normal.y, 0f);
+            Vector3 along = new Vector3(s.tangent.x, s.tangent.y, 0f) * ((to - from) * 0.5f);
+            Vector3 c = new Vector3(s.position.x, s.position.y, 0f);
+            int v = verts.Count;
+            verts.Add(c + right * lo - along);
+            verts.Add(c + right * hi - along);
+            verts.Add(c + right * lo + along);
+            verts.Add(c + right * hi + along);
+            uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(1f, 0f)); uvs.Add(new Vector2(0f, 1f)); uvs.Add(new Vector2(1f, 1f));
+            for (int k = 0; k < 4; k++) colors.Add(pitSpeedLineColor);
+            tris.Add(v + 0); tris.Add(v + 2); tris.Add(v + 3);
+            tris.Add(v + 0); tris.Add(v + 3); tris.Add(v + 1);
+        }
+        Line(entry, entry + w);
+        Line(exit - w, exit);
+
+        var mesh = new Mesh { name = $"PitSpeedLines_{track.name}" };
+        mesh.SetVertices(verts);
+        mesh.SetTriangles(tris, 0);
+        mesh.SetUVs(0, uvs);
+        mesh.SetColors(colors);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        var go = new GameObject("PitSpeedLines");
+        go.transform.SetParent(_pitChild.transform, false);
+        go.transform.localPosition = new Vector3(0f, 0f, -0.02f);   // just in front of the pit tarmac
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = BuildBoxLineMaterial();
         mr.sortingOrder = pitBoxLineSortingOrder;
     }
 

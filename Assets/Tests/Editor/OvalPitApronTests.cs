@@ -240,8 +240,10 @@ public class OvalPitApronTests
         m?.Invoke(target, null);
     }
 
-    // Pit road's speed plan: the pit limit up to the exit line, then as fast as the lane's own bends allow on level
-    // ground - not the limit all the way to the end of the lane, and never more than a flat bend holds.
+    // Pit road's speed plan: the pit limit from the pit speed line (TrackBuilder.PitSpeedLineDistance - not the start
+    // of the lane, 2026-11-28) to the exit line, then as fast as the lane's own bends allow on level ground - not the
+    // limit all the way to the end of the lane, and never more than a flat bend holds. Short of the speed line it
+    // comes down to the limit no harder than SplineDriver.pitEntryDecelMps2.
     [Test]
     public void PitRoadPlan_HoldsTheLimitToTheExitLine_ThenRunsAtLevelGroundGrip()
     {
@@ -263,19 +265,28 @@ public class OvalPitApronTests
             float pitLen = (float)splineType.GetProperty("PitLength").GetValue(spline);
             float exitLine = (float)info.GetType().GetProperty("PitExitLineDistance").GetValue(info);
             float limit = (int)info.GetType().GetField("pitSpeedLimit").GetValue(info);
+            float speedLine = (float)trackType.GetProperty("PitSpeedLineDistance").GetValue(track);
+            float entryDecel = (float)splineType.GetField("pitEntryDecelMps2").GetValue(spline);
             Assert.Greater(pitLen, 0f);
+            Assert.Greater(speedLine, 0f, "The pit speed line is still at the start of the lane.");
 
-            float maxBefore = 0f, maxAfter = 0f;
-            var sb = new StringBuilder($"[PitApron] Daytona pit plan: lane {pitLen:0} m, exit line {exitLine:0}, limit {limit}");
+            float maxBefore = 0f, maxBeforeAt = -1f, maxAfter = 0f, hardest = 0f, prevV = -1f;
+            var sb = new StringBuilder($"[PitApron] Daytona pit plan: lane {pitLen:0} m, speed line {speedLine:0}, exit line {exitLine:0}, limit {limit}");
             for (float d = 0f; d <= pitLen; d += 5f)
             {
                 float v = (float)plan.Invoke(spline, new object[] { d });
-                if (d < exitLine - 1f) maxBefore = Mathf.Max(maxBefore, v);
+                // A plan sample (~5 m) clear of both lines: right on them the plan interpolates to the sample beyond.
+                if (d >= speedLine + 5f && d < exitLine - 5f && v > maxBefore) { maxBefore = v; maxBeforeAt = d; }
                 else if (d > exitLine + 1f) maxAfter = Mathf.Max(maxAfter, v);
+                // Braking into the speed line (m/s² over this 5 m step).
+                if (d <= speedLine && prevV > v)
+                    hardest = Mathf.Max(hardest, ((prevV / 2.237f) * (prevV / 2.237f) - (v / 2.237f) * (v / 2.237f)) / (2f * 5f));
+                prevV = v;
                 if (((int)d) % 50 == 0) sb.Append($"\n  {d,6:0} {v,5:0} mph");
             }
             Debug.Log(sb.ToString());
-            Assert.LessOrEqual(maxBefore, limit + 0.01f, "Over the pit limit before the exit line.");
+            Assert.LessOrEqual(maxBefore, limit + 0.01f, $"Over the pit limit between the speed line and the exit line, at {maxBeforeAt:0} m.\n" + sb);
+            Assert.LessOrEqual(hardest, entryDecel + 0.5f, $"Braking into the speed line at {hardest:0.0} m/s², over the pit-entry rate.\n" + sb);
             if (pitLen - exitLine > 60f)
                 Assert.Greater(maxAfter, limit + 10f, "Past the exit line the car still crawls at the pit limit.\n" + sb);
         }
@@ -452,7 +463,10 @@ public class OvalPitApronTests
             Assert.Greater(approachTopMps * 2.237f, 120f, "The car was not at speed when the pit-road braking began.");
             Assert.That(-latAtBraking, Is.GreaterThan(half + 0.5f),
                 $"Braking for pit road began at lateral {latAtBraking:0.0} m - still on the racing surface (inside edge -{half}).\n{log}");
-            Assert.That(mphAtCommit, Is.LessThan(pitLimitMph + 15f), $"Came onto pit road at {mphAtCommit:0} mph.");
+            // Onto pit road no faster than the lane's own plan has there - the limit itself starts at the pit speed
+            // line further down (2026-11-28), and the plan brings the car down to it gently by then.
+            float planAtEntry = (float)spline.GetType().GetMethod("PitSpeedPlanAt").Invoke(spline, new object[] { 0f });
+            Assert.That(mphAtCommit, Is.LessThan(planAtEntry + 15f), $"Came onto pit road at {mphAtCommit:0} mph (plan {planAtEntry:0}).");
             Assert.AreEqual(-1f, side, "Daytona runs anticlockwise: the infield is on the left.");
             Assert.That(backStraight > 3700f || (backStraight >= 0f && backStraight < 200f), $"back straight found at {backStraight:0}");
             Assert.GreaterOrEqual(exitMain, 0f, "The car never left pit road.");

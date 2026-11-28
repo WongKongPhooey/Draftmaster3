@@ -112,6 +112,7 @@ public static class OvalPass
         public float lateral;
         public OvalLanes.Lane lane;
         public float along;   // centre to centre along the track, + ahead
+        public SplineDriver car;   // the car itself; null for an obstacle (a parked wreck)
     }
 
     // Every car level with `self` - centre to centre within `window` metres along the track, on the main track - up to
@@ -130,7 +131,7 @@ public static class OvalPass
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             float along = Along(d.CentreDistanceOnTrack - myD, len);
             if (Mathf.Abs(along) >= window) continue;
-            into.Add(new Beside { lateral = d.CarLateral, lane = d.LaneFollowing ? d.ovalLane : OvalLanes.Lane.None, along = along });
+            into.Add(new Beside { lateral = d.CarLateral, lane = d.LaneFollowing ? d.ovalLane : OvalLanes.Lane.None, along = along, car = d });
         }
         var obstacles = RaceObstacles.All;
         for (int i = 0; i < obstacles.Count; i++)

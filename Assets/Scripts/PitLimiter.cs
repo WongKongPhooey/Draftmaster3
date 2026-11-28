@@ -39,6 +39,7 @@ public class PitLimiter : MonoBehaviour
     // --- Live state, read by the HUD.
     public bool Armed { get; private set; }              // limiter engaged, cap applied
     public bool InPitZone { get; private set; }          // on the pit lane, before the exit line
+    public bool InSpeedZone { get; private set; }        // past the pit speed line, before the exit line: the limit applies
     public bool Speeding { get; private set; }           // in the zone, limiter off, over the limit
     public float LimitMph { get; private set; }          // limit in force
     public float MetresToExitLine { get; private set; }  // + = still short of the line
@@ -46,7 +47,7 @@ public class PitLimiter : MonoBehaviour
 
     bool _wasSpeeding;
     bool _togglePrev;
-    bool _wasInZone;
+    bool _wasInZone, _wasInSpeedZone;
 
     void Awake()
     {
@@ -66,7 +67,7 @@ public class PitLimiter : MonoBehaviour
 
     void Update()
     {
-        if (driverCanToggle && InPitZone) PollToggle();
+        if (driverCanToggle && InSpeedZone) PollToggle();
     }
 
     void FixedUpdate()
@@ -81,20 +82,25 @@ public class PitLimiter : MonoBehaviour
 
         bool onPit = track.IsOnPitSurface(transform.position);
         float exitLine = track.track.PitExitLineDistance;
+        float speedLine = track.PitSpeedLineDistance;
         float pitDistance = onPit ? track.NearestPitDistance(transform.position) : 0f;
         MetresToExitLine = onPit ? exitLine - pitDistance : 0f;
 
         // Hysteresis: leaving the zone needs only to cross the line, but coming back needs a clear margin,
         // so a car sitting on the line doesn't strobe the limiter on and off.
         InPitZone = onPit && (_wasInZone ? pitDistance < exitLine : pitDistance < exitLine - reArmMargin);
+        // The limit itself starts at the pit speed line (TrackBuilder.PitSpeedLineDistance), not where the lane
+        // leaves the track: running onto the apron by the pit entry is not pitting. Once armed it holds to the exit.
+        InSpeedZone = InPitZone && (Armed || pitDistance >= speedLine);
 
-        if (InPitZone && !_wasInZone && autoEngage) Armed = true;
-        if (!InPitZone) Armed = false;
+        if (InSpeedZone && !_wasInSpeedZone && autoEngage) Armed = true;
+        if (!InSpeedZone) Armed = false;
         _wasInZone = InPitZone;
+        _wasInSpeedZone = InSpeedZone;
 
         car.pitLimiterMps = Armed ? LimitMph / 2.237f : Mathf.Infinity;
 
-        Speeding = InPitZone && !Armed && car.SpeedMph > LimitMph + violationToleranceMph;
+        Speeding = InSpeedZone && !Armed && car.SpeedMph > LimitMph + violationToleranceMph;
         if (Speeding && !_wasSpeeding) Violations++;
         _wasSpeeding = Speeding;
     }
@@ -102,7 +108,7 @@ public class PitLimiter : MonoBehaviour
     // Engage/disengage by hand. Public so a HUD button or a tutorial beat can drive it too.
     public void SetArmed(bool armed)
     {
-        Armed = armed && InPitZone;
+        Armed = armed && InSpeedZone;
         if (car != null) car.pitLimiterMps = Armed ? LimitMph / 2.237f : Mathf.Infinity;
     }
 
@@ -110,8 +116,10 @@ public class PitLimiter : MonoBehaviour
     {
         Armed = false;
         InPitZone = false;
+        InSpeedZone = false;
         Speeding = false;
         _wasInZone = false;
+        _wasInSpeedZone = false;
         if (car != null) car.pitLimiterMps = Mathf.Infinity;
     }
 

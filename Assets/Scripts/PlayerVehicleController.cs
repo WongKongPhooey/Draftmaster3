@@ -121,6 +121,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     [Header("Tyre Model")]
     [Tooltip("Cornering stiffness per unit vertical load (1/rad). How sharply slip angle builds lateral force. ~10-14 typical. Higher = sharper turn-in, twitchier.")]
     public float corneringStiffness = 11f;
+    // The human's own cornering stiffness while the AI drives this car (AIHandover lends it the AI's); -1 when not lent.
+    [System.NonSerialized] public float humanCorneringStiffness = -1f;
     [Tooltip("Static handling balance. + = more understeer (rear grippier than front, safe/stable). - = oversteer (loose). 0 = neutral.")]
     [Range(-0.3f, 0.3f)] public float understeerBias = 0.05f;
     [Tooltip("Yaw-rate damping (1/s). Resists spinning — settles snap spins and tames brake-induced rotation. Higher = more stable/heavier feel. Too high and the car won't rotate (feels like understeer). 0 = none.")]
@@ -453,6 +455,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // FormationDirector / PaceLapAssist / NetworkedCarBindings all assign that one outright, so sharing it
     // would let a pace-lap release lift the pit limiter (or vice versa). The tighter of the two always wins.
     [HideInInspector] public float pitLimiterMps = Mathf.Infinity;
+    [Tooltip("How hard (m/s²) the pit limiter slows a car that reaches the pit speed line over the limit - firm braking, not a wall.")]
+    public float pitLimiterBrakeMps2 = 9f;
     // Forward-speed ceiling actually applied this step. Infinity = free.
     public float SpeedCapMps => Mathf.Min(speedGovernorMps, pitLimiterMps);
     float _inSteer, _inThrottle, _inBrake;        // last externally-supplied inputs
@@ -1029,8 +1033,11 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             else if (_vx < 0f) _vx = Mathf.Min(0f, _vx + resist);
             _vx = Mathf.Clamp(_vx, -topMps, topMps);
             if (reversing) _vx = Mathf.Max(_vx, -reverseMaxSpeed); // cap input-driven reverse, not spin momentum
-            float cap = SpeedCapMps;                               // formation/caution pace cap + pit limiter
-            if (_vx > cap) _vx = cap;                              // forward only — reverse and slides untouched
+            // Formation/caution pace cap: held at once. Forward only — reverse and slides untouched.
+            if (_vx > speedGovernorMps) _vx = speedGovernorMps;
+            // Pit limiter: brakes the car down to the limit at pitLimiterBrakeMps2, not to it in one step (crossing
+            // the pit speed line hot cut 180 mph to 45 in a frame - Josh, 2026-11-28).
+            if (_vx > pitLimiterMps) _vx = Mathf.Max(pitLimiterMps, _vx - Mathf.Max(0.1f, pitLimiterBrakeMps2) * h);
 
             // Integrate heading by yaw rate.
             _headingDeg += _r * Mathf.Rad2Deg * h;

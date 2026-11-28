@@ -100,7 +100,7 @@ public class SpeedometerUI : MonoBehaviour
         if (_limiter == null || _limiter.gameObject != target.gameObject)
             _limiter = target.GetComponent<PitLimiter>();
 
-        if (_limiter == null || !_limiter.InPitZone) { limiterText.text = ""; return; }
+        if (_limiter == null || !_limiter.InSpeedZone) { limiterText.text = ""; return; }
 
         if (_limiter.Speeding)
         {

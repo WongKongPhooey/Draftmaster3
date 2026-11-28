@@ -639,6 +639,13 @@ public class TrackEnvironmentBuilder : MonoBehaviour
                 float band = endAbs - startAbs;
                 startAbs = track.track.startFinishDistance;
                 endAbs = startAbs + (band > 0.01f ? band : 1f);
+                // Edge to edge of the road where the line is, not the widest road on the lap (Texas's trioval is
+                // 29.5 m somewhere; a line that long ran through the wall and out over the grass).
+                if (strip.anchor == TrackEnvironment.LateralAnchor.Centerline && strip.useSpline == TrackEnvironment.SplineRef.Main)
+                {
+                    float roadWidth = track.SampleAt(startAbs, lookup).width;
+                    if (roadWidth > 0.5f && roadWidth < strip.width) strip.width = roadWidth;
+                }
             }
             // The pit exit line lands on the pit spline at the limiter's release distance. Anchored at its END
             // so the whole painted band sits BEFORE the release point — cross the paint, you're free.
@@ -656,7 +663,7 @@ public class TrackEnvironmentBuilder : MonoBehaviour
             {
                 float band = endAbs - startAbs;
                 if (band < 0.01f) band = 1f;
-                startAbs = track.track.PitEntryLineDistance;
+                startAbs = track.PitSpeedLineDistance;   // where the limit really starts (the authored entry line if any)
                 endAbs = startAbs + band;
             }
 

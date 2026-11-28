@@ -49,8 +49,26 @@ public static class AIHandover
         pvc.externalInput = true;
         pvc.enableWheelspin = false;           // AI parity with GridSpawner-built cars
         pvc.damageImpairsHandling = false;
+        // And the AI's tyres: the steering's slide handling is tuned for GridSpawner.aiCorneringStiffness (15). On the
+        // human's 11 the car ran 8-10 deg of slip mid-turn, past the 7 deg where the AI countersteers, and the Auto car
+        // sawed at the wheel through Texas's Turn 3 about once a second while every AI car ran smooth (Josh,
+        // 2026-11-28; lane-car trace: line error 1.12 m on 11, 0.54 m on 15). The human's own value comes back in ToHuman.
+        float aiStiffness = AICorneringStiffness();
+        if (aiStiffness > 0f)
+        {
+            if (pvc.humanCorneringStiffness < 0f) pvc.humanCorneringStiffness = pvc.corneringStiffness;
+            pvc.corneringStiffness = aiStiffness;
+        }
         pvc.enabled = true;                    // OnEnable sees an enabled SplineDriver → not an obstacle
         return true;
+    }
+
+    // The tyre stiffness the field's AI cars run (GridSpawner.aiCorneringStiffness; 15, its default, with no spawner); 0 when
+    // the spawner leaves the component's own value.
+    static float AICorneringStiffness()
+    {
+        var spawner = Object.FindFirstObjectByType<GridSpawner>();
+        return spawner != null ? spawner.aiCorneringStiffness : 15f;
     }
 
     // The human takes the car: brains off, inputs live, obstacle registration on so the rest of the field brakes
@@ -86,6 +104,11 @@ public static class AIHandover
         pvc.externalInput = false;
         pvc.enableWheelspin = true;
         pvc.damageImpairsHandling = true;
+        if (pvc.humanCorneringStiffness >= 0f)   // the human's own tyres back (ToAI lent it the AI's)
+        {
+            pvc.corneringStiffness = pvc.humanCorneringStiffness;
+            pvc.humanCorneringStiffness = -1f;
+        }
         pvc.enabled = false;
         pvc.enabled = true;                    // OnEnable sees the spline disabled → registers as an obstacle
         pvc.SeedPose(pos, heading, mph / 2.237f);

@@ -224,15 +224,17 @@ public class DriveModeController : MonoBehaviour
             _laneSelect.Reset(brain.NearestPlayerLane(), steer);
         }
         else if (!PadInput.ModalOpen) _laneSelect.Update(steer);
-        // Lined up two-wide for a restart: the pick follows the column - inside column the inside lane, outside column
-        // the middle - once per restart, so the car is not sent back out wide once it is up to speed. The player can
-        // still move it after. Lane-AI ovals say so through the start lanes; pack ovals (Daytona) and road courses only
-        // through the formation's column, which is read while the caution lasts. On a road course the columns are the
-        // left and right lines, so the lane is the column's side.
+        // Lined up two-wide for the start or a restart: the pick follows the column - inside column the inside lane,
+        // outside column the lane it lines up on (the middle where that is the ideal, else the outside) - once per
+        // start, so the car is not sent back out wide once it is up to speed. The player can still move it after.
+        // Lane-AI ovals say so through the start lanes; pack ovals (Daytona) and road courses only through the
+        // formation's column, read on the grid, the pace lap and while a caution lasts. On a road course the columns
+        // are the left and right lines, so the lane is the column's side.
         var spline = playerCar.GetComponent<SplineDriver>();
-        int startSide = spline != null && spline.RestartStartLanes ? spline.StartLaneSide : 0;
+        bool lining = RaceStart.IsPreGrid || RaceStart.IsFormation;
+        int startSide = spline != null && (spline.RestartStartLanes || lining) ? spline.StartLaneSide : 0;
         bool startOval = true;
-        if (startSide == 0 && RaceStart.IsCaution)
+        if (startSide == 0 && (RaceStart.IsCaution || lining))
         {
             var formation = playerCar.GetComponent<FormationController>();
             if (formation != null && formation.enabled)
@@ -249,14 +251,16 @@ public class DriveModeController : MonoBehaviour
             {
                 float infield = spline.LaneInsideSide != 0f ? spline.LaneInsideSide : spline.InfieldSide;
                 int inside = infield < 0f ? -1 : 1;
-                lane = startSide < 0 ? inside : 0;
+                var high = spline != null ? spline.StartHighLane : Draftmaster.Tracks.OvalLanes.Lane.Middle;
+                bool highIsIdeal = high == Draftmaster.Tracks.OvalLanes.Lane.Ideal || high == Draftmaster.Tracks.OvalLanes.Lane.Middle;
+                lane = startSide < 0 ? inside : highIsIdeal ? 0 : -inside;
             }
             _laneSelect.Reset(lane, steer);
         }
-        // Held through the caution (a step out of the columns - making way, settling - is not a new restart), and
-        // cleared once the restart is over, so the next one sets the lane again.
+        // Held through the pace lap or caution (a step out of the columns - making way, settling - is not a new start),
+        // and cleared once the start is over, so the next one sets the lane again.
         if (startSide != 0) _restartLaneSide = startSide;
-        else if (!RaceStart.IsCaution) _restartLaneSide = 0;
+        else if (!RaceStart.IsCaution && !lining) _restartLaneSide = 0;
         brain.playerLane = _laneSelect.Lane;
     }
 

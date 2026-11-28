@@ -183,6 +183,11 @@ public class LapTimingManager : MonoBehaviour
                 float dist = (e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f)
                     ? e.spline.DistanceOnTrack
                     : track.NearestCenterlineDistance(e.tf.position);
+                // Past the start/finish line, not past lap distance 0: the line sits elsewhere on most tracks
+                // (TrackInfoV2.startFinishDistance - Daytona 2358 m, Watkins Glen 250 m, Texas mid front stretch).
+                float lapLen = e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f ? e.spline.TrackLength : 0f;
+                if (lapLen > 0f && track != null && track.track != null)
+                    dist = Mathf.Repeat(dist - track.track.startFinishDistance, lapLen);
                 float overshoot = dist / Mathf.Max(e.speedMps, 1f);
                 float crossTime = Time.time - Mathf.Min(overshoot, 0.25f);
 

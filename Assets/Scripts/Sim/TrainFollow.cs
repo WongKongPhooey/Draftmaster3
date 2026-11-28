@@ -52,7 +52,10 @@ namespace Draftmaster.Sim
             public static Spec Default => new Spec
             {
                 standstillGap = 7f,       // a 4.8 m car and 2.2 m of air
-                headwaySeconds = 0.3f,    // ~29.5 m centre to centre at Texas speeds: inside the 35 m tow
+                // 0.2 s (2026-11-28, was 0.3): ~22 m centre to centre at Texas speeds, not ~30 - at 0.3 the trains ran five car
+                // lengths apart and the field felt strung out (Josh: "generally didn't run very close together"). Still
+                // string-stable: 0.2 x (2 + 0.5 x 0.2) = 0.42 >= 2 x the ~0.2 s speed loop.
+                headwaySeconds = 0.2f,
                 gapGain = 0.5f,           // overdamped with the speed loop: settles in ~2 s, no overshoot
                 liftShare = 0.8f,
                 hardGap = 6f,             // 1.2 m bumper to bumper

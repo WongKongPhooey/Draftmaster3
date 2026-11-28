@@ -87,6 +87,8 @@ public class SplineInputDriver : MonoBehaviour
     public float laneFeedForwardMax = 0.25f;
     [Tooltip("Seconds of travel ahead of the car the lane curvature is read at: the steering acts that much later.")]
     public float laneFeedForwardLeadTime = 0.2f;
+    [Tooltip("Half-width (m) of the window the feed-forward's lane curvature is averaged over, so the step in curvature at a turn-in or exit winds the wheel on and off rather than kicking it. 0 = read at one point.")]
+    public float laneFeedForwardWindowMetres = 24f;
 
     [Header("Braking stability")]
     [Tooltip("How much of the brake a full slide takes away (0..1). Was a fixed 0.5: the car kept braking at half " +
@@ -99,6 +101,11 @@ public class SplineInputDriver : MonoBehaviour
     [Tooltip("Rear slip (deg) where the release starts, and where it reaches full strength.")]
     public float rearSlipBrakeStartDeg = 4f;
     public float rearSlipBrakeFullDeg = 9f;
+
+    [Tooltip("Time constant (s) of the low-pass on the wheel in normal running (not in a slide, spin, impact, pit-box move or a superspeedway pack, which has its own slew). Takes out step-to-step chatter - the car sawing at the wheel. 0 = off.")]
+    public float steerSmoothingSeconds = 0.08f;
+    float _smoothSteer;
+    bool _hasSmoothSteer;
 
     // Metres the car's centre sits off its planned line, + = left of it (for diagnostics).
     public float LastCrossTrackMetres { get; private set; }
@@ -481,6 +488,16 @@ public class SplineInputDriver : MonoBehaviour
                 if (_hasPackSteer)
                     steerInput = Mathf.MoveTowards(_packSteer, steerInput, slew * Time.fixedDeltaTime);
             }
+            // Smooth hands in normal running: the PD, yaw-damping and feed-forward terms are worked out afresh every
+            // physics step off an aim point that steps between line samples, and the wheel answered every step -
+            // reversing every one or two (72 times in one Texas lap's turns), which read on screen as sawing at the
+            // wheel through Turn 3 (Josh, 2026-11-28). A short low-pass takes that chatter out; a slide, a spin, an
+            // impact or a pit-box move keeps the raw, quick answer.
+            if (steerSmoothingSeconds > 0f && !_recovering && _upset <= 0f && slide01 < 0.25f && !_spline.PitLateralPathActive
+                && !TrackConditions.AiPackRacing && _hasSmoothSteer)
+                steerInput = Mathf.Lerp(_smoothSteer, steerInput, 1f - Mathf.Exp(-Time.fixedDeltaTime / steerSmoothingSeconds));
+            _smoothSteer = steerInput;
+            _hasSmoothSteer = true;
             _packSteer = steerInput;
             _hasPackSteer = true;
         }
@@ -609,9 +626,23 @@ public class SplineInputDriver : MonoBehaviour
     float LaneFeedForwardDeg(float speed, bool haveOffset, float slide01, float catchScale)
     {
         if (!laneFeedForward || !_spline.LaneFollowing || _spline.IsOnPit || _recovering) return 0f;
-        float kappa = _spline.LineCurvatureAhead(-SplineDriver.PathPointAheadOfCentre + speed * laneFeedForwardLeadTime,
-                                                 out float insideSide);
+        float at = -SplineDriver.PathPointAheadOfCentre + speed * laneFeedForwardLeadTime;
+        float kappa = _spline.LineCurvatureAhead(at, out float insideSide);
         if (insideSide == 0f) return 0f;
+        // Averaged over a window round that point: a fixed lane on an arc-and-straight oval switches its curvature on
+        // in one step at turn-in (and off at the exit), and fed straight through, that step kicked the wheel - the
+        // car leant in to 25 deg/s of yaw entering Texas's Turn 3 and settled to 16 over the next 80 m (2026-11-28).
+        if (laneFeedForwardWindowMetres > 0f)
+        {
+            float sum = kappa, half = laneFeedForwardWindowMetres;
+            int count = 1;
+            for (float o = half / 3f; o <= half + 0.01f; o += half / 3f)
+            {
+                sum += _spline.LineCurvatureAhead(at - o, out _) + _spline.LineCurvatureAhead(at + o, out _);
+                count += 2;
+            }
+            kappa = sum / count;
+        }
         float aLat = kappa * speed * speed;
         // Learn only in a settled bend: the car not sliding, not just hit, at speed, and the bend real.
         // Not mid lane change either: the error then is the blend leading the car, not the car running wide.

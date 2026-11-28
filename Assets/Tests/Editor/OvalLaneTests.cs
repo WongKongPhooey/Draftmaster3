@@ -464,11 +464,14 @@ public class OvalLaneTests
         return spline;
     }
 
-    // One car alone on the ideal line at Texas: the curvature of the path it actually drives (left +, 1/km), by 10 m,
-    // against the line it was given. A natural oval line only ever turns left; any right turn shows here.
-    [Test]
-    [Explicit("Diagnostic: Temp/texas_ideal_driven.txt")]
-    public void IdealLineDrivenCurvatureTrace()
+    // One car alone on a lane at Texas (the ideal, or a fixed lane): the curvature of the path it actually drives
+    // (left +, 1/km), by 10 m, against the line it was given, with the car's slip angle (nose vs travel). A natural
+    // oval line only ever turns left; any right turn shows here.
+    [TestCase("Ideal", 0f)]
+    [TestCase("Inside", 0f)]
+    [TestCase("Inside", 11f)]   // the player's car's own tyre stiffness (the AI's is GridSpawner.aiCorneringStiffness, 15)
+    [Explicit("Diagnostic: Temp/texas_<lane>_driven.txt")]
+    public void IdealLineDrivenCurvatureTrace(string lane, float corneringStiffness)
     {
         var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
         var conditions = Runtime("TrackConditions");
@@ -478,8 +481,10 @@ public class OvalLaneTests
             conditions.GetMethod("ApplyTrackTuning", new[] { typeof(string) }).Invoke(null, new object[] { TrackId });
             float aiPace = (float)conditions.GetField("AiPaceMultiplier").GetValue(null);
             SpawnTrack(TrackId);
-            var spline = BuildLaneCar("Ideal", 1.04f * aiPace, out var go, out var pvc, out var input);
+            var spline = BuildLaneCar(lane, 1.04f * aiPace, out var go, out var pvc, out var input);
+            if (corneringStiffness > 0f) Set(pvc, "corneringStiffness", corneringStiffness);
             var splineType = spline.GetType();
+            var headingDeg = pvc.GetType().GetProperty("HeadingDeg");
             var lateralAt = splineType.GetMethod("LateralAt", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(float) }, null);
             var centreDistance = splineType.GetProperty("CentreDistanceOnTrack");
             var carLateral = splineType.GetProperty("CarLateral");
@@ -490,6 +495,8 @@ public class OvalLaneTests
             for (float t = 0f; t < 70f; t += dt) { si(); sp(); ss(); }   // two laps to settle
 
             var pos = new List<Vector2>(); var cds = new List<float>(); var errs = new List<float>(); var lineLats = new List<float>(); var spd = new List<float>();
+            var slips = new List<float>(); var steers = new List<float>(); var yaws = new List<float>();
+            var steerProp = pvc.GetType().GetProperty("SteerInput"); var yawProp = pvc.GetType().GetProperty("YawRateDeg");
             float startCd = Mathf.Repeat((float)centreDistance.GetValue(spline), length), travelled = 0f;
             Vector2 last = go.transform.position;
             while (travelled < length + 20f)
@@ -500,11 +507,17 @@ public class OvalLaneTests
                 last = p;
                 if (pos.Count > 0 && (p - pos[pos.Count - 1]).magnitude < 2f) continue;
                 float cd = Mathf.Repeat((float)centreDistance.GetValue(spline), length);
+                // Slip: the nose against the direction of travel over this step (+ nose left of travel).
+                Vector2 vel = pos.Count > 0 ? p - pos[pos.Count - 1] : Vector2.zero;
+                float nose = (float)headingDeg.GetValue(pvc);
+                float travel = vel.sqrMagnitude > 1e-6f ? Mathf.Atan2(vel.y, vel.x) * Mathf.Rad2Deg : nose;
+                slips.Add(Mathf.DeltaAngle(travel, nose));
+                steers.Add((float)steerProp.GetValue(pvc)); yaws.Add((float)yawProp.GetValue(pvc));
                 pos.Add(p); cds.Add(cd); spd.Add((float)speedMps.GetValue(pvc));
                 float ll = (float)lateralAt.Invoke(spline, new object[] { cd });
                 lineLats.Add(ll); errs.Add((float)carLateral.GetValue(spline) - ll);
             }
-            var sb = new StringBuilder($"[IdealTrace] optimised={conditions.GetField("AiOptimisedOvalLine").GetValue(null)} lap {length:0} m\ncd\tcarLat\tlineLat\terr\tmph\tkDriven(1/km, 10m)\tkDriven(30m)\n");
+            var sb = new StringBuilder($"[IdealTrace] {lane} optimised={conditions.GetField("AiOptimisedOvalLine").GetValue(null)} lap {length:0} m\ncd\tcarLat\tlineLat\terr\tmph\tkDriven(1/km, 10m)\tkDriven(30m)\tslip\n");
             int n = pos.Count;
             float K(int i, int w)
             {
@@ -513,19 +526,46 @@ public class OvalLaneTests
                 float den = u.magnitude * v.magnitude * (u + v).magnitude;
                 return den < 1e-6f ? 0f : 2f * (u.x * v.y - u.y * v.x) / den * 1000f;
             }
+            int rights = 0; float worstRight = 0f, worstRightAt = 0f, maxErr = 0f, slipSwing = 0f;
+            int steerFlips = 0, turnSamples = 0; float steerChop = 0f, yawChop = 0f;
+            var inCornerM = splineType.GetMethod("InCornerAt");
+            for (int i = 2; i < n; i++)
+            {
+                if (!(bool)inCornerM.Invoke(spline, new object[] { cds[i] })) continue;
+                turnSamples++;
+                float d1 = steers[i] - steers[i - 1], d0 = steers[i - 1] - steers[i - 2];
+                if (d1 * d0 < 0f && Mathf.Abs(d1) > 0.005f && Mathf.Abs(d0) > 0.005f) steerFlips++;
+                steerChop += Mathf.Abs(d1);
+                yawChop += Mathf.Abs(yaws[i] - yaws[i - 1]);
+            }
+            var rightSpots = new StringBuilder();
+            bool inRight = false;
             for (int i = 0; i < n; i++)
             {
                 float k5 = K(i, 2), k15 = K(i, 7);
-                sb.Append($"{cds[i]:0}\t{lineLats[i] + errs[i]:0.00}\t{lineLats[i]:0.00}\t{errs[i]:+0.00;-0.00}\t{spd[i] * 2.237f:0}\t{k5:0.00}\t{k15:0.00}{(k5 < 0f ? "\tRIGHT" : "")}\n");
+                sb.Append($"{cds[i]:0}\t{lineLats[i] + errs[i]:0.00}\t{lineLats[i]:0.00}\t{errs[i]:+0.00;-0.00}\t{spd[i] * 2.237f:0}\t{k5:0.00}\t{k15:0.00}\t{slips[i]:+0.0;-0.0}	{steers[i]:+0.000;-0.000}	{yaws[i]:+0.0;-0.0}{(k5 < 0f ? "\tRIGHT" : "")}\n");
+                maxErr = Mathf.Max(maxErr, Mathf.Abs(errs[i]));
+                if (i > 0) slipSwing = Mathf.Max(slipSwing, Mathf.Abs(slips[i] - slips[i - 1]));
+                if (k15 < -0.5f)
+                {
+                    if (!inRight) { rights++; rightSpots.Append($" {cds[i]:0}"); }
+                    inRight = true;
+                    if (k15 < worstRight) { worstRight = k15; worstRightAt = cds[i]; }
+                }
+                else inRight = false;
             }
-            System.IO.File.WriteAllText("Temp/texas_ideal_driven.txt", sb.ToString());
-            Debug.Log(sb.ToString());
+            string summary = $"[IdealTrace] {lane}{(corneringStiffness > 0f ? " stiffness " + corneringStiffness : "")}: right-turn runs (30 m, < -0.5/km) {rights} at{rightSpots}; sharpest {worstRight:0.00}/km at {worstRightAt:0} m; " +
+                             $"worst line error {maxErr:0.00} m; biggest slip change between 2 m samples {slipSwing:0.0} deg; in turns: steering reversals {steerFlips} in {turnSamples} samples, mean |steer change| {steerChop / Mathf.Max(1, turnSamples):0.0000}, mean |yaw-rate change| {yawChop / Mathf.Max(1, turnSamples):0.00} deg/s";
+            System.IO.File.WriteAllText($"Temp/texas_{lane.ToLowerInvariant()}{(corneringStiffness > 0f ? "_k" + corneringStiffness : "")}_driven.txt", summary + "\n" + sb);
+            Debug.Log(summary);
         }
         finally { calib.Invoke(null, new object[] { "" }); }
     }
 
     // Draftmaster 2's lane controls: the player picks the lane (SplineDriver.forcedOvalLane) and the car moves into it,
-    // stays in it, and makes no lane changes of its own. Inside -> outside -> ideal, one car at Texas.
+    // stays in it, and makes no lane changes of its own. Inside -> outside -> ideal, one car at Texas. The fold onto the
+    // ideal down a straight (idealWhenSingleFile) is off here - this is the move into the lane itself; the fold is
+    // AChosenLaneHoldsTheTurnsAndRunsTheIdealDownTheStraights_AtTexas.
     [Test]
     public void AChosenLaneIsDrivenInto_OutsideThenTheIdeal_AtTexas()
     {
@@ -538,6 +578,7 @@ public class OvalLaneTests
             float aiPace = (float)Runtime("TrackConditions").GetField("AiPaceMultiplier").GetValue(null);
             SpawnTrack(TrackId);
             var spline = BuildLaneCar("Inside", aiPace, out var go, out var pvc, out var input);
+            Set(spline, "idealWhenSingleFile", false);
             var splineType = spline.GetType();
             var laneField = splineType.GetField("ovalLane");
             var forced = splineType.GetField("forcedOvalLane");
@@ -581,6 +622,98 @@ public class OvalLaneTests
             Assert.IsTrue(DriveInto("Ideal", 30f, out string why2), "Never got to the ideal (middle) line: " + why2);
             Assert.AreEqual(before + 2, (int)started.GetValue(spline), "One move per choice - no lane changes of the car's own.");
             Assert.AreEqual(0, offs, "The car left the racing surface.");
+        }
+        finally
+        {
+            calib.Invoke(null, new object[] { "" });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+        }
+    }
+
+    // The player's pick is the lane through the turns: alone on the track, a car picked onto the Inside lane is in it
+    // through the middle of every turn, folds onto the ideal down the straights, and is back in its lane by turn-in
+    // (Josh, 2026-11-28). Two laps at Texas, one car.
+    [Test]
+    public void AChosenLaneHoldsTheTurnsAndRunsTheIdealDownTheStraights_AtTexas()
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var raceStart = Runtime("RaceStart");
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+            float aiPace = (float)Runtime("TrackConditions").GetField("AiPaceMultiplier").GetValue(null);
+            SpawnTrack(TrackId);
+            var spline = BuildLaneCar("Inside", aiPace, out var go, out var pvc, out var input);
+            Set(spline, "idealWhenSingleFile", true);   // as live (SetLane turns it off for the fixed-lane tests)
+            var splineType = spline.GetType();
+            var laneField = splineType.GetField("ovalLane");
+            var inside = Enum.Parse(laneField.FieldType, "Inside");
+            var ideal = Enum.Parse(laneField.FieldType, "Ideal");
+            splineType.GetField("forcedOvalLane").SetValue(spline, inside);
+            var changing = splineType.GetProperty("LaneChanging");
+            var centreDistance = splineType.GetProperty("CentreDistanceOnTrack");
+            var carLateral = splineType.GetProperty("CarLateral");
+            var laneLateralAt = splineType.GetMethod("LaneLateralAt");
+            var inCorner = splineType.GetMethod("InCornerAt");
+            var onLegal = Runtime("LapTimingManager").GetMethod("OnLegalSurface", BindingFlags.Public | BindingFlags.Static);
+            var track = (Component)_package.GetComponentInChildren(Runtime("TrackBuilder"), true);
+            Action stepInput = Step(input), stepPvc = Step(pvc), stepSpline = Step(spline);
+            float dt = Time.fixedDeltaTime;
+            int offs = 0, cornerSteps = 0, cornerOffLane = 0, straightIdealSteps = 0;
+            float worstCornerErr = 0f, widestOnStraight = 0f;
+
+            // 10 s to settle off the build, then two laps' worth, judged after the first 20 s.
+            for (float t = 0f; t < 75f; t += dt)
+            {
+                stepInput(); stepPvc(); stepSpline();
+                if (!(bool)onLegal.Invoke(null, new object[] { track, go.transform.position, 1f })) offs++;
+                if (t < 20f) continue;
+                float cd = (float)centreDistance.GetValue(spline);
+                bool moving = (bool)changing.GetValue(spline);
+                var lane = laneField.GetValue(spline);
+                if ((bool)inCorner.Invoke(spline, new object[] { cd }))
+                {
+                    cornerSteps++;
+                    float err = Mathf.Abs((float)carLateral.GetValue(spline) - (float)laneLateralAt.Invoke(spline, new[] { inside, (object)cd }));
+                    if (!Equals(lane, inside) || moving) cornerOffLane++;
+                    else worstCornerErr = Mathf.Max(worstCornerErr, err);
+                }
+                else
+                {
+                    if (Equals(lane, ideal) && !moving) straightIdealSteps++;
+                    widestOnStraight = Mathf.Max(widestOnStraight,
+                        Mathf.Abs((float)carLateral.GetValue(spline) - (float)laneLateralAt.Invoke(spline, new[] { inside, (object)cd })));
+                }
+            }
+            // The straights between the turns (m), for the report.
+            float lapLen = (float)splineType.GetProperty("TrackLength").GetValue(spline);
+            var straights = new System.Text.StringBuilder();
+            float runStart = -1f;
+            for (float d = 0f; d <= lapLen + 5f; d += 5f)
+            {
+                bool c = (bool)inCorner.Invoke(spline, new object[] { d });
+                if (!c && runStart < 0f) runStart = d;
+                if (c && runStart >= 0f) { straights.Append($" {runStart:0}-{d:0}"); runStart = -1f; }
+            }
+            if (runStart >= 0f) straights.Append($" {runStart:0}-end");
+            foreach (float d in new[] { 100f, 1290f, 2250f })
+            {
+                float gapM = Mathf.Abs((float)laneLateralAt.Invoke(spline, new[] { inside, (object)d }) - (float)laneLateralAt.Invoke(spline, new[] { ideal, (object)d }));
+                var specObj = Runtime("OvalPass").GetField("Spec", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+                var mdur = specObj.GetType().DeclaringType.GetMethod("MoveDuration");
+                straights.Append($" | at {d:0}: inside-ideal {gapM:0.0} m, move {(float)mdur.Invoke(null, new[] { specObj, (object)Mathf.Max(gapM, 1f) }):0.0} s");
+            }
+            string report = $"corner steps {cornerSteps} (not in the Inside lane {cornerOffLane}, worst error {worstCornerErr:0.00} m), " +
+                            $"straight steps on the ideal {straightIdealSteps}, furthest off the Inside lane on a straight {widestOnStraight:0.0} m, " +
+                            $"lane changes started {splineType.GetProperty("LaneChangesStarted").GetValue(spline)} aborted {splineType.GetProperty("LaneChangesAborted").GetValue(spline)}, " +
+                            $"offs {offs}; straights (m):{straights}";
+            Debug.Log("[ChosenLane] " + report);
+            Assert.Greater(cornerSteps, 0, "Never in a turn. " + report);
+            Assert.AreEqual(0, cornerOffLane, "Not in the chosen lane through a turn. " + report);
+            Assert.Less(worstCornerErr, 1f, "Off the chosen lane's line in a turn. " + report);
+            Assert.Greater(straightIdealSteps, 0, "Never ran the ideal down a straight. " + report);
+            Assert.AreEqual(0, offs, "The car left the racing surface. " + report);
         }
         finally
         {

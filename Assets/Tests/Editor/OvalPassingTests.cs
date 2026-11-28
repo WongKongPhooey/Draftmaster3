@@ -144,7 +144,7 @@ public class OvalPassingTests
         public int unassigned, rowsInOneLane;   // live handover: cars with no lane, rows put in one lane
         // idealWhenSingleFile: car-steps alone (nobody within SingleFileMetres along) and how many of them on the ideal;
         // pair-steps overlapping side by side and how many split the right way (infield car inside, the other outside).
-        public int singleSteps, singleOnIdeal, pairSteps, pairSplit;
+        public int singleSteps, singleOnIdeal, pairSteps, pairSplit, pairIO, pairIM, pairMO;
         public float SingleOnIdealShare => singleSteps > 0 ? singleOnIdeal / (float)singleSteps : 1f;
         public float PairSplitShare => pairSteps > 0 ? pairSplit / (float)pairSteps : 1f;
         public float minDoor = float.MaxValue, minBumper = float.MaxValue;
@@ -185,7 +185,8 @@ public class OvalPassingTests
             sb.Append($"\n  lane error outside lane changes: mean {ErrOut:0.000} m, max {errOutMax:0.000} m at {errOutMaxAt:0} m");
             sb.Append($"\n  lane error during lane changes (vs the blended line): mean {ErrIn:0.000} m, max {errInMax:0.000} m; fastest sideways {maxLatRateIn:0.00} m/s (outside lane changes {maxLatRateOut:0.00} m/s); max slip {maxSlip:0.0}°");
             if (singleSteps > 0 || pairSteps > 0)
-                sb.Append($"\n  single file on the ideal {SingleOnIdealShare:P1} of {singleSteps} car-steps; side by side split inside/outside {PairSplitShare:P1} of {pairSteps} pair-steps");
+                sb.Append($"\n  single file on the ideal {SingleOnIdealShare:P1} of {singleSteps} car-steps; side by side split across two lanes {PairSplitShare:P1} of {pairSteps} pair-steps" +
+                          $" (inside + outside {pairIO}, inside + middle {pairIM}, middle + outside {pairMO})");
             if (launchSteps > 0)
                 sb.Append($"\n  launch: off full throttle {LaunchLiftShare:P1} of {launchSteps} car-steps short of speed ({launchLiftedByTrain} of them the train; {launchHoldSteps} more holding for the restart line); until the first car is up to speed ({flatSeconds:0.0} s) mean throttle {FlatMeanThrottle:0.000}; every car: mean throttle {LaunchMeanThrottle:0.000}, closest nose to tail {launchMinBumper:0.00} m at {launchMinBumperAt:0.0} s, braking for the car ahead {launchBrakeSteps} of {launchAllSteps} car-steps, contacts {launchContacts}; last car got going {lastWentAt:0.0} s, up to speed {lastUpToSpeed:0.0} s; start lanes: first car off {firstStartLaneOffAt:0.0} s, last {lastStartLaneOffAt:0.0} s; closest door to door {launchMinDoor:0.00} m at {launchMinDoorAt:0.0} s; field length {fieldLengthAtGreen:0} m at the green, {fieldLengthAfterLaunch:0} m at {LaunchWindowSeconds:0} s");
             if (changesByCar != null) sb.Append($"\n  lane changes by car (start order): {string.Join(" ", Array.ConvertAll(changesByCar, c => c.ToString()))}");
@@ -234,11 +235,15 @@ public class OvalPassingTests
         Assert.LessOrEqual(r.maxLatRateIn, LaneChange.Spec.Default.maxLateralSpeed + 1f, "A lane change was a swerve. " + report);
     }
 
+    // Where a lane sits across the track: Inside 0, Middle 1, Outside 2; -1 for the ideal or no lane.
+    static int LaneAcross(int lane) => lane == 1 ? 0 : lane == 4 ? 1 : lane == 2 ? 2 : -1;
+
     // The live rule (SplineDriver.idealWhenSingleFile): the same mixed field, started on the two lanes, but single file
-    // a car goes back to the ideal racing line, and two cars side by side split - the one nearer the infield onto the
-    // inside lane (the leftmost AI line), the other onto the outside lane (the rightmost). Measured from the first
-    // timed lap, between lane changes: alone (nobody within SingleFileMetres) a car should be on the ideal, and two
-    // cars overlapping should be split the right way round.
+    // a car goes back to the ideal racing line, and two cars side by side split across two lanes - the one nearer the
+    // infield onto the inner of them. Which two varies pair by pair (SplineDriver.PairLanes, 2026-11-28): Inside +
+    // Outside, Inside + Middle or Middle + Outside. Measured from the first timed lap, between lane changes: alone
+    // (nobody within SingleFileMetres) a car should be on the ideal, and two cars overlapping should be split the
+    // right way round, and not every pair on Inside + Outside.
     [Test]
     public void SingleFileRunsTheIdeal_SideBySideSplitsInsideAndOutside()
     {
@@ -268,7 +273,8 @@ public class OvalPassingTests
         Assert.AreEqual(0, r.offs, report);
         Assert.Greater(r.singleSteps, 0, "Nobody ever ran single file. " + report);
         Assert.GreaterOrEqual(r.SingleOnIdealShare, 0.9f, "Cars running single file weren't on the ideal. " + report);
-        Assert.GreaterOrEqual(r.PairSplitShare, 0.9f, "Cars side by side weren't split inside / outside. " + report);
+        Assert.GreaterOrEqual(r.PairSplitShare, 0.9f, "Cars side by side weren't split across two lanes. " + report);
+        Assert.Greater(r.pairIM + r.pairMO, 0, "Every pair side by side ran Inside + Outside - no Middle pairs. " + report);
         Assert.Less(r.errOutMax, 1f, "Max lane error too big. " + report);
         Assert.Less(r.errInMax, 1.2f, "A lane change ran off its line. " + report);
     }
@@ -889,7 +895,15 @@ public class OvalPassingTests
                         r.pairSteps++;
                         bool aInner = lat[a] * insideSide > lat[b] * insideSide;
                         int inner = aInner ? a : b, outer = aInner ? b : a;
-                        if (lane[inner] == 1 && lane[outer] == 2) r.pairSplit++;
+                        // Split across two lanes the right way round: the inner car in the lane nearer the infield
+                        // (Inside 1 < Middle 4 < Outside 2 across the track) - any of the three pairings
+                        // (SplineDriver.PairLanes).
+                        int ri = LaneAcross(lane[inner]), ro = LaneAcross(lane[outer]);
+                        if (ri >= 0 && ro >= 0 && ri < ro)
+                        {
+                            r.pairSplit++;
+                            if (ri == 0 && ro == 2) r.pairIO++; else if (ri == 0) r.pairIM++; else r.pairMO++;
+                        }
                     }
                 }
 

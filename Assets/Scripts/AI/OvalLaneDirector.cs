@@ -91,9 +91,14 @@ public class OvalLaneDirector : MonoBehaviour
     {
         var drivers = RaceField.Drivers;
         TrackBuilder track = null;
+        float driverLap = 0f;
         for (int i = 0; i < drivers.Count && track == null; i++)
-            if (drivers[i] != null && drivers[i].isActiveAndEnabled) track = drivers[i].track;
-        RefreshLanes(track);
+            if (drivers[i] != null && drivers[i].isActiveAndEnabled)
+            {
+                track = drivers[i].track;
+                driverLap = drivers[i].TrackLength;
+            }
+        RefreshLanes(track, driverLap);
 
         _given.RemoveWhere(d => d == null);
         EaseHandovers();
@@ -238,17 +243,30 @@ public class OvalLaneDirector : MonoBehaviour
         return Mathf.Abs(myLat - inLat) <= Mathf.Abs(myLat - outLat) ? OvalLanes.Lane.Inside : OvalLanes.Lane.Outside;
     }
 
-    void RefreshLanes(TrackBuilder track)
+    // Built when the track changes, and again (once a second) while what was built does not fit the lap the cars run.
+    // The lanes used to be latched on the first step a car was out, and on the phone (Texas, 0.8.69, 2026-11-28) the
+    // lap they were built on was 0 m: no car's lap ever matched it, and not one car in the field was given a lane all
+    // race.
+    void RefreshLanes(TrackBuilder track, float driverLap)
     {
-        if (track == _checked) return;
-        _checked = track;
+        if (track == _checked)
+        {
+            bool fits = _lanesFor != null && Mathf.Abs(driverLap - _lapLength) <= 1f;
+            if (fits || _noLanes || Time.unscaledTime < _retryAt) return;
+        }
+        else
+        {
+            _checked = track;
+            _given.Clear();
+            _easing.Clear();
+            _safetyCarDriver = null;
+        }
+        _retryAt = Time.unscaledTime + 1f;
         _lanesFor = null;
-        _given.Clear();
-        _easing.Clear();
-        _safetyCarDriver = null;
+        _noLanes = false;
         if (track == null) return;
         var samples = track.SampleCenterline();
-        if (!track.TryGetOvalLanes(samples, out _inside, out _outside)) return;
+        if (!track.TryGetOvalLanes(samples, out _inside, out _outside)) { _noLanes = true; return; }
         int n = samples.Count;
         _sampleDistance = new float[n];
         var tangents = new Vector2[n];
@@ -258,9 +276,23 @@ public class OvalLaneDirector : MonoBehaviour
             tangents[i] = samples[i].tangent;
         }
         _lapLength = _sampleDistance[n - 1];
+        if (!(_lapLength > 1f))
+        {
+            if (!_warnedLap) Debug.LogWarning($"[OvalLanes] {track.name}: centreline lap is {_lapLength:0.0} m (cars run {driverLap:0.0} m) - no lanes yet, trying again");
+            _warnedLap = true;
+            return;
+        }
         _insideSide = OvalLanes.InsideSide(tangents);
         _lanesFor = track;
+        if (Mathf.Abs(driverLap - _lapLength) > 1f && !_warnedLap)
+        {
+            _warnedLap = true;
+            Debug.LogWarning($"[OvalLanes] {track.name}: lanes built on a {_lapLength:0.0} m lap, the cars run {driverLap:0.0} m - trying again");
+        }
     }
+
+    bool _noLanes, _warnedLap;
+    float _retryAt;
 
     float LaneAt(float[] lane, float distance)
     {
