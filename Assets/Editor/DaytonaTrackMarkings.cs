@@ -76,14 +76,7 @@ public static class DaytonaTrackMarkings
 
         notes.Add(AddApronLines(strips, track, DaytonaPackageAuthoring.ApronMetres));
 
-        TrackEnvironment.Strip Lap(string label, TrackEnvironment.LateralAnchor anchor, float offset, float width,
-                                   int order, Material material) => LapStrip(segs, label, anchor, offset, width, order, material);
-
-        // Asphalt under the outside wall, all the way round.
-        float wallPaving = WallPavingWidth(env);
-        strips.Add(Lap(WallPavingLabel, TrackEnvironment.LateralAnchor.RightEdge, wallPaving * 0.5f, wallPaving,
-                       env.runoffSortingOrder + 1, builder.surfaceMaterial));
-        notes.Add($"outside wall paved {wallPaving:F2} m out from the road's edge");
+        notes.Add(AddWallPaving(strips, env, builder));
 
         // Asphalt in front of the tri-oval stand, over the stand's run. Drawn above the wall paving so the two
         // asphalt strips never fight over the same pixels.
@@ -119,6 +112,18 @@ public static class DaytonaTrackMarkings
         env.strips = strips.ToArray();
         EditorUtility.SetDirty(env);
         return string.Join("; ", notes);
+    }
+
+    // Asphalt under the outside (right-hand) wall, all the way round: the racing surface's own material from the road's
+    // outside edge to past the back of the barrier, so no grass shows in front of or under it. Replaces any earlier
+    // copy. Shared with Texas (TexasWallPaving).
+    public static string AddWallPaving(List<TrackEnvironment.Strip> strips, TrackEnvironment env, TrackBuilder builder)
+    {
+        strips.RemoveAll(s => s.label == WallPavingLabel);
+        float wallPaving = WallPavingWidth(env);
+        strips.Add(LapStrip(builder.track.segments, WallPavingLabel, TrackEnvironment.LateralAnchor.RightEdge,
+                            wallPaving * 0.5f, wallPaving, env.runoffSortingOrder + 1, builder.surfaceMaterial));
+        return $"outside wall paved {wallPaving:F2} m out from the road's edge";
     }
 
     // The paint at the bottom of the track, for any oval with an apron `apron` metres wide on the infield (left)

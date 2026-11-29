@@ -260,6 +260,49 @@ public class WallPassThroughTests
         Assert.Less(Vector2.Distance(before, after), 0.25f, $"A glancing touch now ends at {after}, was {before}.");
     }
 
+    [Test]
+    [Explicit("Diagnostic: a car held against the wall (steering into it) at speed; logs how far its side sits off the face.")]
+    public void ScrapeGapTable()
+    {
+        var pvcType = Runtime("PlayerVehicleController");
+        var vcType = Runtime("VehicleCollision");
+        var pvcStep = pvcType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+        var vcStep = vcType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+        var setInput = pvcType.GetMethod("SetInput");
+        var sb = new StringBuilder("[ScrapeGap] car steered into a straight wall; gap = wall face - nearest/farthest corner on the wall side (m)");
+        foreach (float v in new[] { 40f, 70f })
+        foreach (float steer in new[] { -0.15f, -0.05f, 0.05f, 0.15f })
+        {
+            Clear(); BuildWall();
+            var car = MakeCar("A", new Vector2(0f, WallFace - 1.4f), 2f, v);
+            var box = car.go.GetComponent<BoxCollider2D>();
+            float sumNear = 0f, sumFar = 0f, worstFar = 0f; int touching = 0, samples = 0;
+            for (int s = 0; s < 250; s++)
+            {
+                setInput.Invoke(car.pvc, new object[] { steer, 1f, 0f });
+                pvcStep.Invoke(car.pvc, null);
+                Physics2D.SyncTransforms();
+                vcStep.Invoke(car.vc, null);
+                Physics2D.SyncTransforms();
+                if (s < 50) continue;
+                // The two corners on the wall side: highest y.
+                var t = car.go.transform; Vector2 h = box.size * 0.5f, c = box.offset;
+                var ys = new List<float>();
+                for (int k = 0; k < 4; k++)
+                    ys.Add(t.TransformPoint(c + new Vector2((k & 1) == 0 ? -h.x : h.x, (k & 2) == 0 ? -h.y : h.y)).y);
+                ys.Sort();
+                float near = WallFace - ys[3], far = WallFace - ys[2];
+                samples++;
+                if (near < 0.15f) { touching++; sumNear += near; sumFar += far; worstFar = Mathf.Max(worstFar, far); }
+            }
+            float heading = Vector2.SignedAngle(Vector2.right, car.go.transform.right);
+            sb.Append($"\n  v{v} steer {steer,5:0.00}: touching {touching}/{samples} steps, " +
+                      (touching > 0 ? $"near corner {sumNear / touching:0.000}, other wall-side corner {sumFar / touching:0.000} (worst {worstFar:0.00}), " : "") +
+                      $"end y {car.go.transform.position.y:0.00} heading {heading:0.0}");
+        }
+        Debug.Log(sb.ToString());
+    }
+
     static void Set(object target, string field, object value)
     {
         var f = target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
