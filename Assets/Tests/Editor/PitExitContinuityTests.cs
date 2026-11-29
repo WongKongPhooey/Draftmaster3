@@ -57,6 +57,8 @@ public class PitExitContinuityTests
     // SplineDriver.PathPointAhead); otherwise the kinematic brain writes the transform itself.
     // lanes: the oval lane director runs too, as it does in a race on a lane-AI oval - it hands the car its lane
     // the step it is off pit road.
+    const float ExitWindowSec = 20f;
+
     static Measure Drive(string trackId, bool dynamic, int box, bool lanes)
     {
         Runtime("RaceStart").GetMethod("ResetToDefault").Invoke(null, null);   // green, as in a race
@@ -182,8 +184,9 @@ public class PitExitContinuityTests
                 float v = CarMps();
                 Vector2 move = car - prevCar;
                 float heading = move.sqrMagnitude > 1e-6f ? Mathf.Atan2(move.y, move.x) : prevHeading;
-                // Measured from 2 s before the exit to 10 s after it: the whole seam either side.
-                bool window = onPit ? false : sinceExit >= 0f && sinceExit <= 10f;
+                // Measured from 2 s before the exit to 20 s after it: the whole seam either side, and on an apron oval
+                // the apron run to the back straight, the merge back up and the lane handed over there (Texas ~15 s).
+                bool window = onPit ? false : sinceExit >= 0f && sinceExit <= ExitWindowSec;
                 if (onPit || window)
                 {
                     float carJump = move.magnitude - v * dt;
@@ -218,7 +221,7 @@ public class PitExitContinuityTests
                         log.Append($"\n  t+{sinceExit,5:0.00} d{along,6:0} car lat {lat,6:0.00} aim lat {aimLat,6:0.00} {v * 2.237f,4:0} mph lane {laneProp.GetValue(spline)}");
                     }
                     sinceExit += dt;
-                    if (sinceExit > 10f) break;
+                    if (sinceExit > ExitWindowSec) break;
                 }
                 prevCar = car;
                 prevAim = aim;
