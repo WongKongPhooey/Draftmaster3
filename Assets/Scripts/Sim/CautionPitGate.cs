@@ -63,6 +63,10 @@ namespace Draftmaster.Sim
             if (caution) _stopMade = true;
         }
 
+        // The car called the stop off before it turned in at the pit entry (the player's PIT button): it has made no
+        // stop, so under a caution it may still come in on a later pits-open pass.
+        public void StopCalledOff() => _stopMade = false;
+
         // Whether a car that was `prev` metres along the lap a step ago and is `now` metres along it has gone over the
         // start/finish line forwards (the lap distance wrapped).
         public static bool CrossedLine(float prev, float now, float lap) => lap > 0f && now - prev < -0.5f * lap;

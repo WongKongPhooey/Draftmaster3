@@ -119,4 +119,16 @@ public class CautionPitGateTests
         Assert.IsFalse(CautionPitGate.CrossedLine(110f, 100f, Lap), "a step back is not a lap");
         Assert.IsFalse(CautionPitGate.CrossedLine(3995f, 3f, 0f));
     }
+
+    [Test]
+    public void AStopCalledOffBeforeTurningIn_IsNotCountedAgainstTheCaution()
+    {
+        var gate = new CautionPitGate();
+        Run(gate, 0f, 500f, caution: true, signalled: false);
+        gate.CommittedToStop(true);
+        Assert.IsFalse(gate.MayPit(true, true, 300f, 1500f), "committed: that is its stop for this caution");
+        gate.StopCalledOff();
+        Assert.IsFalse(gate.StopMadeThisCaution);
+        Assert.IsTrue(gate.MayPit(true, true, 300f, 1500f), "called off before pit road: it may still come in");
+    }
 }

@@ -9,9 +9,10 @@ using UnityEngine;
 // for repairs (cautionRepairDamage). Around a caution (Draftmaster.Sim.CautionPitGate): a car stops once under it and
 // not again until after the restart, and once the green is signalled nobody pits until over the restart line.
 //
-// The player's car carries one while Auto drives it (DriveModeController.EnsureAutoPitBrain): tyre strategy and the
-// demo stop off, it comes in for damage - under a caution at the first pits-open pass, under green once it is badly
-// bent (greenRepairDamage) - and stops in the player's box. Handing the car back mid-stop calls ReleaseForHuman.
+// The player's car carries one while Auto drives it (DriveModeController.EnsureAutoPitBrain): the stops are the
+// player's to call (driverCallsStops) - it comes in when they book a stop on the PIT button, and unasked only once the
+// tank has run completely dry - and stops in the player's box. A booked stop can be called off until the car turns in
+// at the pit entry (CancelStop). Handing the car back mid-stop calls ReleaseForHuman.
 //
 // When the race is over (RaceDirector.TookChequer) the car runs its cool-down lap, then comes in the same way
 // and parks in its box for good — no service, no rejoin.
@@ -100,10 +101,14 @@ public class PitStopController : MonoBehaviour
     [Range(0f, 1f)] public float cautionWearShare = 0.5f;
 
     [Header("Strategy")]
-    [Tooltip("Come in for worn tyres (past wearThreshold under green, cautionWearShare of it under a caution). Off on the player's car while Auto drives it: the AI brings it in for damage only and the tyre calls stay the player's.")]
+    [Tooltip("Come in for worn tyres (past wearThreshold under green, cautionWearShare of it under a caution). Off on the player's car while Auto drives it: the player calls its stops (driverCallsStops).")]
     public bool tyreStops = true;
-    [Tooltip("Under green, a car with at least this much bodywork damage (VehicleDamage.DamageLevel, 0..1 — a full-severity hit adds ~0.18) comes in for repairs. 0 = never under green: the car races on bent and is repaired at the next caution. Set on the player's car while Auto drives it.")]
+    [Tooltip("Under green, a car with at least this much bodywork damage (VehicleDamage.DamageLevel, 0..1 — a full-severity hit adds ~0.18) comes in for repairs. 0 = never under green: the car races on bent and is repaired at the next caution.")]
     [Range(0f, 1f)] public float greenRepairDamage = 0f;
+
+    // The player's car on Auto (DriveModeController): Auto does not choose when it pits. It comes in for a stop the
+    // player booked (RequestStop) and, unasked, only with the tank completely dry - no damage, tyre or demo stops.
+    [HideInInspector] public bool driverCallsStops;
 
     [Header("After the chequer")]
     [Tooltip("Once this car has taken the chequered flag, run a cool-down lap and then park in its pit box.")]
@@ -162,8 +167,23 @@ public class PitStopController : MonoBehaviour
     // allows, then cleared. Fuel and tyres as any stop; a caution's rules still apply.
     public bool StopRequested { get; private set; }
     public void RequestStop() { if (!IsPitting) StopRequested = true; }
-    // Changed their mind before the car turned in: the booking is dropped. A car already heading in carries on.
-    public void CancelStop() => StopRequested = false;
+    // Changed their mind: the booking is dropped, and a car already on its way in to make it turns it down and races
+    // on - as long as it has not yet turned in at the pit entry (committed to the pit lane, SplineDriver.usePitLane).
+    // From there the stop is made. Off the run in the car is handed back to the racing brain as a car the green turned
+    // away is (CautionPitGate.AbortRunIn); under a caution the stop it gave up is not counted against it.
+    public bool StopCancellable => StopRequested || RunInCancellable;
+    bool RunInCancellable => _state == State.HeadingToPit && !_parking && !_raceOver
+                             && _spline != null && !_spline.IsOnPit && !_spline.usePitLane;
+    public void CancelStop()
+    {
+        StopRequested = false;
+        if (!RunInCancellable) return;
+        _spline.ClearPitApproach();
+        _cautionGate.StopCalledOff();
+        _state = State.Racing;
+    }
+    // On its way in and past calling it off: turned in at the pit entry, or down pit road.
+    public bool TurnedIn => IsPitting && _spline != null && (_spline.IsOnPit || _spline.usePitLane);
     // The pit-road lane this car is driving down (PitLanes.BoxSide / FarSide), or -1 while it is not in one - in its
     // box, cutting in, or not on pit road at all. Other cars judge a -1 by where it is across the lane. A car pulling
     // out of its box already claims the lane it is pulling into, so the car in the next box sees it is taken.
@@ -857,6 +877,9 @@ public class PitStopController : MonoBehaviour
         if (caution && !NearPitEntry()) return false;
 
         if (StopRequested) return true;
+
+        // The player's car on Auto: their stops are theirs to call. Unasked, it comes in only once it has run dry.
+        if (driverCallsStops) return _fuel != null && _fuel.Planned && _fuel.IsEmpty;
 
         // Demo guarantee: pit once a set time into the race even on fresh tyres, so stops are always visible —
         // but not in a race too short for a stop to make sense.

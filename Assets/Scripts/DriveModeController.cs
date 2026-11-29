@@ -57,12 +57,6 @@ public class DriveModeController : MonoBehaviour
              "it goes onto Auto whatever the speed.")]
     public float laneEngageMph = 20f;
 
-    [Header("Pit stops on Auto")]
-    [Tooltip("While Auto drives the player's car in a race, the AI brings it in for repairs: under a caution at the " +
-             "first pits-open pass with any damage, under green once its bodywork damage (VehicleDamage.DamageLevel, " +
-             "0..1 — a full-severity hit adds ~0.18) reaches this. 0 = only under a caution.")]
-    [Range(0f, 1f)] public float autoGreenRepairDamage = 0.15f;
-
     [Header("Quick exit")]
     [Tooltip("Triple-tap one steering direction (A / D, the arrow keys, the left stick, the phone's steer buttons) to take " +
              "the car off Auto at once - no pedal-tap wait - for a crash unfolding ahead. The third press, held, is already " +
@@ -486,8 +480,8 @@ public class DriveModeController : MonoBehaviour
     // Up whenever a race is being run and the player is in the seat - driving or on Auto - off pit road: on a phone in
     // the touch controls' top row, where LIMIT shows on pit road (TouchDriveControls), and on PC left of AUTO in the
     // same style - amber border. Tapping it books the stop (PitStopController.RequestStop), taken at the next pit entry
-    // pit road allows, and it reads IN until the car turns onto pit road; tapped again before then, the booking is
-    // dropped. From the wheel, the stop is Auto's to make: the car goes on Auto to be brought in, and once it is back
+    // pit road allows, and it reads IN until the car turns in at the pit entry; tapped again before then - booked, or
+    // already on the run in - the stop is called off and the car races on (PitStopController.CancelStop). From the wheel, the stop is Auto's to make: the car goes on Auto to be brought in, and once it is back
     // out on the circuit the usual hand-back is armed - a tap of gas or brake and it is the player's again.
     static readonly Vector2 PitButtonSize = new Vector2(44f, 26f);
     static readonly Color PitAmber = new Color32(0xe0, 0xa8, 0x3a, 0xff);
@@ -544,7 +538,7 @@ public class DriveModeController : MonoBehaviour
 
     // Whether the PIT button is up: a race under way (green or caution, not practice or qualifying, the player's car
     // not past the chequer), the player in the seat, and the car off pit road - there the slot is LIMIT's, and a car
-    // already turned in has nothing left to book. Not where the player's car can have no pit brain (no reserved box).
+    // already turned in at the pit entry has nothing left to book or call off. Not where the player's car can have no pit brain (no reserved box).
     public bool PitButtonShown
     {
         get
@@ -555,7 +549,7 @@ public class DriveModeController : MonoBehaviour
             if (pit == null && (!PitLane.Configured || PitLane.PlayerBox < 0)) return false;
             var limiter = playerCar.GetComponent<PitLimiter>();
             if (limiter != null && limiter.InPitZone) return false;
-            if (pit != null && pit.IsPitting && _spline != null && _spline.IsOnPit) return false;
+            if (pit != null && pit.TurnedIn) return false;
             return true;
         }
     }
@@ -572,8 +566,8 @@ public class DriveModeController : MonoBehaviour
         }
     }
 
-    // The PIT button. From the wheel: the car goes on Auto with the stop booked. On Auto: book it, or drop the one
-    // booked.
+    // The PIT button. From the wheel: the car goes on Auto with the stop booked. On Auto: book it, or call off the one
+    // booked - still waiting, or with the car already on its way in but not yet turned in at the pit entry.
     public void PressPit()
     {
         if (!PitButtonShown) return;
@@ -590,13 +584,13 @@ public class DriveModeController : MonoBehaviour
         }
         EnsureAutoPitBrain();
         var pit = playerCar.GetComponent<PitStopController>();
-        if (pit == null || pit.IsPitting) return;
-        if (pit.StopRequested) pit.CancelStop();   // a hand-back waiting on this stop is armed next frame
-        else pit.RequestStop();
+        if (pit == null) return;
+        if (pit.StopCancellable) pit.CancelStop();   // a hand-back waiting on this stop is armed next frame
+        else if (!pit.IsPitting) pit.RequestStop();
     }
 
-    // The car the PIT button took off the player is back out on the circuit, the stop made (or dropped, or called off
-    // at a green flag): Auto off, waiting for a pedal tap, as if they had pressed AUTO themselves.
+    // The car the PIT button took off the player is back out on the circuit, the stop made (or called off by the
+    // player, or turned away at a green flag): Auto off, waiting for a pedal tap, as if they had pressed AUTO themselves.
     void UpdatePitHandBack()
     {
         if (!_pitHandBack) return;
@@ -620,7 +614,7 @@ public class DriveModeController : MonoBehaviour
     }
 
     // On Auto the fuel stop is the player's call - the PIT button above - and that button is in the seat. On the pit wall
-    // (CrewChiefController) there is none, and the Auto pit brain stops for damage only, so nobody made the call: the
+    // (CrewChiefController) there is none, and the Auto pit brain makes no call of its own short of a dry tank, so nobody made the call: the
     // tank ran dry under the chief, the engine cut and the car coasted to a stop on the circuit for the field to run
     // into (Daytona, 2026-11-25). Calling the stops is the chief's job, so while the player is the chief the call is
     // made for them, as the button would have (Draftmaster.Sim.FuelPlan.ChiefCallsStop). Back in the seat, the PIT
@@ -713,6 +707,14 @@ public class DriveModeController : MonoBehaviour
         if (car == null) return;
         StopLanes();
         _autoAfterTow = false;
+        // The car left behind is a field car again, its stops the AI's; the stops of the one taken over are the player's.
+        if (playerCar != null && playerCar != car)
+        {
+            var oldPit = playerCar.GetComponent<PitStopController>();
+            if (oldPit != null) oldPit.driverCallsStops = false;
+        }
+        var newPit = car.GetComponent<PitStopController>();
+        if (newPit != null) newPit.driverCallsStops = true;
         playerCar = car;
         _pvc = car.GetComponent<PlayerVehicleController>();
         _spline = car.GetComponent<SplineDriver>();
@@ -766,22 +768,27 @@ public class DriveModeController : MonoBehaviour
         if (cameraFollow != null && playerCar != null) cameraFollow.target = playerCar.transform;
     }
 
-    // A damaged car on Auto has to know to come in. The field gets its pit brain from GridSpawner; the player's own
-    // car has none (the human calls their stops, PlayerPitService runs them), so Auto fits one the first time it takes
-    // the car in a race: damage stops only - tyre strategy and the demo stop stay the player's - in the player's box.
-    // A team car switched into keeps the pit brain it was built with. Not in practice or qualifying (the stint
-    // controller owns pit road there), not after the chequer (RaceEndPitIn brings the car home), and not without a
-    // reserved box to stop in.
+    // The car on Auto needs a pit brain to make the stops the player books (the PIT button). The field gets its pit
+    // brain from GridSpawner; the player's own car has none (the human calls their stops, PlayerPitService runs them),
+    // so Auto fits one the first time it takes the car in a race, in the player's box. Auto does not choose when the
+    // player pits: no damage, tyre or demo stops - unasked, it brings the car in only once the tank is completely dry
+    // (PitStopController.driverCallsStops). A team car switched into keeps the pit brain it was built with, put on the
+    // same rule. Not in practice or qualifying (the stint controller owns pit road there), not after the chequer
+    // (RaceEndPitIn brings the car home), and not without a reserved box to stop in.
     void EnsureAutoPitBrain()
     {
-        if (playerCar == null || playerCar.GetComponent<PitStopController>() != null) return;
-        if (RaceWeekend.IsPracticeLike || RaceDirector.TookChequer(playerCar.transform)) return;
-        if (!PitLane.Configured || PitLane.PlayerBox < 0) return;
-        var pit = playerCar.AddComponent<PitStopController>();
-        pit.boxOverride = PitLane.PlayerBox;
-        pit.forcedPit = false;
-        pit.tyreStops = false;
-        pit.greenRepairDamage = autoGreenRepairDamage;
+        if (playerCar == null) return;
+        var pit = playerCar.GetComponent<PitStopController>();
+        if (pit == null)
+        {
+            if (RaceWeekend.IsPracticeLike || RaceDirector.TookChequer(playerCar.transform)) return;
+            if (!PitLane.Configured || PitLane.PlayerBox < 0) return;
+            pit = playerCar.AddComponent<PitStopController>();
+            pit.boxOverride = PitLane.PlayerBox;
+            pit.forcedPit = false;
+            pit.tyreStops = false;
+        }
+        pit.driverCallsStops = true;
     }
 
     // Auto taking the car where it stands in its box (practice and qualifying start there; in a race, after a stop
