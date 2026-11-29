@@ -828,13 +828,19 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
 
     // A world position (a free-driven car) projected onto the pit lane: centre distance along it and lateral off it.
     public bool ProjectOntoPit(Vector3 worldPos, out float distance, out float lateral)
+        => ProjectOntoPit(worldPos, out distance, out lateral, out _);
+
+    // ...and the pit lane's direction there (track-local, unit).
+    public bool ProjectOntoPit(Vector3 worldPos, out float distance, out float lateral, out Vector2 tangent)
     {
         distance = lateral = 0f;
+        tangent = Vector2.right;
         if (track == null || _pitSamples == null || _pitSamples.Count < 2) return false;
         distance = track.NearestPitDistance(worldPos);
         var s = track.SamplePitAt(distance, _pitSamples);
         Vector2 local = track.transform.InverseTransformPoint(worldPos);
         lateral = Vector2.Dot(local - s.position, new Vector2(s.tangent.y, -s.tangent.x));
+        tangent = s.tangent;
         return true;
     }
 
@@ -2224,6 +2230,38 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             body.rotation = transform.eulerAngles.z;
         }
         RacePositionTracker.NoteTeleport(transform);
+    }
+
+    // Hold a car that has driven into its box and stopped there, parked for good, with the box itself as the hold's
+    // target: the body centred `boxCentre` m down pit road, `lateral` m across, square to the lane. Unlike
+    // SnapToPitBox nothing is teleported - SettleIntoHold eases the car onto the spot from wherever it pulled up.
+    // A dynamic car's brain stops CarLag metres past the box (PitStopController moves the stop line on so the car
+    // itself stops on the box); left there, the hold eased every car parked after the race 2-3 m forward out of its
+    // box towards the next one (Josh, 2026-11-29).
+    public void HoldInPitBox(float boxCentre, float lateral)
+    {
+        if (!_onPit || _pitLength <= 0f) return;
+        _distance = PitParkDistanceFor(boxCentre);
+        pitParkDistance = _distance;
+        lateralOffset = lateral;
+        tacticalLateralOffset = 0f;
+        _collisionLateral = _collisionLongitudinal = 0f;
+        _pitLatPath = false;
+        _hasPrevLateral = false;   // square to the lane: no turn-in yaw read off the step to the box's lateral
+        speed = 0f;
+        _currentMph = 0f;
+        pitStopHold = true;
+        parkedHold = true;
+        // A dynamic car is re-seeded at the commanded pose from the first held step (SplineInputDriver), which may
+        // come before this driver's own next step lays the settle down. Left at the brain's last point - CarLag
+        // ahead of the car - that seed jumped the car forward 2-3 m into the gap before the next box. Command the
+        // pose the car is actually in until the settle takes over from it.
+        if (externalMotionController && track != null)
+        {
+            CommandedLocalPos = track.transform.InverseTransformPoint(transform.position);
+            CommandedHeadingDeg = transform.eulerAngles.z - angleOffsetDeg + (spriteFacesUp ? 90f : 0f);
+            CommandedSpeedMps = 0f;
+        }
     }
 
     // World position of the pit-lane centreline `pitDistance` m down the lane, without moving the car: where a box

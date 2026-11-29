@@ -94,9 +94,26 @@ namespace Draftmaster.Sim
         // Whether a car in the far lane at `myDistance` down pit road, `travelled` m since it came onto it, may move
         // across to the box side now: far enough in (`settleM`) that a car that came in alongside is on pit road too
         // and can be seen, and the lane clear.
+        // A car coming up behind in the box-side lane faster than me (`myMph`) is in the way from further back - as far
+        // as it closes in `behindSeconds` on top of `behindM` - unless it is braking for a box short of where I am.
+        // Checked against a fixed 10 m, a car moving across in front of one running 10 mph quicker was hit from behind
+        // a second later (the field parking after the race, Josh 2026-11-29).
         public static bool BoxSideOpen(float myDistance, float travelled, IReadOnlyList<Car> cars, float pitWidth, float parkLateral,
-                                       float behindM, float aheadM, float settleM)
-            => travelled >= settleM && LaneClear(BoxSide, myDistance, cars, pitWidth, parkLateral, behindM, aheadM);
+                                       float behindM, float aheadM, float settleM, float myMph = 0f, float behindSeconds = 0f)
+        {
+            if (travelled < settleM || !LaneClear(BoxSide, myDistance, cars, pitWidth, parkLateral, behindM, aheadM)) return false;
+            if (cars == null || behindSeconds <= 0f) return true;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                var c = cars[i];
+                float g = c.distance - myDistance;
+                if (g >= -behindM || c.mph <= myMph) continue;          // not behind, or already judged; not closing
+                if (LaneOf(c, pitWidth, parkLateral) != BoxSide) continue;
+                if (c.stopLine > 0f && c.stopLine < myDistance - AlongsideM) continue;
+                if (-g <= behindM + (c.mph - myMph) * MphToMps * behindSeconds) return false;
+            }
+            return true;
+        }
 
         // The lane a car pulling out of its box at `myDistance` takes, or -1 to stay in the box and wait for a gap.
         // The far lane first - clear of the cars braking down the box side for their boxes - if nobody is in it; the
