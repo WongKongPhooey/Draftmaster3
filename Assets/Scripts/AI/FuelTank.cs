@@ -6,8 +6,8 @@ using UnityEngine;
 // save fuel when it would not make the finish (SplineInputDriver).
 public class FuelTank : MonoBehaviour
 {
-    // The Cup car's fuel cell: 71 L (Josh, 2026-11-29, checked against the real car; was 100).
-    public const float TankLitres = 71f;
+    // The Cup car's fuel cell: 76 L (Josh, 2026-11-29, checked against the real car; was 100).
+    public const float TankLitres = 76f;
 
     [Tooltip("Tank capacity in litres. Set to TankLitres when the car wakes: a car saved with the old 100 L tank gets the real one.")]
     public float capacityLitres = TankLitres;
@@ -92,7 +92,7 @@ public class FuelTank : MonoBehaviour
                       : _pvc != null ? DraftAero.TrackLengthFor(_pvc.track) : 0f;
             if (lap <= 0f) return;
             PlanForRace(rd.raceLaps, lap);
-            // A race starts on the load the driver chose in the setup (10-71 L); a car nobody set up starts brimmed.
+            // A race starts on the load the driver chose in the setup (10-76 L); a car nobody set up starts brimmed.
             if (!loadChosen) FillFull();
         }
         // A jump (a re-seed, a team switch, a tow back to the pits) is not driving.

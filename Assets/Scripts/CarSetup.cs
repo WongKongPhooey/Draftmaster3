@@ -14,7 +14,7 @@ using UnityEngine;
 [System.Serializable]
 public class CarSetup
 {
-    // An empty slider is a splash (10 L), a full one the whole 71 L tank (FuelTank.TankLitres). The old 1-20 L
+    // An empty slider is a splash (10 L), a full one the whole 76 L tank (FuelTank.TankLitres). The old 1-20 L
     // range was a practice load, so a race refilled the car to a full tank whatever the driver chose (Josh, 2026-11-21).
     public const float MinFuel = 10f;
     public const float MaxFuel = FuelTank.TankLitres;
