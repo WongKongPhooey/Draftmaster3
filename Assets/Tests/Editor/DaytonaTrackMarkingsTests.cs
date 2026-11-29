@@ -188,26 +188,74 @@ public class DaytonaTrackMarkingsTests
         float pitEntry = (float)track.GetType().GetProperty("PitEntryDistanceOnLap").GetValue(track);
         Assert.AreEqual(pitEntry, to, 0.01f, "The paving should run to pit entry.");
 
-        // Turns 3 and 4 are one corner of ~160 degrees after the back straight: the end of turn 3 is well into it.
-        float straightEnd = 0f;
-        var segs = (Array)Field(track, "segments");
-        for (int i = 0; i <= back; i++) straightEnd += (float)Field(segs.GetValue(i), "length");
-        Assert.That(from, Is.InRange(straightEnd + 200f, to - 300f), "The end of turn 3 should sit mid-corner.");
+        // Turns 3 and 4 are one corner of ~160 degrees after the back straight. The paving starts where it ends and
+        // the front stretch begins: the road turns hardly at all from there to pit entry, and plenty just before.
+        Assert.Less(Mathf.Abs(Turned(builder, from, to)), 5f, "The paving should start on the front stretch.");
+        Assert.Greater(Mathf.Abs(Turned(builder, from - 100f, from)), 5f, "The paving should start as the corner ends.");
 
         float wall = (float)Field(env, "outerEdgeOffset");
         var poly = (Vector2[])Field(paving, "points");
         int checkedPoints = 0;
         foreach (var s in samples)
         {
-            if (s.distance < from + 2f || s.distance > to - 2f) continue;
+            // Inside the corner (up to 10 m before) unpaved, the front stretch paved; the line itself is skipped.
+            if (s.distance < from - 10f || s.distance > to - 2f || Mathf.Abs(s.distance - from) <= 2f) continue;
             for (float d = 0.5f; d < wall; d += 4f)
             {
                 Vector2 p = s.position - s.normal * (s.width * 0.5f + d);
-                Assert.IsTrue(Inside(poly, p), $"Turn 4 infield not paved {d:F1} m in at {s.distance:F0} m.");
-                checkedPoints++;
+                Assert.AreEqual(s.distance > from + 2f, Inside(poly, p),
+                    $"Turn 4 infield {(s.distance > from + 2f ? "not paved" : "paved inside the corner")} {d:F1} m in at {s.distance:F0} m.");
+                if (s.distance > from + 2f) checkedPoints++;
             }
         }
         Assert.Greater(checkedPoints, 100);
+
+        // Past pit entry it runs on up to pit road, its end slanted along pit road's infield edge: paved right up to
+        // that edge, not past it into pit road's far side.
+        var pit = new List<Sample>();
+        foreach (var s in (IList)builder.GetType().GetMethod("SamplePitCenterline").Invoke(builder, null))
+            pit.Add(new Sample
+            {
+                position = (Vector2)Field(s, "position"),
+                normal = (Vector2)Field(s, "normal"),
+                width = (float)Field(s, "width"),
+                distance = (float)Field(s, "distance"),
+            });
+        int joinPoints = 0;
+        foreach (var s in samples)
+        {
+            if (s.distance < to + 5f || s.distance > to + 200f) continue;
+            for (float d = 0.5f; d < wall - 1f; d += 2f)
+            {
+                Vector2 p = s.position - s.normal * (s.width * 0.5f + d);
+                var near = Nearest(pit, p);
+                // Positive: infield of pit road's infield edge (the paving's side of it).
+                float pastEdge = -Vector2.Dot(p - near.position, near.normal) - near.width * 0.5f;
+                if (pastEdge > 1f)
+                {
+                    Assert.IsTrue(Inside(poly, p), $"Not paved up to pit road {d:F1} m in at {s.distance:F0} m.");
+                    joinPoints++;
+                }
+                else if (pastEdge < -1f)
+                    Assert.IsFalse(Inside(poly, p), $"Paved past pit road's infield edge {d:F1} m in at {s.distance:F0} m.");
+            }
+        }
+        Assert.Greater(joinPoints, 30, "No paving alongside pit road's start.");
+    }
+
+    // Heading change of the racing surface from lap distance a to b, degrees.
+    static float Turned(Component builder, float a, float b)
+    {
+        var method = builder.GetType().GetMethod("SampleAt");
+        float total = 0f;
+        Vector2 prev = default;
+        for (float d = a; d <= b; d += 5f)
+        {
+            var t = (Vector2)Field(method.Invoke(builder, new object[] { d, null }), "tangent");
+            if (d > a) total += Vector2.SignedAngle(prev, t);
+            prev = t;
+        }
+        return total;
     }
 
     [Test]

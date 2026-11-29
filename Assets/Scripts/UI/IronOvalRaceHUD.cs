@@ -335,16 +335,21 @@ public class IronOvalRaceHUD : MonoBehaviour
         _shownRpm = Mathf.Lerp(_shownRpm, _gearbox.Rpm, 1f - Mathf.Exp(-20f * Time.unscaledDeltaTime));
 
         bool upright = Screen.height > Screen.width;
-        int kit = upright ? 128 : 104;
+        bool besidePedals = LandscapeTouchLayout;
+        // Desktop: as wide as the tyre/draft/fuel/temp plate above it - the plate's own kit width, drawn one kit step
+        // down the way the plate is (MeterScale), so the two are the same width to the screen pixel and stay crisp.
+        bool desktop = !PixelGUI.Handheld && !upright && !besidePedals;
+        int kit = desktop ? Mathf.RoundToInt(MeterPlateWidth() / PixelGUI.Scale) : upright ? 128 : 104;
+        float k = desktop ? MeterScale() : 1f;
         var scale = RevDialScale.For(info.maxRpm, info.shiftUpRpm);
         EnsureFace(kit, scale);
 
         float side = PixelGUI.Px(kit);
-        float x = Screen.width - PixelGUI.Px(upright ? 16f : 12f) - side;
+        // Desktop: right edge in line with the plate's (Px(8) in).
+        float x = Screen.width - PixelGUI.Px(desktop ? 8f : upright ? 16f : 12f) - side;
         float y = Screen.height - PixelGUI.Px(upright ? 12f : 10f) - side - TouchDriveControls.PedalsTopFromBottom;
         // Landscape phone: at the foot of the screen just left of the pedals, its bottom level with theirs, rather
         // than up in the corner on top of them.
-        bool besidePedals = LandscapeTouchLayout;
         if (besidePedals)
         {
             var brake = TouchDriveControls.BrakeRect;
@@ -353,10 +358,15 @@ public class IronOvalRaceHUD : MonoBehaviour
         }
         // Whole screen pixels, so a kit pixel never straddles two.
         x = Mathf.Round(x); y = Mathf.Round(y);
-        SpeedTop = y;
 
         var rect = new Rect(x, y, side, side);
-        DialRect = rect;
+        // Scaled about its bottom-right corner, so it stays tucked in that corner.
+        var savedMatrix = GUI.matrix;
+        if (k < 1f) GUIUtility.ScaleAroundPivot(new Vector2(k, k), new Vector2(rect.xMax, rect.yMax));
+        // Where it lands on screen, for the track map and the corner buttons to line up against.
+        var onScreen = new Rect(rect.xMax - side * k, rect.yMax - side * k, side * k, side * k);
+        SpeedTop = onScreen.y;
+        DialRect = onScreen;
         if (besidePedals) _footDial = rect;
         var prevColour = GUI.color;
 
@@ -373,6 +383,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         GUI.DrawTexture(rect, _needleTex);
 
         GUI.color = prevColour;
+        GUI.matrix = savedMatrix;
     }
 
     // Dial geometry in kit px, all from the 104 px design: bezel 3, rim 1, red band 4 wide set 5 in, ticks
@@ -609,7 +620,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         // across and the plate's frame and margin take Px(10) off each side, so a Px(92) plate was always
         // narrower than the rows drawn inside it.
         float inset = PixelGUI.Px(4f) + PixelGUI.Px(6f);
-        float w = PixelGUI.CellsWidth(10) + inset * 2f;
+        float w = MeterPlateWidth();
         // Four label + row sections, a Px(4) gap between each, and the same Px(2) of slack at the foot.
         float h = inset * 2f + 4f * PixelGUI.LineH + 4f * PixelGUI.CellsHeight + PixelGUI.Px(14f);
         float x = Screen.width - w - PixelGUI.Px(8f);
@@ -674,7 +685,10 @@ public class IronOvalRaceHUD : MonoBehaviour
         // Alarm red: the last fifth of a race tank; in practice and qualifying, where a load is a few litres of
         // the 100 L tank from the start, the last 3 L.
         bool fuelLow = _fuel != null && !_fuel.Planned ? _fuel.fuelLitres <= 3f : fuel <= 0.2f;
-        PixelGUI.Cells(new Rect(c.x, cy, rowW, PixelGUI.CellsHeight), fuelCells, 10,
+        // Flashes from FuelFlashLitres down, at the Temp row's pinned-gauge cadence: time to think about pitting.
+        bool fuelFlashOff = _fuel != null && _fuel.fuelLitres <= FuelFlashLitres
+                            && Mathf.Repeat(Time.unscaledTime, 0.4f) >= 0.2f;
+        PixelGUI.Cells(new Rect(c.x, cy, rowW, PixelGUI.CellsHeight), fuelFlashOff ? 0 : fuelCells, 10,
                        fuelLow ? PixelGUI.Danger : PixelGUI.Gold);
         cy += PixelGUI.CellsHeight + PixelGUI.Px(4f);
 
@@ -698,6 +712,12 @@ public class IronOvalRaceHUD : MonoBehaviour
         label.normal.textColor = prev;
         GUI.matrix = savedMatrix;
     }
+
+    // Litres in the tank at or under which the fuel row flashes.
+    const float FuelFlashLitres = 10f;
+
+    // The meter plate's width before MeterScale: a ten-cell row plus the frame and margin (Px(4) + Px(6)) each side.
+    static float MeterPlateWidth() => PixelGUI.CellsWidth(10) + 2f * (PixelGUI.Px(4f) + PixelGUI.Px(6f));
 
     // Fraction of the HUD's size the meter plate is drawn at: 1 on a phone; on a desktop one whole kit step
     // down, so the pixel type lands on a whole screen-pixel scale (2/3 of 3x is exactly 2x) and stays crisp.

@@ -144,7 +144,7 @@ public class TouchDriveControls : MonoBehaviour
         {
             var car = PlayerVehicleController.Human;
             var limiter = car != null ? car.GetComponent<PitLimiter>() : null;
-            return limiter != null && limiter.driverCanToggle && limiter.InPitZone ? limiter : null;
+            return limiter != null && limiter.driverCanToggle && limiter.InSpeedZone ? limiter : null;
         }
     }
 
@@ -222,16 +222,19 @@ public class TouchDriveControls : MonoBehaviour
             DrawPedal(_layout.steerLeft, "<", _state.SteerLeftHeld, PixelGUI.Gold);
             DrawPedal(_layout.steerRight, ">", _state.SteerRightHeld, PixelGUI.Gold);
         }
-        else if (!_state.ButtonsOnly)
+        else
         {
+            // On Auto the wheel and pedals take no finger (TouchDriveState.ButtonsOnly) but still draw, faded, so
+            // the bottom of the screen keeps its shape and reads as "not yours right now" rather than empty.
+            bool off = _state.ButtonsOnly;
             if (_state.SteerMode == TouchSteerMode.Buttons)
             {
-                DrawPedal(_layout.steerLeft, "<", _state.SteerLeftHeld, PixelGUI.Gold);
-                DrawPedal(_layout.steerRight, ">", _state.SteerRightHeld, PixelGUI.Gold);
+                DrawPedal(_layout.steerLeft, "<", !off && _state.SteerLeftHeld, PixelGUI.Gold, off);
+                DrawPedal(_layout.steerRight, ">", !off && _state.SteerRightHeld, PixelGUI.Gold, off);
             }
-            else DrawSteering();
-            DrawPedal(_layout.brake, "Brake", _state.Brake > 0f, PixelGUI.Danger);
-            DrawPedal(_layout.throttle, "Gas", _state.Throttle > 0f, PixelGUI.Confirm);
+            else DrawSteering(off);
+            DrawPedal(_layout.brake, "Brake", !off && _state.Brake > 0f, PixelGUI.Danger, off);
+            DrawPedal(_layout.throttle, "Gas", !off && _state.Throttle > 0f, PixelGUI.Confirm, off);
         }
         DrawPause();
 
@@ -261,15 +264,16 @@ public class TouchDriveControls : MonoBehaviour
         Label(rect, text, on ? 1f : 0.85f);
     }
 
-    void DrawSteering()
+    // Faded, centred and with no label while Auto has the car.
+    void DrawSteering(bool disabled)
     {
         LoadWheel();
         var wheel = ToRect(_layout.wheel);
-        float alpha = _state.Steering ? 0.95f : 0.7f;
+        float alpha = disabled ? DisabledAlpha : _state.Steering ? 0.95f : 0.7f;
 
         // The whole wheel, turned about its hub.
         var saved = GUI.matrix;
-        GUIUtility.RotateAroundPivot(_state.WheelAngle, wheel.center);
+        GUIUtility.RotateAroundPivot(disabled ? 0f : _state.WheelAngle, wheel.center);
         var was = GUI.color;
         if (_wheelArt != null)
         {
@@ -285,13 +289,24 @@ public class TouchDriveControls : MonoBehaviour
         GUI.color = was;
         GUI.matrix = saved;
 
-        if (!_state.Steering)
+        if (!_state.Steering && !disabled)
             Label(new Rect(wheel.x, wheel.y - PixelGUI.LineH, wheel.width, PixelGUI.LineH), "Steer", 0.7f);
     }
 
-    void DrawPedal(TouchRect r, string text, bool pressed, Color tint)
+    // How strongly a control Auto has taken off the player still shows: there, but plainly not live.
+    const float DisabledAlpha = 0.25f;
+
+    void DrawPedal(TouchRect r, string text, bool pressed, Color tint, bool disabled = false)
     {
         var rect = ToRect(r);
+        if (disabled)
+        {
+            // Grey frame instead of the pedal's colour, so it doesn't read as live at a glance.
+            PixelGUI.Fill(rect, Fade(PixelGUI.PlateDeep, 0.2f));
+            PixelGUI.Frame(rect, Fade(PixelGUI.Text, DisabledAlpha));
+            Label(rect, text, DisabledAlpha + 0.05f);
+            return;
+        }
         PixelGUI.Fill(rect, pressed ? Fade(tint, 0.75f) : Fade(PixelGUI.PlateDeep, 0.45f));
         PixelGUI.Frame(rect, pressed ? Fade(PixelGUI.Text, 0.9f) : Fade(tint, 0.7f));
         Label(rect, text, pressed ? 1f : 0.8f);

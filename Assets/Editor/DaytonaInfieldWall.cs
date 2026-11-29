@@ -13,9 +13,9 @@ using UnityEngine;
 //
 // The infield between the road and the wall on the back straight (the longest straight) is paved with the
 // racing surface's own asphalt: a TarmacRunoff area, so the car physics reads it as tarmac, not grass. So is the
-// infield from the end of turn 3 round turn 4 to the pit entry (where pit road leaves the racing surface). Turns 3
-// and 4 are one continuous corner here, so "the end of turn 3" is taken as its middle: the point where the road
-// has turned half of the way from the back straight's heading to the heading at pit entry.
+// infield after turns 3 and 4 (one continuous corner here): from where the corner ends and the front stretch
+// begins, up to pit road. Its far end is cut along pit road's infield edge, slanting from the racing surface out to
+// the wall the way pit road peels away, so the paving runs straight onto pit road with no grass between them.
 //
 // Applied by Author Daytona (DaytonaPackageAuthoring) and on its own, without re-laying the paddock, by
 // Draftmaster > Tracks > Daytona > Infield Wall + Paved Back Straight (TrackWallRebuildMenu), which also
@@ -97,9 +97,9 @@ public static class DaytonaInfieldWall
 
         Vector2[] turnFour = null;
         string turnFourNote = " turn 4 infield NOT paved";
-        if (TryTurnFourSpan(builder, seg, out float t3End, out float pitEntry))
+        if (TryTurnFourSpan(builder, seg, out float t3End, out float pitEntry) &&
+            (turnFour = PavingToPitRoad(builder, t3End, env.outerEdgeOffset, out float joinAtEdge, out float joinAtWall)) != null)
         {
-            turnFour = PavingOutline(builder, t3End, pitEntry, env.outerEdgeOffset);
             areas.Add(new TrackEnvironment.RunoffArea
             {
                 label = TurnFourPavingLabel,
@@ -107,7 +107,8 @@ public static class DaytonaInfieldWall
                 points = turnFour,
                 materialOverride = builder.surfaceMaterial,
             });
-            turnFourNote = $" turn 4 infield paved {t3End:F0}-{pitEntry:F0} m ({turnFour.Length} points)";
+            turnFourNote = $" turn 4 infield paved from {t3End:F0} m to pit road (pit entry {pitEntry:F0} m; joins it " +
+                           $"{joinAtEdge:F0} m at the road's edge to {joinAtWall:F0} m at the wall, {turnFour.Length} points)";
         }
         env.runoffAreas = areas.ToArray();
         EditorUtility.SetDirty(env);
@@ -118,8 +119,9 @@ public static class DaytonaInfieldWall
                ";" + turnFourNote;
     }
 
-    // From the end of turn 3 to the pit entry, as lap distances (start < end, no wrap): the corner after the back
-    // straight, from the point where it has turned half of the way between the straight's end and pit entry.
+    // From the end of turns 3 and 4 to the pit entry, as lap distances (start < end, no wrap). The corner ends where
+    // the front stretch begins: the first of the unbroken run of near-straight segments (turning under
+    // StraightMaxRate) leading up to pit entry. False when there is no corner between the back straight and pit entry.
     public static bool TryTurnFourSpan(TrackBuilder builder, int backStraight, out float turnThreeEnd, out float pitEntry)
     {
         turnThreeEnd = pitEntry = 0f;
@@ -129,29 +131,113 @@ public static class DaytonaInfieldWall
         float straightEnd = 0f;
         for (int i = 0; i <= backStraight; i++) straightEnd += segs[i].length;
         pitEntry = track.PitEntryDistanceOnLap;
-        if (pitEntry <= straightEnd + HeadingStep) return false;
+        if (pitEntry <= straightEnd) return false;
 
-        // Heading turned since the straight's end, unwrapped, sampled every HeadingStep metres.
-        var along = new List<float>();
-        var turned = new List<float>();
-        Vector2 prev = builder.SampleAt(straightEnd).tangent;
-        float total = 0f;
-        for (float d = straightEnd; ; d = Mathf.Min(d + HeadingStep, pitEntry))
-        {
-            Vector2 t = builder.SampleAt(d).tangent;
-            total += Vector2.SignedAngle(prev, t);
-            prev = t;
-            along.Add(d);
-            turned.Add(total);
-            if (d >= pitEntry) break;
-        }
-        if (Mathf.Abs(total) < 10f) return false;   // no corner between them
-        for (int i = 0; i < turned.Count; i++)
-            if (Mathf.Abs(turned[i]) >= Mathf.Abs(total) * 0.5f) { turnThreeEnd = along[i]; return true; }
-        return false;
+        // The segment pit entry falls in, then back through the straight run to the corner's last segment.
+        int seg = backStraight + 1;
+        for (float end = straightEnd + segs[seg].length; seg < segs.Length - 1 && end <= pitEntry; end += segs[seg].length) seg++;
+        while (seg > backStraight && Straightish(segs[seg])) seg--;
+        if (seg <= backStraight) return false;   // straight all the way: no corner
+        // The front stretch starts where the corner's last segment ends.
+        float cornerEnd = 0f, turned = 0f;
+        for (int i = 0; i <= seg; i++) cornerEnd += segs[i].length;
+        for (int i = backStraight + 1; i <= seg; i++) turned += segs[i].angle;
+        if (Mathf.Abs(turned) < 10f || cornerEnd >= pitEntry) return false;
+        turnThreeEnd = cornerEnd;
+        return true;
     }
 
-    const float HeadingStep = 5f;
+    // Degrees per metre a segment may turn and still count as straight (a radius of about 2.9 km): the front
+    // stretch's long sweep into the tri-oval, not the last easing of turn 4.
+    const float StraightMaxRate = 0.02f;
+
+    static bool Straightish(TrackInfoV2.TrackSegment s) =>
+        s.type == TrackInfoV2.SegmentType.Straight || s.length <= 0f || Mathf.Abs(s.angle) / s.length < StraightMaxRate;
+
+    // How far the paving runs under pit road's edge, so no grass shows along the join.
+    const float PavingUnderPitRoad = 0.5f;
+
+    // The infield from lap distance `start` to pit road, in the track's local space: down the road's left edge to
+    // where pit road's infield edge leaves it, along that edge out to the wall, and back up under the wall. Null
+    // when pit road never reaches the wall line. joinAtEdge / joinAtWall are the lap distances of the two ends of
+    // the slanted cut.
+    public static Vector2[] PavingToPitRoad(TrackBuilder builder, float start, float wallOffset,
+                                            out float joinAtEdge, out float joinAtWall)
+    {
+        joinAtEdge = joinAtWall = 0f;
+        var main = builder.SampleCenterline();
+        var pit = builder.SamplePitCenterline();
+        if (main.Count < 2 || pit.Count < 2) return null;
+        float wallLine = wallOffset + PavingUnderWall;   // metres in from the road's left edge
+
+        // Walk pit road's infield (left) edge out from pit entry, measuring how far in from the road's edge it is.
+        var join = new List<Vector2>();
+        bool prevValid = false;
+        Vector2 prevP = default;
+        float prevIn = 0f, prevLap = 0f;
+        foreach (var s in pit)
+        {
+            Vector2 p = s.position - s.normal * (s.width * 0.5f - PavingUnderPitRoad);
+            float lap = Project(main, p, out float inFromEdge);
+            if (prevValid && prevIn < 0f && inFromEdge >= 0f)
+            {
+                // Leaves the racing surface: the cut's first point, on the road's edge.
+                float f = Mathf.InverseLerp(prevIn, inFromEdge, 0f);
+                joinAtEdge = Mathf.Lerp(prevLap, lap, f);
+                join.Add(Vector2.Lerp(prevP, p, f));
+            }
+            if (join.Count > 0)
+            {
+                if (inFromEdge >= wallLine)
+                {
+                    // Reaches the wall: the cut's last point.
+                    float f = Mathf.InverseLerp(prevIn, inFromEdge, wallLine);
+                    joinAtWall = Mathf.Lerp(prevLap, lap, f);
+                    join.Add(Vector2.Lerp(prevP, p, f));
+                    break;
+                }
+                if (inFromEdge > 0f) join.Add(p);
+            }
+            prevValid = true;
+            prevP = p;
+            prevIn = inFromEdge;
+            prevLap = lap;
+        }
+        if (join.Count < 2 || joinAtWall <= joinAtEdge || joinAtEdge <= start) return null;
+
+        // Road edge from start up to (not including) where the cut begins; wall from where it ends back to start.
+        var outline = new List<Vector2>();
+        int edgeSteps = Mathf.Max(1, Mathf.CeilToInt((joinAtEdge - start) / PavingStep));
+        for (int k = 0; k < edgeSteps; k++)
+        {
+            var s = builder.SampleAt(Mathf.Lerp(start, joinAtEdge, k / (float)edgeSteps), main);
+            outline.Add(s.position - s.normal * (s.width * 0.5f));
+        }
+        outline.AddRange(join);
+        int wallSteps = Mathf.Max(1, Mathf.CeilToInt((joinAtWall - start) / PavingStep));
+        for (int k = wallSteps - 1; k >= 0; k--)
+        {
+            var s = builder.SampleAt(Mathf.Lerp(start, joinAtWall, k / (float)wallSteps), main);
+            outline.Add(s.position - s.normal * (s.width * 0.5f + wallLine));
+        }
+        return outline.ToArray();
+    }
+
+    // Lap distance of the racing surface point nearest p, and how far p is in from the road's left (infield) edge -
+    // negative while over the road or right of it.
+    static float Project(List<TrackBuilder.Sample> main, Vector2 p, out float inFromEdge)
+    {
+        float best = float.MaxValue;
+        var near = main[0];
+        foreach (var m in main)
+        {
+            float d = (m.position - p).sqrMagnitude;
+            if (d < best) { best = d; near = m; }
+        }
+        Vector2 off = p - near.position;
+        inFromEdge = -Vector2.Dot(off, near.normal) - near.width * 0.5f;
+        return near.distance + Vector2.Dot(off, near.tangent);
+    }
 
     // The infield between the road's left edge and the wall, over one segment, in the track's local space: down
     // the road edge, back up under the wall.

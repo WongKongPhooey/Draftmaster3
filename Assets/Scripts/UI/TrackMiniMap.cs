@@ -241,11 +241,12 @@ public class TrackMiniMap : MonoBehaviour
             size = Mathf.Max(PixelGUI.Px(48f), Mathf.Min(size, bottom - top));
         }
         float right = Screen.width - PixelGUI.Px(cornerMargin.x);
-        // Held upright for the swing camera, the map stacks on the rev counter as one column: the dial's width
-        // and its right edge, so the two read as a pair down the right of a narrow screen. Still shrunk if the
-        // meter plate leaves less height than that, keeping the right edge on the dial's.
+        // Held upright for the swing camera, and on a desktop, the map stacks on the rev counter as one column: the
+        // dial's width and its right edge, so the two (and, on a desktop, the meter plate above, which the dial
+        // matches) read as one column down the right. Still shrunk if the meter plate leaves less height than that,
+        // keeping the right edge on the dial's.
         var dial = IronOvalRaceHUD.DialRect;
-        if (!stand && IronOvalRaceHUD.DrawsLapCount && Screen.height > Screen.width && dial.width > 0f)
+        if (!stand && IronOvalRaceHUD.DrawsLapCount && (Screen.height > Screen.width || !PixelGUI.Handheld) && dial.width > 0f)
         {
             float top = IronOvalRaceHUD.MetersBottom > 0f ? IronOvalRaceHUD.MetersBottom + PixelGUI.Px(4f) : 0f;
             size = Mathf.Max(PixelGUI.Px(48f), Mathf.Min(dial.width, bottom - top));

@@ -205,7 +205,7 @@ public static class TitleScreenRowEditor
                   (footer != null ? "footer at 16." : "no Footer text found."));
     }
 
-    // The keyboard legend in the bottom-right corner — "[W] [S] MOVE   [ENTER] SELECT" — laid out to the
+    // The keyboard legend in the bottom-right corner — "[↑] [↓] MOVE   [ENTER] SELECT" — laid out to the
     // pixel from the Draftmaster3_UI_Unity design (Title_PC.json, nodes 54-68): a 183x20 plate 12px in from
     // the right and 10px up from the bottom of the 640x360 canvas, a 2px outline round it, cream key caps
     // with a 2px drop shadow, Silkscreen 8 throughout. KeyboardLegend hides it on a phone and while a pad is
@@ -258,8 +258,25 @@ public static class TitleScreenRowEditor
             var cap = Box(prt, $"Key_{key}", x, 5, w, 10, capCol);
             Text(cap, key, 4, 0, w - 4, 10, capText, 0f);
         }
-        Cap("W", 7, 16);
-        Cap("S", 29, 15);
+        // Up and down arrow keys, where the design had W and S: the menu walks on either, and the arrows read as
+        // "move up / down" to anyone. Silkscreen has no arrow glyphs (its atlas is baked static), so each arrow
+        // is drawn in 1px boxes on the 640x360 grid: a 5px-wide head over a 1px shaft, 6px tall, centred in a
+        // 15x10 cap.
+        void ArrowCap(string name, float x, bool up)
+        {
+            const float w = 15f;
+            Box(prt, $"Key_{name}_Shadow", x, 7, w, 10, shadowCol);
+            var cap = Box(prt, $"Key_{name}", x, 5, w, 10, capCol);
+            // Rows top to bottom, as (left, width) inside the 5px box; down is the same rows reversed.
+            var rows = new (float l, float w)[] { (2, 1), (1, 3), (0, 5), (2, 1), (2, 1), (2, 1) };
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var r = rows[up ? i : rows.Length - 1 - i];
+                Box(cap, $"Arrow_{i}", 5 + r.l, 2 + i, r.w, 1, capText);
+            }
+        }
+        ArrowCap("UP", 8, true);
+        ArrowCap("DOWN", 29, false);
         Text(prt, "MOVE", 50, 5, 31, 10, wordCol, 1f);
         Cap("ENTER", 91, 41);
         Text(prt, "SELECT", 138, 5, 40, 10, wordCol, 1f);
