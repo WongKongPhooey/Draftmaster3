@@ -275,10 +275,10 @@ public class IronOvalRaceHUD : MonoBehaviour
     // Silkscreen face, sharp at any scale. Road speed stays as the readout under the hub (pit-lane limits are
     // in mph). A car with no gearbox falls back to the plain numeral speed readout.
     static readonly Color DialInk = new Color32(0x05, 0x06, 0x0A, 0xFF);        // hard shadow
-    static readonly Color DialReadoutInk = new Color32(0x12, 0x14, 0x1C, 0xFF); // readout on the cream face
+    static readonly Color DialReadoutInk = new Color32(0x12, 0x14, 0x1C, 0xFF); // readout on the white face
     static readonly Color32 DialBezel = new Color32(0x1E, 0x22, 0x30, 0xFF);
     static readonly Color32 DialRim = new Color32(0x8A, 0x90, 0xA0, 0xFF);
-    static readonly Color32 DialFace = new Color32(0xF0, 0xE6, 0xCE, 0xFF);
+    static readonly Color32 DialFace = new Color32(0xFF, 0xFF, 0xFF, 0xFF);
     static readonly Color32 DialTick = new Color32(0x12, 0x14, 0x1C, 0xFF);
     static readonly Color32 DialRed = new Color32(0xD8, 0x34, 0x2B, 0xFF);
     static readonly Color32 DialNeedle = new Color32(0xE8, 0x45, 0x2C, 0xFF);
