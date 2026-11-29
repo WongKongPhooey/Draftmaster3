@@ -54,7 +54,8 @@ public static class TrackConditions
     // 0.02 is calibrated against a hot lap: one flat-out lap costs the loaded (outside) tyres ~7% and the
     // unloaded side ~3%, so a stint fades over many laps rather than falling off in a handful.
     [Tooltip("Scales tyre wear accrual on every car. Default 0.02 (gentle). 0 = no wear, 1 = raw model rate, >1 abrasive track.")]
-    public static float TireWearMultiplier = 0.02f;
+    public const float DefaultTireWearMultiplier = 0.02f;
+    public static float TireWearMultiplier = DefaultTireWearMultiplier;
 
     [Tooltip("Scales fuel burn on every car. 1 nominal, 0 = no burn, 2 = double consumption.")]
     public static float FuelUseMultiplier = 1f;
@@ -210,7 +211,7 @@ public static class TrackConditions
     {
         GripMultiplier = 1.2f;
         PowerMultiplier = 0.8f;
-        TireWearMultiplier = 0.02f;
+        TireWearMultiplier = DefaultTireWearMultiplier;
         FuelUseMultiplier = 1f;
         DamageMultiplier = 1f;
         AiPaceMultiplier = DefaultAiPace;

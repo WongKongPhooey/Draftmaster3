@@ -121,13 +121,24 @@ public class TireModel : MonoBehaviour
         float scrubF = scrubHeatFront * scrub;
         float scrubR = scrubF * scrubHeatRearShare;
 
-        StepTyre(FL, wFL, scrubF * 2f * leftFrac, dt, speedMps);
-        StepTyre(FR, wFR, scrubF * 2f * rightFrac, dt, speedMps);
-        StepTyre(RL, wRL, scrubR * 2f * leftFrac, dt, speedMps);
-        StepTyre(RR, wRR, scrubR * 2f * rightFrac, dt, speedMps);
+        // A race: wear planned against the fuel stint (TyrePlan), each axle's work measured against the field's.
+        float metres = Mathf.Max(0f, speedMps) * dt;
+        float avgF = 0f, avgR = 0f;
+        if (PlanForRace())
+        {
+            TyrePlan.AddStep(ref _lapFront, ref s_fieldFront, frontWork, metres, _planLapM);
+            TyrePlan.AddStep(ref _lapRear, ref s_fieldRear, rearWork, metres, _planLapM);
+            avgF = s_fieldFront.Average;
+            avgR = s_fieldRear.Average;
+        }
+
+        StepTyre(FL, wFL, scrubF * 2f * leftFrac, dt, speedMps, metres, avgF);
+        StepTyre(FR, wFR, scrubF * 2f * rightFrac, dt, speedMps, metres, avgF);
+        StepTyre(RL, wRL, scrubR * 2f * leftFrac, dt, speedMps, metres, avgR);
+        StepTyre(RR, wRR, scrubR * 2f * rightFrac, dt, speedMps, metres, avgR);
     }
 
-    void StepTyre(int i, float work, float scrubWork, float dt, float speedMps)
+    void StepTyre(int i, float work, float scrubWork, float dt, float speedMps, float metres, float fieldAverageWork)
     {
         work = Mathf.Max(0f, work);
 
@@ -139,7 +150,52 @@ public class TireModel : MonoBehaviour
 
         // Wear: scales with work and accelerates when the tyre runs hot.
         float overheat = 1f + Mathf.Max(0f, tempC[i] - overheatWearStartC) * overheatWearPerDeg;
-        wear[i] = Mathf.Clamp01(wear[i] + _wearRate * driverWearScale * CompoundWear * TrackConditions.TireWearMultiplier * TrackConditions.TyreWearScale * work * overheat * dt * 60f);
+        float driver = driverWearScale * CompoundWear * overheat;
+        if (_wearPerMetre > 0f)
+        {
+            // Planned: the global wear slider still scales it, relative to its default.
+            float slider = TrackConditions.TireWearMultiplier / TrackConditions.DefaultTireWearMultiplier;
+            wear[i] = Mathf.Clamp01(wear[i] + TyrePlan.StepWear(_wearPerMetre, metres, work, fieldAverageWork) * driver * slider);
+            return;
+        }
+        wear[i] = Mathf.Clamp01(wear[i] + _wearRate * driver * TrackConditions.TireWearMultiplier * TrackConditions.TyreWearScale * work * dt * 60f);
+    }
+
+    // ---- Race tyres (Draftmaster.Sim.TyrePlan) ----
+    // Planned at the first step of a race, as the fuel is (FuelTank): wear per metre so an average car's tyres lose
+    // TyrePlan.StintWear over one fuel stint. Practice and qualifying keep the work-rate model above.
+    float _wearPerMetre;
+    float _planLapM;
+    TyrePlan.FieldWork _lapFront, _lapRear;   // this car's running total for the lap it is on
+    int _plannedFor;
+    // The field's average work per metre for the race running now, front and rear axles, every car's TireModel adding its whole laps.
+    static TyrePlan.FieldWork s_fieldFront, s_fieldRear;
+    static int s_fieldFor;
+    SplineDriver _spline;
+    PlayerVehicleController _pvc;
+
+    public bool Planned => _wearPerMetre > 0f;
+
+    bool PlanForRace()
+    {
+        var rd = RaceDirector.Instance;
+        bool race = rd != null && rd.isActiveAndEnabled && rd.raceLaps > 0 && !RaceWeekend.IsPracticeLike && RaceStart.IsRunning;
+        if (!race) { _wearPerMetre = 0f; _plannedFor = 0; return false; }
+        int id = rd.GetInstanceID();
+        if (_plannedFor == id && _wearPerMetre > 0f) return true;
+
+        if (_spline == null) _spline = GetComponent<SplineDriver>();
+        if (_pvc == null) _pvc = GetComponent<PlayerVehicleController>();
+        float lap = _spline != null && _spline.TrackLength > 0f ? _spline.TrackLength
+                  : _pvc != null ? DraftAero.TrackLengthFor(_pvc.track) : 0f;
+        if (lap <= 0f) return false;
+        float stintLaps = FuelPlan.StintLaps(rd.raceLaps, TrackConditions.FuelRequiredStops, TrackConditions.FuelSpareLaps);
+        _wearPerMetre = TyrePlan.WearPerMetre(stintLaps, lap);
+        _planLapM = lap;
+        _lapFront = default; _lapRear = default;
+        _plannedFor = id;
+        if (s_fieldFor != id) { s_fieldFront = default; s_fieldRear = default; s_fieldFor = id; }
+        return _wearPerMetre > 0f;
     }
 
     // Compound multipliers. Soft is the reference (1.0) so the tuned defaults keep their meaning.
