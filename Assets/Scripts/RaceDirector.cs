@@ -134,12 +134,13 @@ public class RaceDirector : MonoBehaviour
         }
         Instance = this;
 
-        // A single race runs about 25 km whatever the track (RaceFlow.SingleRaceLaps), set here so the HUD's lap
+        // A single race runs a set distance, 30 km on an oval and 25 km on a road course (RaceFlow.SingleRaceLaps), set here so the HUD's lap
         // count and the fuel plan read it from the first frame. Master Draft sets its own distance.
         if (GameSession.IsSingleRace)
         {
             var geometry = TrackCatalog.Geometry(TrackSelection.CurrentId);
-            int laps = geometry != null ? Draftmaster.Tracks.RaceFlow.SingleRaceLaps(geometry.TotalLength()) : 0;
+            bool roadCourse = TrackCatalog.TypeOf(TrackSelection.CurrentId) == Draftmaster.Data.TrackType.RoadCourse;
+            int laps = geometry != null ? Draftmaster.Tracks.RaceFlow.SingleRaceLaps(geometry.TotalLength(), roadCourse) : 0;
             if (laps > 0) raceLaps = laps;
         }
     }

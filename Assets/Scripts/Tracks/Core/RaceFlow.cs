@@ -26,12 +26,18 @@ namespace Draftmaster.Tracks
         public static bool IsAuthored(string trackId) => trackId != null && AuthoredTracks.Contains(trackId);
         public const string NotBuiltNote = "COMING SOON";
 
-        // A single race is about the same distance everywhere for now (Josh, 2026-11-29): 25 km, in whole laps of the
-        // track as built, rounded to the nearest. Daytona 6 (4023 m laps), Texas 11 (2367 m), Watkins Glen 6 (3879 m),
-        // Martinsville 30 (847 m). 0 for a lap length that isn't known, so the caller keeps its own default.
-        public const float SingleRaceMetres = 25000f;
-        public static int SingleRaceLaps(float lapMetres) =>
-            lapMetres > 0f ? System.Math.Max(1, (int)System.Math.Round(SingleRaceMetres / lapMetres, System.MidpointRounding.AwayFromZero)) : 0;
+        // A single race is a set distance for now, in whole laps of the track as built, rounded to the nearest (Josh,
+        // 2026-11-29): 30 km on an oval, 25 km on a road or street course, which is a lot harder to keep going on.
+        // Daytona 7 (4023 m laps), Texas 13 (2367 m), Martinsville 35 (847 m); Watkins Glen 6 (3879 m). 0 for a lap
+        // length that isn't known, so the caller keeps its own default.
+        public const float SingleRaceOvalMetres = 30000f;
+        public const float SingleRaceRoadMetres = 25000f;
+        public static int SingleRaceLaps(float lapMetres, bool roadCourse)
+        {
+            if (lapMetres <= 0f) return 0;
+            float target = roadCourse ? SingleRaceRoadMetres : SingleRaceOvalMetres;
+            return System.Math.Max(1, (int)System.Math.Round(target / lapMetres, System.MidpointRounding.AwayFromZero));
+        }
 
         // Temporary circuits laid out on public roads. Everything else that turns both ways is a road course.
         static readonly HashSet<string> StreetCircuits = new HashSet<string> { "Chicago", "SanDiego" };
