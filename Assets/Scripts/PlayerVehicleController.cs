@@ -83,6 +83,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     [Range(0f, 2f)] public float spinSensitivity = 1f;
     [Tooltip("Max yaw rate a single impact can add (deg/sec). Caps how violent a spin-out gets.")]
     public float maxImpactSpinDeg = 360f;
+    [Tooltip("A scrape (into the wall slower than wallBounceThreshold) turns the car flat along the wall over this many seconds instead of kicking it off: the side ends flush with the barrier.")]
+    public float wallScrapeSettleSeconds = 0.15f;
 
     [Header("Spin Slide (after a car hit)")]
     [Tooltip("Spun by another car past the break angle, the tyres let go and the car slides on its momentum like a real car turned sideways, instead of catching itself. Player and AI alike (Draftmaster.Sim.SpinSlide).")]
@@ -1147,13 +1149,21 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             // Convert resolved world velocity back to the body frame.
             _vx = vel.x * cos + vel.y * sin;
             _vy = -vel.x * sin + vel.y * cos;
+        }
 
-            // Off-centre hit → yaw torque. Lever arm × normal impulse, divided by yaw inertia → Δ yaw rate.
-            Vector2 rArm = contactPoint - (Vector2)transform.position;
+        Vector2 rArm = contactPoint - (Vector2)transform.position;
+        float cap = maxImpactSpinDeg * Mathf.Deg2Rad;
+        if (dvn < wallBounceThreshold)
+        {
+            // A scrape: settle flat along the wall rather than being kicked off it every step (WallContact.ScrapeYawRate).
+            _r = Draftmaster.Sim.WallContact.ScrapeYawRate(new Vector2(cos, sin), _r, n, rArm, wallScrapeSettleSeconds, cap);
+        }
+        else
+        {
+            // A real hit: off-centre → yaw torque. Lever arm × normal impulse, divided by yaw inertia → Δ yaw rate.
             float impulse = dvn * Mass; // N·s along the normal
             float crossZ = rArm.x * n.y - rArm.y * n.x;
             float deltaOmega = (crossZ * impulse / Mathf.Max(_iz, 1f)) * spinSensitivity; // rad/s
-            float cap = maxImpactSpinDeg * Mathf.Deg2Rad;
             _r += Mathf.Clamp(deltaOmega, -cap, cap);
             // A real hit on the wall (not a scrape along it) can spin the car loose too (Spin Slide).
             if (dvn >= spinSlideWallArmMps) _spinArmTimer = spinSlideArmSeconds;

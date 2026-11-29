@@ -45,5 +45,29 @@ namespace Draftmaster.Sim
 
             return newTangent - e * vn * n;
         }
+
+        // The car's yaw rate (rad/s, counter-clockwise +) on a scrape: a contact below the bounce threshold. A real
+        // hit spins the car off the touching corner (the caller's impulse kick); a scrape used to get that same kick
+        // on every step it touched, which turned the nose ~20 deg off the wall with one corner on it and a wedge of
+        // empty track down the side, then knocked the car off the wall altogether. Instead the car settles flat:
+        //   * nose toward the wall: it turns to the wall's line (the way along it nearest the nose) over
+        //     `settleSeconds`, pivoting on the touching corner until the side lies flush;
+        //   * nose already away: it is left to drive off, only no longer rotating its touching corner further in.
+        // `forward` is the car's unit heading, `n` the wall's outward unit normal, `rArm` the touching point from the
+        // car's centre (world). Capped at `maxRate`.
+        public static float ScrapeYawRate(Vector2 forward, float yawRate, Vector2 n, Vector2 rArm,
+                                          float settleSeconds, float maxRate)
+        {
+            if (Vector2.Dot(forward, n) < 0f)
+            {
+                var along = new Vector2(-n.y, n.x);
+                if (Vector2.Dot(along, forward) < 0f) along = -along;
+                float toFlat = Vector2.SignedAngle(forward, along) * Mathf.Deg2Rad;
+                return Mathf.Clamp(toFlat / Mathf.Max(1e-3f, settleSeconds), -maxRate, maxRate);
+            }
+            // The touching point's speed into the wall from rotation is yawRate * (rArm x n); negative = inward.
+            float crossZ = rArm.x * n.y - rArm.y * n.x;
+            return yawRate * crossZ < 0f ? 0f : yawRate;
+        }
     }
 }

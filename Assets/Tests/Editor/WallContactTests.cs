@@ -79,4 +79,44 @@ public class WallContactTests
         }
         Assert.Greater(v.x, 80f * 0.85f);
     }
+
+    // Wall along x, track below it: outward normal points back to the track, -y.
+    static readonly Vector2 WallN = Vector2.down;
+
+    [Test]
+    public void Scrape_NoseIntoTheWall_TurnsFlatAlongIt()
+    {
+        // Heading 10 deg into the wall (up), front-right corner touching: turn clockwise (negative) back to the wall's line.
+        Vector2 fwd = new Vector2(Mathf.Cos(10f * Mathf.Deg2Rad), Mathf.Sin(10f * Mathf.Deg2Rad));
+        float r = WallContact.ScrapeYawRate(fwd, 0f, WallN, new Vector2(2.5f, 1.2f), 0.15f, 10f);
+        Assert.Less(r, 0f, "turns away from the wall");
+        Assert.AreEqual(-10f * Mathf.Deg2Rad / 0.15f, r, 1e-3f, "reaches flat over the settle time, no further");
+    }
+
+    [Test]
+    public void Scrape_TravellingTheOtherWay_TurnsTheOtherWay()
+    {
+        // Heading 170 deg (driving -x, 10 deg into the wall): flat is 180, so counter-clockwise.
+        Vector2 fwd = new Vector2(Mathf.Cos(170f * Mathf.Deg2Rad), Mathf.Sin(170f * Mathf.Deg2Rad));
+        Assert.Greater(WallContact.ScrapeYawRate(fwd, 0f, WallN, new Vector2(-2.5f, 1.2f), 0.15f, 10f), 0f);
+    }
+
+    [Test]
+    public void Scrape_NoseAway_OnlyStopsTheCornerRotatingIn()
+    {
+        // Heading 5 deg away from the wall, rear-right corner touching (behind and wall side).
+        Vector2 fwd = new Vector2(Mathf.Cos(-5f * Mathf.Deg2Rad), Mathf.Sin(-5f * Mathf.Deg2Rad));
+        Vector2 rear = new Vector2(-2.5f, 1.2f);
+        // Clockwise swings the rear up into the wall: stopped.
+        Assert.AreEqual(0f, WallContact.ScrapeYawRate(fwd, -1f, WallN, rear, 0.15f, 10f));
+        // Counter-clockwise swings it away: kept, the car drives off.
+        Assert.AreEqual(0.5f, WallContact.ScrapeYawRate(fwd, 0.5f, WallN, rear, 0.15f, 10f));
+    }
+
+    [Test]
+    public void Scrape_IsCapped()
+    {
+        Vector2 fwd = new Vector2(Mathf.Cos(60f * Mathf.Deg2Rad), Mathf.Sin(60f * Mathf.Deg2Rad));
+        Assert.AreEqual(-2f, WallContact.ScrapeYawRate(fwd, 0f, WallN, new Vector2(2.5f, 1.2f), 0.15f, 2f), 1e-5f);
+    }
 }
