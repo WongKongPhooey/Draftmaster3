@@ -133,7 +133,7 @@ public class TouchDriveControls : MonoBehaviour
     // DRIVE) or a phone could never take the car back.
     static bool Broadcasting => DriveModeController.Current != null && !DriveModeController.Current.IsDriving;
 
-    // Draftmaster 2's lane controls have the car on Auto: the steer buttons stay up to pick the lane, the pedals go,
+    // Draftmaster 2's lane controls have the car on Auto: the steer buttons stay up to pick the lane, the pedals fade,
     // and the AUTO button's place shows the lane (still the AUTO button: tapping it takes the car back).
     static bool LaneSteering => DriveModeController.Current != null && DriveModeController.Current.LaneSteering;
 
@@ -221,6 +221,10 @@ public class TouchDriveControls : MonoBehaviour
         {
             DrawPedal(_layout.steerLeft, "<", _state.SteerLeftHeld, PixelGUI.Gold);
             DrawPedal(_layout.steerRight, ">", _state.SteerRightHeld, PixelGUI.Gold);
+            // The pedals are not the player's while the lanes drive (AUTO, then a pedal tap, takes the car back), but
+            // they still draw, faded, as on plain Auto: an empty corner read as the controls having gone missing.
+            DrawPedal(_layout.brake, "Brake", false, PixelGUI.Danger, disabled: true);
+            DrawPedal(_layout.throttle, "Gas", false, PixelGUI.Confirm, disabled: true);
         }
         else
         {
