@@ -1891,6 +1891,17 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         BuildSpeedProfile();
     }
 
+    // Starts the placed line's low-pass (cornerSmoothing) cold on the line as laid now. OvalLaneDirector calls it on a
+    // handover: it measures the car's offset off the new lane's RAW line, and Place adds that offset to the SMOOTHED
+    // line - which still sat on the old line, so the gap between the two was counted twice and the car stepped ~1.8 m
+    // sideways the moment a lane was handed to a car just up off the apron (Texas back straight, 2026-11-29).
+    // Not while the car still has a start lane in play: the green's start-lane bridge reseeds the low-pass itself
+    // (StartLaneBridging), and reseeding at the green handover too reshuffled the whole two-wide launch.
+    public void ReseedLineSmoothing()
+    {
+        if (_startSide == 0) _hasLineSmoothed = false;
+    }
+
     // Which side of travel the infield is (-1 left, +1 right), from the lanes themselves: the inside lane is the
     // one further toward it.
     public float LaneInsideSide => _laneInsideSide;

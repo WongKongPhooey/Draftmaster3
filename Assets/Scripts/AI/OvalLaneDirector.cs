@@ -124,6 +124,7 @@ public class OvalLaneDirector : MonoBehaviour
             if (lane == OvalLanes.Lane.None) continue;
             d.ovalLane = lane;
             d.RelayLaneNow();   // lay the lane now, to hand it over from where the car is relative to its line
+            d.ReseedLineSmoothing();   // and place it on that line from this step, not the old one still smoothing out
             // Off the line it is meant to be on now: its start lane while it holds one (SplineDriver.startLanes).
             // Not counting a pit-road merge still running out (SplineDriver.MergeLateralBias): that is already
             // carried on top of whatever line the car is given, and counted here too it doubled - a car just off
@@ -186,6 +187,7 @@ public class OvalLaneDirector : MonoBehaviour
             string r = d == _safetyCarDriver || d.TryGetComponent<SafetyCar>(out _) ? "safety car"
                      : d.track != _lanesFor ? $"other track ({(d.track != null ? d.track.name : "null")} vs {_lanesFor.name})"
                      : d.IsOnPit ? "on pit road"
+                     : d.OnApronRun ? "on the apron"
                      : d.IsHeldStill ? "held still"
                      : d.TrackLength <= 0f || Mathf.Abs(d.TrackLength - _lapLength) > 1f ? $"lap length {d.TrackLength:0.0} vs {_lapLength:0.0}"
                      : "eligible, not yet given";
@@ -200,6 +202,10 @@ public class OvalLaneDirector : MonoBehaviour
     bool Eligible(SplineDriver d)
     {
         if (d == null || !d.isActiveAndEnabled || d.track != _lanesFor || d.IsOnPit || d.IsHeldStill) return false;
+        // Down on the apron out of the pits (or in to them): the apron run holds the car's lateral until it merges
+        // back up on the back straight, and a lane handed over mid-run stepped the aim 17 m into the infield (Texas,
+        // 2026-11-29, once its pit exit line moved onto pit road's straight). Handed one once it is back on the track.
+        if (d.OnApronRun) return false;
         if (d.TrackLength <= 0f || Mathf.Abs(d.TrackLength - _lapLength) > 1f) return false;
         if (d == _safetyCarDriver) return false;
         if (_safetyCarDriver == null)

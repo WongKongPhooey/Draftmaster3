@@ -483,4 +483,99 @@ public class OvalPitApronTests
             UnityEngine.Object.DestroyImmediate(pkg);
         }
     }
+
+    // Texas (Josh, 2026-11-29): the pit exit line sat at the very end of pit road (739.9 of 740 m), right up against
+    // the racing surface in turn 1 - and because the apron exit is only looked for past the exit line, no car ever
+    // ran the apron out of the pits there; they popped straight onto the track mid-turn. The line belongs on pit
+    // road's straight, well short of the track, and the way out then runs under the apron through turns 1-2 to the
+    // back straight, as at Daytona.
+    [Test]
+    public void Texas_ExitLineOnPitRoadsStraight_AndTheExitRunsTheApronToTheBackStraight()
+    {
+        var pkg = SpawnPackage("FortWorth");
+        var go = new GameObject("ExitCar");
+        try
+        {
+            var trackType = Runtime("TrackBuilder");
+            var track = (Component)pkg.GetComponentInChildren(trackType, true);
+            var info = trackType.GetField("track").GetValue(track);
+            var infoType = info.GetType();
+            float exitLine = (float)infoType.GetProperty("PitExitLineDistance").GetValue(info);
+            float pitLen = (float)infoType.GetProperty("PitLaneLength").GetValue(info);
+
+            // On a straight pit segment, and not the last one (that is the bend up onto the track).
+            var pitSegs = (Array)infoType.GetField("pitSegments").GetValue(info);
+            var segType = pitSegs.GetValue(0).GetType();
+            float from = 0f;
+            int exitSeg = -1;
+            for (int i = 0; i < pitSegs.Length; i++)
+            {
+                float len = (float)segType.GetField("length").GetValue(pitSegs.GetValue(i));
+                if (exitLine >= from && exitLine <= from + len) { exitSeg = i; break; }
+                from += len;
+            }
+            Assert.GreaterOrEqual(exitSeg, 0, $"exit line {exitLine:0} is off pit road ({pitLen:0} m)");
+            Assert.AreEqual("Straight", segType.GetField("type").GetValue(pitSegs.GetValue(exitSeg)).ToString(),
+                $"exit line {exitLine:0} m is not on pit road's straight");
+            Assert.Less(exitSeg, pitSegs.Length - 1, "exit line is on the last bend up onto the track");
+
+            // Well clear of the racing surface.
+            var main = trackType.GetMethod("SampleCenterline").Invoke(track, null);
+            var pit = trackType.GetMethod("SamplePitCenterline").Invoke(track, null);
+            MethodInfo sampleAt = null, samplePitAt = null;
+            foreach (var m in trackType.GetMethods())
+            {
+                if (m.Name == "SampleAt" && m.GetParameters().Length == 2) sampleAt = m;
+                if (m.Name == "SamplePitAt" && m.GetParameters().Length == 2) samplePitAt = m;
+            }
+            var ps = samplePitAt.Invoke(track, new object[] { exitLine, pit });
+            var st = ps.GetType();
+            Vector2 pp = (Vector2)st.GetField("position").GetValue(ps);
+            float md = (float)trackType.GetMethod("NearestCenterlineDistance").Invoke(track, new object[] { track.transform.TransformPoint(pp) });
+            var ms = sampleAt.Invoke(track, new object[] { md, main });
+            Vector2 mp = (Vector2)st.GetField("position").GetValue(ms), mt = (Vector2)st.GetField("tangent").GetValue(ms);
+            float clear = Mathf.Abs(Vector2.Dot(pp - mp, new Vector2(mt.y, -mt.x))) - (float)st.GetField("width").GetValue(ms) * 0.5f;
+            Assert.Greater(clear, 10f, $"exit line is only {clear:0.0} m from the racing surface");
+
+            // A car leaving runs off pit road onto the apron and holds it to the back straight.
+            var splineType = Runtime("SplineDriver");
+            var spline = go.AddComponent(splineType);
+            Set(spline, "track", track);
+            Set(spline, "vehicleInfo", Resources.Load("Vehicles/Cup24"));
+            Call(spline, "Awake");
+            Call(spline, "Start");
+            Assert.IsTrue((bool)splineType.GetProperty("ApronPitRoad").GetValue(spline), "Texas pits along the apron.");
+            Call(spline, "EnsureApronGeometry");
+            float cutover = (float)Get(spline, "_apronPitCutover");
+            float back = (float)Get(spline, "_apronBackStraight");
+            Assert.GreaterOrEqual(cutover, exitLine, "no apron exit: cars leave pit road straight onto the track");
+            Assert.Less(cutover, pitLen, "apron exit past the end of pit road");
+
+            // The back straight: the long straight after turns 1-2, and the apron run ends where it begins (the
+            // sampled spline rounds the join off, so a few metres either side of the authored segment start).
+            var segs = (Array)infoType.GetField("segments").GetValue(info);
+            float d0 = 0f, nearestGap = float.MaxValue, nearestLen = 0f;
+            string nearestType = null;
+            for (int i = 0; i < segs.Length; i++)
+            {
+                float len = (float)segType.GetField("length").GetValue(segs.GetValue(i));
+                if (Mathf.Abs(back - d0) < nearestGap)
+                {
+                    nearestGap = Mathf.Abs(back - d0);
+                    nearestType = segType.GetField("type").GetValue(segs.GetValue(i)).ToString();
+                    nearestLen = len;
+                }
+                d0 += len;
+            }
+            Assert.Less(nearestGap, 40f, $"apron run ends at {back:0}, {nearestGap:0} m from any segment start");
+            Assert.AreEqual("Straight", nearestType, $"apron run ends at {back:0}, not at the start of a straight");
+            Assert.GreaterOrEqual(nearestLen, 300f, $"apron run ends at a {nearestLen:0} m straight, not the back straight");
+            Assert.Greater(OvalPitApron.Ahead(md, back, d0), 400f, "apron run is no longer than before: it does not go round turns 1-2");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(go);
+            UnityEngine.Object.DestroyImmediate(pkg);
+        }
+    }
 }
