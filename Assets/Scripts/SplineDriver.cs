@@ -2543,6 +2543,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             seed[i] = Mathf.Clamp(start[i], lo[i], hi[i]);
         }
         var solved = Draftmaster.Sim.MinCurvatureLine.Solve(centre, right, lo, hi, seed, loop);
+        solved = SingleApexTurns(solved);
         solved = RoundOff(solved, OvalLineRoundingPasses);
         // No snapping onto a lane where the line runs just off one (Texas's trioval: ~1 m under the Outside lane for
         // 100 m at a time). Tried 2026-11-28: it put bends against the lap where the snap starts and stops, the speed
@@ -2553,6 +2554,35 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         for (int i = 0; i < n; i++) ideal[i] = solved[i < m ? i : 0];
         s_laneBandIdeal[info] = (n, _mainLength, info.RacingLineStamp, ideal);
         return (float[])ideal.Clone();
+
+        // One apex a turn: through each turn (CornerMask) the line only moves toward the infield until its deepest
+        // point, and only away from it after - kept in the band. The solver, where the band itself bends (Texas's
+        // Turns 3-4: one 160-degree arc whose lanes dip 2 m toward the infield mid-turn as the road narrows), drew two
+        // apexes with a 2.5-3.5 m hump between them: a steer right at the exit of Turn 3 and a tighter Turn 4 the car
+        // lifted 8 mph for (Josh, 2026-11-28: "an obvious steer right to get back onto the ideal line ... unnatural").
+        float[] SingleApexTurns(float[] line)
+        {
+            if (_cornerMask == null || _cornerMask.Length < m) return line;
+            float side = _laneInsideSide;   // lateral x side = how far toward the infield
+            var outLine = (float[])line.Clone();
+            int i = 0;
+            while (i < m)
+            {
+                if (_cornerMask[i] < 0.5f) { i++; continue; }
+                int a = i;
+                while (i < m && _cornerMask[i] >= 0.5f) i++;
+                int b = i - 1;
+                if (a == 0 || b == m - 1 || b - a < 3) continue;   // a turn across the seam: left as solved
+                int apex = a;
+                for (int k = a; k <= b; k++) if (outLine[k] * side > outLine[apex] * side) apex = k;
+                for (int k = a + 1; k <= apex; k++)
+                    if (outLine[k] * side < outLine[k - 1] * side) outLine[k] = outLine[k - 1];
+                for (int k = b - 1; k >= apex; k--)
+                    if (outLine[k] * side < outLine[k + 1] * side) outLine[k] = outLine[k + 1];
+                for (int k = a; k <= b; k++) outLine[k] = Mathf.Clamp(outLine[k], lo[k], hi[k]);
+            }
+            return outLine;
+        }
 
         // Each point eased toward the middle of its neighbours' chord, in world space, kept in the band.
         float[] RoundOff(float[] line, int passes)
