@@ -35,7 +35,8 @@ using UnityEngine;
 // runtime types live in Assembly-CSharp, which a test assembly can't reference.
 public class AutoPlayerFlagSimTests
 {
-    const string TrackId = "Daytona";
+    const string DefaultTrackId = "Daytona";
+    string TrackId = DefaultTrackId;   // the lane-AI caution test runs at Texas
     const float HalfLength = 2.4f, HalfWidth = 1f;
     const int FieldCars = 20;          // AI cars; the player's car is one more
     const int PlayerSlot = 4;          // row 3, inside: cars behind it and beside it
@@ -70,6 +71,7 @@ public class AutoPlayerFlagSimTests
     {
         s_trace = null;
         s_cautionTrace = null;
+        TrackId = DefaultTrackId;
         foreach (var c in _enabled) if (c != null) Call(c, "OnDisable");
         _enabled.Clear();
         foreach (var go in _spawned) if (go != null) UnityEngine.Object.DestroyImmediate(go);
@@ -170,6 +172,75 @@ public class AutoPlayerFlagSimTests
             var c = order[k];
             Assert.Less(c.maxDecel, HardBrakeMps2, $"{c.name} (P{k + 1}) braked hard when the caution came out. " + report);
         }
+    }
+
+    // ---- Lane AI: the caution hands the lanes back in place ----
+
+    // Texas on Auto with the lane controls (Josh, 2026-11-29): the player's car on the Inside lane with the Outside lane
+    // picked - trying to get over - when the caution came out, and it jumped across to the Outside lane. At a caution the
+    // lane director hands every lane back; the car's line stepped from its lane to its racing line (on a straight the
+    // ideal runs the Outside line) and the caution brain took up the racing brain's tactical offset, which a lane car
+    // never drives. Measured on where the car really is (CarLateral: the model's car under green, the placed car under
+    // the caution), over 0.1 s. Before the fix the Auto car crossed at 26.5 m/s and the field at up to 47; with it 5.1
+    // (the field 5-11: the caution's own rejoin merge off the dynamic model and its easing, there on any track).
+    const float CautionMaxLateralMps = 8f;
+
+    [Test]
+    public void ACautionDoesNotJumpTheAutoCarToItsPickedLane_AtTexas()
+    {
+        TrackId = "FortWorth";
+        var sim = Build(true);
+        RunFormation(sim, 6f);
+        Green(sim);
+        Run(sim, 20f, new StringBuilder(), null);
+
+        var sd = Runtime("SplineDriver");
+        var player = sim.cars[sim.playerIndex];
+        Assert.IsTrue((bool)sd.GetProperty("LaneFollowing").GetValue(player.spline), "The Auto car never got an oval lane at Texas.");
+        // Pick the side lane the car is not in - the Outside from the Inside - a few seconds before the caution, as the
+        // player trying to get over would have.
+        bool insideIsLeft = (float)sd.GetProperty("LaneInsideSide").GetValue(player.spline) < 0f;
+        string laneNow = sd.GetField("ovalLane").GetValue(player.spline).ToString();
+        int pick = laneNow == "Outside" ? (insideIsLeft ? -1 : 1) : (insideIsLeft ? 1 : -1);
+        Set(player.racing, "playerLane", pick);
+        Run(sim, 3f, new StringBuilder(), null);
+        string laneAtCaution = sd.GetField("ovalLane").GetValue(player.spline) + (((bool)sd.GetProperty("LaneChanging").GetValue(player.spline)) ? " (changing)" : "");
+        float tacAtCaution = (float)sd.GetField("tacticalLateralOffset").GetValue(player.spline);
+
+        PlaceWreckBehindTheField(sim, 3);
+        var carLat = sd.GetProperty("CarLateral");
+        const int Window = 5;   // 0.1 s
+        var hist = new Dictionary<Car, Queue<float>>();
+        var worst = new Dictionary<Car, float>();
+        var worstAt = new Dictionary<Car, float>();
+        foreach (var c in sim.cars) { hist[c] = new Queue<float>(); worst[c] = 0f; worstAt[c] = 0f; }
+        void Measure()
+        {
+            foreach (var c in sim.cars)
+            {
+                if ((bool)sd.GetProperty("IsOnPit").GetValue(c.spline)) { hist[c].Clear(); continue; }
+                var q = hist[c];
+                float lat = (float)carLat.GetValue(c.spline);
+                if (q.Count == Window)
+                {
+                    float rate = Mathf.Abs(lat - q.Peek()) / (Window * Time.fixedDeltaTime);
+                    if (rate > worst[c]) { worst[c] = rate; worstAt[c] = sim.t; }
+                    q.Dequeue();
+                }
+                q.Enqueue(lat);
+            }
+        }
+        for (int s = 0; s < 10; s++) { StepAll(sim, null); Measure(); }
+        Caution(sim, RunningOrder(sim));
+        int steps = Mathf.RoundToInt(5f / Time.fixedDeltaTime);
+        for (int s = 0; s < steps; s++) { StepAll(sim, null); Measure(); }
+
+        var sb = new StringBuilder($"[AutoFlagSim] {TrackId} caution with the lane pick: Auto car on {laneNow}, picked {pick}, " +
+                                   $"at the caution on {laneAtCaution}, tactical {tacAtCaution:0.00}; fastest across the road over 0.1 s (m/s):");
+        foreach (var c in sim.cars) sb.Append($"\n    {c.name}{(c.player ? " (Auto)" : "")}: {worst[c]:0.0} at t{worstAt[c]:0.00}");
+        string report = sb.ToString();
+        Debug.Log(report);
+        Assert.Less(worst[player], CautionMaxLateralMps, "The Auto car jumped across the road when the caution came out. " + report);
     }
 
     // ---- Bump drafting: the straights only ----

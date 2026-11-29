@@ -1891,6 +1891,31 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         BuildSpeedProfile();
     }
 
+    // Takes the car off its oval lane (OvalLaneDirector, off the green - a caution) without moving it: lays the car's own
+    // line now and returns the tactical offset (m) that keeps it exactly where it was last placed across the road, for
+    // whoever drives it next to adopt (FormationController / AIRacingBehaviour .TakeLateral). NaN when there is no
+    // on-lane place to keep (not lane-following, on pit road or the apron, never placed): the lane just goes.
+    //
+    // Dropped as it was, the line stepped from the lane onto the car's racing line (on a straight the ideal runs the
+    // Outside line) and the caution brain took up the racing brain's tactical offset, which a lane car never drives - for
+    // the player's Auto car, up to the lane pick's 3.2 m toward the lane it had picked. A car held on the Inside lane
+    // with Outside picked jumped across to the Outside lane the moment the caution came out (Josh, 2026-11-29; Texas
+    // sim: 26.5 m/s across the road, the whole lane field 35-47 - AutoPlayerFlagSimTests).
+    public float ReleaseOvalLaneInPlace()
+    {
+        bool keep = LaneFollowing && !_onPit && _hasPrevLateral && !_apronEntryActive && _apronExitBlend <= 0f
+                    && _pitApproachBlend <= 0f;
+        float before = _prevLateral;
+        ovalLane = Draftmaster.Tracks.OvalLanes.Lane.None;
+        if (LaneChanging) EndLaneChange();
+        RelayLaneNow();
+        if (!keep || LaneFollowing) return float.NaN;
+        // Place seeds the line's low-pass on the new line, so nothing of the old lane drags the car after it.
+        _hasLineSmoothed = false;
+        float placeDistance = _distance + _collisionLongitudinal;
+        return before - (lateralOffset + LateralAt(placeDistance) + _collisionLateral + _mergeLatBias);
+    }
+
     // Starts the placed line's low-pass (cornerSmoothing) cold on the line as laid now. OvalLaneDirector calls it on a
     // handover: it measures the car's offset off the new lane's RAW line, and Place adds that offset to the SMOOTHED
     // line - which still sat on the old line, so the gap between the two was counted twice and the car stepped ~1.8 m

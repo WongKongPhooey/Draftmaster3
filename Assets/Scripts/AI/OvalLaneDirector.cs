@@ -155,7 +155,11 @@ public class OvalLaneDirector : MonoBehaviour
     }
 
     // Hands back every lane this director gave, once the car is not mid lane change (a move lasts ~3 s and is
-    // left to land: dropping the lane mid-blend would snap its line sideways).
+    // left to land: dropping the lane mid-blend would snap its line sideways). The car stays where it is across the
+    // road: what separates it from its own line now is handed to whoever drives it next as their tactical offset -
+    // the caution's formation brain (a caution is when lanes go), or the racing brain (the Lane AI toggled off under
+    // green) - who eases it from there. Dropped bare, the line stepped from the lane to the car's racing line and the
+    // formation brain took up a tactical offset the lane car never drove (the lane pick's, on the player's Auto car).
     void ReleaseAll()
     {
         if (_given.Count == 0) return;
@@ -167,7 +171,15 @@ public class OvalLaneDirector : MonoBehaviour
             var d = _release[i];
             _given.Remove(d);
             _easing.Remove(d);
-            if (d != null) d.ovalLane = OvalLanes.Lane.None;
+            if (d == null) continue;
+            float tactical = d.ReleaseOvalLaneInPlace();
+            if (float.IsNaN(tactical)) continue;
+            if (RaceStart.UnderSafetyCar && d.TryGetComponent<FormationController>(out var fc) && fc.isActiveAndEnabled)
+                fc.TakeLateral(tactical);
+            else if (d.TryGetComponent<AIRacingBehaviour>(out var racer) && racer.isActiveAndEnabled)
+                racer.TakeLateral(tactical);
+            else
+                d.tacticalLateralOffset = tactical;
         }
     }
 

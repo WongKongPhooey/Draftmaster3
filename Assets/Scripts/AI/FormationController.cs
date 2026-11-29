@@ -354,6 +354,14 @@ public class FormationController : MonoBehaviour
         return fc;
     }
 
+    // Pick up a sideways offset the car is already at (an oval lane handed back under the caution -
+    // SplineDriver.ReleaseOvalLaneInPlace), so the planner eases it from there instead of stepping it across.
+    public void TakeLateral(float tactical)
+    {
+        _lateral = tactical;
+        if (_spline != null) _spline.tacticalLateralOffset = tactical;
+    }
+
     // The human takes the wheel back: stop steering the car and hand its SplineDriver back untouched.
     public static void HandBack(SplineDriver spline)
     {
