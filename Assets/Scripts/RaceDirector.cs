@@ -134,7 +134,7 @@ public class RaceDirector : MonoBehaviour
         }
         Instance = this;
 
-        // A single race runs a set distance, 30 km on an oval and 25 km on a road course (RaceFlow.SingleRaceLaps), set here so the HUD's lap
+        // A single race runs a set distance, 60 km on an oval and 50 km on a road course (RaceFlow.SingleRaceLaps), set here so the HUD's lap
         // count and the fuel plan read it from the first frame. Master Draft sets its own distance.
         if (GameSession.IsSingleRace)
         {

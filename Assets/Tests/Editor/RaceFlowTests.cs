@@ -86,13 +86,13 @@ public class RaceFlowTests
     }
 
     [Test]
-    public void SingleRaceIs30KmOnAnOvalAnd25KmOnARoadCourse()
+    public void SingleRaceIs60KmOnAnOvalAnd50KmOnARoadCourse()
     {
-        Assert.AreEqual(7, RaceFlow.SingleRaceLaps(4023f, roadCourse: false), "Daytona");
-        Assert.AreEqual(13, RaceFlow.SingleRaceLaps(2367f, roadCourse: false), "Texas");
-        Assert.AreEqual(35, RaceFlow.SingleRaceLaps(847f, roadCourse: false), "Martinsville");
-        Assert.AreEqual(6, RaceFlow.SingleRaceLaps(3879f, roadCourse: true), "Watkins Glen");
-        Assert.AreEqual(1, RaceFlow.SingleRaceLaps(80000f, roadCourse: false), "never less than a lap");
+        Assert.AreEqual(15, RaceFlow.SingleRaceLaps(4023f, roadCourse: false), "Daytona");
+        Assert.AreEqual(25, RaceFlow.SingleRaceLaps(2367f, roadCourse: false), "Texas");
+        Assert.AreEqual(71, RaceFlow.SingleRaceLaps(847f, roadCourse: false), "Martinsville");
+        Assert.AreEqual(13, RaceFlow.SingleRaceLaps(3879f, roadCourse: true), "Watkins Glen");
+        Assert.AreEqual(1, RaceFlow.SingleRaceLaps(150000f, roadCourse: false), "never less than a lap");
         Assert.AreEqual(0, RaceFlow.SingleRaceLaps(0f, roadCourse: true), "unknown length: caller's default");
     }
 }

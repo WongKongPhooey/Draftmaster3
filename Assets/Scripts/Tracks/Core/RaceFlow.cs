@@ -27,11 +27,12 @@ namespace Draftmaster.Tracks
         public const string NotBuiltNote = "COMING SOON";
 
         // A single race is a set distance for now, in whole laps of the track as built, rounded to the nearest (Josh,
-        // 2026-11-29): 30 km on an oval, 25 km on a road or street course, which is a lot harder to keep going on.
-        // Daytona 7 (4023 m laps), Texas 13 (2367 m), Martinsville 35 (847 m); Watkins Glen 6 (3879 m). 0 for a lap
+        // 2026-11-29): 60 km on an oval, 50 km on a road or street course, which is a lot harder to keep going on.
+        // Doubled from 30/25 for testing tyre and fuel management over a proper stint.
+        // Daytona 15 (4023 m laps), Texas 25 (2367 m), Martinsville 71 (847 m); Watkins Glen 13 (3879 m). 0 for a lap
         // length that isn't known, so the caller keeps its own default.
-        public const float SingleRaceOvalMetres = 30000f;
-        public const float SingleRaceRoadMetres = 25000f;
+        public const float SingleRaceOvalMetres = 60000f;
+        public const float SingleRaceRoadMetres = 50000f;
         public static int SingleRaceLaps(float lapMetres, bool roadCourse)
         {
             if (lapMetres <= 0f) return 0;
