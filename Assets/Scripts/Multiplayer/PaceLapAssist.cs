@@ -442,6 +442,7 @@ public class PaceLapAssist : MonoBehaviour
         // in the quest-box-style panel, the heading in the prompt's colour, with where the caution stands (pit
         // road open/closed, green next time by) under the instruction.
         if (_outOfPosition) { OutOfPositionBox.Draw($"Drop in behind {_outOfPositionWho}"); return; }
-        RacePromptBox.Draw(_promptTitle, _promptColor, _promptText, FullCourseCaution.StatusLine);
+        string status = FullCourseCaution.StatusLine;
+        RacePromptBox.Draw(_promptTitle, _promptColor, _promptText, status, FullCourseCaution.StatusLineColour(status));
     }
 }

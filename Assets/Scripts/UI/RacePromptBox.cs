@@ -14,13 +14,16 @@ public static class RacePromptBox
     const float Top = 12f;
 
     static GUIStyle _title, _detail, _footer;
+    static Color _footerDefault;
     static int _builtAt;
 
     // Draws the box and returns its rect. Any of the three lines may be null or empty and is then left out.
-    public static Rect Draw(string title, Color titleColour, string detail, string footer)
+    // footerColour tints the footer (pit road open green / closed red); null keeps the kit's footer colour.
+    public static Rect Draw(string title, Color titleColour, string detail, string footer, Color? footerColour = null)
     {
         EnsureStyles();
         _title.normal.textColor = titleColour;
+        _footer.normal.textColor = footerColour ?? _footerDefault;
 
         bool hasTitle = !string.IsNullOrEmpty(title);
         bool hasDetail = !string.IsNullOrEmpty(detail);
@@ -74,5 +77,6 @@ public static class RacePromptBox
         {
             alignment = TextAnchor.UpperCenter, wordWrap = false, clipping = TextClipping.Overflow, richText = false,
         };
+        _footerDefault = _footer.normal.textColor;
     }
 }
