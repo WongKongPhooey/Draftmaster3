@@ -134,7 +134,7 @@ public class RaceDirector : MonoBehaviour
         }
         Instance = this;
 
-        // A single race runs about 15 km whatever the track (RaceFlow.SingleRaceLaps), set here so the HUD's lap
+        // A single race runs about 25 km whatever the track (RaceFlow.SingleRaceLaps), set here so the HUD's lap
         // count and the fuel plan read it from the first frame. Master Draft sets its own distance.
         if (GameSession.IsSingleRace)
         {

@@ -86,13 +86,13 @@ public class RaceFlowTests
     }
 
     [Test]
-    public void SingleRaceIsAbout15KmInWholeLaps()
+    public void SingleRaceIsAbout25KmInWholeLaps()
     {
-        Assert.AreEqual(4, RaceFlow.SingleRaceLaps(4023f), "Daytona");
-        Assert.AreEqual(6, RaceFlow.SingleRaceLaps(2367f), "Texas");
-        Assert.AreEqual(4, RaceFlow.SingleRaceLaps(3879f), "Watkins Glen");
-        Assert.AreEqual(18, RaceFlow.SingleRaceLaps(847f), "Martinsville");
-        Assert.AreEqual(1, RaceFlow.SingleRaceLaps(40000f), "never less than a lap");
+        Assert.AreEqual(6, RaceFlow.SingleRaceLaps(4023f), "Daytona");
+        Assert.AreEqual(11, RaceFlow.SingleRaceLaps(2367f), "Texas");
+        Assert.AreEqual(6, RaceFlow.SingleRaceLaps(3879f), "Watkins Glen");
+        Assert.AreEqual(30, RaceFlow.SingleRaceLaps(847f), "Martinsville");
+        Assert.AreEqual(1, RaceFlow.SingleRaceLaps(60000f), "never less than a lap");
         Assert.AreEqual(0, RaceFlow.SingleRaceLaps(0f), "unknown length: caller's default");
     }
 }
