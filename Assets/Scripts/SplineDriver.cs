@@ -2161,6 +2161,12 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _apronEntryActive = false;
         _apronExitBlend = 0f;
         _hasPrevLateral = false;
+        // The racing-line low-pass still holds the line's lateral from wherever the car was on the track; Place()
+        // would add it on top of the box lateral (it only decays on pit road, a step at a time). A car retired into
+        // its box from the front stretch parked 2-4 m out towards pit road, half its width in the lane, and the
+        // cars driving past to their own boxes hit it (Josh, 2026-11-29). Reseed it from pit road's raw zero.
+        _hasLineSmoothed = false;
+        _lineLatSmoothed = 0f;
         speed = 0f;
         _currentMph = 0f;
         pitStopHold = true;
