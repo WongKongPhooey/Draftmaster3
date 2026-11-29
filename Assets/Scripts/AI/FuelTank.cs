@@ -6,10 +6,13 @@ using UnityEngine;
 // save fuel when it would not make the finish (SplineInputDriver).
 public class FuelTank : MonoBehaviour
 {
-    [Tooltip("Tank capacity in litres.")]
-    public float capacityLitres = 100f;
+    // The Cup car's fuel cell: 71 L (Josh, 2026-11-29, checked against the real car; was 100).
+    public const float TankLitres = 71f;
+
+    [Tooltip("Tank capacity in litres. Set to TankLitres when the car wakes: a car saved with the old 100 L tank gets the real one.")]
+    public float capacityLitres = TankLitres;
     [Tooltip("Current fuel in litres.")]
-    public float fuelLitres = 100f;
+    public float fuelLitres = TankLitres;
     [Tooltip("Burn (litres/sec) at full throttle and racing speed.")]
     public float litresPerSecAtFull = 0.06f;
     [Tooltip("Idle/part-throttle burn (litres/sec).")]
@@ -24,6 +27,12 @@ public class FuelTank : MonoBehaviour
     public float FuelKg => Mathf.Max(0f, fuelLitres) * kgPerLitre;
     public float Fraction => capacityLitres > 0f ? Mathf.Clamp01(fuelLitres / capacityLitres) : 0f;
     public bool IsEmpty => fuelLitres <= 0.001f;
+
+    void Awake()
+    {
+        capacityLitres = TankLitres;
+        fuelLitres = Mathf.Min(fuelLitres, capacityLitres);
+    }
 
     public void Consume(float throttle01, float speedMps, float dt)
     {
@@ -83,7 +92,7 @@ public class FuelTank : MonoBehaviour
                       : _pvc != null ? DraftAero.TrackLengthFor(_pvc.track) : 0f;
             if (lap <= 0f) return;
             PlanForRace(rd.raceLaps, lap);
-            // A race starts on the load the driver chose in the setup (10-100 L); a car nobody set up starts brimmed.
+            // A race starts on the load the driver chose in the setup (10-71 L); a car nobody set up starts brimmed.
             if (!loadChosen) FillFull();
         }
         // A jump (a re-seed, a team switch, a tow back to the pits) is not driving.

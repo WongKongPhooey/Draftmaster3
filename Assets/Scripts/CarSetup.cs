@@ -14,10 +14,10 @@ using UnityEngine;
 [System.Serializable]
 public class CarSetup
 {
-    // An empty slider is a splash (10 L), a full one the whole 100 L tank (FuelTank.capacityLitres). The old 1-20 L
-    // range was a practice load, so a race refilled the car to 100 L whatever the driver chose (Josh, 2026-11-21).
+    // An empty slider is a splash (10 L), a full one the whole 71 L tank (FuelTank.TankLitres). The old 1-20 L
+    // range was a practice load, so a race refilled the car to a full tank whatever the driver chose (Josh, 2026-11-21).
     public const float MinFuel = 10f;
-    public const float MaxFuel = 100f;
+    public const float MaxFuel = FuelTank.TankLitres;
 
     // Balance maps onto the car's understeer bias. Neutral matches PlayerVehicleController's own default
     // (mildly stable), and the swing stays well inside its [-0.3, 0.3] range so no setting is undriveable.

@@ -1105,6 +1105,16 @@ public class PitStopController : MonoBehaviour
         // The player's car on Auto: their stops are theirs to call. Unasked, it comes in only once it has run dry.
         if (driverCallsStops) return _fuel != null && _fuel.Planned && _fuel.IsEmpty;
 
+        // Fuel: in once the tank is down to the last lap or so and won't make the finish - the same call the crew chief
+        // makes for the player's car (FuelPlan.ChiefCallsStop). With a stop required (TrackConditions.FuelRequiredStops)
+        // a tank no longer lasts the race; a car that only ever came in for tyres could run itself dry.
+        if (_fuel != null && _fuel.Planned)
+        {
+            float progress = RaceDirector.Progress01;
+            float lapsLeft = knownRace && progress >= 0f ? director.raceLaps * (1f - progress) : -1f;
+            if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(_fuel.fuelLitres, _fuel.LitresPerLapFull, lapsLeft)) return true;
+        }
+
         // Demo guarantee: pit once a set time into the race even on fresh tyres, so stops are always visible —
         // but not in a race too short for a stop to make sense.
         bool forceAllowed = forcedPit && (!knownRace || director.raceLaps >= forcedPitMinRaceLaps);

@@ -678,7 +678,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         // Fuel left in the tank. A car without a FuelTank reads full, as a car without a TireModel reads
         // fresh rubber.
         label.normal.textColor = PixelGUI.Gold;
-        // The litres beside the word: a practice load (CarSetup, 1-20 L) is only a cell or two of the 100 L tank,
+        // The litres beside the word: a practice load (CarSetup) can be only a cell or two of the 71 L tank,
         // and the number is what visibly counts down.
         string fuelCaption = _fuel != null ? $"Fuel {Mathf.CeilToInt(_fuel.fuelLitres)} L" : "Fuel";
         GUI.Label(new Rect(c.x, cy, c.width, PixelGUI.LineH), fuelCaption, label);
