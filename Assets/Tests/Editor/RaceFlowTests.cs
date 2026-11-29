@@ -84,4 +84,15 @@ public class RaceFlowTests
         foreach (var id in new[] { "Martinsville", "Talladega", "Phoenix", "", null })
             Assert.IsFalse(RaceFlow.IsAuthored(id), id ?? "null");
     }
+
+    [Test]
+    public void SingleRaceIsAbout15KmInWholeLaps()
+    {
+        Assert.AreEqual(4, RaceFlow.SingleRaceLaps(4023f), "Daytona");
+        Assert.AreEqual(6, RaceFlow.SingleRaceLaps(2367f), "Texas");
+        Assert.AreEqual(4, RaceFlow.SingleRaceLaps(3879f), "Watkins Glen");
+        Assert.AreEqual(18, RaceFlow.SingleRaceLaps(847f), "Martinsville");
+        Assert.AreEqual(1, RaceFlow.SingleRaceLaps(40000f), "never less than a lap");
+        Assert.AreEqual(0, RaceFlow.SingleRaceLaps(0f), "unknown length: caller's default");
+    }
 }

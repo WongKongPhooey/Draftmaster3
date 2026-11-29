@@ -133,6 +133,15 @@ public class RaceDirector : MonoBehaviour
             return;
         }
         Instance = this;
+
+        // A single race runs about 15 km whatever the track (RaceFlow.SingleRaceLaps), set here so the HUD's lap
+        // count and the fuel plan read it from the first frame. Master Draft sets its own distance.
+        if (GameSession.IsSingleRace)
+        {
+            var geometry = TrackCatalog.Geometry(TrackSelection.CurrentId);
+            int laps = geometry != null ? Draftmaster.Tracks.RaceFlow.SingleRaceLaps(geometry.TotalLength()) : 0;
+            if (laps > 0) raceLaps = laps;
+        }
     }
 
     void OnDestroy() { if (Instance == this) Instance = null; }
