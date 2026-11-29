@@ -27,6 +27,10 @@ public class SpawnIntroUI : MonoBehaviour
     public float distanceLabelMinMetres = 15f;
     [Tooltip("Distance (px) a marker's name and distance labels keep from the screen border. They are pulled in off the edge rather than clipped.")]
     public float labelScreenPad = 12f;
+    [Tooltip("Draw the walking objective as the fixed corner widget (ObjectiveWidget: a boxed 360 arrow, name and " +
+             "metres) instead of the edge marker that rides round the screen border toward the target. Off: the " +
+             "objective uses the same edge marker as the optional ones (Josh preferred it, 2026-11-29).")]
+    public bool objectiveCornerWidget = false;
 
     [Header("Marker Fly-In")]
     [Tooltip("A marker starts oversized in the middle of the screen and flies out to its resting spot, to pull the eye toward the objective. Seconds that move takes.")]
@@ -444,8 +448,10 @@ public class SpawnIntroUI : MonoBehaviour
     // Only for the objective (companions keep their edge pips, they are people, not places) and only on
     // foot: a marker measured from the car (the pit box on the way down pit road) keeps the old drawing,
     // and the corner is the race HUD's while driving.
+    //
+    // Off by default since 2026-11-29 (objectiveCornerWidget): the edge marker reads better.
     bool UsesWidget(Marker m) =>
-        !m.companion && m.measureFrom == null && OnFootController.Current != null;
+        objectiveCornerWidget && !m.companion && m.measureFrom == null && OnFootController.Current != null;
 
     void DrawWidgetMarker(Marker m, Camera cam, Vector2 targetGui, bool onScreen, float dist)
     {
