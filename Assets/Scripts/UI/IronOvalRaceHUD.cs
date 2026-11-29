@@ -161,6 +161,10 @@ public class IronOvalRaceHUD : MonoBehaviour
         }
     }
 
+    // True while this HUD owns the speed readout, so the authored SpeedometerUI dial keeps itself hidden. Not gated on
+    // a bound car: the dial must not flash up in the second before the first rebind finds one.
+    public static bool ReplacesSpeedometer => Instance != null && Instance.isActiveAndEnabled && Instance.show;
+
     // True while this HUD is drawing its own lap count, so RaceDirector can hold its box back even in the
     // frames before the next rebind reaches it.
     public static bool DrawsLapCount =>

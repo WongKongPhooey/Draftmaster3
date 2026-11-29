@@ -68,7 +68,11 @@ public class SpeedometerUI : MonoBehaviour
         // paddock — furniture from another screen — so the gauge shows itself only while there is a car to
         // read. In the car the Iron Oval HUD usually stands this whole canvas down and draws the speed its
         // own way; this is what covers the walk, before that ever happens.
-        ShowGauge(target != null);
+        //
+        // While the Iron Oval HUD is up (always, in practice: it installs itself at boot) its rev counter is the
+        // speed readout and this dial never shows. Its own stand-down ran once per app run, so a RaceScene reload
+        // (next weekend, back from the title or the garage) brought a fresh dial up beside the rev counter.
+        ShowGauge(target != null && !IronOvalRaceHUD.ReplacesSpeedometer);
 
         if (target == null || needle == null) return;
         var readout = target as IVehicleSpeedReadout;
