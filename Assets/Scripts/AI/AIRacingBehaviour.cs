@@ -2253,12 +2253,15 @@ public class AIRacingBehaviour : MonoBehaviour
 
     // ---- The player's lane (legacy lane controls) ----
 
-    // The oval lane the player's choice is, while this car holds oval lanes: the middle is the ideal, and a side lane
-    // is the inside or the outside depending on which side the infield is. None while there is no choice.
+    // The oval lane the player's choice is, while this car holds oval lanes: the middle is the Middle lane, and a side
+    // lane is the inside or the outside depending on which side the infield is. None while there is no choice.
+    // The middle pick was the ideal until the ovals had a Middle lane of their own; at Texas the ideal runs by the wall
+    // down the straights and dives across the track into the turns, so a car told "Middle" flicked out to the wall off
+    // turn 2 and ran down onto the car inside it into turn 3 (Josh, 2026-11-30).
     Draftmaster.Tracks.OvalLanes.Lane PlayerOvalLane()
     {
         if (!HasPlayerLane) return Draftmaster.Tracks.OvalLanes.Lane.None;
-        if (playerLane == 0) return Draftmaster.Tracks.OvalLanes.Lane.Ideal;
+        if (playerLane == 0) return Draftmaster.Tracks.OvalLanes.Lane.Middle;
         bool insideIsLeft = _spline.LaneInsideSide < 0f;
         return (playerLane < 0) == insideIsLeft ? Draftmaster.Tracks.OvalLanes.Lane.Inside : Draftmaster.Tracks.OvalLanes.Lane.Outside;
     }

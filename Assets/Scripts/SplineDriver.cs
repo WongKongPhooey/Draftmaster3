@@ -1616,7 +1616,9 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     bool ChosenLaneFoldsToIdeal()
     {
         const Draftmaster.Tracks.OvalLanes.Lane Ideal = Draftmaster.Tracks.OvalLanes.Lane.Ideal;
-        if (forcedOvalLane == Ideal || _cornerMask == null) return false;
+        // The Middle pick holds the Middle lane all the way round: from there the ideal down a straight is a flick out
+        // toward the wall and back, not a line worth taking.
+        if (forcedOvalLane == Ideal || forcedOvalLane == Draftmaster.Tracks.OvalLanes.Lane.Middle || _cornerMask == null) return false;
         float here = CentreDistanceOnTrack;
         if (InCornerAt(here)) return false;
         float window = ovalLane == Ideal ? alongsideEnterMetres : alongsideClearMetres;   // as StepPairLanes
