@@ -217,6 +217,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         // Down on the apron and past the node, still running to where pit road comes down to meet it.
         if (gap > _mainLength * 0.5f && _apronEntryActive && ApronGapToPitJoin() > -5f) gap = 0f;
         if (gap > _mainLength * 0.5f) { ClearPitApproach(); return; }
+        // Waved off this time by: race speed past the entry, round again (ApproachOnApron).
+        if (_apronWaveOff) { _pitApproachCapMph = float.MaxValue; usePitLane = false; return; }
 
         // v² = v_pit² + 2·a·d: the fastest the car can be going here and still make the node at the speed pit road's
         // plan allows there - the limit itself only from the pit speed line, further down the lane.
@@ -244,7 +246,14 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _pitApproachCapMph = float.MaxValue;
         _pitApproachBlend = 0f;
         _apronEntryActive = false;
+        _apronWaveOff = false;
     }
+
+    // Called in on an apron oval but never got down to the apron before the braking for pit road had to start (the
+    // lanes below were full the whole way): it stays at race speed past the entry and comes round again, rather
+    // than slowing in the groove with the pack behind it. Cleared once the entry is behind it.
+    bool _apronWaveOff;
+    public bool PitEntryWavedOff => _apronWaveOff;
 
     // ---------------------------------------------------------------- oval pit apron
     //
@@ -264,6 +273,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     public float apronDropRate = 3f;
     [Tooltip("Extra run (m) on the apron before braking for pit road starts, so the car is settled down there first.")]
     public float apronSettleM = 40f;
+    [Tooltip("A car coming in that is still more than this (m) above the apron lane where it must start braking for pit road waves the stop off and comes round again, instead of braking in the racing lanes.")]
+    public float apronWaveOffSlackM = 0.5f;
     [Tooltip("Share of the move per second (0-1 of the blend) a car leaving the pits comes back up onto the racing line once it is on the back straight and clear.")]
     public float apronMergeBlendPerSec = 0.3f;
     [Tooltip("Leaving the pits on an apron oval: the run (m) over which a car coming up off pit road rounds out onto the apron lane. The car comes off pit road early enough - still below the lane - to make that bend without crossing the lane, instead of where pit road crosses it already climbing towards the racing surface.")]
@@ -605,6 +616,18 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             _apronEntryLat = lane;   // down there: follow the lane as the road width changes
         else if (!ApronTraffic(_apronEntryLat, lane, 2f))
             _apronEntryLat = Mathf.MoveTowards(_apronEntryLat, lane, apronDropRate * Time.fixedDeltaTime);
+
+        // Still up in the lanes where the braking has to begin: braking there is what wrecked the pack behind
+        // (Texas, 2026-11-30 - cars called in at the end of lap 1, the field still three wide). Wave it off.
+        if (Mathf.Abs(lane - _apronEntryLat) > apronWaveOffSlackM && gap < brakeM)
+        {
+            _apronWaveOff = true;
+            _apronEntryActive = false;
+            _pitApproachCapMph = float.MaxValue;
+            usePitLane = false;
+            Debug.Log($"[Pit] {name} waved off the pit entry: {Mathf.Abs(lane - _apronEntryLat):0.0} m short of the apron " +
+                      $"{gap:0} m out at {v * MpsToMph:0} mph - round again.");
+        }
     }
 
     // Off the pit lane onto the apron: hold the apron lane to the back straight, then merge back up.
@@ -3498,6 +3521,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         // Called in on an apron oval: stay on the main spline, down on the apron, until pit road comes down to
         // meet it - committing at the node out on the centreline snapped the car's lane distance tens of metres
         // ahead of the car.
+        if (_apronWaveOff && !_onPit) usePitLane = false;
         bool holdForPitJoin = usePitLane && !_onPit && _apronEntryActive && ApronGapToPitJoin() > 0f;
         if (usePitLane != _onPit && !holdForPitJoin)
         {

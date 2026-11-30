@@ -100,6 +100,10 @@ public class PitStopController : MonoBehaviour
     [Tooltip("A race shorter than this many laps never forces a stop — on fresh tyres nobody pits in a sprint, and handing the lead to whoever stays out is no race.")]
     public int forcedPitMinRaceLaps = 10;
 
+    [Header("Fuel")]
+    [Tooltip("Laps of flat-out fuel left when an AI car is called in for fuel - room for one waved-off entry and a lap round again.")]
+    public float aiFuelCallLaps = 2.5f;
+
     [Header("Under caution")]
     [Tooltip("Under a full-course caution (RaceStart.Caution) a car with at least this much bodywork damage (VehicleDamage.DamageLevel, 0..1 — a full-severity hit adds ~0.18) comes in for repairs.")]
     [Range(0f, 1f)] public float cautionRepairDamage = 0.02f;
@@ -293,7 +297,7 @@ public class PitStopController : MonoBehaviour
                     float d = _spline.DistanceOnTrack;
                     float gap = tb.track.PitEntryDistanceOnLap - d;
                     if (gap < 0f) gap += _spline.TrackLength;
-                    if (gap < pitEntryWindow) _spline.usePitLane = true;
+                    if (gap < pitEntryWindow && !_spline.PitEntryWavedOff) _spline.usePitLane = true;
                     _spline.ApproachPitEntry(pitApproachDecel, pitApproachLeadM);
                 }
                 else
@@ -1112,12 +1116,18 @@ public class PitStopController : MonoBehaviour
         {
             float progress = RaceDirector.Progress01;
             float lapsLeft = knownRace && progress >= 0f ? director.raceLaps * (1f - progress) : -1f;
-            if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(_fuel.fuelLitres, _fuel.LitresPerLapFull, lapsLeft)) return true;
+            // A lap more in hand than the chief's call: on an apron oval a car that can't get down through the pack
+            // waves the stop off and comes round again (SplineDriver.PitEntryWavedOff), and must not run dry doing it.
+            if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(_fuel.fuelLitres, _fuel.LitresPerLapFull, lapsLeft, aiFuelCallLaps))
+                return true;
         }
 
         // Demo guarantee: pit once a set time into the race even on fresh tyres, so stops are always visible —
-        // but not in a race too short for a stop to make sense.
-        bool forceAllowed = forcedPit && (!knownRace || director.raceLaps >= forcedPitMinRaceLaps);
+        // but not in a race too short for a stop to make sense, and not once fuel makes a stop part of the race
+        // (TrackConditions.FuelRequiredStops): 30-55 s after the green is the end of lap 1 at Texas, the whole field
+        // diving for pit road out of a three-wide pack (Josh, 2026-11-30).
+        bool forceAllowed = forcedPit && TrackConditions.FuelRequiredStops <= 0
+                            && (!knownRace || director.raceLaps >= forcedPitMinRaceLaps);
         if (forceAllowed && !_forcedDone && _greenTime >= 0f && Time.time - _greenTime >= _forcedThreshold)
             return true;
 
