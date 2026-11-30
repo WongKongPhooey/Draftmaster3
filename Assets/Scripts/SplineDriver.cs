@@ -1037,9 +1037,12 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         lateral = 0f;
         if (side == 0) return false;
         var pair = EnsureStartPair();
+        // The start and a restart alike: Inside + Middle. A restart used to put the outside column on the ideal, held
+        // off the Inside lane by startPairMinGapMetres: it snaked up the straights and down into the turns, and into
+        // turn 1 squeezed to a car's width plus a metre off the inside column - the pair lifted and the field stacked
+        // up behind them (Texas, Josh 2026-11-30).
         var line = pair == null ? null
                  : side < 0 ? pair.low
-                 : RestartStartLanes && pair.restartHigh != null ? pair.restartHigh
                  : pair.middle ?? pair.high;
         if (line == null || line.Length != _mainSamples.Count) return false;
         lateral = SampleAlongLine(line, distance, 0f);
@@ -1053,8 +1056,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         get
         {
             var pair = EnsureStartPair();
-            if (pair != null && RestartStartLanes && pair.restartHigh != null) return Draftmaster.Tracks.OvalLanes.Lane.Ideal;
-            // The start: the Middle lane - the field wants to be as low as it can (Josh, 2026-11-28: "the cars would
+            // The start and a restart: the Middle lane - the field wants to be as low as it can (Josh, 2026-11-28: "the cars would
             // want to be as low as possible at the start, so in the Inside and Middle lanes").
             if (pair != null && pair.middle != null) return Draftmaster.Tracks.OvalLanes.Lane.Middle;
             return pair != null && pair.highIsIdeal ? Draftmaster.Tracks.OvalLanes.Lane.Ideal : Draftmaster.Tracks.OvalLanes.Lane.Outside;
@@ -1062,9 +1064,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     }
 
     // A restart, not the start: the field doubling up behind the safety car, or holding the lanes it lined up in after
-    // a restart's green. Lined up Inside + Outside the restart pair was too wide, so a restart puts the inside column on
-    // the Inside lane and the outside column on the Middle (the ideal, kept a car's width and daylight off the Inside
-    // lane: restartHigh), and gives them those lanes at the green.
+    // a restart's green. Lined up Inside + Middle, as the start is, and given those lanes at the green.
     bool _startIsRestart;
     public bool RestartStartLanes => RaceStart.IsCaution || (RaceStart.IsGreen && _startIsRestart && _startSide != 0);
 
@@ -1085,9 +1085,6 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         public int n;
         public float length;
         public float[] low, high;
-        // The restart's high lane: the ideal (the Middle), pushed out wherever it comes closer than startPairMinGapMetres
-        // to the Inside lane and never past the Outside lane. Null with no ideal to lay it on.
-        public float[] restartHigh;
         // The start's high lane: the Middle lane, halfway between the Inside and Outside lanes (a full lane spacing off
         // each where the lanes are laid three-wide). Null with no lanes.
         public float[] middle;
@@ -1128,21 +1125,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         pair.middle = new float[n];
         for (int i = 0; i < n; i++) pair.middle[i] = Draftmaster.Tracks.OvalLanes.MiddleOf(inside[i], outside[i]);
         pair.high = pair.highIsIdeal ? (float[])ideal.Clone() : outside;
-        if (haveIdeal)
-        {
-            pair.restartHigh = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                // In "toward the infield" terms: at most the Inside lane less the pair gap, at least the Outside lane.
-                float lat = ideal[i] * side;
-                lat = Mathf.Min(lat, inside[i] * side - startPairMinGapMetres);
-                lat = Mathf.Max(lat, outside[i] * side);
-                pair.restartHigh[i] = lat * side;
-            }
-        }
-        Debug.Log($"[StartLanes] {track.track.name}: the start two-wide on Inside + Middle lane; restarts on Inside + " +
-                  (haveIdeal ? $"the ideal kept off the Inside lane (it comes {gap:0.00} m off it at its closest, needs {startPairMinGapMetres:0.0})"
-                             : "Outside (no ideal line to measure)"));
+        Debug.Log($"[StartLanes] {track.track.name}: the start and restarts two-wide on Inside + Middle lane");
         return pair;
     }
 
