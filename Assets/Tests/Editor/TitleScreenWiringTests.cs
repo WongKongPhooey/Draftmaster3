@@ -30,6 +30,8 @@ public class TitleScreenWiringTests
     const int LoadScene = 3;
     const int NotWired = 4;
     const int RestartDemo = 5;
+    const int JoinCoop = 6;
+    const int Tutorial = 7;
 
     Scene _title;
 
@@ -81,7 +83,7 @@ public class TitleScreenWiringTests
         Assert.IsFalse(HasRow(menu, "NEW SEASON"),
                        "NEW SEASON is back on the title menu; CAREER is the career door.");
 
-        // newSeasonTrackId is still the opening round: RESTART DEMO starts there, and both rows that resume
+        // newSeasonTrackId is still the opening round: TUTORIAL starts there, and both rows that resume
         // a selection fall back to it when the saved track has no layout (OpeningTrack). The race scene
         // builds its road from that id, so it needs both halves of a track — the spline asset and the
         // package of scenery bound to it.
@@ -249,8 +251,8 @@ public class TitleScreenWiringTests
     // nothing at runtime can change its membership.
     //
     // Which means the scene is the only thing left to check. The retired rows must not be in it — nothing
-    // would hide one that came back, it would simply be on the menu — and RESTART DEMO must be, wired to
-    // the command that wipes the save. Draftmaster > UI > Make The Demo Menu The Only Menu takes the
+    // would hide one that came back, it would simply be on the menu — and TUTORIAL must be, wired to
+    // the Tutorial command. Draftmaster > UI > Make The Demo Menu The Only Menu takes the
     // retired ones out of a scene that still has them.
     [Test]
     public void TheMenuIsTheDemoColumn()
@@ -265,9 +267,12 @@ public class TitleScreenWiringTests
             CollectionAssert.DoesNotContain(drawn, retired,
                                             $"The title menu draws the retired {retired} row.");
 
-        CollectionAssert.Contains(drawn, "RESTART DEMO", "The title menu has no RESTART DEMO row.");
-        Assert.AreEqual(RestartDemo, CommandOf(menu, "RESTART DEMO"),
-                        "The RESTART DEMO row does not run the restart command.");
+        // TUTORIAL took RESTART DEMO's place (2026-12-01): Draftmaster > UI > Replace RESTART DEMO Row With
+        // TUTORIAL.
+        CollectionAssert.DoesNotContain(drawn, "RESTART DEMO", "RESTART DEMO is back on the title menu.");
+        CollectionAssert.Contains(drawn, "TUTORIAL", "The title menu has no TUTORIAL row.");
+        Assert.AreEqual(Tutorial, CommandOf(menu, "TUTORIAL"),
+                        "The TUTORIAL row does not run the tutorial command.");
     }
 
     // The CAREER row's subtitle says where the career is sat and when it was last written. TitleScreenUI

@@ -424,31 +424,47 @@ public class SingleRaceUI : MonoBehaviour
         }
         if (!Application.isPlaying) return;   // EditMode tests stop at the commit
 
+        string problem = Launch(_trackId, _series, _driver, raceSceneName);
+        if (problem != null) { SetStatus(problem); return; }
+        _loading = true;
+    }
+
+    // Commit a one-off race and load the race scene: the track, the championship and the car, written where the
+    // race scene reads them. Public and static so a door other than this screen can start the same race with its
+    // picks already made — the title screen's TUTORIAL row (TutorialRace) does. Returns null once the load has
+    // started, else why it could not.
+    public static string Launch(string trackId, Draftmaster.Data.Series series, Driver driver,
+                                string raceSceneName = "RaceScene")
+    {
+        if (!TrackCatalog.HasGeometry(trackId)) return "That track has no layout built.";
+        // Checked before anything is written, so a race that cannot load leaves the prefs alone.
+        if (!Application.CanStreamedLevelBeLoaded(raceSceneName)) return $"{raceSceneName} isn't in the build settings.";
+
         // Everything below writes keys the career keeps its place in. Park them first; the title screen
         // puts them back (OneOffRacePrefs).
         OneOffRacePrefs.Capture();
-        TrackSelection.Select(_trackId);
+        TrackSelection.Select(trackId);
 
         // Keep the weekend's idea of which championship the player is in aligned with the pick, when the
         // chosen series is one of the three that share a race weekend. The others (open wheel, dirt) have no
         // weekend, so they leave it alone.
         foreach (var s in SeriesCatalog.All)
-            if (_series != null && string.Equals(SeriesCatalog.ShortCode(s), _series.ShortName,
-                                                 System.StringComparison.OrdinalIgnoreCase))
+            if (series != null && string.Equals(SeriesCatalog.ShortCode(s), series.ShortName,
+                                                System.StringComparison.OrdinalIgnoreCase))
                 SeriesCatalog.PlayerSeries = s;
 
         // PlayerDriver.CarNumber is read-only — the keys are the public contract.
         PlayerCarLivery.SingleRaceLivery = null;
-        if (_driver != null)
+        if (driver != null)
         {
-            if (_driver.CarNumber > 0) PlayerPrefs.SetInt(PlayerDriver.NumberKey, _driver.CarNumber);
-            string name = string.Join(" ", _driver.FirstName, _driver.LastName).Trim();
+            if (driver.CarNumber > 0) PlayerPrefs.SetInt(PlayerDriver.NumberKey, driver.CarNumber);
+            string name = string.Join(" ", driver.FirstName, driver.LastName).Trim();
             if (!string.IsNullOrWhiteSpace(name)) PlayerPrefs.SetString(PlayerDriver.NameKey, name);
             PlayerPrefs.Save();
 
             // Race in the paint the tile showed: a Truck or National pick is in that championship's carset, not
             // the Cup paint the scene's car is authored in.
-            string livery = LiveryName(_carset, _driver.CarNumber);
+            string livery = LiveryName(CarsetOf(series), driver.CarNumber);
             if (livery != null && Resources.Load<Sprite>(livery) != null) PlayerCarLivery.SingleRaceLivery = livery;
         }
 
@@ -458,14 +474,8 @@ public class SingleRaceUI : MonoBehaviour
         RaceWeekend.Current = RaceWeekend.Session.Race;
         RaceWeekend.SessionLive = true;
 
-        if (!Application.CanStreamedLevelBeLoaded(raceSceneName))
-        {
-            SetStatus($"{raceSceneName} isn't in the build settings.");
-            return;
-        }
-
-        _loading = true;
         LoadingScreen.Load(raceSceneName);
+        return null;
     }
 
     // The carset a championship's cars are painted in — the three GridSpawner puts on track. Null for a series

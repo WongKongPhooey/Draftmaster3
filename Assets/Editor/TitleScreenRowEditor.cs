@@ -77,6 +77,16 @@ public static class TitleScreenRowEditor
         Debug.Log(RemoveRow("NEW SEASON"));
     }
 
+    // RESTART DEMO -> TUTORIAL (2026-12-01). The row keeps its place, rect and cursor; label, drawn text
+    // and Row_<Label> object name move together (RenameRow), then AddRow finds it by its new label and
+    // rewires it in place to the Tutorial command. Idempotent.
+    [MenuItem("Draftmaster/UI/Replace RESTART DEMO Row With TUTORIAL")]
+    public static void ReplaceRestartDemoWithTutorial()
+    {
+        Debug.Log(RenameRow("RESTART DEMO", "TUTORIAL"));
+        Debug.Log(AddRow("TUTORIAL", TitleScreenUI.Command.Tutorial, "", afterLabel: "OPTIONS"));
+    }
+
     // The demo's menu is the menu now. It was the shorter of two columns — the same rows with the
     // full-release ones switched off by a per-row flag and RESTART DEMO switched on — which meant the
     // editor drew a menu nobody would ever see: every row at once, including the two the demo hid. The

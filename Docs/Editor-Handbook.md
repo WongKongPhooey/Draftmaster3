@@ -75,15 +75,12 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   (`F10` after that): six half-days, your own practice/qualifying/race, the other two championships'
   sessions to watch, and the media, fan and sponsor obligations booked around them. Your sessions still
   hand off to the race scene exactly as before. `Docs/Race-Weekend.md`.
-* **The menu is two menus.** `DemoMode.IsDemo` decides which: each row carries an `appearsIn` flag
-  (Both / DemoOnly / FullOnly), and `TitleScreenUI` switches the others off and closes the column up over
-  the gaps at runtime — in the editor you always see every row. The demo drops the exhibition and factory
-  rows and gains **RESTART DEMO**, which wipes the save (`CareerReset.ClearAll`) and opens a fresh career
-  at the season's opening track; it asks twice before it does. The flag is the `DRAFTMASTER_DEMO` compile
-  define (`Draftmaster > Demo > Build Is Demo`), with a PlayerPrefs override for the editor and
-  development builds (`Draftmaster > Demo > Preview Demo Menu`) so the demo menu can be looked at without
-  a rebuild. Rows are added or re-flagged by `Draftmaster > UI > Set Up Demo Rows On Title Screen`, which
-  edits the scene in place — never rebuild the title screen for a menu change.
+* **The title menu is one column**: CAREER, SINGLE RACE, MASTER DRAFT, MULTIPLAYER, OPTIONS, **TUTORIAL**.
+  TUTORIAL (took RESTART DEMO's place 2026-12-01) is a single race with the picks made — Daytona, Cup,
+  the #89 — via `TutorialRace` / `SingleRaceUI.Launch`; the career is parked and restored like any single
+  race (`OneOffRacePrefs`). Rows are added,
+  renamed or rewired by the `Draftmaster > UI` title-row items (`TitleScreenRowEditor`), which edit the
+  scene in place — never rebuild the title screen for a menu change.
 * **`CareerReset` clears by deleting everything and putting the settings back**, rather than by naming the
   progress keys: PlayerPrefs cannot be enumerated and a list of career keys goes stale the moment a
   subsystem adds one. Settings, HUD toggles and the signed-in account survive; a new subsystem's keys are
@@ -829,7 +826,7 @@ them dirty for you to check and save).
 ### `Draftmaster > Demo`
 Preview Demo Menu (checked toggle — forces the demo title menu in the editor and development builds) ·
 Build Is Demo (checked toggle — the `DRAFTMASTER_DEMO` define on the active build target, which is what
-actually ships) · Wipe Career Save (what RESTART DEMO does, from the editor).
+actually ships) · Wipe Career Save (back to day one; no title row does this since TUTORIAL replaced RESTART DEMO).
 Add or re-flag the rows themselves with `Draftmaster > UI > Set Up Demo Rows On Title Screen`.
 
 ### `Draftmaster > Sponsors`

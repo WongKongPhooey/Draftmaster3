@@ -1,9 +1,9 @@
 using UnityEditor;
 using UnityEngine;
 
-// Draftmaster > Demo — the wipe behind RESTART DEMO, and the two beats of the opening, from the editor.
+// Draftmaster > Demo — the career wipe, and the two beats of the opening, from the editor.
 //
-//   Wipe Career Save    what RESTART DEMO does, from the editor.
+//   Wipe Career Save    back to day one (no title row does this since TUTORIAL replaced RESTART DEMO).
 //   Re-arm The Opening  puts the alarm and the liaison back so they can be watched again.
 //   Send The Crew Chief's 'Where Are You' Text
 //                       the phone tutorial from the walk to the briefing, fired now (play mode only).

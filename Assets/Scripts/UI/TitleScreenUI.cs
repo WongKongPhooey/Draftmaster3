@@ -30,6 +30,7 @@ public class TitleScreenUI : MonoBehaviour
         // so inserting one moves every row in TitleScreen.unity onto the wrong command.
         RestartDemo,  // wipe the save, then open a fresh career — the demo build's "start again"
         JoinCoop,     // open the join panel: drop into a friend's career as a second driver
+        Tutorial,     // single race at Daytona in the #89 Cup car, with control prompts (TutorialRace)
     }
 
     [Serializable]
@@ -66,7 +67,7 @@ public class TitleScreenUI : MonoBehaviour
     [Header("Feel")]
     [Tooltip("Race scene loaded by the career / exhibition rows.")]
     public string raceSceneName = "RaceScene";
-    [Tooltip("Opening round of the calendar: where RESTART DEMO starts, and the fallback when the " +
+    [Tooltip("Opening round of the calendar: where a fresh career starts, and the fallback when the " +
              "saved track has no layout. Empty = the first calendar track that has geometry, which is " +
              "wherever the season's schedule happens to start.")]
     public string newSeasonTrackId = TrackCatalog.DefaultTrackId;
@@ -112,6 +113,7 @@ public class TitleScreenUI : MonoBehaviour
         // Back from a single race or an exhibition: the career's track, series and driver go back where
         // they were before the subtitle reads them or CAREER loads them.
         OneOffRacePrefs.Restore();
+        TutorialRace.End();
 
         DrawContinueSubtitle();
         DrawVersion();
@@ -333,25 +335,39 @@ public class TitleScreenUI : MonoBehaviour
                 CoopJoinPanel.Open();
                 break;
 
-            // The demo's start-again row, and now the only one that opens a FRESH career rather than
-            // resuming: the save is wiped back to the first day — no money, no stats, no championship,
-            // no quests, nobody met — and the calendar restarts at its opening round.
-            case Command.RestartDemo:
-                GameSession.CurrentMode = GameSession.Mode.SinglePlayer;
-                string restartAt = OpeningTrack();
-                if (string.IsNullOrEmpty(restartAt)) { SetStatus("No track has a layout yet."); return; }
+            // TUTORIAL (took RESTART DEMO's place, 2026-12-01): a single race at Daytona in the #89 Cup car,
+            // picks made, with control prompts over the HUD. A one-off race, so the career is parked and put
+            // back like any single race — nothing is wiped.
+            case Command.Tutorial:
+                string problem = TutorialRace.Start(raceSceneName);
+                if (problem != null) { SetStatus(problem); return; }
+                _loading = true;
+                break;
 
-                CareerReset.ClearAll();
-                // After the wipe, not before: StartWeekendAt writes the selection the wipe would have eaten.
-                TrackSelection.StartWeekendAt(restartAt);
-                RaceWeekend.SessionLive = false;
-                Load(raceSceneName);
+            // No row runs this any more (TUTORIAL replaced it); it stays because the scene stores commands
+            // by number. Draftmaster > Demo > Wipe Career Save does the same wipe from the editor.
+            case Command.RestartDemo:
+                StartFromDayOne();
                 break;
 
             default:
                 SetStatus("Not wired up yet.");
                 break;
         }
+    }
+
+    // A fresh career from the first morning: no money, no stats, no championship, no quests, nobody met.
+    void StartFromDayOne()
+    {
+        GameSession.CurrentMode = GameSession.Mode.SinglePlayer;
+        string restartAt = OpeningTrack();
+        if (string.IsNullOrEmpty(restartAt)) { SetStatus("No track has a layout yet."); return; }
+
+        CareerReset.ClearAll();
+        // After the wipe, not before: StartWeekendAt writes the selection the wipe would have eaten.
+        TrackSelection.StartWeekendAt(restartAt);
+        RaceWeekend.SessionLive = false;
+        Load(raceSceneName);
     }
 
     void Load(string sceneName)
