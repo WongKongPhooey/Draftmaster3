@@ -559,6 +559,7 @@ public class PitStopController : MonoBehaviour
                         go = exitLane >= 0;
                     }
                     else go = PitExitClear();
+                    if (go && NeighbourPullingIn()) go = false;
                     if (go)
                     {
                         _lane = exitLane;
@@ -911,8 +912,44 @@ public class PitStopController : MonoBehaviour
         return s_boxCars;
     }
 
-    // On pit road and on its way to its box (not yet stopped in it): BoxCars puts it there already.
-    bool BoundForBox => _state == State.HeadingToPit && _spline != null && _spline.IsOnPit && !_spline.pitStopHold;
+    // A car still turning in to a box just down pit road from mine - moving, not yet stopped in it - and level with
+    // me, past me, or close enough behind to be on me as I go (as ExitLane judges a car behind): the pull-out is
+    // fitted to clear it where it WILL stand (BoxCars), and while it is still cutting across, its tail out in the lane,
+    // the pull-out ran into its side and the two cars stuck there, side by side, with the field behind them stopped
+    // (Josh, 2026-12-01). Out on the box strip it is in neither lane, so ExitLane / PitExitClear never saw it. Wait in
+    // the box until it has stopped. Not a car stopped short of its box (queuing, or waiting on me): the pull-out is
+    // fitted past where that one actually stands, and waiting on it could wait for ever.
+    bool NeighbourPullingIn()
+    {
+        if (!PitLane.Configured || _spline == null || !_spline.IsOnPit || _spline.PitLength <= 0f) return false;
+        float myBoxD = PitLane.BoxDistance(BoxIndex, _spline.PitLength);
+        float myD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
+        float reach = Mathf.Max(ExitFitAheadM, PitLane.Spacing + 2f * HalfExtents.y);
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d.CurrentMph < PitLanes.MovingMph) continue;
+            var psc = d.GetComponent<PitStopController>();
+            if (psc == null || !psc.isActiveAndEnabled || !psc.BoundForBox) continue;
+            float ahead = PitLane.BoxDistance(psc.BoxIndex, d.PitLength) - myBoxD;
+            if (ahead <= 0.5f || ahead > reach) continue;                 // its box is not one my pull-out passes
+            BodyOf(d, out float dD, out _, out _, out _, out _);
+            float behind = myD - dD;
+            if (behind > Mathf.Max(exitYieldBehindM, d.CurrentMph * MphToMps * exitYieldSeconds)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    // On pit road and on its way to its box (not yet stopped in it): BoxCars puts it there already. That includes the
+    // last metre or two it rolls once the stop line has caught it (pitStopHold on, the stop begun, still moving):
+    // judged off the hold alone, a car in that moment was neither stopped nor bound for its box, and the car in the
+    // box behind laid its pull-out as if that box were empty, drove up behind it and stood there until it left.
+    bool BoundForBox => _spline != null && _spline.IsOnPit
+                        && (_state == State.HeadingToPit && !_spline.pitStopHold
+                            || (_state == State.Servicing || _state == State.Parked) && _spline.CurrentMph >= PitLanes.MovingMph);
 
     // Is the box next to the one at `boxD` (m down pit road) taken - a car standing in it or on its way to it? `dir`
     // +1: the next box down the lane (the one a car pulling out passes); -1: the box before it (the one a car cutting
