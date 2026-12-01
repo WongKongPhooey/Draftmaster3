@@ -3117,6 +3117,11 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         int n = _mainSamples.Count;
         _speedProfile = new float[n];
         _gripLimitProfile = new float[n];
+        // A dynamic car's physics is pushed along the lap by the road's slope (TrackBuilder.BankAt): down off the top of
+        // the banking on a turn's exit, up it on the way in. The plan accelerates and brakes with it, or a car high on
+        // the banking ran faster than its plan off the turn and lifted to match it - the outside lane gave away the
+        // run off the banking it should have had (Josh, 2026-11-30).
+        _slopeAlongProfile = externalMotionController ? new float[n] : null;
         _bakedALatMaxMps2 = GripLateralAccelMps2();
         bool lapTurnsLeft = track != null && track.track != null && track.track.LapTurnsLeft();
         bool hasLateral = _lateralProfile != null && _lateralProfile.Length == n;
@@ -3129,6 +3134,14 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             // outside-lane car plans the extra the high line holds, an inside one no more than the bottom holds.
             float lat = hasLateral ? _lateralProfile[i] : 0f;
             float across = Mathf.Clamp01((lapTurnsLeft ? lat : -lat) / Mathf.Max(_mainSamples[i].width, 0.1f) + 0.5f);
+            if (_slopeAlongProfile != null && track != null && track.track != null)
+            {
+                const float slopeStep = 4f;   // as TrackBuilder.BankAt
+                float d = _mainSamples[i].distance;
+                _slopeAlongProfile[i] = Draftmaster.Sim.BankedGrip.AlongTrackAccel(
+                    track.track.BankingAt(d - slopeStep), track.track.BankingAt(d + slopeStep), 2f * slopeStep,
+                    across, Mathf.Max(_mainSamples[i].width, 0.1f));
+            }
             // Curvature-true target where the line actually bends; the old segment target (top speed or the
             // authored cap) elsewhere and as the fallback when no curvature data exists.
             //
@@ -3252,6 +3265,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         return Mathf.Max(0.15f, Mathf.Sqrt(Mathf.Clamp01(1f - frac * frac)));
     }
 
+    float[] _slopeAlongProfile;   // gravity along the lap (m/s², + forward) on this car's line, dynamic cars only
+
     void ApplyAccelLimit(int i, int prev)
     {
         float d = _mainSamples[i].distance - _mainSamples[prev].distance;
@@ -3264,6 +3279,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             ? EngineAccelMps2(_speedProfile[prev]) * Mathf.Min(1f, paceMultiplier)
             : SampleAccel(_speedProfile[prev] / ProfileStretch) * ProfileStretch;
         a *= FrictionCircleHeadroom(prev, vPrev);
+        if (_slopeAlongProfile != null) a = Mathf.Max(0.1f, a + _slopeAlongProfile[prev]);
         float vMaxMps = Mathf.Sqrt(vPrev * vPrev + 2f * a * d);
         float vMaxMph = vMaxMps * MpsToMph;
         if (vMaxMph < _speedProfile[i]) _speedProfile[i] = vMaxMph;
@@ -3277,6 +3293,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         float vNext = _speedProfile[next] * MphToMps;
         float decel = SampleDecel(_speedProfile[i] / ProfileStretch) * ProfileStretch;
         decel *= FrictionCircleHeadroom(i, _speedProfile[i] * MphToMps);
+        // Climbing (slope pulling back) helps the brakes; running downhill they have more to do.
+        if (_slopeAlongProfile != null) decel = Mathf.Max(0.5f, decel - _slopeAlongProfile[i]);
         float vMaxMps = Mathf.Sqrt(vNext * vNext + 2f * decel * d);
         float vMaxMph = vMaxMps * MpsToMph;
         if (vMaxMph < _speedProfile[i]) _speedProfile[i] = vMaxMph;

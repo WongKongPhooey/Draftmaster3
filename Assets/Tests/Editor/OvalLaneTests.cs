@@ -276,10 +276,40 @@ public class OvalLaneTests
         Assert.Greater(frontFrom, -1200f, report);
         Assert.Less(frontTo, 600f, report);
         Assert.Greater(fGap / fN - fGap0 / fN, 0.5, "The lanes should open out on the trioval. " + report);
-        // Up the banking, but no longer more there than elsewhere: since 2026-11-28 the pair is spaced for three
-        // abreast, and on the 12 m trioval that holds the Outside lane at outsideEdgeMargin off the wall (no relief -
-        // single file runs that line down the straight), so the outward shift is mostly used up by the edge.
-        Assert.Greater((fMid - fMid0) / fN, 0.3, "The lanes should move up on the trioval. " + report);
+        // No longer "up the banking" there (2026-11-30): through the trioval the whole band takes the longest arc the
+        // road and its apron leave (TrackBuilder.StraightenFrontStretchBand, frontStretchApronMetres), which runs it
+        // down across the apron at each dog-leg. What matters is the arc: every lane's tightest radius through the
+        // trioval, where the lanes on the centreline's own R~141-150 m had the field lifting every lap (Josh: "all 3
+        // lanes can take a longer arc through these turns whilst not lifting off").
+        var pos = new Vector2[n];
+        var nrm = new Vector2[n];
+        for (int i = 0; i < n; i++)
+        {
+            pos[i] = (Vector2)sType.GetField("position").GetValue(samples[i]);
+            nrm[i] = (Vector2)sType.GetField("normal").GetValue(samples[i]);
+        }
+        float minR = float.MaxValue, minRAt = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            if (front[i] < 0.999f) continue;
+            for (int lane = 0; lane < 3; lane++)
+            {
+                Vector2 P(int j)
+                {
+                    j = ((j % n) + n) % n;
+                    float lat = lane == 0 ? inside[j] : lane == 2 ? outside[j] : 0.5f * (inside[j] + outside[j]);
+                    return pos[j] + nrm[j] * lat;
+                }
+                Vector2 a = P(i - 3), b = P(i), c = P(i + 3);
+                float cross = Mathf.Abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+                if (cross < 1e-4f) continue;
+                float r = (b - a).magnitude * (c - b).magnitude * (c - a).magnitude / (2f * cross);
+                if (r < minR) { minR = r; minRAt = dist[i]; }
+            }
+        }
+        report += $"\n  tightest lane radius on the trioval {minR:0} m at {minRAt:0} m";
+        Debug.Log(report);
+        Assert.Greater(minR, 300f, "The lanes should take a long arc through the trioval's dog-legs. " + report);
         Assert.Greater(tGap / tN - tGap0 / tN, 0.1, "The lanes should open out round the lap. " + report);
     }
 

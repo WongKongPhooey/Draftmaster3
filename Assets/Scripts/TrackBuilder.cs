@@ -128,6 +128,10 @@ public class TrackBuilder : MonoBehaviour
     public bool ovalLanesFromAiLines = true;
     [Tooltip("With Oval Lanes From AI Lines: take the lanes from the TRAINED leftmost / rightmost lines (Resources/RacingLines) instead of the authored anchors. Off by default - the trainer only pins the side lines at the anchors and they can wander far from the drawn lines between them.")]
     public bool ovalLanesFromTrainedSideLines = false;
+    [Tooltip("On an oval, through the front stretch (a trioval's dog-legs: Texas turns 1 and 4) the whole lane band - Inside, Middle and Outside together, their spacing kept - is moved sideways onto the longest arc the road allows, out-in-out, to within SplineDriver.RoadEdgeMargin of either edge. Off: the lanes follow the centreline through the dog-legs (R~145 m at Texas, a lift every lap).")]
+    public bool ovalLanesStraightenFrontStretch = true;
+    [Tooltip("On an oval, the paved apron below the front stretch (a trioval) is racing surface: up to this many metres of it count as track - full grip, banked as the bottom of the road, inside track limits - and the lanes may use it. Fades in and out with the front stretch, so the apron through the turns (pit road's way in and out) is untouched. 0 = the apron is run-off everywhere.")]
+    public float frontStretchApronMetres = 3.5f;
     public Color insideLaneColor = new Color(0.1f, 0.85f, 1f, 1f);
     public Color outsideLaneColor = new Color(1f, 0.35f, 0.9f, 1f);
 
@@ -164,6 +168,7 @@ public class TrackBuilder : MonoBehaviour
         if (track == null || track.segments == null || track.segments.Length == 0) return;
         _surfaceCache = null; // invalidate on-surface lookup; rebuilt lazily on next query
         _surfaceGrid = null;
+        _frontApron = null;
         _pitSurfaceCache = null;
 
         var mf = GetComponent<MeshFilter>();
@@ -732,7 +737,7 @@ public class TrackBuilder : MonoBehaviour
         if (!Application.isPlaying) return BuildOvalLanes(samples, out inside, out outside);
 
         var key = (track, track.RacingLineStamp, samples.Count, samples[samples.Count - 1].distance,
-                   ovalLanesFromAiLines, ovalLanesFromTrainedSideLines);
+                   ovalLanesFromAiLines, ovalLanesFromTrainedSideLines, SurfaceField.Version);
         if (_ovalLanesBuilt && _ovalLanesKey.Equals(key))
         {
             inside = _ovalLanesInside;
@@ -754,9 +759,58 @@ public class TrackBuilder : MonoBehaviour
     public bool TryGetOvalStartLanes(List<Sample> samples, out float[] low, out float[] high) =>
         TryGetOvalLanes(samples, out low, out high);
 
+    // Through the front stretch, moves the lane band - both lanes, and the Middle between them - sideways by one shift
+    // per sample: the minimum-curvature path for the band's middle in the room the road leaves either side of it
+    // (each lane kept SplineDriver.RoadEdgeMargin off its edge), eased in and out by the front-stretch weight so
+    // nothing changes in the turns. The lanes had followed the centreline through a trioval's dog-legs: at Texas
+    // turns 1 and 4 are 20-degree kinks of R 141-180 m on a 12 m road, which held every lane to ~181-200 mph and had
+    // the field lifting through both every lap, where an out-in-out arc across the spare metre or two is flat out
+    // (Josh, 2026-11-30: "all 3 lanes can take a longer arc through these turns whilst not lifting off").
+    void StraightenFrontStretchBand(List<Sample> samples, float[] frontStretch, float loopLength, float[] inside, float[] outside)
+    {
+        if (!ovalLanesStraightenFrontStretch || !FrontStretchRaced || frontStretch == null || inside == null || outside == null) return;
+        int n = samples.Count;
+        if (n < 5 || frontStretch.Length != n || inside.Length != n || outside.Length != n) return;
+        bool any = false;
+        for (int i = 0; i < n && !any; i++) any = frontStretch[i] > 1e-3f;
+        if (!any) return;
+        bool loop = loopLength > 0f;
+        int m = loop && (samples[n - 1].position - samples[0].position).sqrMagnitude < 0.25f ? n - 1 : n;
+        var centre = new Vector2[m];
+        var right = new Vector2[m];
+        var lo = new float[m];
+        var hi = new float[m];
+        var mid = new float[m];
+        float margin = SplineDriver.RoadEdgeMargin;
+        bool infieldLow = track.LapTurnsLeft();   // the infield (and the apron) on the negative-lateral side
+        for (int i = 0; i < m; i++)
+        {
+            var s = samples[i];
+            centre[i] = s.position;
+            right[i] = new Vector2(s.tangent.y, -s.tangent.x).normalized;
+            float low = Mathf.Min(inside[i], outside[i]), high = Mathf.Max(inside[i], outside[i]);
+            float half = s.width * 0.5f;
+            // The apron below the inside edge is room too (FrontApronAt, already faded by the front-stretch weight).
+            float apron = FrontApronAt(samples, i);
+            float edgeLow = -half - (infieldLow ? apron : 0f), edgeHigh = half + (infieldLow ? 0f : apron);
+            float w = Mathf.Clamp01(frontStretch[i]);
+            mid[i] = 0.5f * (low + high);
+            lo[i] = mid[i] + w * Mathf.Min(0f, (edgeLow + margin) - low);
+            hi[i] = mid[i] + w * Mathf.Max(0f, (edgeHigh - margin) - high);
+        }
+        var solved = Draftmaster.Sim.MinCurvatureLine.Solve(centre, right, lo, hi, mid, loop);
+        for (int i = 0; i < n; i++)
+        {
+            int k = i < m ? i : 0;
+            float shift = Mathf.Clamp(solved[k], lo[k], hi[k]) - mid[k];
+            inside[i] += shift;
+            outside[i] += shift;
+        }
+    }
+
     [System.NonSerialized] bool _ovalLanesBuilt, _ovalLanesOk;
     [System.NonSerialized] float[] _ovalLanesInside, _ovalLanesOutside;
-    [System.NonSerialized] (TrackInfoV2, long, int, float, bool, bool) _ovalLanesKey;
+    [System.NonSerialized] (TrackInfoV2, long, int, float, bool, bool, int) _ovalLanesKey;
 
     bool BuildOvalLanes(List<Sample> samples, out float[] inside, out float[] outside)
     {
@@ -795,6 +849,7 @@ public class TrackBuilder : MonoBehaviour
             spec.insideEdgeMargin = spec.outsideEdgeMargin = SplineDriver.RoadEdgeMargin;
             Draftmaster.Tracks.OvalLanes.BuildFromLines(distance, width, left, right, insideSide, loopLength, spec,
                                                         out inside, out outside, 0f, frontStretch);
+            StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
             return true;
         }
         var anchors = ovalLanesFromAiLines ? track.BuildRacingLineAnchors() : null;
@@ -811,10 +866,12 @@ public class TrackBuilder : MonoBehaviour
             Draftmaster.Tracks.OvalLanes.BuildFromLines(distance, width, left, right, insideSide, loopLength,
                                                         Draftmaster.Tracks.OvalLanes.Default, out inside, out outside,
                                                         -1f, frontStretch);
+            StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
             return true;
         }
         Draftmaster.Tracks.OvalLanes.Build(distance, width, insideSide, loopLength,
                                            Draftmaster.Tracks.OvalLanes.Default, out inside, out outside);
+        StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
         return true;
     }
 
@@ -1003,7 +1060,9 @@ public class TrackBuilder : MonoBehaviour
         var s = SampleAt(distance, _surfaceCache);
         Vector2 local = transform.InverseTransformPoint(worldPos);
         float lateral = Vector2.Dot(local - s.position, s.normal);
-        if (Mathf.Abs(lateral) > s.width * 0.5f + 0.5f) return false;
+        // The front stretch's apron is road too (FrontApronAt): banked as the bottom edge of the road above it.
+        float apronHere = IsInsideLateral(lateral) ? FrontApronAtDistance(distance) : 0f;
+        if (Mathf.Abs(lateral) > s.width * 0.5f + Mathf.Max(0.5f, apronHere)) return false;
 
         // Sample normal is the right of travel; the bottom of the banking is the inside of the lap.
         bool turnsLeft = track.LapTurnsLeft();
@@ -1078,13 +1137,13 @@ public class TrackBuilder : MonoBehaviour
     bool OnMainSurface(Vector2 local, out float lateralAbs)
     {
         var samples = _surfaceCache;
-        if (!Application.isPlaying || samples == null || samples.Count < 2)
+        if (samples == null || samples.Count < 2)
             return OnSampleSurface(samples, local, out lateralAbs);
-        if (_surfaceGrid == null) BuildSurfaceGrid(samples);
+        if (Application.isPlaying && _surfaceGrid == null) BuildSurfaceGrid(samples);
 
         int cx = Mathf.FloorToInt((local.x - _gridMin.x) / GridCell);
         int cy = Mathf.FloorToInt((local.y - _gridMin.y) / GridCell);
-        if (cx >= 0 && cy >= 0 && cx < _gridW && cy < _gridH)
+        if (_surfaceGrid != null && cx >= 0 && cy >= 0 && cx < _gridW && cy < _gridH)
         {
             var cell = _surfaceGrid[cy * _gridW + cx];
             if (cell != null)
@@ -1097,14 +1156,116 @@ public class TrackBuilder : MonoBehaviour
                     if (d < best) { best = d; bi = cell[k]; }
                 }
                 if (bi >= 0 && best <= _gridReach * _gridReach)
-                {
-                    var s = samples[bi];
-                    lateralAbs = Mathf.Abs(Vector2.Dot(local - (Vector2)s.position, s.normal));
-                    return lateralAbs <= s.width * 0.5f;
-                }
+                    return WithinMainRoad(samples, bi, local, out lateralAbs);
             }
         }
-        return OnSampleSurface(samples, local, out lateralAbs);
+        {
+            float best = float.MaxValue;
+            int bi = 0;
+            for (int i = 0; i < samples.Count; i++)
+            {
+                float d = ((Vector2)samples[i].position - local).sqrMagnitude;
+                if (d < best) { best = d; bi = i; }
+            }
+            return WithinMainRoad(samples, bi, local, out lateralAbs);
+        }
+    }
+
+    // On the road at sample bi: within half its width of the centreline, or below the inside edge on the front
+    // stretch's apron (FrontApronAt).
+    bool WithinMainRoad(List<Sample> samples, int bi, Vector2 local, out float lateralAbs)
+    {
+        var s = samples[bi];
+        float lat = Vector2.Dot(local - (Vector2)s.position, s.normal);
+        lateralAbs = Mathf.Abs(lat);
+        float half = s.width * 0.5f;
+        if (lateralAbs <= half) return true;
+        float apron = FrontApronAt(samples, bi);
+        return apron > 0f && IsInsideLateral(lat) && lateralAbs <= half + apron;
+    }
+
+    // An oval raced in lanes - not a plate superspeedway (Daytona, Talladega), whose packs Josh wants left as they are:
+    // the front-stretch lane straightening and apron apply here.
+    bool FrontStretchRaced => track != null && Draftmaster.Tracks.OvalLanes.AppliesTo(track.name)
+        && Draftmaster.Tracks.TrackDimensions.TryGet(track.name, out var row) && row.kind != Draftmaster.Tracks.TrackKind.Superspeedway;
+
+    // A lateral (m, + right of travel) on the infield side of the centreline.
+    bool IsInsideLateral(float lateral) => track != null && (track.LapTurnsLeft() ? lateral < 0f : lateral > 0f);
+
+    // ---- The front stretch's apron ----
+    //
+    // A trioval's apron does not need to be one (Josh, 2026-11-30: "the cars are allowed to run across it in the
+    // trioval and use the full width"): through the front stretch the paved strip below the inside edge is racing
+    // surface. Per centreline sample, the metres of it that count: what is actually paved there (SurfaceField,
+    // TarmacRunoff), at most frontStretchApronMetres, times the front-stretch weight - so it fades in after turn 4 and
+    // out before turn 1, and the apron pit road's traffic uses through the turns stays an apron.
+    float[] _frontApron;
+    List<Sample> _frontApronFor;
+    int _frontApronSurfaceVersion = -1;
+    float _frontApronMetresUsed = -1f;
+
+    float FrontApronAt(List<Sample> samples, int i)
+    {
+        if (samples == null || i < 0 || i >= samples.Count) return 0f;
+        if (!ReferenceEquals(_frontApronFor, samples) || _frontApron == null || _frontApron.Length != samples.Count
+            || _frontApronSurfaceVersion != SurfaceField.Version || _frontApronMetresUsed != frontStretchApronMetres)
+        {
+            _frontApron = MeasureFrontApron(samples);
+            _frontApronFor = samples;
+            _frontApronSurfaceVersion = SurfaceField.Version;
+            _frontApronMetresUsed = frontStretchApronMetres;
+        }
+        return _frontApron[i];
+    }
+
+    // The front-stretch apron (m of racing surface below the inside edge) at `distance` round the lap.
+    public float FrontApronAtDistance(float distance)
+    {
+        if (_surfaceCache == null || _surfaceCache.Count < 2) _surfaceCache = SampleCenterline();
+        var samples = _surfaceCache;
+        if (samples.Count < 2) return 0f;
+        float total = samples[samples.Count - 1].distance;
+        if (track.closedLoop && total > 0f) distance = ((distance % total) + total) % total;
+        int lo = 0, hi = samples.Count - 1;
+        while (lo < hi - 1)
+        {
+            int mid = (lo + hi) >> 1;
+            if (samples[mid].distance <= distance) lo = mid;
+            else hi = mid;
+        }
+        float a = FrontApronAt(samples, lo), b = FrontApronAt(samples, hi);
+        float denom = samples[hi].distance - samples[lo].distance;
+        float t = denom > 0f ? Mathf.Clamp01((distance - samples[lo].distance) / denom) : 0f;
+        return Mathf.Lerp(a, b, t);
+    }
+
+    float[] MeasureFrontApron(List<Sample> samples)
+    {
+        int n = samples.Count;
+        var apron = new float[n];
+        if (track == null || frontStretchApronMetres <= 0f || n < 3 || !FrontStretchRaced) return apron;
+        var distance = new float[n];
+        var tangent = new Vector2[n];
+        for (int i = 0; i < n; i++) { distance[i] = samples[i].distance; tangent[i] = samples[i].tangent; }
+        float loopLength = track.closedLoop ? distance[n - 1] : 0f;
+        var weight = Draftmaster.Tracks.OvalLanes.FrontStretchWeight(distance, tangent, loopLength);
+        float inside = track.LapTurnsLeft() ? -1f : 1f;
+        const float step = 0.5f;
+        for (int i = 0; i < n; i++)
+        {
+            if (weight[i] <= 1e-3f) continue;
+            var s = samples[i];
+            float half = s.width * 0.5f, paved = 0f;
+            for (float x = step * 0.5f; x < frontStretchApronMetres; x += step)
+            {
+                Vector2 lp = s.position + s.normal * (inside * (half + x));
+                Vector3 world = transform.TransformPoint(new Vector3(lp.x, lp.y, 0f));
+                if (!SurfaceField.TryGetSurface(world, out var surf) || surf != TrackEnvironment.SurfaceType.TarmacRunoff) break;
+                paved = Mathf.Min(frontStretchApronMetres, x + step * 0.5f);
+            }
+            apron[i] = paved * weight[i];
+        }
+        return apron;
     }
 
     void BuildSurfaceGrid(List<Sample> samples)
@@ -1120,7 +1281,7 @@ public class TrackBuilder : MonoBehaviour
             if (i > 0) maxStep = Mathf.Max(maxStep, Vector2.Distance(p, samples[i - 1].position));
         }
         // Far enough that a point anywhere on the road has its nearest sample inside it.
-        _gridReach = maxHalfWidth + maxStep + 2f;
+        _gridReach = maxHalfWidth + Mathf.Max(0f, frontStretchApronMetres) + maxStep + 2f;
         _gridMin = min - Vector2.one * (_gridReach + GridCell);
         _gridW = Mathf.CeilToInt((max.x - _gridMin.x + _gridReach + GridCell) / GridCell) + 1;
         _gridH = Mathf.CeilToInt((max.y - _gridMin.y + _gridReach + GridCell) / GridCell) + 1;

@@ -232,7 +232,10 @@ public class OvalPassingTests
         Assert.Less(r.ErrOut, 0.3f, "Mean lane error too big. " + report);
         Assert.Less(r.errOutMax, 1f, "Max lane error too big. " + report);
         Assert.Less(r.errInMax, 1f, "A lane change ran off its line. " + report);
-        Assert.LessOrEqual(r.maxLatRateIn, LaneChange.Spec.Default.maxLateralSpeed + 1f, "A lane change was a swerve. " + report);
+        // +1.1: since 2026-11-30 the whole lane band sweeps out-in-out through the trioval's dog-legs (~4.9 m across in
+        // 47 m), and a car changing lanes there lags the moving lanes a little - 3.04 m/s against the Inside lane's
+        // line, where the same field measured under 3.0 with the band on the centreline.
+        Assert.LessOrEqual(r.maxLatRateIn, LaneChange.Spec.Default.maxLateralSpeed + 1.1f, "A lane change was a swerve. " + report);
     }
 
     // Where a lane sits across the track: Inside 0, Middle 1, Outside 2; -1 for the ideal or no lane.

@@ -15,7 +15,11 @@ public static class SurfaceField
 
     static readonly List<Poly> _polys = new();
 
-    public static void Clear() => _polys.Clear();
+    // Bumped whenever the field changes, so a cache read off it (TrackBuilder's front-stretch apron) knows to re-read.
+    public static int Version { get; private set; }
+    public static int Count => _polys.Count;
+
+    public static void Clear() { _polys.Clear(); Version++; }
 
     public static void Add(Vector2[] worldPoints, TrackEnvironment.SurfaceType surface)
     {
@@ -28,6 +32,7 @@ public static class SurfaceField
             max = Vector2.Max(max, worldPoints[i]);
         }
         _polys.Add(new Poly { pts = worldPoints, min = min, max = max, surface = surface });
+        Version++;
     }
 
     public static bool TryGetSurface(Vector2 worldPos, out TrackEnvironment.SurfaceType surface)

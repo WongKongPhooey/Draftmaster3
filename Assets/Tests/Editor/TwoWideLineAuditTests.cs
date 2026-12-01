@@ -151,6 +151,8 @@ public class TwoWideLineAuditTests
         Physics2D.SyncTransforms();
         var tf = builder.transform;
         var wallL = new float[n]; var wallR = new float[n]; var wallLFound = new bool[n]; var wallRFound = new bool[n];
+        var frontApron = builderType.GetMethod("FrontApronAtDistance");
+        bool infieldLeft = (bool)track.GetType().GetMethod("LapTurnsLeft").Invoke(track, null);
         int barrierHits = 0;
         for (int i = 0; i < n; i++)
         {
@@ -158,8 +160,11 @@ public class TwoWideLineAuditTests
             Vector2 origin = tf.TransformPoint(pos[i]);
             Vector2 rWorld = ((Vector2)tf.TransformDirection(rightDir)).normalized;
             float reach = width[i] * 0.5f + 12f;
-            wallR[i] = FindBarrier(origin, rWorld, reach, out wallRFound[i]) ?? width[i] * 0.5f;
-            wallL[i] = FindBarrier(origin, -rWorld, reach, out wallLFound[i]) ?? width[i] * 0.5f;
+            // No barrier: the road edge - and below the inside edge of a trioval, the apron that counts as racing
+            // surface there (TrackBuilder.FrontApronAtDistance, 2026-11-30).
+            float apron = frontApron != null ? (float)frontApron.Invoke(builder, new object[] { dist[i] }) : 0f;
+            wallR[i] = FindBarrier(origin, rWorld, reach, out wallRFound[i]) ?? width[i] * 0.5f + (infieldLeft ? 0f : apron);
+            wallL[i] = FindBarrier(origin, -rWorld, reach, out wallLFound[i]) ?? width[i] * 0.5f + (infieldLeft ? apron : 0f);
             if (wallRFound[i]) barrierHits++;
             if (wallLFound[i]) barrierHits++;
         }
