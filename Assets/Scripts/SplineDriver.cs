@@ -241,6 +241,14 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _pitApproachBlend = t * t * (3f - 2f * t);
     }
 
+    // Hold the run-in to pit road down further, for this tick (ApproachPitEntry sets it afresh every tick): to `mph`,
+    // when that is slower. Nothing while no run-in is under way, or once it has been waved off.
+    public void CapPitApproach(float mph)
+    {
+        if (_onPit || _apronWaveOff || _pitApproachCapMph >= float.MaxValue) return;
+        if (mph < _pitApproachCapMph) _pitApproachCapMph = Mathf.Max(0f, mph);
+    }
+
     public void ClearPitApproach()
     {
         _pitApproachCapMph = float.MaxValue;

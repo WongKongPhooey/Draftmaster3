@@ -69,6 +69,12 @@ public class PitStopController : MonoBehaviour
     public float pitFollowDecel = 3.5f;
     [Tooltip("Pit-lane ACC: how far ahead (m) a car in my lane still paces me.")]
     public float pitFollowHorizonM = 60f;
+    [Tooltip("Pit-lane ACC, the safety bound on top of pitFollowDecel: the car ahead may stop at this rate (m/s^2) at any moment, and I must still stop pitFollowStopGap behind it braking as hard myself after pitFollowReactionS. pitFollowDecel alone credits the car ahead with slowing as gently as I would, and with the whole field coming in after the race at the apron's 100 mph, 0.4 s apart, a car behind one that stood on the brakes was 20 mph quicker than it 17 m back and ran into it.")]
+    public float pitFollowHardDecel = 8f;
+    [Tooltip("Pit-lane ACC: how long (s) a car takes to answer the car ahead braking - the throttle-to-brake handover of a dynamic car, and its lag behind its brain.")]
+    public float pitFollowReactionS = 0.35f;
+    [Tooltip("Box-side lane: a car waiting in the far lane to cross to its box ahead of me is let in - I drop back to this far (m, centre to centre) behind it, out of the stretch it waits on (BoxLaneCarBeside) - so it is not left standing in the far lane, with the far lane piling up behind it.")]
+    public float crossYieldGapM = 12f;
     [Tooltip("Reset bodywork damage during the stop too.")]
     public bool repairDamage = true;
     [Tooltip("Refuel to full during the stop.")]
@@ -299,6 +305,7 @@ public class PitStopController : MonoBehaviour
                     if (gap < 0f) gap += _spline.TrackLength;
                     if (gap < pitEntryWindow && !_spline.PitEntryWavedOff) _spline.usePitLane = true;
                     _spline.ApproachPitEntry(pitApproachDecel, pitApproachLeadM);
+                    PitEntryFollowCap(gap > _spline.TrackLength * 0.5f ? 0f : gap);
                 }
                 else
                 {
@@ -638,6 +645,7 @@ public class PitStopController : MonoBehaviour
         _spline.pitStopHold = false;
         _spline.pitParkDistance = -1f;
         _cutting = _pullingOut = _pulledOut = _laneMoving = false;
+        _crossWait = 0f;
         if (_spline != null) _spline.ClearPitLateralPath();
         _lane = -1;
         _state = State.HeadingToPit;   // on track it heads for the entry; on pit road it rolls on to the box
@@ -896,6 +904,9 @@ public class PitStopController : MonoBehaviour
     // Longest (s) a car in the far lane waits for the box-side lane to clear before crossing it to its box anyway.
     const float MaxCrossWaitSeconds = 8f;
     float _crossWait;
+    // Held in the far lane, short of its box, for a gap in the box-side lane to cross to it (_crossWait counts while it
+    // is). The box-side cars behind let it in (PitLaneFollowCap).
+    bool WaitingToCross => _state == State.HeadingToPit && !_cutting && _lane == PitLanes.FarSide && _crossWait > 0f;
 
     // On the far side of the box-side lane from the boxes, by more than a metre: a cut into the box from here crosses it.
     bool FarOfBoxLane(float lat) => (LaneLat(PitLanes.BoxSide) - lat) * Mathf.Sign(PitLane.ParkLateral) > 1f;
@@ -1018,8 +1029,13 @@ public class PitStopController : MonoBehaviour
         float myHalf = _hasBody ? _bodyHalfAcross : myBase;
         float myMin = Mathf.Min(myLat - myHalf, myLo - myBase), myMax = Mathf.Max(myLat + myHalf, myHi + myBase);
 
-        float bestGap = float.MaxValue;
-        float bestMph = 0f;
+        // In the box-side lane, on the way to my box (not leaving): a car waiting to cross ahead of me is let in.
+        bool letIn = _state == State.HeadingToPit && !_cutting && TwoLanes && (_lane < 0 || _lane == PitLanes.BoxSide);
+
+        // No foe → no cap (200 lets SplineDriver's own pit pace govern). A Min() ratchet here would latch a one-off
+        // slow-down for the rest of the lane. Otherwise the tightest any car ahead in my way sets - not only the
+        // nearest: a car two ahead standing on the brakes is in my way before the one between us has answered it.
+        float cap = 200f;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
@@ -1040,24 +1056,60 @@ public class PitStopController : MonoBehaviour
             // a car nosed into its box (or swung out of it) does. Judged as if square, a car parked crooked half out
             // of its box was "in its box" to the car driving past it, which drove into its tail.
             float dMin = Mathf.Min(dLat - dHalf, lo - dBase), dMax = Mathf.Max(dLat + dHalf, hi + dBase);
-            if (myMax + 0.2f < dMin || myMin - 0.2f > dMax) continue;      // parked on the strip, not in my lane
-            if (g < bestGap) { bestGap = g; bestMph = d.CurrentMph; }
-        }
-
-        // No foe → release the cap (200 lets SplineDriver's own pit pace govern). A Min() ratchet here would
-        // latch a one-off slow-down for the rest of the lane.
-        // Otherwise no faster than the car can still brake to the car ahead's speed from, at pitFollowDecel, by the
-        // time it is pitFollowStopGap behind it - and inside that gap, slower than it, to drop back.
-        float cap = 200f;
-        if (bestGap < float.MaxValue)
-        {
-            float room = bestGap - pitFollowStopGap;
-            float leadMps = Mathf.Max(0f, bestMph) * MphToMps;
-            cap = room >= 0f
-                ? Mathf.Sqrt(leadMps * leadMps + 2f * Mathf.Max(0.5f, pitFollowDecel) * room) / MphToMps
-                : Mathf.Max(0f, bestMph + room * 2f);
+            float stopGap = pitFollowStopGap;
+            if (myMax + 0.2f < dMin || myMin - 0.2f > dMax)                 // parked on the strip, not in my lane
+            {
+                var dPsc = letIn ? d.GetComponent<PitStopController>() : null;
+                if (dPsc == null || !dPsc.isActiveAndEnabled || !dPsc.WaitingToCross) continue;
+                stopGap = Mathf.Max(stopGap, crossYieldGapM);               // ...but waiting to cross it: let it in
+            }
+            cap = Mathf.Min(cap, FollowCapMph(g - stopGap, d.CurrentMph));
         }
         _spline.aiMaxSpeedMph = cap;
+    }
+
+    // How far (m) short of the pit entry a car coming in starts to pace itself off the cars already on pit road.
+    const float PitEntryFollowM = 250f;
+
+    // The run-in to pit road (`toEntry` m short of the entry) paced off the cars already on the start of it, as the
+    // pit-lane ACC paces the cars on it: the racing brain only sees the track, and the run-in's own plan only the
+    // lane's speeds. At Texas pit road starts on the apron at 100 mph, and with the field coming in to park after the
+    // race a car came onto it at that speed 70 m behind one already down to 18 mph, and could not stop.
+    // Measured straight down the way the car is pointing: where on pit road the car will join it depends on the
+    // venue (at Texas it drops onto the lane 80 m along it), and the chord is never longer than the road.
+    void PitEntryFollowCap(float toEntry)
+    {
+        if (toEntry > PitEntryFollowM) return;
+        float headingDeg = transform.eulerAngles.z - _spline.angleOffsetDeg + (_spline.spriteFacesUp ? 90f : 0f);
+        Vector2 fwd = new Vector2(Mathf.Cos(headingDeg * Mathf.Deg2Rad), Mathf.Sin(headingDeg * Mathf.Deg2Rad));
+        Vector2 me = transform.position;
+        float cap = float.MaxValue;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d.pitStopHold || d.parkedHold) continue;                   // stopped in its box, off the lane
+            if (d.PitProgress01 * d.PitLength > PitEntryFollowM) continue;  // well down pit road, nowhere near the entry
+            float g = Vector2.Dot((Vector2)d.transform.position - me, fwd);
+            if (g <= 0.5f) continue;
+            cap = Mathf.Min(cap, FollowCapMph(g - pitFollowStopGap, d.CurrentMph));
+        }
+        if (cap < float.MaxValue) _spline.CapPitApproach(cap);
+    }
+
+    // Pit-lane ACC, against one car `room` m short of where I would stop behind it, going `leadMph`: no faster than I
+    // can still brake to its speed from at pitFollowDecel by then; and no faster than I could stop from in that room
+    // plus the distance it needs to stop at pitFollowHardDecel, braking as hard myself after pitFollowReactionS (the
+    // Gipps safe speed) - whatever it does next, I do not reach it. Inside the stop gap, slower than it, to drop back.
+    float FollowCapMph(float room, float leadMph)
+    {
+        if (room < 0f) return Mathf.Max(0f, leadMph + room * 2f);
+        float leadMps = Mathf.Max(0f, leadMph) * MphToMps;
+        float comfy = Mathf.Sqrt(leadMps * leadMps + 2f * Mathf.Max(0.5f, pitFollowDecel) * room);
+        float b = Mathf.Max(0.5f, pitFollowHardDecel), bt = b * Mathf.Max(0f, pitFollowReactionS);
+        float safe = -bt + Mathf.Sqrt(bt * bt + 2f * b * room + leadMps * leadMps);
+        return Mathf.Min(comfy, safe) / MphToMps;
     }
 
     // A moving pit-lane car within exitYieldBehindM behind the box (or level with it) blocks the pull-out.

@@ -73,10 +73,31 @@ public class PostRacePitParkSimTests
 
     [Test]
     public void FieldParkingAfterTheRace_EveryCarInItsOwnBox_NobodyTouches()
+        // Neighbouring boxes, in the order the cars happen to come home in.
+        => Run("WatkinsGlen", new[] { 20, 22, 18, 21, 25, 19, 23, 17, 24, 16 }, 44, 14f);
+
+    // The whole field, as a real race brings it in: every box on pit road taken, handed out in finishing order
+    // that has nothing to do with the grid, on each of the finished tracks.
+    [TestCase("WatkinsGlen")]
+    [TestCase("Daytona")]
+    [TestCase("FortWorth")]
+    public void FullFieldParkingAfterTheRace_NobodyTouches(string trackId)
+    {
+        const int field = 38;
+        var boxes = new int[field];
+        for (int i = 0; i < field; i++) boxes[i] = i;
+        var rng = new System.Random(trackId.Length * 7919 + 17);
+        for (int i = field - 1; i > 0; i--) { int j = rng.Next(i + 1); (boxes[i], boxes[j]) = (boxes[j], boxes[i]); }
+        Run(trackId, boxes, field, 12f);
+    }
+
+    // `boxes[i]`: car i's box, car 0 leading the train in; `boxCount` boxes laid out on pit road; `trainGap` m
+    // between cars on the run to the pit entry.
+    static void Run(string trackId, int[] boxes, int boxCount, float trainGap)
     {
         Runtime("RaceStart").GetMethod("ResetToDefault").Invoke(null, null);   // green
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/TrackPackages/WatkinsGlen.prefab");
-        Assert.IsNotNull(prefab, "no WatkinsGlen package");
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/TrackPackages/" + trackId + ".prefab");
+        Assert.IsNotNull(prefab, "no " + trackId + " package");
         var pkg = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         var pitLane = Runtime("PitLane");
         Type splineType = Runtime("SplineDriver"), pvcType = Runtime("PlayerVehicleController"),
@@ -91,9 +112,6 @@ public class PostRacePitParkSimTests
             Assert.IsNotNull(vehicleInfo);
             float entry = (float)info.GetType().GetProperty("PitEntryDistanceOnLap").GetValue(info);
 
-            // Neighbouring boxes, in the order the cars happen to come home in.
-            int[] boxes = { 20, 22, 18, 21, 25, 19, 23, 17, 24, 16 };
-            const float trainGap = 14f;   // m between cars in the train on the run to the pit entry
             float pitLen = 0f;
             for (int i = 0; i < boxes.Length; i++)
             {
@@ -137,11 +155,11 @@ public class PostRacePitParkSimTests
                 cars.Add(c);
             }
             Assert.Greater(pitLen, 0f, "no pit lane");
-            var fit = pitLane.GetMethod("FitBoxes").Invoke(null, new object[] { track, pitLen, 44 });
+            var fit = pitLane.GetMethod("FitBoxes").Invoke(null, new object[] { track, pitLen, boxCount });
             float exitGap = (float)fit.GetType().GetField("exitGap").GetValue(fit);
             float spacing = (float)fit.GetType().GetField("spacing").GetValue(fit);
             float park = (float)Get(track, "PitBoxLaneCenterLateral");
-            pitLane.GetMethod("Configure").Invoke(null, new object[] { exitGap, spacing, 44, park });
+            pitLane.GetMethod("Configure").Invoke(null, new object[] { exitGap, spacing, boxCount, park });
 
             foreach (var c in cars)
             {
@@ -197,11 +215,32 @@ public class PostRacePitParkSimTests
             float worst = float.PositiveInfinity;
             string worstAt = null;
             int worstI = -1, worstJ = -1, worstStep = 0;
-            var log = new StringBuilder("[PostRacePark] Watkins Glen, " + cars.Count + " cars");
+            var log = new StringBuilder("[PostRacePark] " + trackId + ", " + cars.Count + " cars");
             float settledFor = 0f;
             int step;
-            for (step = 0; step < Mathf.RoundToInt(150f / dt); step++)
+            var aiMax = splineType.GetField("aiMaxSpeedMph");
+            for (step = 0; step < Mathf.RoundToInt((150f + cars.Count * 2f) / dt); step++)
             {
+                // Out on the track the racing brain (AIRacingBehaviour, not run here) keeps each car off the one ahead:
+                // stood in for by a follow cap, so the train arrives at the pit entry as a field of cars, not stacked
+                // on top of each other by cars that slowed for the entry with nothing behind them answering it.
+                foreach (var c in cars)
+                {
+                    if ((bool)isOnPit.GetValue(c.spline)) continue;
+                    Vector2 me = Local(c), f = Forward(c), side = new Vector2(-f.y, f.x);
+                    float cap = float.MaxValue;
+                    foreach (var o in cars)
+                    {
+                        if (o == c) continue;
+                        Vector2 rel = Local(o) - me;
+                        float g = Vector2.Dot(rel, f);
+                        if (g <= 0f || g > 120f || Mathf.Abs(Vector2.Dot(rel, side)) > 2.6f) continue;
+                        float room = Mathf.Max(0f, g - 8f), leadMps = (float)speedProp.GetValue(o.pvc);
+                        const float b = 8f, bt = b * 0.4f;
+                        cap = Mathf.Min(cap, (-bt + Mathf.Sqrt(bt * bt + 2f * b * room + leadMps * leadMps)) * 2.237f);
+                    }
+                    aiMax.SetValue(c.spline, cap);
+                }
                 foreach (var c in cars) inputStep.Invoke(c.input, null);
                 foreach (var c in cars) pvcStep.Invoke(c.pvc, null);
                 foreach (var c in cars) splineStep.Invoke(c.spline, null);
