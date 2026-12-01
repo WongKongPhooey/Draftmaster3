@@ -45,6 +45,19 @@ namespace Draftmaster.Sim
             return Mathf.Max(len, floor);
         }
 
+        // Length (m) of the curve for a lateral move of `delta` m with nothing parked either side to fit it between: the
+        // curve that peaks at `gentleAngleDeg`, no longer than `maxLength` when that is positive and no shorter than
+        // `minLength`. What a car takes in to its box, or out of it, when the box next to it is empty.
+        public static float GentleLength(float delta, float gentleAngleDeg, float minLength, float maxLength = 0f)
+        {
+            float floor = Mathf.Max(0.5f, minLength);
+            float d = Mathf.Abs(delta);
+            if (d < 1e-3f) return floor;
+            float len = FormationLanes.PullOutLength(d, gentleAngleDeg, 0f, 0f);
+            if (maxLength > 0f) len = Mathf.Min(len, maxLength);
+            return Mathf.Max(len, floor);
+        }
+
         // Length (m) of a pull-out of `delta` m across that has made `need` m of it by the time it has rolled `room` m:
         // the curve that gets past a car parked ahead wherever it actually stopped - short of its box, or out towards
         // the lane - rather than where the box ladder says it should be. A pull-out turns across only as it rolls, so
