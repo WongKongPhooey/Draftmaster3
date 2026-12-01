@@ -70,16 +70,23 @@ public class PitBoxArrivalTests
         return new Vector2(v.x * Mathf.Cos(r) - v.y * Mathf.Sin(r), v.x * Mathf.Sin(r) + v.y * Mathf.Cos(r));
     }
 
-    [TestCase(0)]    // nearest the exit
-    [TestCase(20)]
-    [TestCase(43)]   // nearest the entrance
-    public void DynamicCar_StopsInsideItsBox_AtWatkinsGlen(int box)
+    // carParkedAhead: a real car (in RaceField, so the pit-lane ACC sees it) stopped in the next box down the lane.
+    // Pulling out past it, the ACC counted it as in the way - the sweep out of the box starts level with its box -
+    // and stopped the car part-way out, angled against its tail, until it left (Josh, 2026-12-01).
+    [TestCase(0, false)]    // nearest the exit
+    [TestCase(20, false)]
+    [TestCase(43, false)]   // nearest the entrance
+    [TestCase(20, true)]
+    [TestCase(43, true)]
+    public void DynamicCar_StopsInsideItsBox_AtWatkinsGlen(int box, bool carParkedAhead)
     {
         Runtime("RaceStart").GetMethod("ResetToDefault").Invoke(null, null);   // green
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/TrackPackages/WatkinsGlen.prefab");
         Assert.IsNotNull(prefab, "no WatkinsGlen package");
         var pkg = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         var go = new GameObject("PitBoxArrivalCar");
+        GameObject ahead = null;
+        Component aheadSpline = null;
         var pitLane = Runtime("PitLane");
         try
         {
@@ -152,6 +159,7 @@ public class PitBoxArrivalTests
             foreach (var mi in trackType.GetMethods())
                 if (mi.Name == "SamplePitAt" && mi.GetParameters().Length == 2) samplePitAt = mi;
             var boxDistance = pitLane.GetMethod("BoxDistance", new[] { typeof(int), typeof(float) });
+            object isOnPitProp(Component c) => splineType.GetProperty("IsOnPit").GetValue(c);
             void BoxFrame(int idx, out Vector2 centre, out Vector2 along, out Vector2 across)
             {
                 float d = (float)boxDistance.Invoke(null, new object[] { idx, pitLen });
@@ -162,6 +170,28 @@ public class PitBoxArrivalTests
                 centre = (Vector2)st.GetField("position").GetValue(s) + across * park;
             }
             BoxFrame(box, out Vector2 boxCentre, out Vector2 boxAlong, out Vector2 boxAcross);
+
+            if (carParkedAhead)
+            {
+                // Box 0 is nearest the exit: the next box down the lane is box - 1. A kinematic car, snapped into it
+                // and held there, square on its mark.
+                Assert.Greater(box, 0, "no box ahead of box 0");
+                ahead = new GameObject("PitBoxArrivalCarAhead");
+                var aheadCollision = (Behaviour)ahead.AddComponent(Runtime("VehicleCollision"));
+                aheadCollision.enabled = false;
+                Set(aheadCollision, "halfExtents", new Vector2(HalfWidth, HalfLength));
+                aheadSpline = ahead.AddComponent(splineType);
+                Set(aheadSpline, "track", track);
+                Set(aheadSpline, "vehicleInfo", vehicleInfo);
+                Set(aheadSpline, "spriteFacesUp", false);
+                Set(aheadSpline, "angleOffsetDeg", 180f);
+                Call(aheadSpline, "Awake");
+                Call(aheadSpline, "OnEnable");
+                Call(aheadSpline, "Start");
+                float aheadD = (float)boxDistance.Invoke(null, new object[] { box - 1, pitLen });
+                splineType.GetMethod("SnapToPitBox").Invoke(aheadSpline, new object[] { aheadD, park });
+                Assert.IsTrue((bool)isOnPitProp(aheadSpline), "the car ahead is not on pit road");
+            }
             var parked = new List<(Vector2 pos, Vector2 fwd)>();
             for (int k = box - 1; k <= box + 5; k++)
             {
@@ -234,7 +264,7 @@ public class PitBoxArrivalTests
                 foreach (var p in parked) outClosest = Mathf.Min(outClosest, Gap(c, f, p.pos, p.fwd));
                 if (clearedAt < 0f && Vector2.Dot(c - boxCentre, boxAlong) > spacing + 10f) { clearedAt = step * dt - released; break; }
             }
-            string leaving = $"Box {box}: leaving, closest to a parked car {outClosest:0.00} m, past the next box in {clearedAt:0.0} s.";
+            string leaving = $"Box {box}{(carParkedAhead ? " (car parked ahead)" : "")}: leaving, closest to a parked car {outClosest:0.00} m, past the next box in {clearedAt:0.0} s.";
             Debug.Log("[PitBoxArrival] " + leaving);
             Assert.GreaterOrEqual(released, 0f, $"Box {box}: the car was never released from its box.");
             Assert.Greater(clearedAt, 0f, "The car never got clear of its box. " + leaving);
@@ -243,6 +273,8 @@ public class PitBoxArrivalTests
         }
         finally
         {
+            if (aheadSpline != null) Call(aheadSpline, "OnDisable");   // out of RaceField
+            if (ahead != null) UnityEngine.Object.DestroyImmediate(ahead);
             UnityEngine.Object.DestroyImmediate(go);
             UnityEngine.Object.DestroyImmediate(pkg);
             pitLane.GetMethod("Clear").Invoke(null, null);

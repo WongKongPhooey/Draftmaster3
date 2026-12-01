@@ -162,6 +162,7 @@ public class PitStopController : MonoBehaviour
     // started from, the pit-lane distance it started at, and how long it is. In: centerline -> strip, out: back.
     bool _cutting, _pullingOut, _pulledOut;
     float _pathFrom, _pathStartD, _pathLength;
+    float _pullOutLag;   // CarLagOnPit when the pull-out from the box was laid down
     const float BoxPathEndMargin = 1f;   // the cut-in is on the strip this far (m) before the box's stop line
 
     // Two-lane pit road: the lane this car is driving (-1 = not chosen yet), and the move across to it, latched like
@@ -576,8 +577,9 @@ public class PitStopController : MonoBehaviour
                         _pathLength = Mathf.Max(exitPathMinLength, Mathf.Min(_pathLength, ExitFitPastParked(myD, _pathFrom, outLat)));
                         // As on the way in: a dynamic car steers for where the curve is going, from where it is. Aimed
                         // off the brain's point it rolled straight on for metres and into the car in the next box.
+                        _pullOutLag = CarLagOnPit();
                         if (_spline.externalMotionController)
-                            _spline.SetPitLateralPath(_pathFrom, outLat, _pathStartD - SplineDriver.PathPointAheadOfCentre - CarLagOnPit(), _pathLength);
+                            _spline.SetPitLateralPath(_pathFrom, outLat, _pathStartD - SplineDriver.PathPointAheadOfCentre - _pullOutLag, _pathLength);
                     }
                     if (_pullingOut)
                     {
@@ -820,13 +822,17 @@ public class PitStopController : MonoBehaviour
         if (Mathf.Abs(delta) < 1e-3f || !_spline.IsOnPit) return best;
         Vector2 half = HalfExtents;
 
+        // Body to body (UpdateBody / BodyOf), and as wide as the car ahead stands: a dynamic car parks nose in at an
+        // angle, its tail out towards the lane, and a curve fitted to it square took the car leaving the box behind
+        // up to its tail still inside the pit-lane ACC's margin, which held it there (PullOutClears).
+        float myBodyD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
             if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
-            best = Mathf.Min(best, ExitFitPast(d.PitProgress01 * d.PitLength - myD, d.LateralOnTrack, d.CurrentMph,
-                                               fromLat, delta, half));
+            BodyOf(d, out float dD, out float dLat, out _, out float dHalf, out _);
+            best = Mathf.Min(best, ExitFitPast(dD - myBodyD, dLat, d.CurrentMph, fromLat, delta, half, dHalf));
         }
 
         float reach = Mathf.Max(Mathf.Abs(PitLane.ParkLateral), PitWidth * 0.5f) + 3f;   // on pit road or its box strip
@@ -836,19 +842,20 @@ public class PitStopController : MonoBehaviour
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled) continue;
             if (!_spline.ProjectOntoPit(p.transform.position, out float pd, out float plat) || Mathf.Abs(plat) > reach) continue;
-            best = Mathf.Min(best, ExitFitPast(pd - myD, plat, Mathf.Abs(p.SpeedMph), fromLat, delta, half));
+            best = Mathf.Min(best, ExitFitPast(pd - myD, plat, Mathf.Abs(p.SpeedMph), fromLat, delta, half, half.x));
         }
         return best;
     }
 
-    // One car's say in ExitFitPastParked: `gap` m ahead (centre to centre), at `lat` across, going `mph`.
-    float ExitFitPast(float gap, float lat, float mph, float fromLat, float delta, Vector2 half)
+    // One car's say in ExitFitPastParked: `gap` m ahead (centre to centre), at `lat` across, going `mph`, its body
+    // reaching `otherHalfAcross` m either side of `lat`.
+    float ExitFitPast(float gap, float lat, float mph, float fromLat, float delta, Vector2 half, float otherHalfAcross)
     {
         if (gap <= 0.5f || gap > ExitFitAheadM || mph >= PitLanes.MovingMph) return float.PositiveInfinity;
         float d = Mathf.Abs(delta);
         float toward = (lat - fromLat) * Mathf.Sign(delta);       // how far out towards the lane it sits from my box
         if (toward > d) return float.PositiveInfinity;           // out in the lane I am heading for: not one to pass
-        float need = Mathf.Min(d, toward + 2f * half.x + boxPathClearance);
+        float need = Mathf.Min(d, toward + half.x + Mathf.Max(half.x, otherHalfAcross) + boxPathClearance);
         float room = gap - 2f * half.y - exitClearAheadM;
         return PitBoxPath.FitPast(delta, need, room);
     }
@@ -1056,6 +1063,13 @@ public class PitStopController : MonoBehaviour
             // a car nosed into its box (or swung out of it) does. Judged as if square, a car parked crooked half out
             // of its box was "in its box" to the car driving past it, which drove into its tail.
             float dMin = Mathf.Min(dLat - dHalf, lo - dBase), dMax = Mathf.Max(dLat + dHalf, hi + dBase);
+            // Pulling out of my box past a car stopped in the next box down: my sweep runs from the box I am leaving,
+            // which is level with its box, so judged by where I am now and everywhere I am going it was always "in my
+            // way" - and the ACC stopped me part-way out, angled at full lock against its tail, until it left (Josh,
+            // 2026-12-01). The pull-out is fitted to clear it (ExitFitPastParked); what matters is where that curve
+            // has me by the time my nose reaches its tail.
+            if (float.IsNaN(sweepTo) && d.CurrentMph < PitLanes.MovingMph && PullOutClears(myBrainD, g, dLat, dHalf))
+                continue;
             float stopGap = pitFollowStopGap;
             if (myMax + 0.2f < dMin || myMin - 0.2f > dMax)                 // parked on the strip, not in my lane
             {
@@ -1066,6 +1080,35 @@ public class PitStopController : MonoBehaviour
             cap = Mathf.Min(cap, FollowCapMph(g - stopGap, d.CurrentMph));
         }
         _spline.aiMaxSpeedMph = cap;
+    }
+
+    // Margin (m) between two bodies side by side that the pit-lane ACC counts as clear (PitLaneFollowCap's overlap test).
+    const float FollowSideClearance = 0.2f;
+
+    // Pulling out of my box: does the pull-out curve have me clear of a car stopped `gap` m ahead (centre to centre)
+    // at `lat` across, its body reaching `halfAcross` either side, by the time my nose gets to its tail? The curve
+    // only moves further across from there, so a car it clears then is never in my way. Read off my body's place on
+    // the curve (a dynamic car runs CarLagOnPit behind its brain), square to the lane - the corner nearest it is the
+    // nose's, which an angle out of the box only moves away from it. Already alongside: where my body is now.
+    bool PullOutClears(float myBrainD, float gap, float lat, float halfAcross)
+    {
+        if (_state != State.Leaving || !_pullingOut || _lane < 0) return false;
+        float myHalfW = HalfExtents.x, halfLen = HalfExtents.y;
+        float toTail = gap - 2f * halfLen;   // m my centre rolls before my nose reaches its tail
+        float myLat, myReach;
+        if (toTail > 0f)
+        {
+            // Laid down where the body's centre runs it (SetPitLateralPath), from CarLagOnPit as it was then.
+            float rolled = myBrainD - _pathStartD + _pullOutLag - CarLagOnPit() + toTail;
+            myLat = PitBoxPath.Lateral(_pathFrom, LaneLat(_lane), rolled, _pathLength);
+            myReach = myHalfW;
+        }
+        else
+        {
+            myLat = _hasBody ? _bodyLat : _spline.LateralOnTrack;
+            myReach = _hasBody ? _bodyHalfAcross : myHalfW;
+        }
+        return Mathf.Abs(myLat - lat) > myReach + halfAcross + FollowSideClearance;
     }
 
     // How far (m) short of the pit entry a car coming in starts to pace itself off the cars already on pit road.
