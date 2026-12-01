@@ -1234,6 +1234,10 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         return 5f;
     }
 
+    // Deceleration (m/s²) full brake gives at this speed, before the surface, damage and the tow - what an AI's brake
+    // pedal is worth when it asks for a deceleration (SplineInputDriver's oval-train dab).
+    public float FullBrakeDecelMps2(float speedMps) => SampleDecel(speedMps);
+
     float SampleDecel(float speedMps)
     {
         float mph = speedMps * 2.237f;

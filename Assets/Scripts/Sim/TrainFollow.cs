@@ -16,13 +16,15 @@ namespace Draftmaster.Sim
     //    >= 2 tau - here 0.3 s x 2.15 against a speed loop of ~0.2 s, so a lift by the car at the front fades out
     //    down the train instead of growing. (With no lag the transfer from one car's speed to the next is
     //    (s + k) / ((1 + k h) s + k), never above 1.)
-    //  - The approach is planned on the throttle alone. Closing from further back, the speed over the car ahead is
-    //    held to what lifting can take off by the time the gap is right: sqrt(2 x b x (gap - wanted)), where b is
-    //    the deceleration a lift gives right now. In a tow a lift sheds less (the car ahead is pushing the air
-    //    aside), so b is smaller there and the car backs off earlier - the draft pulling it closer is planned for,
-    //    not discovered at the bumper.
-    // Braking only comes in when the car is genuinely too quick for the gap (SplineInputDriver brakes gently past a
-    // margin), and hard only in an emergency: still closing with less room than a firm stop needs.
+    //  - The approach is planned on a lift and a dab of brake. Closing from further back, the speed over the car ahead
+    //    is held to what they can take off by the time the gap is right: sqrt(2 x b x (gap - wanted)), where b is
+    //    the deceleration a lift gives right now plus approachBrakeDecel. In a tow a lift sheds less (the car ahead
+    //    is pushing the air aside), so b is smaller there and the car backs off earlier - the draft pulling it closer
+    //    is planned for, not discovered at the bumper. (Until 2026-12-01 it was the lift alone, ~0.6 m/s² in a tow,
+    //    and a car closing at a few m/s started backing off tens of metres short of its gap.)
+    // The dab is asked for as a deceleration (Command.brakeDecelMps2); past it, braking only comes in when the car
+    // is genuinely too quick for the gap (SplineInputDriver brakes gently past a margin), and hard only in an
+    // emergency: still closing with less room than a firm stop needs.
     //
     // The launch (a green flag, start or restart): the field goes green nose to tail, far closer than the time gap
     // wants at race speed, and the gap it wants grows with every m/s gained. Held to that law, every car lifted for
@@ -43,6 +45,7 @@ namespace Draftmaster.Sim
             public float headwaySeconds;  // s of time gap at the car's own speed, on top
             public float gapGain;         // 1/s: m/s asked for over the car ahead per metre of gap to spare
             public float liftShare;       // share of a lift's deceleration the approach plans on
+            public float approachBrakeDecel; // m/s² of light braking the approach plans on top of the lift (not in a launch)
             public float hardGap;         // m, centre to centre: closing inside this is an emergency
             public float emergencyDecel;  // m/s²: needing more than this to stop closing is an emergency
             public float launchGap;       // m, centre to centre: the only gap a launching car is held to
@@ -53,11 +56,19 @@ namespace Draftmaster.Sim
             {
                 standstillGap = 7f,       // a 4.8 m car and 2.2 m of air
                 // 0.2 s (2026-11-28, was 0.3): ~22 m centre to centre at Texas speeds, not ~30 - at 0.3 the trains ran five car
-                // lengths apart and the field felt strung out (Josh: "generally didn't run very close together"). Still
-                // string-stable: 0.2 x (2 + 0.5 x 0.2) = 0.42 >= 2 x the ~0.2 s speed loop.
-                headwaySeconds = 0.2f,
+                // lengths apart and the field felt strung out (Josh: "generally didn't run very close together").
+                // 0.1 s (2026-12-01): at 0.2 the Texas trains still lifted 3.5 car lengths back (Josh: "overly cautious,
+                // backing off with quite a lot of space in front"). 0.1 s is ~15 m centre to centre at 80 m/s - two car
+                // lengths of air - the least time gap a launch already runs every train at (launchHeadwayMin). The
+                // two-train sim at 0.2 damped a leader's lift from 3.5 m at the first follower to 1.4 m at the eighth,
+                // so there was margin to spend on the gap.
+                headwaySeconds = 0.1f,
                 gapGain = 0.5f,           // overdamped with the speed loop: settles in ~2 s, no overshoot
                 liftShare = 0.8f,
+                // A dab of brake (0.1 g) on top of the lift: planned on the lift alone (0.6 m/s² in a full tow) a car
+                // closing at 5 m/s started backing off ~20 m before its gap, 10 m/s ~80 m before. With the dab it closes
+                // in and matches the car ahead's speed at the gap (Command.brakeDecelMps2).
+                approachBrakeDecel = 1f,
                 hardGap = 6f,             // 1.2 m bumper to bumper
                 emergencyDecel = 4f,
                 launchGap = 6f,           // 1.2 m of air: the formation stacks the rows up ~6.4 m apart for the green (7.5 m had
@@ -75,6 +86,10 @@ namespace Draftmaster.Sim
             public float speedMps;      // the most this car should be doing for the gap
             public float wantedGap;     // m, centre to centre
             public bool emergency;      // closing too fast for a gentle response: brake as hard as it takes
+            // m/s² to brake at to shed the closing speed by the wanted gap, when a lift alone would not (at most the lift
+            // plus approachBrakeDecel - the brake carries all of it, as a car on the brake no longer coasts as well);
+            // 0 when a lift does it, opening, or launching.
+            public float brakeDecelMps2;
         }
 
         public static float WantedGap(in Spec s, float speedMps) =>
@@ -93,13 +108,23 @@ namespace Draftmaster.Sim
             var c = new Command { wantedGap = wanted };
             float spare = gap - c.wantedGap;
             float linear = aheadSpeedMps + s.gapGain * spare;
-            float b = Mathf.Max(0.2f, liftDecelMps2 * s.liftShare);
+            float dab = launching ? 0f : Mathf.Max(0f, s.approachBrakeDecel);
+            float b = Mathf.Max(0.2f, liftDecelMps2 * s.liftShare + dab);
             float approach = aheadSpeedMps + Mathf.Sqrt(2f * b * Mathf.Max(0f, spare));
             // Launching with room to spare, the linear gap term would ask for less than the car ahead is doing as soon
             // as the gap stops growing; the approach alone lets it run flat out until it is genuinely closing in.
             c.speedMps = Mathf.Max(0f, launching && spare > 0f ? approach : Mathf.Min(linear, approach));
 
             float closing = speedMps - aheadSpeedMps;
+            // The steady deceleration that sheds the closing speed by the wanted gap, where it is more than a lift gives:
+            // the dab the approach was planned on, so the car matches speed at the gap instead of running past it onto
+            // the brake-margin feedback (or, short of it, coasting from far back).
+            if (closing > 0f && dab > 0f)
+            {
+                float need = closing * closing / (2f * Mathf.Max(1f, spare));
+                float lift = Mathf.Max(0f, liftDecelMps2);
+                if (need > lift) c.brakeDecelMps2 = Mathf.Min(need, lift + dab);
+            }
             float room = gap - s.hardGap;
             if (closing > 0f)
                 c.emergency = room <= 0f || closing * closing / (2f * room) > s.emergencyDecel;

@@ -974,6 +974,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     public bool TrainEmergency { get; private set; }
     public float TrainGap { get; private set; } = float.MaxValue;
     public float TrainWantedGap { get; private set; }
+    // The dab of brake (m/s², on top of a lift) the train's approach is planned on this step (TrainFollow.Command.brakeDecelMps2).
+    public float TrainBrakeDecelMps2 { get; private set; }
     PlayerVehicleController _trainCar;
     SplineDriver _trainAhead;     // the car the train is following (null: none, or a free-driven human car)
     float _trainAheadMps;
@@ -1259,6 +1261,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         TrainEmergency = false;
         TrainCapMps = float.MaxValue;
         TrainGap = float.MaxValue;
+        TrainBrakeDecelMps2 = 0f;
         _trainAhead = null;
         // The launch starts as the green falls (a start or a restart) and lasts until the car is up to speed.
         bool green = RaceStart.IsGreen;
@@ -1345,6 +1348,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         TrainEmergency = c.emergency;
         TrainGap = gap;
         TrainWantedGap = c.wantedGap;
+        TrainBrakeDecelMps2 = c.brakeDecelMps2;
     }
 
     [Tooltip("Under green, a car in an oval lane train may move to the other lane to pass the car it is following, when it has a run on it and the other lane has room (OvalPass, Draftmaster.Sim.LaneChange; Docs/Oval-Lanes.md stage 3). The move is a smooth blend between the two lane lines at a capped sideways speed and acceleration; it turns back if the room closes while the car is still mostly in its own lane. Off = it stays in its lane.")]

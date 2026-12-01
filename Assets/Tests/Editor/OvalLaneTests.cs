@@ -879,8 +879,28 @@ public class OvalLaneTests
         // Well back: the approach (what a lift can shed by the wanted gap) sets the speed, not the linear term.
         float clean = Draftmaster.Sim.TrainFollow.Follow(s, wanted + 40f, 75f, 70f, 1.5f).speedMps;
         float towed = Draftmaster.Sim.TrainFollow.Follow(s, wanted + 40f, 75f, 70f, 0.75f).speedMps;
-        Assert.AreEqual(70f + Mathf.Sqrt(2f * 1.5f * s.liftShare * 40f), clean, 1e-3f);
+        Assert.AreEqual(70f + Mathf.Sqrt(2f * (1.5f * s.liftShare + s.approachBrakeDecel) * 40f), clean, 1e-3f);
         Assert.Less(towed, clean, "In a tow a lift sheds less, so the car must close more slowly.");
+    }
+
+    [Test]
+    public void ClosingInTheApproachAsksForADabOfBrakeToMatchSpeedAtTheGap()
+    {
+        var s = Draftmaster.Sim.TrainFollow.Spec.Default;
+        float wanted = Draftmaster.Sim.TrainFollow.WantedGap(s, 80f);
+        // 5 m/s quicker, 10 m short of the gap: 1.25 m/s² sheds it by the gap - more than a towed lift (0.75), so the
+        // brake carries all of it, never past the lift plus the dab.
+        var c = Draftmaster.Sim.TrainFollow.Follow(s, wanted + 10f, 80f, 75f, 0.75f);
+        Assert.AreEqual(25f / 20f, c.brakeDecelMps2, 1e-3f);
+        Assert.LessOrEqual(Draftmaster.Sim.TrainFollow.Follow(s, wanted + 2f, 80f, 70f, 0.75f).brakeDecelMps2, 0.75f + s.approachBrakeDecel + 1e-4f);
+        // A lift does it alone, holding station, opening, or launching: no brake.
+        Assert.AreEqual(0f, Draftmaster.Sim.TrainFollow.Follow(s, wanted + 30f, 77f, 75f, 0.75f).brakeDecelMps2);
+        Assert.AreEqual(0f, Draftmaster.Sim.TrainFollow.Follow(s, wanted, 75f, 75f, 0.75f).brakeDecelMps2);
+        Assert.AreEqual(0f, Draftmaster.Sim.TrainFollow.Follow(s, wanted, 74f, 75f, 0.75f).brakeDecelMps2);
+        Assert.AreEqual(0f, Draftmaster.Sim.TrainFollow.Follow(s, wanted + 10f, 80f, 75f, 0.75f, float.MaxValue, true).brakeDecelMps2);
+        // And the dab lets the car run in closer before it lifts than a lift alone would.
+        var liftOnly = s; liftOnly.approachBrakeDecel = 0f;
+        Assert.Greater(c.speedMps, Draftmaster.Sim.TrainFollow.Follow(liftOnly, wanted + 10f, 80f, 75f, 0.75f).speedMps);
     }
 
     [Test]

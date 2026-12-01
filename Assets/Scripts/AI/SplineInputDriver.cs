@@ -570,6 +570,10 @@ public class SplineInputDriver : MonoBehaviour
             float trainBrake = _spline.TrainEmergency
                 ? Mathf.Clamp01(-trainError * speedGain)
                 : Mathf.Clamp01((-trainError - trainBrakeMargin) * trainBrakeGain);
+            // Closing in, over the gap's cap: the dab of brake the approach was planned on (TrainFollow), fed forward so
+            // the car matches the car ahead's speed at the gap - not left to build trainBrakeMargin of overspeed first.
+            if (!_spline.TrainEmergency && trainError < 0f && _spline.TrainBrakeDecelMps2 > 0f)
+                trainBrake = Mathf.Max(trainBrake, Mathf.Clamp01(_spline.TrainBrakeDecelMps2 / Mathf.Max(1f, _car.FullBrakeDecelMps2(speed))));
             trainBrake *= 1f - slideBrakeCut * slideCut01;
             throttle = Mathf.Min(throttle, trainThrottle);
             brake = Mathf.Max(brake, trainBrake);
