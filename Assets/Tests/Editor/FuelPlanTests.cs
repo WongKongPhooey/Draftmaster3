@@ -79,4 +79,34 @@ public class FuelPlanTests
         // No fuel plan (practice, no race): never.
         Assert.IsFalse(FuelPlan.ChiefCallsStop(0f, 0f, 8f));
     }
+
+    [Test]
+    public void BestFuelSaverGoesTwentyPercentFurtherThanTheWorst()
+    {
+        const int max = 20;
+        float worst = FuelPlan.DriverRange(1, max), best = FuelPlan.DriverRange(20, max);
+        Assert.AreEqual(1f, worst, 1e-6f, "the worst gets the planned range: the tank still lasts the stint + spare");
+        Assert.AreEqual(1.2f, best / worst, 1e-5f);
+        Assert.AreEqual(1f, FuelPlan.DriverRange(0, max), 1e-6f, "a 0 rating is no worse than 1");
+        // Evenly in between, and never past the best.
+        Assert.Greater(FuelPlan.DriverRange(10, max), worst);
+        Assert.Less(FuelPlan.DriverRange(10, max), best);
+        Assert.AreEqual(best, FuelPlan.DriverRange(25, max), 1e-6f);
+    }
+
+    [Test]
+    public void DriverBurnScaleStretchesTheSameTank()
+    {
+        const int max = 20;
+        float perMetre = FuelPlan.LitresPerMetreFull(Tank, 60, Lap, 0, 2f);
+        float lapsWorst = Tank / (perMetre * FuelPlan.DriverBurnScale(1, max) * Lap);
+        float lapsBest = Tank / (perMetre * FuelPlan.DriverBurnScale(20, max) * Lap);
+        Assert.AreEqual(62f, lapsWorst, 1e-3f);
+        Assert.AreEqual(62f * 1.2f, lapsBest, 1e-3f);
+        // The fuel-save lift reads the driver's own per-lap burn: on the same 55 L with 60 laps to go a 20/20 driver
+        // can push harder than a 1/20 one.
+        float capWorst = FuelPlan.ThrottleCapToFinish(55f, 60f, perMetre * FuelPlan.DriverBurnScale(1, max) * Lap, 0.5f);
+        float capBest = FuelPlan.ThrottleCapToFinish(55f, 60f, perMetre * FuelPlan.DriverBurnScale(20, max) * Lap, 0.5f);
+        Assert.Greater(capBest, capWorst);
+    }
 }

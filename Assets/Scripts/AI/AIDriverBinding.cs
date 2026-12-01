@@ -80,7 +80,7 @@ public class AIDriverBinding : MonoBehaviour
             racing.aggression01 = ratings.aggression01;
             racing.consistency01 = ratings.consistency01;
             // The rest of the sheet: how they look after tyres, how much room they want, how fast they settle in.
-            // (FuelManagement is not read: no car burns fuel yet - FuelTank.Consume has no caller.)
+            // (FuelManagement is read by FuelTank when the race is planned: FuelPlan.DriverRange.)
             racing.tyreWearScale = AIRatings.TyreWearScale(driver.TyreManagement / (float)Driver.StatMax);
             racing.awareness01 = Mathf.Clamp01(driver.Awareness / (float)Driver.StatMax);
             racing.adaptability01 = Mathf.Clamp01(driver.Adaptability / (float)Driver.StatMax);

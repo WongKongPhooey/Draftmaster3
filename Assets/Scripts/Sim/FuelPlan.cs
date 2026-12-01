@@ -27,6 +27,22 @@ namespace Draftmaster.Sim
             return capacityLitres / (StintLaps(raceLaps, requiredStops, spareLaps) * lapLengthM);
         }
 
+        // The driver's FuelManagement: how far they make a tank go. The worst (1/20) gets exactly the planned range -
+        // the plan's promise that a full tank lasts the stint plus the spare laps flat out holds for every driver -
+        // and range climbs evenly to MaxDriverRangeGain more for the best (20/20 goes 20% further on the same tank).
+        public const float MaxDriverRangeGain = 0.2f;
+
+        // Range multiplier for a FuelManagement rating on a 1..statMax sheet: 1 at 1 (or below), 1.2 at statMax.
+        public static float DriverRange(int fuelManagement, int statMax)
+        {
+            if (statMax <= 1) return 1f;
+            float t = Mathf.Clamp01((fuelManagement - 1f) / (statMax - 1f));
+            return 1f + MaxDriverRangeGain * t;
+        }
+
+        // Multiplier on the burn per metre that gives that range.
+        public static float DriverBurnScale(int fuelManagement, int statMax) => 1f / DriverRange(fuelManagement, statMax);
+
         // Share of the full-throttle burn at this throttle.
         public static float BurnShare(float throttle01) => IdleShare + (1f - IdleShare) * Mathf.Clamp01(throttle01);
 

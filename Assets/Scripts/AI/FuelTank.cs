@@ -38,7 +38,7 @@ public class FuelTank : MonoBehaviour
     {
         if (dt <= 0f) return;
         float load = idleBurn + litresPerSecAtFull * Mathf.Clamp01(throttle01) * (0.4f + 0.6f * Mathf.Clamp01(speedMps / 60f));
-        fuelLitres = Mathf.Max(0f, fuelLitres - load * TrackConditions.FuelUseMultiplier * dt);
+        fuelLitres = Mathf.Max(0f, fuelLitres - load * driverBurnScale * TrackConditions.FuelUseMultiplier * dt);
     }
 
     // ---- Race fuel (Draftmaster.Sim.FuelPlan) ----
@@ -50,9 +50,36 @@ public class FuelTank : MonoBehaviour
 
     public void PlanForRace(int raceLaps, float lapLengthM)
     {
+        ResolveDriverBurnScale();
         _litresPerMetreFull = Draftmaster.Sim.FuelPlan.LitresPerMetreFull(capacityLitres, raceLaps, lapLengthM,
-            TrackConditions.FuelRequiredStops, TrackConditions.FuelSpareLaps);
+            TrackConditions.FuelRequiredStops, TrackConditions.FuelSpareLaps) * driverBurnScale;
         LitresPerLapFull = _litresPerMetreFull * lapLengthM;
+    }
+
+    // ---- The driver's FuelManagement (FuelPlan.DriverRange) ----
+    // A 20/20 fuel saver makes the same tank go 20% further than a 1/20 one; the worst gets the planned range. Read
+    // off the driver behind the wheel when the race is planned (and when practice burn starts): the player's own row
+    // for the player's car, the bound AIDriverBinding row for an AI car. Folded into LitresPerLapFull, so the AI's
+    // fuel-save lift and the crew chief's fuel call both see how far this driver actually goes.
+    [Tooltip("Multiplier on this car's burn from its driver's FuelManagement (FuelPlan.DriverBurnScale): 1 = the planned " +
+             "rate (1/20), 1/1.2 for a 20/20 driver. Set when the race is planned.")]
+    public float driverBurnScale = 1f;
+    bool _driverResolved;
+
+    void ResolveDriverBurnScale()
+    {
+        if (_pvc == null) _pvc = GetComponent<PlayerVehicleController>();
+        Draftmaster.Data.Driver d = null;
+        if (_pvc != null && _pvc == PlayerVehicleController.Local) d = PlayerDriver.Row();
+        if (d == null)
+        {
+            var binding = GetComponent<AIDriverBinding>();
+            if (binding != null) d = binding.driver;
+        }
+        driverBurnScale = d != null
+            ? Draftmaster.Sim.FuelPlan.DriverBurnScale(d.FuelManagement, Draftmaster.Data.Driver.StatMax)
+            : 1f;
+        _driverResolved = true;
     }
 
     public void ClearPlan() { _litresPerMetreFull = 0f; LitresPerLapFull = 0f; }
@@ -131,6 +158,7 @@ public class FuelTank : MonoBehaviour
         // Parked (in the box, on the grid) burns nothing; a jump (re-seed, tow back to the pits) is not driving.
         if (dt <= 0f || moved < 0.01f || moved > 20f) return;
         float throttle = _pvc.enabled ? _pvc.ThrottleInput : kinematicThrottle;
+        if (!_driverResolved) ResolveDriverBurnScale();
         Consume(throttle, moved / dt, dt);
     }
 
