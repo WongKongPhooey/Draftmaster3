@@ -48,6 +48,17 @@ public class RaceFlowTests
     }
 
     [Test]
+    public void SeriesTilesShowTheirBlankCar()
+    {
+        Assert.Contains("arc25blank", (System.Collections.ICollection)RaceFlow.SeriesBlankSprites("NSS"));
+        Assert.Contains("cup25blank", (System.Collections.ICollection)RaceFlow.SeriesBlankSprites("Cup"), "codes match any case");
+        Assert.AreEqual("cts25blank", RaceFlow.SeriesBlankSprites(" TRK ")[0]);
+        Assert.AreEqual("xfi25blank", RaceFlow.SeriesBlankSprites("CHL")[0]);
+        Assert.AreEqual(0, RaceFlow.SeriesBlankSprites("XYZ").Count);
+        Assert.AreEqual(0, RaceFlow.SeriesBlankSprites(null).Count);
+    }
+
+    [Test]
     public void TheCursorWalksTheGrid()
     {
         // 9 cars, 6 across: row 0 = 0..5, row 1 = 6..8.

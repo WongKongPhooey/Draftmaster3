@@ -163,6 +163,27 @@ namespace Draftmaster.Tracks
             };
         }
 
+        // The blank (unpainted) car each championship's series tile shows in place of its code, as Resources
+        // names, first found wins. CUP, CHL, TRK and NSS have art today (NSS is the ARCA-style body, arc25blank);
+        // the rest name the file to draw — until it exists the tile keeps its text code. Codes not listed have none.
+        static readonly Dictionary<string, string[]> SeriesBlanks = new Dictionary<string, string[]>
+        {
+            { "CUP", new[] { "cup26blank", "cup25blank" } },
+            { "CHL", new[] { "xfi25blank" } },
+            { "TRK", new[] { "cts25blank" } },
+            { "NSS", new[] { "arc25blank" } },
+            { "IOW", new[] { "iow25blank" } },
+            { "OWL", new[] { "owl25blank" } },
+            { "ODS", new[] { "ods25blank" } },
+        };
+
+        public static IReadOnlyList<string> SeriesBlankSprites(string shortCode)
+        {
+            if (shortCode != null && SeriesBlanks.TryGetValue(shortCode.Trim().ToUpperInvariant(), out var names))
+                return names;
+            return System.Array.Empty<string>();
+        }
+
         public static string SeriesKind(int discipline) => discipline switch
         {
             1 => "OPEN WHEEL",

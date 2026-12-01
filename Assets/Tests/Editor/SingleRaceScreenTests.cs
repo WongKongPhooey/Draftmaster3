@@ -141,8 +141,10 @@ public class SingleRaceScreenTests
         Assert.AreEqual("Series", Step);
         Assert.AreEqual("SELECT SERIES", Get<string>("TitleText"));
         Assert.AreEqual(7, Count, "The seven championships of the world.");
-        Assert.AreEqual("CUP", Text(Find("Tile_" + Index).Find("Art/Code")),
-                        "Series Select should open on the Cup, the field that's seeded.");
+        var cupCar = Find("Tile_" + Index).Find("Art/Car")?.GetComponent<RawImage>()?.texture;
+        Assert.IsNotNull(cupCar, "The Cup tile should show its blank car instead of its code.");
+        StringAssert.StartsWith("cup2", cupCar.name,
+                                "Series Select should open on the Cup, the field that's seeded.");
 
         Call("ConfirmSelection");
         Assert.AreEqual("Car", Step);

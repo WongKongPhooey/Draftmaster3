@@ -34,7 +34,8 @@ using UnityEngine.UI;
 //    outline + 4 px ink hard shadow + a blinking gold cursor; PC hover lifts the fill.
 //  * Track tile: blueprint art box with the layout traced off the track's own spline (RaceFlowArt), type tag
 //    (ROAD / STREET / OVAL / DIRT), length chip, name and town. Filters ALL / ROAD / OVAL / DIRT in the header.
-//  * Series tile: the series' colour in 135° stripes with its code in Pixelify Bold, kind tag, field chip,
+//  * Series tile: the series' colour in 135° stripes under its blank car (its code in Pixelify Bold until
+//    one is drawn — RaceFlow.SeriesBlankSprites), kind tag, field chip,
 //    name and "48 entered" / "No field entered".
 //  * Car tile: asphalt slot with the livery at native 64x32, the player's car tagged YOU, surname, #number in
 //    red and the team.
@@ -810,14 +811,32 @@ public class SingleRaceUI : MonoBehaviour
         var stripes = Raw(art, "Stripes", RaceFlowArt.SeriesStripes(colour, t.open, (int)inner, (int)artH));
         Place(stripes.rectTransform, 0, 0, inner, artH);
 
-        // Code, centred and 6 px low, over a 3 px ink hard shadow.
-        string code = string.IsNullOrWhiteSpace(s.ShortName) ? "?" : s.ShortName.Trim().ToUpperInvariant();
-        t.codeShadow = Big(art, "CodeShadow", code, Pal.Ink);
-        t.code = Big(art, "Code", code, t.open ? Pal.Cream : Pal.Slate);
-        float cw = Width(t.code), ch = _pixelifySize;
-        float cx = Mathf.Floor((inner - cw) / 2f), cy = Mathf.Floor((artH - ch) / 2f) + 3f;
-        Place(t.codeShadow.rectTransform, cx + 3, cy + 3, cw + 2, ch + 4);
-        Place(t.code.rectTransform, cx, cy, cw + 2, ch + 4);
+        // The series' blank car, at the largest whole-pixel scale that clears the chips, centred and 3 px low,
+        // over a 3 px ink hard shadow. A series with no blank yet shows its code instead.
+        var blank = SeriesBlank(s.ShortName);
+        if (blank != null)
+        {
+            int scale = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min((inner - 8f) / blank.width, (artH - 32f) / blank.height)));
+            float bw = blank.width * scale, bh = blank.height * scale;
+            float bx = Mathf.Floor((inner - bw) / 2f), by = Mathf.Floor((artH - bh) / 2f) + 3f;
+            var shadow = Raw(art, "CarShadow", blank);
+            shadow.color = Pal.Ink;
+            Place(shadow.rectTransform, bx + 3, by + 3, bw, bh);
+            var car = Raw(art, "Car", blank);
+            car.color = t.open ? Color.white : Pal.Slate;
+            Place(car.rectTransform, bx, by, bw, bh);
+        }
+        else
+        {
+            // Code, centred and 6 px low, over a 3 px ink hard shadow.
+            string code = string.IsNullOrWhiteSpace(s.ShortName) ? "?" : s.ShortName.Trim().ToUpperInvariant();
+            t.codeShadow = Big(art, "CodeShadow", code, Pal.Ink);
+            t.code = Big(art, "Code", code, t.open ? Pal.Cream : Pal.Slate);
+            float cw = Width(t.code), ch = _pixelifySize;
+            float cx = Mathf.Floor((inner - cw) / 2f), cy = Mathf.Floor((artH - ch) / 2f) + 3f;
+            Place(t.codeShadow.rectTransform, cx + 3, cy + 3, cw + 2, ch + 4);
+            Place(t.code.rectTransform, cx, cy, cw + 2, ch + 4);
+        }
 
         // Kind tag on an 80% ink chip, field chip on the right. A long kind is shortened rather than overlapping.
         string chip = RaceFlow.FieldChip(field);
@@ -837,6 +856,20 @@ public class SingleRaceUI : MonoBehaviour
         t.sub.text = Fit(t.sub, RaceFlow.FieldLine(field), inner);
         Place(t.sub.rectTransform, pad, pad + artH + gap + Row + gap, inner, Row);
         return t;
+    }
+
+    // First of the series' blank cars (RaceFlow.SeriesBlankSprites) that exists in Resources. Loaded as a texture
+    // because some are imported as Default rather than Sprite; point-filtered so a whole-number scale stays crisp.
+    static Texture2D SeriesBlank(string shortCode)
+    {
+        foreach (var name in RaceFlow.SeriesBlankSprites(shortCode))
+        {
+            var tex = Resources.Load<Texture2D>(name);
+            if (tex == null) continue;
+            tex.filterMode = FilterMode.Point;
+            return tex;
+        }
+        return null;
     }
 
     Tile CarTile(int i, float size)
