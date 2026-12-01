@@ -84,6 +84,26 @@ namespace Draftmaster.Sim
             return true;
         }
 
+        // Trackside shots: now and then the camera, instead of riding with a car, is planted at a fixed spot on the
+        // track a little up the road from it, and the car - and whoever is with it - comes through the frame and away.
+        //
+        // Due once `carShotsSince` ordinary car shots have gone by since the last one (every `everyShots`-th cut);
+        // `everyShots` 0 or less turns them off.
+        public static bool TracksideDue(int carShotsSince, int everyShots)
+            => everyShots > 0 && carShotsSince >= everyShots;
+
+        // How far up the road (m) from the car to plant the camera: where it will be `leadSec` from now at its
+        // speed, held between `minLeadM` and `maxLeadM` so a crawling car (a caution) still arrives from off screen
+        // and a flat-out one is not so far ahead the shot is empty for long.
+        public static float TracksideLead(float speedMps, float leadSec, float minLeadM, float maxLeadM)
+        {
+            if (float.IsNaN(speedMps) || speedMps < 0f) speedMps = 0f;
+            if (leadSec < 0f) leadSec = 0f;
+            if (maxLeadM < minLeadM) maxLeadM = minLeadM;
+            float lead = speedMps * leadSec;
+            return lead < minLeadM ? minLeadM : lead > maxLeadM ? maxLeadM : lead;
+        }
+
         // A car's gap on the ticker: LEADER, +0.512 (seconds behind the leader), or -1 LAP / -3 LAPS down.
         public static string Gap(int position, float gapToLeaderSec, int lapsDown)
         {

@@ -13,6 +13,12 @@ using Draftmaster.Sim;
 //   close battles first, the leader often, the rest of the field in turn.
 // - A big hit (a car into the wall, or two cars together, at `bigHitMps` closing speed or more) cuts straight to the
 //   car that took it and holds there for `incidentHoldSeconds`.
+// - Every `tracksideEvery`-th cut is a trackside shot: rather than riding with the car it picked, the camera is planted
+//   at a fixed spot on the track a moment up the road from it (`tracksideLeadSeconds` at its speed) and stays put for
+//   `tracksideSeconds` while that car - and whoever is with it - comes into frame, flies past and is gone. Done the way
+//   FinishLineCamera holds the line: CameraFollow is given a plain transform to follow, so the ears (AudioEars) stand
+//   there too and hear the field swell and fall away, and a swing camera unwinds to square. Never for a car on pit
+//   road (the spot up the road would be on the track, not where it is going).
 // - Along the top runs the broadcast ticker: a flag-coloured LAP x / y plate and the race clock, then the running
 //   order crawling past — position, number, driver and their gap to the leader (or laps down). The car on camera
 //   is picked out in it, and a caption under it says who that is. The driver's own HUD (IronOvalRaceHUD — POS, LAP,
@@ -51,6 +57,19 @@ public class BroadcastController : MonoBehaviour
              "between the cars in it.")]
     public float minShotSeconds = 2.5f;
 
+    [Header("Trackside shots")]
+    [Tooltip("Every this many cuts, the camera is planted at a fixed spot on the track up the road from the car it " +
+             "picked instead of following it, and the cars fly past the still camera. 0 = never.")]
+    public int tracksideEvery = 4;
+    [Tooltip("Seconds a trackside shot holds the fixed spot.")]
+    public float tracksideSeconds = 6f;
+    [Tooltip("The camera is planted where the car will be this many seconds from now at its current speed.")]
+    public float tracksideLeadSeconds = 1.5f;
+    [Tooltip("Nearest (m) up the road the trackside camera goes, so a slow car (a caution) still arrives from off screen.")]
+    public float tracksideMinLead = 30f;
+    [Tooltip("Furthest (m) up the road the trackside camera goes, so a flat-out car is not long in arriving.")]
+    public float tracksideMaxLead = 250f;
+
     [Header("Ticker")]
     [Tooltip("How fast the running order crawls past, in 640x360 UI pixels per second.")]
     public float tickerSpeed = 36f;
@@ -80,6 +99,9 @@ public class BroadcastController : MonoBehaviour
     float _shotTime;
     bool _showingHit;
     float _hitMps;
+    bool _trackside;             // the camera is on _tracksideSpot, waiting for _watching to come past
+    Transform _tracksideSpot;
+    int _carShotsSinceTrackside;
     readonly Dictionary<Transform, float> _lastShown = new();
     readonly List<float> _gapAhead = new();
     readonly List<float> _sinceShown = new();
@@ -100,6 +122,7 @@ public class BroadcastController : MonoBehaviour
         VehicleCollision.AnyBarrierHit -= OnBarrierHit;
         VehicleCollision.AnyCarHit -= OnCarHit;
         if (_active) Exit(giveCarBack: true);
+        DropTracksideSpot();
         IsBroadcasting = false;
         if (Current == this) Current = null;
     }
@@ -155,10 +178,12 @@ public class BroadcastController : MonoBehaviour
         // the end of its own crash shot - the camera staying on it is what keeps it from being moved.
         bool lost = _watching == null || !_watching.gameObject.activeInHierarchy
                     || AIRetirement.IsRetired(_watching) || (!_showingHit && AIRetirement.IsOutOfRace(_watching));
-        if (lost || _shotTime >= (_showingHit ? incidentHoldSeconds : shotSeconds)) NextShot();
+        float hold = _showingHit ? incidentHoldSeconds : _trackside ? tracksideSeconds : shotSeconds;
+        if (lost || _shotTime >= hold) NextShot();
 
-        if (cameraFollow != null && _watching != null && cameraFollow.target != _watching)
-            cameraFollow.target = _watching;
+        Transform subject = _trackside && _tracksideSpot != null ? _tracksideSpot : _watching;
+        if (cameraFollow != null && subject != null && cameraFollow.target != subject)
+            cameraFollow.target = subject;
 
         _tickerOffset = BroadcastShots.Scroll(_tickerOffset, tickerSpeed, Time.deltaTime, _stripWidthUi);
         _tickerItemsAge += Time.unscaledDeltaTime;
@@ -219,6 +244,8 @@ public class BroadcastController : MonoBehaviour
         _lastShown.Clear();
         _watching = null;
         _showingHit = false;
+        _trackside = false;
+        _carShotsSinceTrackside = 0;
         _tickerItemsAge = float.PositiveInfinity;   // rebuild the crawl on the first draw
         NextShot();
         UpdateButton();
@@ -233,6 +260,8 @@ public class BroadcastController : MonoBehaviour
         IsBroadcasting = false;
         _watching = null;
         _showingHit = false;
+        _trackside = false;
+        DropTracksideSpot();
 
         if (_hudHidden && IronOvalRaceHUD.Instance != null) IronOvalRaceHUD.Instance.show = _hudWasShown;
         _hudHidden = false;
@@ -307,8 +336,45 @@ public class BroadcastController : MonoBehaviour
 
         int pick = BroadcastShots.Pick(_gapAhead, _sinceShown, current, battleGapSeconds, revisitSeconds);
         Transform car = pick >= 0 && pick < _shotCars.Count ? _shotCars[pick] : null;
+        if (car != null && BroadcastShots.TracksideDue(_carShotsSinceTrackside, tracksideEvery)
+            && ShowTrackside(order[pick], rt.track))
+            return;
         if (car == null && driveMode != null && driveMode.PlayerCar != null) car = driveMode.PlayerCar.transform;
         Show(car, hit: false, mps: 0f);
+        _carShotsSinceTrackside++;
+    }
+
+    // Plant the camera on the track up the road from this car and hold it there. False (and nothing changed) when
+    // there is no spot to be had: no track, or the car is on pit road, where the track ahead is not where it goes.
+    bool ShowTrackside(RacePositionTracker.Entry e, TrackBuilder track)
+    {
+        var car = e != null ? e.tf : null;
+        if (car == null || track == null || track.track == null || cameraFollow == null) return false;
+        if (e.spline != null && e.spline.enabled && e.spline.IsOnPit) return false;
+        var stop = car.GetComponent<PitStopController>();
+        if (stop != null && stop.IsPitting) return false;
+        var limiter = car.GetComponent<PitLimiter>();
+        if (limiter != null && limiter.InPitZone) return false;
+
+        float lead = BroadcastShots.TracksideLead(e.speedMps, tracksideLeadSeconds, tracksideMinLead, tracksideMaxLead);
+        var s = track.SampleAt(e.trackDistance + lead);
+        Vector3 spot = track.transform.TransformPoint(new Vector3(s.position.x, s.position.y, 0f));
+        spot.z = car.position.z;
+
+        if (_tracksideSpot == null) _tracksideSpot = new GameObject("BroadcastTracksideCamera").transform;
+        _tracksideSpot.position = spot;
+
+        Show(car, hit: false, mps: 0f);
+        _trackside = true;
+        _carShotsSinceTrackside = 0;
+        cameraFollow.target = _tracksideSpot;
+        return true;
+    }
+
+    void DropTracksideSpot()
+    {
+        if (_tracksideSpot != null) Destroy(_tracksideSpot.gameObject);
+        _tracksideSpot = null;
     }
 
     void Show(Transform car, bool hit, float mps)
@@ -316,6 +382,7 @@ public class BroadcastController : MonoBehaviour
         _watching = car;
         _shotTime = 0f;
         _showingHit = hit;
+        _trackside = false;
         _hitMps = hit ? mps : 0f;
         if (car != null) _lastShown[car] = Time.time;
         if (cameraFollow != null && car != null) cameraFollow.target = car;

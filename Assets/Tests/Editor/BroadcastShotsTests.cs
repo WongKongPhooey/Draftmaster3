@@ -114,6 +114,27 @@ public class BroadcastShotsTests
     }
 
     [Test]
+    public void TracksideDue_EveryNthCut_OffAtZero()
+    {
+        Assert.IsFalse(BroadcastShots.TracksideDue(0, 4));
+        Assert.IsFalse(BroadcastShots.TracksideDue(3, 4));
+        Assert.IsTrue(BroadcastShots.TracksideDue(4, 4));
+        Assert.IsTrue(BroadcastShots.TracksideDue(7, 4), "overdue (skipped while unusable) still due");
+        Assert.IsFalse(BroadcastShots.TracksideDue(50, 0), "0 turns trackside shots off");
+        Assert.IsFalse(BroadcastShots.TracksideDue(50, -1));
+    }
+
+    [Test]
+    public void TracksideLead_SpeedTimesLead_Clamped()
+    {
+        Assert.AreEqual(120f, BroadcastShots.TracksideLead(80f, 1.5f, 30f, 250f), 1e-4f, "flat out");
+        Assert.AreEqual(30f, BroadcastShots.TracksideLead(10f, 1.5f, 30f, 250f), 1e-4f, "caution crawl: off screen still");
+        Assert.AreEqual(30f, BroadcastShots.TracksideLead(0f, 1.5f, 30f, 250f), 1e-4f, "stopped");
+        Assert.AreEqual(250f, BroadcastShots.TracksideLead(400f, 1.5f, 30f, 250f), 1e-4f, "capped");
+        Assert.AreEqual(30f, BroadcastShots.TracksideLead(float.NaN, 1.5f, 30f, 250f), 1e-4f, "bad speed");
+    }
+
+    [Test]
     public void Gap_ReadsLikeTheTicker()
     {
         Assert.AreEqual("LEADER", BroadcastShots.Gap(1, 0f, 0));
