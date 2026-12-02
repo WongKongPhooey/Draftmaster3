@@ -682,6 +682,187 @@ public static class PixelGUI
         return box;
     }
 
+    // ---- speech --------------------------------------------------------------------------------------
+
+    static GUIStyle _speechBody, _choiceHead, _choiceBody;
+    static int _speechBodySize = -1;
+
+    static void EnsureSpeechStyles()
+    {
+        if (_speechBody != null && _speechBodySize == _body.fontSize) return;
+        _speechBody = new GUIStyle(_body) { wordWrap = true, alignment = TextAnchor.UpperLeft, clipping = TextClipping.Overflow };
+        _choiceBody = new GUIStyle(_speechBody);
+        _choiceHead = new GUIStyle(_headingSmall) { alignment = TextAnchor.UpperLeft, wordWrap = false };
+        _speechBodySize = _body.fontSize;
+    }
+
+    // Speech plates share the prompt strip: bottom-centre, stacked over any prompt already drawn this pass.
+    static Rect SpeechBox(float w, float h, float bottomMargin)
+    {
+        var ev = Event.current != null ? Event.current.type : EventType.Ignore;
+        if (Time.frameCount != _promptFrame || ev != _promptEvent)
+        {
+            _promptFrame = Time.frameCount;
+            _promptEvent = ev;
+            _promptStack = 0f;
+        }
+        var box = new Rect(Mathf.Round((Screen.width - w) * 0.5f),
+                           Mathf.Round(Screen.height - h - Px(bottomMargin) - _promptStack), w, h);
+        _promptStack += h + Px(4f);
+        return box;
+    }
+
+    const float SpeakerButtonPx = 32f, SpeakerShadowPx = 3f, SpeakerGapPx = 10f;
+
+    // Who is talking: the HUD button that stands for them - 32 px, ink shadow down-right like IronOvalUI.IconButton.
+    static void SpeakerButton(Vector2 topLeft, Sprite speaker)
+    {
+        float button = Px(SpeakerButtonPx), shadow = Px(SpeakerShadowPx);
+        var face = new Rect(Mathf.Round(topLeft.x), Mathf.Round(topLeft.y), button, button);
+        Fill(new Rect(face.x + shadow, face.y + shadow, button, button), Ink);
+        Fill(face, PlateDeep);
+        if (speaker == null) return;
+        float native = speaker.rect.width > 0f ? speaker.rect.width : 16f;
+        float size = native * Mathf.Max(1f, Mathf.Floor((button - Px(8f)) / native));
+        DrawSprite(new Rect(Mathf.Round(face.center.x - size * 0.5f), Mathf.Round(face.center.y - size * 0.5f), size, size),
+                   speaker, Text);
+    }
+
+    // How to move on, right-aligned on a row: a keycap on a keyboard ("ENTER"), the button's icon on a pad, "TAP" on
+    // a phone - then the verb. Returns the row's height; `measureOnly` lays out without drawing.
+    static float MoveOnRow(Rect row, string verb, string key, PadButton pad, bool measureOnly)
+    {
+        bool touch = InputGlyphs.UsingTouch;
+        var padIcon = !touch && pad != PadButton.None && InputGlyphs.UsingGamepad ? InputGlyphs.Icon(pad) : null;
+        if (touch) key = "TAP";
+        else if (padIcon == null && InputGlyphs.UsingGamepad && pad != PadButton.None) key = InputGlyphs.PadName(pad);
+        var keyContent = new GUIContent((key ?? "").ToUpperInvariant());
+        float capH = padIcon != null ? Px(IconPx) : _label.fontSize + Px(6f);
+        if (measureOnly) return capH;
+
+        float capW = padIcon != null ? Px(IconPx) : Mathf.Ceil(_label.CalcSize(keyContent).x) + Px(10f);
+        var verbContent = new GUIContent(verb);
+        float verbW = Mathf.Ceil(_labelDim.CalcSize(verbContent).x);
+        float y = Mathf.Round(row.y);
+        float verbX = row.xMax - verbW;
+        float capX = Mathf.Round(verbX - Px(6f) - capW);
+        if (padIcon != null) DrawSprite(new Rect(capX, y, capW, capH), padIcon);
+        else
+        {
+            var cap = new Rect(capX, y, capW, capH);
+            float b = Px(1f);
+            Fill(new Rect(cap.x - b, cap.y - b, cap.width + b * 2f, cap.height + b * 2f), Ink);
+            Fill(cap, PlateLight);
+            var prevAlign = _label.alignment;
+            var prevColour = _label.normal.textColor;
+            _label.alignment = TextAnchor.MiddleCenter;
+            _label.normal.textColor = Gold;
+            GUI.Label(cap, keyContent, _label);
+            _label.normal.textColor = prevColour;
+            _label.alignment = prevAlign;
+        }
+        var dimAlign = _labelDim.alignment;
+        _labelDim.alignment = TextAnchor.MiddleLeft;
+        GUI.Label(new Rect(verbX, y, verbW, capH), verbContent, _labelDim);
+        _labelDim.alignment = dimAlign;
+        return capH;
+    }
+
+    // A line someone says to the player rather than a control to learn: the prompt plate, in the same place,
+    // with who is talking drawn on the left as the HUD button that stands for them (the crew chief's headset),
+    // the line wrapped beside it, and how to move on under it. Returns the plate's rect; the caller decides what
+    // a press on it does.
+    public static Rect Speech(Sprite speaker, string text, string continueKey, PadButton continuePad,
+                              float bottomMargin = PromptBottomMargin)
+    {
+        if (string.IsNullOrEmpty(text)) return default;
+        Ensure();
+        EnsureSpeechStyles();
+
+        float inset = Px(8f);
+        float w = Mathf.Min(SnapUp(Px(400f)), Screen.width - Px(16f));
+        float textX = Px(SpeakerButtonPx) + Px(SpeakerShadowPx) + Px(SpeakerGapPx);
+        float textW = w - inset * 2f - textX;
+        float textH = Mathf.Ceil(_speechBody.CalcHeight(new GUIContent(text), textW));
+        float rowH = MoveOnRow(default, null, continueKey, continuePad, measureOnly: true);
+        float contentH = SnapUp(Mathf.Max(Px(SpeakerButtonPx) + Px(SpeakerShadowPx), textH + Px(6f) + rowH));
+
+        var box = SpeechBox(w, contentH + inset * 2f, bottomMargin);
+        Panel(box, focused: true);
+        var c = PanelContent(box, 4f);
+        SpeakerButton(c.position, speaker);
+        GUI.Label(new Rect(c.x + textX, c.y, textW, textH), text, _speechBody);
+        MoveOnRow(new Rect(c.x, c.yMax - rowH, c.width, rowH), "Continue", continueKey, continuePad, measureOnly: false);
+        return box;
+    }
+
+    // A question: the speech plate with the answers as cards under the line, side by side, the selected one in the
+    // gold frame. `clicked` is the card clicked or tapped this event, else -1; moving the selection and confirming
+    // it from the keys are the caller's. Returns the plate's rect.
+    public static Rect SpeechChoice(Sprite speaker, string text, IList<string> labels, IList<string> details,
+                                    int selected, out int clicked, string confirmKey, PadButton confirmPad,
+                                    float bottomMargin = PromptBottomMargin)
+    {
+        clicked = -1;
+        int n = labels != null ? labels.Count : 0;
+        if (string.IsNullOrEmpty(text) || n == 0) return default;
+        Ensure();
+        EnsureSpeechStyles();
+
+        float inset = Px(8f), cardGap = Px(8f), cardPad = Px(4f) + Px(6f);
+        float w = Mathf.Min(SnapUp(Px(440f)), Screen.width - Px(16f));
+        float textX = Px(SpeakerButtonPx) + Px(SpeakerShadowPx) + Px(SpeakerGapPx);
+        float textW = w - inset * 2f - textX;
+        float textH = Mathf.Ceil(_speechBody.CalcHeight(new GUIContent(text), textW));
+
+        float cardW = Mathf.Floor((textW - cardGap * (n - 1)) / n);
+        float innerW = cardW - cardPad * 2f;
+        float headH = _choiceHead.fontSize + Px(4f);
+        float cardH = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            string d = details != null && i < details.Count ? details[i] : "";
+            float dh = string.IsNullOrEmpty(d) ? 0f : Mathf.Ceil(_choiceBody.CalcHeight(new GUIContent(d), innerW));
+            cardH = Mathf.Max(cardH, SnapUp(headH + Px(4f) + dh + cardPad * 2f));
+        }
+
+        float rowH = MoveOnRow(default, null, confirmKey, confirmPad, measureOnly: true);
+        float contentH = SnapUp(Mathf.Max(Px(SpeakerButtonPx) + Px(SpeakerShadowPx),
+                                          textH + Px(8f) + cardH + Px(8f) + rowH));
+
+        var box = SpeechBox(w, contentH + inset * 2f, bottomMargin);
+        Panel(box, focused: true);
+        var c = PanelContent(box, 4f);
+        SpeakerButton(c.position, speaker);
+        float x0 = c.x + textX;
+        GUI.Label(new Rect(x0, c.y, textW, textH), text, _speechBody);
+
+        float cardY = Mathf.Round(c.y + textH + Px(8f));
+        for (int i = 0; i < n; i++)
+        {
+            var card = new Rect(Mathf.Round(x0 + i * (cardW + cardGap)), cardY, cardW, cardH);
+            bool on = i == selected;
+            Panel(card, focused: on);
+            var inner = new Rect(card.x + cardPad, card.y + cardPad, innerW, card.height - cardPad * 2f);
+            var prev = _choiceHead.normal.textColor;
+            _choiceHead.normal.textColor = on ? Gold : TextDim;
+            GUI.Label(new Rect(inner.x, inner.y, inner.width, headH), (labels[i] ?? "").ToUpperInvariant(), _choiceHead);
+            _choiceHead.normal.textColor = prev;
+            string d = details != null && i < details.Count ? details[i] : "";
+            if (!string.IsNullOrEmpty(d))
+            {
+                var bodyPrev = _choiceBody.normal.textColor;
+                _choiceBody.normal.textColor = on ? Text : TextDim;
+                GUI.Label(new Rect(inner.x, inner.y + headH + Px(4f), inner.width, inner.height - headH - Px(4f)), d, _choiceBody);
+                _choiceBody.normal.textColor = bodyPrev;
+            }
+            if (TouchTaps.Button(card, GUIContent.none, GUIStyle.none)) clicked = i;
+        }
+
+        MoveOnRow(new Rect(c.x, c.yMax - rowH, c.width, rowH), "Choose", confirmKey, confirmPad, measureOnly: false);
+        return box;
+    }
+
     // ---- action buttons ------------------------------------------------------------------------------
 
     // A shortcut that is also a button: the same thing on every device, so a phone player is not missing a

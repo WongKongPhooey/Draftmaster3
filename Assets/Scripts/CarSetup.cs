@@ -133,6 +133,21 @@ public class CarSetup
         PlayerPrefs.Save();
     }
 
+    // The setup a player who has never opened the sheet would get — the defaults Load falls back to, ignoring
+    // anything saved. The tutorial race starts on it, with no sheet, so a learner never drives somebody else's
+    // experiment.
+    public static CarSetup Defaults()
+    {
+        bool road = CurrentIsRoadCourse;
+        return new CarSetup
+        {
+            tape = GrilleTape.Default,
+            fuelLitres = Mathf.Clamp(12f, MinFuel, MaxFuel),
+            balance = 0f,
+            steeringRatio = SteeringRatio.Clamp(SteeringRatio.DefaultFor(road)),
+        };
+    }
+
     public static CarSetup Load()
     {
         bool road = CurrentIsRoadCourse;

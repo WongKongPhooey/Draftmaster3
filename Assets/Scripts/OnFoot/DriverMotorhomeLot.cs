@@ -176,12 +176,18 @@ public class DriverMotorhomeLot : MonoBehaviour
         // of the player's own motorhome and the weekend venue cluster. A guest with no lot solved all four
         // from an empty paddock and stood them tens of metres from where the host had them, which is what
         // put one player inside the drivers' room and the other watching them stand in open ground.
-        if (!GameSession.CareerActive) return;
+        // The TUTORIAL race is a single race, but it is the first look a new player gets at a race track, so it
+        // gets the paddock as scenery behind pit road: the motorhomes and the team garages, with nobody walking
+        // them (the player never leaves the car, and every driver is in theirs).
+        bool tutorial = TutorialRace.Active;
+        if (!GameSession.CareerActive && !tutorial) return;
         if (FindObjectOfType<PitLaneStart>() == null) return;             // no on-foot flow, no paddock
         var tb = FindObjectOfType<TrackBuilder>();
         if (tb == null || tb.track == null || !tb.track.hasPitLane) return;
         var go = new GameObject("DriverMotorhomeLot");
-        go.AddComponent<DriverMotorhomeLot>().track = tb;
+        var lot = go.AddComponent<DriverMotorhomeLot>();
+        lot.track = tb;
+        if (!GameSession.CareerActive) lot.populateDrivers = false;
     }
 
     void Awake() => Instance = this;

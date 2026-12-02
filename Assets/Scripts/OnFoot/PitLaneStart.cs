@@ -460,6 +460,15 @@ public class PitLaneStart : MonoBehaviour
         // boxes before the phase moves off PreGrid and releases them.
         yield return new WaitForFixedUpdate();
 
+        // The tutorial race opens on the crew chief's welcome, sat in the car in the box; the car is handed over
+        // once it has been read. No setup sheet in the tutorial: it starts on the defaults.
+        while (RaceTutorialDirector.HoldingStart) yield return null;
+        if (TutorialRace.Active)
+        {
+            StartDriving(CarSetup.Defaults());
+            yield break;
+        }
+
         // A single race has no practice or qualifying to work on the car in, so — unlike a career race day,
         // which runs the race-morning plan — the setup sheet comes up here, sat in the box with the field
         // waiting, and the hand-over happens on CONFIRM.
@@ -1142,7 +1151,8 @@ public class PitLaneStart : MonoBehaviour
         car.enabled = true; // PlayerVehicleController.Start captures parked heading on first enable
         if (fitPitLimiter) EnsurePitLimiter();
 
-        if (showControlHints)
+        // The tutorial race teaches these itself, step by step (RaceTutorialDirector).
+        if (showControlHints && !TutorialRace.Active)
         {
             ControlHints.Show("drive", "W / S", InputGlyphs.Pad(PadBindings.Throttle) + " / " + InputGlyphs.Pad(PadBindings.Brake),
                               "Throttle and brake", 6f);

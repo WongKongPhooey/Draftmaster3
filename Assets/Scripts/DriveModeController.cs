@@ -195,12 +195,15 @@ public class DriveModeController : MonoBehaviour
         if (_driving)
         {
             StopLanes();
-            // Racing it: put it on Auto. Not from the pit box - the player drives it out - and not over a menu.
+            // Racing it: put it on Auto, and not over a menu. Before the green that is straight away, from the pit
+            // box too - Lanes means the car drives itself, and FormationController files it out of the pits onto
+            // the pace lap. Under green, not on pit road or at a crawl: the player is in charge of a stop they
+            // drove in for themselves, and of getting going again after a spin.
             if (!InSeat || PadInput.ModalOpen || _pvc == null || PlayerVehicleController.Human != _pvc) return;
             bool onGrid = RaceStart.IsPreGrid || RaceStart.IsFormation;
             var limiter = playerCar.GetComponent<PitLimiter>();
             bool onPitRoad = limiter != null && limiter.InPitZone;
-            if (onPitRoad || (!onGrid && _pvc.SpeedMph < laneEngageMph)) return;
+            if (!onGrid && (onPitRoad || _pvc.SpeedMph < laneEngageMph)) return;
             SetDriving(false);
             if (_driving) return;
         }
