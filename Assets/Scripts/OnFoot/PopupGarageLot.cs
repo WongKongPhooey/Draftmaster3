@@ -149,6 +149,74 @@ public class PopupGarageLot : MonoBehaviour
     void Awake() => Instance = this;
     void OnDestroy() { if (Instance == this) Instance = null; }
 
+    // ---------------------------------------------------------------- cars at home
+
+    [Tooltip("Seconds between checks of which cars are out in the world, so a garage never shows a parked copy of a car that is on track or in its pit box.")]
+    public float carCheckInterval = 0.5f;
+    float _carCheckTimer;
+
+    // The lot decides who is at home once, at build time, off whatever cars were in the scene then. That is
+    // not enough on its own: a field that lands after the lot was built (the TUTORIAL race showed a Cup car
+    // parked under every canopy while the same Cup cars ran on track), or one that is stood down after a
+    // session, leaves the canopies saying the opposite of the track. So the canopies follow the cars.
+    void Update()
+    {
+        if (!parkCarsUnderCanopy || _rigs.Count == 0) return;
+        _carCheckTimer -= Time.unscaledDeltaTime;
+        if (_carCheckTimer > 0f) return;
+        _carCheckTimer = Mathf.Max(0.05f, carCheckInterval);
+        SyncParkedCars(_rigs, carsetPrefix, SlotCarsStillOut());
+    }
+
+    // The cars the motorhome lot matched to each entry when it was built, for as long as they are still in
+    // the world. The lot knew them by object, not just by label, so they keep counting as out.
+    readonly Dictionary<PopupGarageRig, GameObject> _slotCars = new();
+    readonly HashSet<int> _slotCarsOut = new();
+
+    HashSet<int> SlotCarsStillOut()
+    {
+        _slotCarsOut.Clear();
+        foreach (var kv in _slotCars)
+            if (kv.Key != null && kv.Value != null && kv.Value.activeInHierarchy) _slotCarsOut.Add(kv.Key.carNumber);
+        return _slotCarsOut;
+    }
+
+    // Park each rig's car under its canopy exactly when no live car of that number, in that carset, is in
+    // the world. A live car is a DriverLabel on an active object — out on track, sat in its pit box, or the
+    // player's own car put away in its garage — plus the player's car even if it carries no label, plus
+    // any number in `alsoOut`. Another championship's field running past the paddock races a different
+    // carset and leaves these canopies alone, even where the numbers overlap.
+    public static void SyncParkedCars(IReadOnlyList<PopupGarageRig> rigs, string carset, ICollection<int> alsoOut)
+    {
+        if (rigs == null || rigs.Count == 0) return;
+
+        var outNumbers = new HashSet<int>();
+        if (alsoOut != null) foreach (int n in alsoOut) outNumbers.Add(n);
+        var labels = FindObjectsByType<DriverLabel>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            var label = labels[i];
+            if (label == null || label.carNumber <= 0) continue;
+            if (!SameCarset(label.carset, carset)) continue;
+            outNumbers.Add(label.carNumber);
+        }
+
+        int player = CarIdentity.NumberOf(CarIdentity.FindPlayerCar());
+        if (player > 0) outNumbers.Add(player);
+
+        for (int i = 0; i < rigs.Count; i++)
+        {
+            var rig = rigs[i];
+            if (rig == null || rig.carNumber <= 0) continue;   // no number, nothing to match: left as built
+            rig.SetCarAtHome(!outNumbers.Contains(rig.carNumber));
+        }
+    }
+
+    // A label with no carset on it predates carsets on labels (or is the player's own chassis before
+    // TeamSwitchController stamps it), so it counts as this lot's.
+    static bool SameCarset(string a, string b)
+        => string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) || string.Equals(a, b, System.StringComparison.OrdinalIgnoreCase);
+
     // Built by DriverMotorhomeLot the moment its own row exists.
     public static PopupGarageLot Create(DriverMotorhomeLot lot)
     {
@@ -225,6 +293,7 @@ public class PopupGarageLot : MonoBehaviour
             var slot = slots[i];
             var rig = BuildRig(root, line.PlaceAt(i), line.rotation, slot);
             _rigs.Add(rig);
+            if (slot.car != null) _slotCars[rig] = slot.car;
             if (rig.carAtHome) parked++;
 
             if (interiors != null)
@@ -233,6 +302,9 @@ public class PopupGarageLot : MonoBehaviour
                 if (room != null) room.buildRange = interiorBuildRange;
             }
         }
+
+        // Straight away rather than on the first tick, so the lot is never seen with a stale car under a canopy.
+        if (parkCarsUnderCanopy) SyncParkedCars(_rigs, carsetPrefix, SlotCarsStillOut());
 
         PutThePlayersCarAway();
 

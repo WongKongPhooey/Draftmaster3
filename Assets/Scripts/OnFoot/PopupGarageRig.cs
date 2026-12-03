@@ -152,6 +152,20 @@ public class PopupGarageRig : MonoBehaviour
         BuildShellColliders();
     }
 
+    // Put the car under the canopy, or take it away, after the rig is up. PopupGarageLot calls this as cars
+    // come and go — a garage whose car is out on track must not have a second copy of it sat at home. The
+    // art is built the first time it is needed and only hidden after that, so a car that goes out and comes
+    // back again costs nothing.
+    public void SetCarAtHome(bool home)
+    {
+        carAtHome = home;
+        if (!_assembled) return;                       // Assemble() reads carAtHome itself
+
+        if (home && ParkedCar == null) { BuildParkedCar(); return; }
+        if (ParkedCar != null && ParkedCar.gameObject.activeSelf != home) ParkedCar.gameObject.SetActive(home);
+        if (_carBody != null && _carBody.gameObject.activeSelf != home) _carBody.gameObject.SetActive(home);
+    }
+
     // The awning itself: a shaded pad in the team's primary with a trim strip along its outer edge and a
     // post at each corner. Drawn first (lowest order) so the car parks ON it rather than behind it.
     void BuildCanopy()

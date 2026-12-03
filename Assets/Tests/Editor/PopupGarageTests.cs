@@ -186,6 +186,102 @@ public class PopupGarageTests
         finally { Object.DestroyImmediate(go); }
     }
 
+    // The canopies follow the cars after the lot is built. The TUTORIAL race had a Cup car parked under every
+    // canopy while the same Cup cars were out on track: the garage must never hold a second copy of a car
+    // that is in the world, and must get its car back once that car is gone.
+    static readonly System.Type DriverLabelType = System.Type.GetType("DriverLabel, Assembly-CSharp");
+    const int SyncNumber = 4242;          // no real car wears it, so nothing in an open scene can match
+
+    static void Sync(Component rig, string carset)
+    {
+        Assert.IsNotNull(GarageLotType, "PopupGarageLot is missing from Assembly-CSharp.");
+        var m = GarageLotType.GetMethod("SyncParkedCars", BindingFlags.Public | BindingFlags.Static);
+        Assert.IsNotNull(m, "PopupGarageLot.SyncParkedCars() is gone.");
+        var rigs = System.Array.CreateInstance(RigType, 1);
+        rigs.SetValue(rig, 0);
+        m.Invoke(null, new object[] { rigs, carset, null });
+    }
+
+    static GameObject LiveCar(int number, string carset)
+    {
+        Assert.IsNotNull(DriverLabelType, "DriverLabel is missing from Assembly-CSharp.");
+        var car = new GameObject("LiveCar");
+        var label = car.AddComponent(DriverLabelType);
+        SetField(label, "carNumber", number);
+        SetField(label, "carset", carset);
+        return car;
+    }
+
+    static bool CarShowing(Component rig)
+    {
+        var car = (Transform)Prop(rig, "ParkedCar");
+        return car != null && car.gameObject.activeInHierarchy;
+    }
+
+    [Test]
+    public void TheParkedCarGoesAwayWhileTheRealCarIsOut()
+    {
+        var go = new GameObject("Garage");
+        GameObject live = null;
+        try
+        {
+            var rig = Rig(go, 1, carAtHome: true, carset: "testset");
+            SetField(rig, "carNumber", SyncNumber);
+            Assert.IsTrue(CarShowing(rig), "setup: the car should start parked under the canopy.");
+
+            live = LiveCar(SyncNumber, "testset");
+            Sync(rig, "testset");
+            Assert.IsFalse(CarShowing(rig), "the garage still shows its car while the same car is out in the world.");
+            var body = go.transform.Find("CarBody");
+            Assert.IsTrue(body == null || !body.gameObject.activeInHierarchy,
+                          "the parked car's footprint is still solid with the car away.");
+
+            Object.DestroyImmediate(live);
+            live = null;
+            Sync(rig, "testset");
+            Assert.IsTrue(CarShowing(rig), "the car never came home once the real one left the world.");
+        }
+        finally
+        {
+            if (live != null) Object.DestroyImmediate(live);
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
+    public void AnEmptyCanopyGetsItsCarWhenNobodyIsRunningIt()
+    {
+        var go = new GameObject("Garage");
+        try
+        {
+            var rig = Rig(go, 1, carAtHome: false, carset: "testset");
+            SetField(rig, "carNumber", SyncNumber);
+            Sync(rig, "testset");
+            Assert.IsTrue(CarShowing(rig), "a canopy built empty stays empty after its car has gone.");
+        }
+        finally { Object.DestroyImmediate(go); }
+    }
+
+    [Test]
+    public void AnotherChampionshipsCarDoesNotEmptyTheCanopy()
+    {
+        var go = new GameObject("Garage");
+        GameObject live = null;
+        try
+        {
+            var rig = Rig(go, 1, carAtHome: true, carset: "testset");
+            SetField(rig, "carNumber", SyncNumber);
+            live = LiveCar(SyncNumber, "othertestset");
+            Sync(rig, "testset");
+            Assert.IsTrue(CarShowing(rig), "a car of the same number from another carset took this garage's car away.");
+        }
+        finally
+        {
+            if (live != null) Object.DestroyImmediate(live);
+            Object.DestroyImmediate(go);
+        }
+    }
+
     [Test]
     public void TheShellIsSolidExceptForTheDoorway()
     {

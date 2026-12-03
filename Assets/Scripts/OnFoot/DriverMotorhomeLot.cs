@@ -223,11 +223,22 @@ public class DriverMotorhomeLot : MonoBehaviour
         // Outside a session there is no field to wait for — GridSpawner leaves the track empty — so the lot
         // is built from the entry list straight away instead of standing in an empty paddock for the whole
         // timeout first.
+        //
+        // The player's own car carries a DriverLabel from its first frame (TeamSwitchController), so it is not
+        // counted: a steady count of one is the player sat alone on an empty pit road, not a complete field,
+        // and building on it would park every AI car under its canopy while the same cars lined up on pit
+        // road. (PopupGarageLot re-checks its canopies against the live cars anyway.)
+        // When GridSpawner is putting a field out it says so outright (FieldReady), which beats any count.
         int seen = -1, stable = 0;
         float timeout = RaceWeekend.SessionLive ? fieldTimeout : 0f;
+        bool spawner = timeout > 0f && FindObjectOfType<GridSpawner>() != null;
         while (timeout > 0f)
         {
-            int now = FindObjectsByType<DriverLabel>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            if (spawner && GridSpawner.FieldReady) break;
+            var playerCar = CarIdentity.FindPlayerCar();
+            int now = 0;
+            foreach (var label in FindObjectsByType<DriverLabel>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (label != null && label.gameObject != playerCar) now++;
             if (now > 0 && now == seen) { if (++stable >= 3) break; }
             else stable = 0;
             seen = now;
