@@ -76,6 +76,13 @@ public class OnFootController : MonoBehaviour
     // so the sequence can orient the player itself. Not serialized — runtime control only.
     [System.NonSerialized] public bool MovementLocked;
 
+    // Rooted to a spot that does not have to be walkable ground: the crew chief's headset body at the pit box
+    // (CrewChiefController), which stands in the pit lane, outside every PaddockBoundary. No stick, no scripted
+    // walk, no shove out of people and — the point of it — no boundary clamp, which otherwise dragged the chief
+    // off the pit box to the nearest edge of the paddock. Nothing else unsets it, so a cutscene releasing its
+    // own MovementLocked cannot set him walking. Not serialized — runtime control only.
+    [System.NonSerialized] public bool Planted;
+
     // Stood still: a cutscene's lock, or the travel map open over the player (the RV satnav, or F9).
     bool Held => MovementLocked || TravelMapScreen.IsOpen;
 
@@ -186,6 +193,21 @@ public class OnFootController : MonoBehaviour
         // A remote puppet is driven entirely by CoopBodies writing its transform — it must not read this
         // machine's input, or the other player's body would walk around under our own controls.
         if (RemotePuppet) return;
+
+        if (Planted)
+        {
+            _walkTarget = null;
+            _bumpAway.Clear();
+            _rb.linearVelocity = Vector2.zero;
+            if (_animator != null)
+            {
+                if (_hasHorizontal) _animator.SetFloat("Horizontal", _heldFacing.x);
+                if (_hasVertical) _animator.SetFloat("Vertical", _heldFacing.y);
+                if (_hasSpeed) _animator.SetFloat("Speed", 0f);
+                _animator.speed = 0f;
+            }
+            return;
+        }
 
         EnsureMoveAction();
         Vector2 move = ReadMove();

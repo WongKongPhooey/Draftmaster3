@@ -44,8 +44,9 @@ public class CrewChiefController : MonoBehaviour
     public NPCPartLibrary crewLibrary;
     [Tooltip("Fallback single sprite when no library is set.")]
     public Sprite crewChiefSprite;
-    [Tooltip("Where the crew chief stands. If null, he stands where the pit-box chief NPC is (beside the player's " +
-             "pit box), or on the box itself when no such NPC was built — never wherever the car happens to be.")]
+    [Tooltip("Where the crew chief stands. If null, he stands just off the front of the player's own pit-box cart " +
+             "(PitBoxStand), or beside the box when the cart is not built yet — never wherever the car happens to be. " +
+             "He is planted there: he does not walk.")]
     public Transform spawnPoint;
     public float avatarScale = 1f;
 
@@ -146,7 +147,11 @@ public class CrewChiefController : MonoBehaviour
         // The pad's headset button is a fight's shove, so it stands down while one is on.
         if (!DriverFight.IsActive && PadInput.Pressed(PadBindings.CrewChief)) Toggle();
 
-        if (_active) UpdateWatchInput();
+        if (_active)
+        {
+            UpdateWatchInput();
+            KeepAtPitBox();
+        }
 
         // Keep the camera glued to the avatar — or the car being watched — while on the pit wall
         // (DriveModeController is told to leave it alone). A watched car that despawns hands it back.
@@ -287,7 +292,9 @@ public class CrewChiefController : MonoBehaviour
         if (_standIn != null) _standIn.SetActive(false);
 
         EnsureAvatar();
+        Plant();
         PlaceAvatar(stand);
+        _repinAt = Time.unscaledTime + RepinSeconds;
         _avatar.SetActive(true);
         Watch(null);
         _prevHeld = _nextHeld = true;   // a key already down when the headset goes on is not a press
@@ -362,18 +369,27 @@ public class CrewChiefController : MonoBehaviour
         return marker != null ? marker.Interactable : null;
     }
 
-    // Where the chief stands: beside the player's pit box. The pit-box chief NPC is already stood there (he
-    // stays put while the car is out — PlacedNPC.CarIsDriven), so the player takes his place; failing him
-    // (a single race builds no paddock cast), the same spot beside the box he would have stood on, so the car
-    // does not pit into him; the car only when the scene knows of no box at all.
+    // Where the chief stands: at the player's pit box, every time, read off the box itself.
+    //
+    // First choice is beside the team's own pit-box cart (PitBoxStand, the one painted in the car's colours),
+    // just off its front end. Failing that (the crews have not been built yet), the spot beside the box the
+    // pit-box chief NPC is anchored to. The NPC's own body is the next-to-last resort, not the first: he is
+    // placed where the car was last PARKED (which can be the grid, or the spot a tow dropped it) and is then
+    // pushed out to the nearest walkable paddock ground, up to tens of metres off pit road — that is how the
+    // headset used to put the player in the middle of nowhere. The car only when the scene knows of no box.
     Vector3 PitBoxStandPoint()
     {
         Vector3 pos;
-        var chief = PitBoxChief();
+        PitBoxStand stand;
         if (spawnPoint != null) pos = spawnPoint.position;
-        else if (chief != null) pos = chief.transform.position;
-        else if (!PitLaneStart.TryPlayerBoxSide(ChiefAlong, ChiefLateral, out pos))
-            pos = _playerCar != null ? _playerCar.transform.position : transform.position;
+        else if ((stand = PlayerPitBoxStand()) != null) pos = BesideStand(stand.transform.position, stand.transform.up);
+        else if (PitLaneStart.TryPlayerBoxSide(ChiefAlong, ChiefLateral, out pos)) { }
+        else
+        {
+            var chief = PitBoxChief();
+            if (chief != null) pos = chief.transform.position;
+            else pos = _playerCar != null ? _playerCar.transform.position : transform.position;
+        }
         pos.z = -0.1f;
         return pos;
     }
@@ -381,6 +397,59 @@ public class CrewChiefController : MonoBehaviour
     // The pit-box chief NPC's own offset from the parked car (PlacedNPCDefaults.CreateChief).
     const float ChiefAlong = -1.5f;
     const float ChiefLateral = -3f;
+
+    // Gap between the front of the cart and the chief, in metres.
+    const float StandGapM = 0.7f;
+
+    // Just off the front of a pit-box cart: same distance across the lane as the cart (so out of the car's
+    // way, on the paddock side of it), a step down the lane from its nose. `standUp` is the cart's +Y, which
+    // runs along the lane in the direction the car faces. Pure, so the rule is testable without a scene.
+    public static Vector3 BesideStand(Vector3 standPos, Vector3 standUp)
+    {
+        Vector3 along = new Vector3(standUp.x, standUp.y, 0f);
+        along = along.sqrMagnitude > 1e-6f ? along.normalized : Vector3.up;
+        return standPos + along * (PitBoxStand.LengthM * 0.5f + StandGapM);
+    }
+
+    // The cart over the player's own box, or null when there is none to stand by (no box this session, or
+    // the crews are still being built). Never the pit-stop challenge's lone box.
+    static PitBoxStand PlayerPitBoxStand()
+    {
+        int box = PitLane.PlayerBox;
+        if (!PitLane.Configured || box < 0) return null;
+        foreach (var s in FindObjectsByType<PitBoxStand>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            if (s != null && s.boxIndex == box) return s;
+        return null;
+    }
+
+    // While on the headset, look again now and then: the box can be fitted, or its cart built, after he was
+    // put down, and he belongs beside it rather than wherever the fallback guessed.
+    const float RepinSeconds = 0.5f;
+    float _repinAt;
+
+    void KeepAtPitBox()
+    {
+        if (_avatar == null || Time.unscaledTime < _repinAt) return;
+        _repinAt = Time.unscaledTime + RepinSeconds;
+        Vector3 stand = PitBoxStandPoint();
+        Vector3 at = _avatar.transform.position;
+        if (((Vector2)(stand - at)).sqrMagnitude > 0.25f * 0.25f) PlaceAvatar(stand);
+    }
+
+    // He stands at the box and does not walk: no stick, no paddock-boundary clamp (the pit box is outside the
+    // walkable paddock, and the clamp dragged him off it), and a kinematic body so nobody bumping into him moves
+    // him. The camera and the watch keys are how the player looks around from there.
+    void Plant()
+    {
+        var foot = _avatar.GetComponent<OnFootController>();
+        if (foot != null) foot.Planted = true;
+        var rb = _avatar.GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.bodyType = RigidbodyType2D.Kinematic;
+            rb.linearVelocity = Vector2.zero;
+        }
+    }
 
     // Teleport through the body as well as the transform, or the physics pose drags him back.
     void PlaceAvatar(Vector3 pos)
