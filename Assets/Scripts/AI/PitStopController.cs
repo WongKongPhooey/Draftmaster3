@@ -498,6 +498,7 @@ public class PitStopController : MonoBehaviour
                             break;
                         }
                         _serviceElapsed = 0f;
+                        _playerFuelled = false;
                         _crew = PitCrewRegistry.ForBox(BoxIndex);
                         if (_crew != null) _crew.BeginService(transform);
                         RecordPit();
@@ -510,11 +511,18 @@ public class PitStopController : MonoBehaviour
                 // Fuel and the stop's floor take serviceSeconds; the tyres take as long as the crew need for
                 // the right side, the run round the car and the left side. Both, before the car goes.
                 _serviceElapsed += Time.fixedDeltaTime;
-                if (PitCrewBox.StopComplete(_crew, _serviceElapsed, serviceSeconds, crewWaitSeconds))
+                // The player has the fuel can (PitFuelMan): the car also waits for them to pull it, and gets what
+                // they put in rather than a brim. A fuel man who never connected and has since gone back to being
+                // somebody else leaves the stop to the crew's own fueller, who brims it as usual.
+                bool playerFuels = PitFuelMan.FuelsCar(transform);
+                if (PitFuelMan.HoseConnectedFor(transform)) _playerFuelled = true;
+                if (PitCrewBox.StopComplete(_crew, _serviceElapsed, serviceSeconds, crewWaitSeconds)
+                    && PitFuelMan.FuelDone(transform))
                 {
                     if (_tires != null) _tires.PitReset();
                     if (repairDamage && _bodywork != null) _bodywork.RepairFull();
-                    if (refuel && _fuel != null) _fuel.FillFull();
+                    if (refuel && _fuel != null && !playerFuels && !_playerFuelled) _fuel.FillFull();
+                    _playerFuelled = false;
                     if (_crew != null) _crew.EndService();
                     _crew = null;
                     // The race ended while the car was in its box: it stays there.
@@ -685,6 +693,12 @@ public class PitStopController : MonoBehaviour
     // not done. PlayerPitService stands aside while this brain is running a stop on the player's car.
     public bool RunningServiceStop =>
         isActiveAndEnabled && !_parking && !_raceOver && _state != State.Racing && _state != State.Parked;
+
+    // Stopped in the box with the crew at work on it - the part of a stop the fuel man (PitFuelMan) plays in.
+    public bool InServiceStop => isActiveAndEnabled && _state == State.Servicing;
+
+    // The player's fuel can was in this car at some point in the current stop, so it leaves with what they put in.
+    bool _playerFuelled;
 
     // The human is taking the car back (DriveModeController, coming off Auto) part-way through a stop: drop it, so
     // nothing is left holding the car in the box or capping it on pit road, and the crew are not left working on

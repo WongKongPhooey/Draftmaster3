@@ -658,6 +658,19 @@ public class DriveModeController : MonoBehaviour
         if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(tank.fuelLitres, tank.LitresPerLapFull, lapsLeft)) pit.RequestStop();
     }
 
+    // The fuel man's CALL IN (CrewChiefController): with the player out of the seat working the pit box and the car on
+    // Auto, book its stop at the next pit entry, as the PIT button does from the seat. A race only - the Auto pit brain
+    // is not fitted in practice or qualifying. False when there was nothing to book.
+    public bool CallInForStop()
+    {
+        if (_driving || playerCar == null || !RaceStart.IsRunning) return false;
+        EnsureAutoPitBrain();
+        var pit = playerCar.GetComponent<PitStopController>();
+        if (pit == null || !pit.enabled || pit.IsPitting || pit.StopRequested) return false;
+        pit.RequestStop();
+        return pit.StopRequested;
+    }
+
     static void Strip(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));

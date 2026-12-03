@@ -83,6 +83,13 @@ public class OnFootController : MonoBehaviour
     // own MovementLocked cannot set him walking. Not serialized — runtime control only.
     [System.NonSerialized] public bool Planted;
 
+    // Free to walk, but only within LeashRadius metres of LeashCentre, and with no PaddockBoundary clamp: the fuel
+    // man (PitFuelMan) working his own pit box, which is outside every paddock boundary, and running round the car
+    // to its left rear. Runtime control only.
+    [System.NonSerialized] public bool Leashed;
+    [System.NonSerialized] public Vector2 LeashCentre;
+    [System.NonSerialized] public float LeashRadius;
+
     // Stood still: a cutscene's lock, or the travel map open over the player (the RV satnav, or F9).
     bool Held => MovementLocked || TravelMapScreen.IsOpen;
 
@@ -244,7 +251,15 @@ public class OnFootController : MonoBehaviour
         // and re-derive velocity from it, which naturally slides along the polygon edge.
         // Not while a race winner has the circuit (WinnerVictoryLap): they climbed out on the racing surface, which
         // no boundary is drawn round, and would be pulled straight back into the paddock.
-        if (PaddockBoundary.AnyActive && !WinnerVictoryLap.Active)
+        if (Leashed)
+        {
+            Vector2 next = _rb.position + _rb.linearVelocity * Time.fixedDeltaTime;
+            Vector2 off = next - LeashCentre;
+            float r = Mathf.Max(0.5f, LeashRadius);
+            if (off.sqrMagnitude > r * r)
+                _rb.linearVelocity = (LeashCentre + off.normalized * r - _rb.position) / Time.fixedDeltaTime;
+        }
+        else if (PaddockBoundary.AnyActive && !WinnerVictoryLap.Active)
         {
             if (!PaddockBoundary.IsInside(_rb.position))
                 _rb.position = PaddockBoundary.Constrain(_rb.position); // spawned/pushed outside — pull back in

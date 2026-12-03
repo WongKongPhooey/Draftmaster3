@@ -29,6 +29,12 @@ using Draftmaster.Sim;
 //
 // Camera + car hand-off are reused from DriveModeController; this component just owns the on-foot avatar, the
 // camera target while on foot, and the duty buttons.
+//
+// The same body can take the fuel can instead of the headset (F, or the FUEL MAN button on the chief's stack): the
+// fuel man is free to walk the pit box, and when the car stops he runs to a marker at its left rear and fuels it
+// for as long as he keeps the can in (PitFuelMan). CHIEF on his stack hands him the headset back; the headset or
+// F again puts the player back the way they came. IsCrewChief stays true in both jobs - it means the player is out
+// of the seat working the pit box, which is what everything outside asks it for; IsFuelMan says which job.
 public class CrewChiefController : MonoBehaviour
 {
     [Header("Refs (auto-found if empty)")]
@@ -59,6 +65,10 @@ public class CrewChiefController : MonoBehaviour
              "the pit wall). Past last place it comes back to the chief.")]
     public Key watchNextKey = Key.Period;
 
+    [Tooltip("Straight to the fuel can (PitFuelMan) from the car or the headset; pressed again as the fuel man, back " +
+             "the way the player came.")]
+    public Key fuelManKey = Key.F;
+
     [Header("HUD")]
     [Tooltip("Side of the square icon button, in 640x360 UI pixels.")]
     public float buttonSize = 32f;
@@ -71,8 +81,13 @@ public class CrewChiefController : MonoBehaviour
     // "Is the player on the pit wall right now?", asked from outside. Field-wide HUD notices that belong to
     // the chief rather than the driver (RivalryFeed's rivalry toasts) read this.
     public static bool IsCrewChief { get; private set; }
+    // ...and of the two pit-box jobs, has the fuel can (PitFuelMan) rather than the headset.
+    public static bool IsFuelMan { get; private set; }
 
     bool _active;
+    bool _fuelMan;           // the job is the fuel can, not the headset
+    PitFuelMan _fuelJob;
+    bool _fuelKeyPrev;
     GameObject _avatar;
     GameObject _playerCar;
     Image _face;
@@ -118,6 +133,7 @@ public class CrewChiefController : MonoBehaviour
     void OnDisable()
     {
         IsCrewChief = false;
+        IsFuelMan = false;
     }
 
     void Update()
@@ -134,6 +150,7 @@ public class CrewChiefController : MonoBehaviour
             // rather than stranding them as a chief with no session to call.
             if (_active) Exit();
             _keyPrev = Keyboard.current != null && toggleKey != Key.None && Keyboard.current[toggleKey].isPressed;
+            _fuelKeyPrev = Keyboard.current != null && fuelManKey != Key.None && Keyboard.current[fuelManKey].isPressed;
             return;
         }
 
@@ -143,11 +160,17 @@ public class CrewChiefController : MonoBehaviour
             if (held && !_keyPrev) Toggle();
             _keyPrev = held;
         }
+        if (Keyboard.current != null && fuelManKey != Key.None)
+        {
+            bool held = Keyboard.current[fuelManKey].isPressed;
+            if (held && !_fuelKeyPrev && !PadInput.ModalOpen && !RacePauseMenu.IsPaused) ToggleFuelMan();
+            _fuelKeyPrev = held;
+        }
 
         // The pad's headset button is a fight's shove, so it stands down while one is on.
         if (!DriverFight.IsActive && PadInput.Pressed(PadBindings.CrewChief)) Toggle();
 
-        if (_active)
+        if (_active && !_fuelMan)
         {
             UpdateWatchInput();
             KeepAtPitBox();
@@ -239,9 +262,18 @@ public class CrewChiefController : MonoBehaviour
     // anything else in that row (TeamSwitchController's swap buttons) lines up to the left of it.
     public bool CornerButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy && !_onTopRow;
 
-    public void Toggle() { if (_active) Exit(); else Enter(); }
+    public void Toggle() { if (_active) Exit(); else Enter(fuelMan: false); }
 
-    void Enter()
+    // F: take the fuel can - from the car, or off the headset - or, as the fuel man already, go back the way they came.
+    public void ToggleFuelMan()
+    {
+        if (!Available) return;
+        if (!_active) Enter(fuelMan: true);
+        else if (_fuelMan) Exit();
+        else SetJob(fuelMan: true);
+    }
+
+    void Enter(bool fuelMan)
     {
         if (_playerCar == null) _playerCar = GameObject.Find("PlayerCar");
 
@@ -283,29 +315,80 @@ public class CrewChiefController : MonoBehaviour
         if (_playerCar != null && _playerCar.GetComponent<FuelTank>() == null)
             _playerCar.AddComponent<FuelTank>();
 
-        // He is stood at the pit box, every time the headset goes on — not wherever the car is on the circuit,
-        // and not wherever the player last walked him to. The pit-box chief NPC steps out of the way so there
-        // is only one of him (CrewChiefPresence keeps it that way until the headset comes off).
-        Vector3 stand = PitBoxStandPoint();
-        var chief = PitBoxChief();
-        _standIn = chief != null && chief.gameObject.activeSelf && !chief.IsTalking ? chief.gameObject : null;
-        if (_standIn != null) _standIn.SetActive(false);
-
         EnsureAvatar();
-        Plant();
-        PlaceAvatar(stand);
-        _repinAt = Time.unscaledTime + RepinSeconds;
         _avatar.SetActive(true);
-        Watch(null);
-        _prevHeld = _nextHeld = true;   // a key already down when the headset goes on is not a press
-
         _active = true;
         IsCrewChief = true;
+        _fuelMan = !fuelMan;   // so SetJob does the whole of it
+        SetJob(fuelMan);
+    }
+
+    // Which of the two pit-box jobs the body is doing. Switching between them keeps the car where it is (on Auto) and
+    // only moves the body, swaps who stands aside for the player, and changes the buttons.
+    void SetJob(bool fuelMan)
+    {
+        if (!_active || _avatar == null || _fuelMan == fuelMan) return;
+        _fuelMan = fuelMan;
+        IsFuelMan = fuelMan;
+        Watch(null);
+
+        if (fuelMan)
+        {
+            // The chief is the chief again: the player is not him.
+            if (_standIn != null) _standIn.SetActive(true);
+            _standIn = null;
+
+            // Free to walk round the car, starting where the crew's own fueller waits on the wall; he stands aside.
+            Unplant();
+            PlaceAvatar(FuelManStandPoint());
+            if (_fuelJob == null) _fuelJob = _avatar.GetComponent<PitFuelMan>();
+            if (_fuelJob == null) _fuelJob = _avatar.AddComponent<PitFuelMan>();
+            _fuelJob.Begin(PlayerCarNow());
+
+            ControlHints.Show("fuelman", "E", InputGlyphs.Pad(PadBindings.Interact),
+                              "When the car stops, run to the marker at its left rear to fuel it; E pulls the can",
+                              seconds: 7f, touchText: "When the car stops, run to the marker at its left rear to fuel it");
+        }
+        else
+        {
+            if (_fuelJob != null) _fuelJob.End();
+
+            // He is stood at the pit box, every time the headset goes on — not wherever the car is on the circuit,
+            // and not wherever the player last walked him to. The pit-box chief NPC steps out of the way so there
+            // is only one of him (CrewChiefPresence keeps it that way until the headset comes off).
+            var chief = PitBoxChief();
+            _standIn = chief != null && chief.gameObject.activeSelf && !chief.IsTalking ? chief.gameObject : null;
+            if (_standIn != null) _standIn.SetActive(false);
+
+            Plant();
+            PlaceAvatar(PitBoxStandPoint());
+            _repinAt = Time.unscaledTime + RepinSeconds;
+            _prevHeld = _nextHeld = true;   // a key already down when the headset goes on is not a press
+
+            ControlHints.Show("crewchiefwatch", WatchKeys, WatchPad, "Watch the cars on track",
+                              touchText: "PREV CAR / NEXT CAR to watch the cars on track");
+        }
+
         ShowDutyButtons(true);
         UpdateButton();
+    }
 
-        ControlHints.Show("crewchiefwatch", WatchKeys, WatchPad, "Watch the cars on track",
-                          touchText: "PREV CAR / NEXT CAR to watch the cars on track");
+    // The car the player is working on: whichever DriveModeController has as theirs (a team switch moves it).
+    GameObject PlayerCarNow()
+    {
+        if (driveMode != null && driveMode.PlayerCar != null) return driveMode.PlayerCar;
+        if (_playerCar == null) _playerCar = GameObject.Find("PlayerCar");
+        return _playerCar;
+    }
+
+    // Where the fuel man starts: where the crew's own fueller waits on the wall of the player's box, else beside the
+    // box as the chief would stand.
+    Vector3 FuelManStandPoint()
+    {
+        var crew = PitLane.Configured && PitLane.PlayerBox >= 0 ? PitCrewRegistry.ForBox(PitLane.PlayerBox) : null;
+        Vector3 pos = crew != null ? crew.FuellerStandby : PitBoxStandPoint();
+        pos.z = -0.1f;
+        return pos;
     }
 
     // The broadcast button was pressed on the pit wall: off the headset without giving the car back (the broadcast
@@ -325,6 +408,7 @@ public class CrewChiefController : MonoBehaviour
     void Exit(bool giveCarBack)
     {
         Watch(null);
+        if (_fuelJob != null) _fuelJob.End();
         if (_avatar != null) _avatar.SetActive(false);
 
         // The pit-box chief back where he was. If the session has just ended, CrewChiefPresence sends him off
@@ -354,7 +438,9 @@ public class CrewChiefController : MonoBehaviour
         if (driveMode != null) driveMode.suppressBroadcastCamera = false;
 
         _active = false;
+        _fuelMan = false;
         IsCrewChief = false;
+        IsFuelMan = false;
         _wasInCar = false;
         _wasDriving = false;
         ShowDutyButtons(false);
@@ -449,6 +535,22 @@ public class CrewChiefController : MonoBehaviour
             rb.bodyType = RigidbodyType2D.Kinematic;
             rb.linearVelocity = Vector2.zero;
         }
+    }
+
+    // The fuel man walks: the stick back, a dynamic body again. The box keeps him (PitFuelMan's leash), not the
+    // paddock boundary.
+    void Unplant()
+    {
+        var foot = _avatar.GetComponent<OnFootController>();
+        if (foot != null) foot.Planted = false;
+        var rb = _avatar.GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.bodyType = RigidbodyType2D.Dynamic;
+            rb.linearVelocity = Vector2.zero;
+        }
+        var anim = _avatar.GetComponent<Animator>();
+        if (anim != null) anim.speed = 1f;   // planting froze the walk cycle
     }
 
     // Teleport through the body as well as the transform, or the physics pose drags him back.
@@ -580,10 +682,34 @@ public class CrewChiefController : MonoBehaviour
         // PREV / NEXT CAR above TIMING: the , and . keys for a phone, which has neither. Same visibility.
         _nextCarBtn = WatchButton(canvas, "NextCarButton", "Next Car", +1);
         _prevCarBtn = WatchButton(canvas, "PrevCarButton", "Prev Car", -1);
+
+        // The other pit-box job: FUEL MAN on the chief's stack takes the can, CHIEF on the fuel man's gives it back.
+        // CALL IN brings the car in for a stop at the next pit entry, so the fuel man has something to fuel.
+        _fuelManBtn = DutyButton(canvas, "FuelManButton", "Fuel Man", () => { if (_active) SetJob(fuelMan: true); });
+        _chiefBtn = DutyButton(canvas, "ChiefButton", "Chief", () => { if (_active) SetJob(fuelMan: false); });
+        _callInBtn = DutyButton(canvas, "CallInButton", "Call In", CallCarIn);
         PlaceTimingStack(buttonCorner);
     }
 
     GameObject _nextCarBtn, _prevCarBtn;
+    GameObject _fuelManBtn, _chiefBtn, _callInBtn;
+    Vector2 _stackCorner;
+
+    GameObject DutyButton(Canvas canvas, string name, string caption, UnityEngine.Events.UnityAction onClick)
+    {
+        var b = IronOvalUI.TabButton(canvas.transform, name, caption, new Vector2(56f, Draftmaster.Controls.UIButton.KitPx));
+        b.onClick.AddListener(onClick);
+        var root = b.transform.parent.gameObject;
+        root.SetActive(false);
+        return root;
+    }
+
+    // The fuel man's CALL IN: book the car's stop (on Auto, at the next pit entry), the way the PIT button would.
+    void CallCarIn()
+    {
+        if (!_active || !_fuelMan || driveMode == null) return;
+        driveMode.CallInForStop();
+    }
 
     GameObject WatchButton(Canvas canvas, string name, string caption, int dir)
     {
@@ -594,14 +720,16 @@ public class CrewChiefController : MonoBehaviour
         return root;
     }
 
-    // TIMING, then NEXT CAR, then PREV CAR, stacked up from the headset.
+    // TIMING, then NEXT CAR, then PREV CAR, then FUEL MAN, stacked up from the headset - or, for the fuel man,
+    // CALL IN then CHIEF. Only the buttons that are up take a place.
     void PlaceTimingStack(Vector2 corner)
     {
+        _stackCorner = corner;
         // Stepped by the buttons' own height: a phone grows them to fit its bigger caption face.
         float y = corner.y + buttonSize + 6f;
-        foreach (var btn in new[] { _timingBtn, _nextCarBtn, _prevCarBtn })
+        foreach (var btn in new[] { _timingBtn, _nextCarBtn, _prevCarBtn, _fuelManBtn, _callInBtn, _chiefBtn })
         {
-            if (btn == null) continue;
+            if (btn == null || !btn.activeSelf) continue;
             var rt = (RectTransform)btn.transform;
             Corner(rt, new Vector2(corner.x, y));
             y += rt.sizeDelta.y + 6f;
@@ -610,9 +738,14 @@ public class CrewChiefController : MonoBehaviour
 
     void ShowDutyButtons(bool on)
     {
-        if (_timingBtn != null) _timingBtn.SetActive(on);
-        if (_nextCarBtn != null) _nextCarBtn.SetActive(on);
-        if (_prevCarBtn != null) _prevCarBtn.SetActive(on);
+        bool chief = on && !_fuelMan, fuel = on && _fuelMan;
+        if (_timingBtn != null) _timingBtn.SetActive(chief);
+        if (_nextCarBtn != null) _nextCarBtn.SetActive(chief);
+        if (_prevCarBtn != null) _prevCarBtn.SetActive(chief);
+        if (_fuelManBtn != null) _fuelManBtn.SetActive(chief);
+        if (_callInBtn != null) _callInBtn.SetActive(fuel);
+        if (_chiefBtn != null) _chiefBtn.SetActive(fuel);
+        PlaceTimingStack(_stackCorner);
     }
 
     // On a phone the on-screen pedals sit in this corner while the player drives; the headset (and TIMING

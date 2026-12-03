@@ -96,6 +96,8 @@ public class PitCrewMember : MonoBehaviour
     public Vector3 WorkStation => _workLocal;
     // Out on a repair (PitCrewBox.BeginRepair) rather than a stop.
     public bool IsRepairing => _repairing;
+    // Where (box-local) he waits on the wall between stops.
+    public Vector3 StandbyLocal => _standbyLocal;
 
     public void Init(Vector3 standbyLocal, Vector3 workLocal, NPCLayeredAppearance appearance, SpriteRenderer itemRenderer, bool keepsGear)
     {
@@ -373,6 +375,7 @@ public class PitCrewBox : MonoBehaviour
     readonly Vector3[] _rightStations = new Vector3[WheelMen];
     readonly Vector3[] _leftStations = new Vector3[WheelMen];
     bool _repairing;         // the crew are out round a parked car straightening it (PitCrewRepair)
+    Vector3 _fuellerLocal;   // this stop's fuel station (box-local): the car's left rear
 
     public bool IsServicing => _servicingCar != null;
     public bool IsSignDown => _signMan != null && _signMan.IsDown;
@@ -384,6 +387,37 @@ public class PitCrewBox : MonoBehaviour
     public bool TyresDone => _servicing && (!rightSideFirst || _onLeftSide) && AllWheelsFitted;
     // The crew are out round a parked car working on its bodywork.
     public bool IsRepairing => _repairing;
+
+    // ---- The player as the fueller (PitFuelMan) ----
+    // The player has taken this box's fuel can: the crew's own fueller stands aside (hidden) for as long as they
+    // have it, and is back on the wall - or straight out to the car, if a stop is on - the moment they give it
+    // back. He is still handed his station on every stop, so he knows where to go if that happens mid-stop.
+    public bool PlayerFuels { get; private set; }
+
+    public void SetPlayerFueller(bool on)
+    {
+        PlayerFuels = on;
+        var m = Fueller;
+        if (m != null && m.gameObject.activeSelf == on) m.gameObject.SetActive(!on);
+    }
+
+    // The crew's own fueller (member 4), or null on a box built without one.
+    public PitCrewMember Fueller => _members.Count > WheelMen ? _members[WheelMen] : null;
+
+    // Where the fueller waits on the wall (world), for the player to start from. The box's centre without one.
+    public Vector3 FuellerStandby
+    {
+        get
+        {
+            var m = Fueller;
+            return m != null ? transform.TransformPoint(m.StandbyLocal) : transform.position;
+        }
+    }
+
+    // A stop is on: the fuel station at the serviced car's left rear (world), behind the rear wheel by
+    // fuellerBehind - where the filler is, and where the fueller works the whole stop.
+    public bool HasFuelStation => _servicing;
+    public Vector3 FuelStation => transform.TransformPoint(_fuellerLocal);
 
     public void Configure(int boxIndex)
     {
@@ -565,6 +599,7 @@ public class PitCrewBox : MonoBehaviour
 
         // The filler is on the left rear, so that is where the fueller works for the whole stop.
         Vector3 fuellerStation = ToBoxLocal(origin - f - fwd * fuellerBehind - r);
+        _fuellerLocal = fuellerStation;
 
         for (int i = 0; i < _members.Count; i++)
         {
@@ -602,7 +637,7 @@ public class PitCrewBox : MonoBehaviour
     // the whole crew round with him: wheel men starting on the left, the fueller at the right front. The
     // heading is read back the same way the car's own controller writes it. A bare transform with neither
     // controller on it (a test rig) is taken as nose along +X.
-    static void CarAxes(Transform car, out Vector3 forward, out Vector3 right)
+    public static void CarAxes(Transform car, out Vector3 forward, out Vector3 right)
     {
         bool facesUp = false;
         float offset = 0f;

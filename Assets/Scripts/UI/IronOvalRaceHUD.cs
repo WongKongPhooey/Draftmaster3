@@ -128,6 +128,9 @@ public class IronOvalRaceHUD : MonoBehaviour
         // the rest of the Auto run. Off the registry rather than a scene search — on foot this rebind never latches,
         // so it would otherwise scan the whole paddock four times a second for the entire walk.
         if (_pvc == null || !_pvc.isActiveAndEnabled) _pvc = PlayerVehicleController.Local;
+        // The player has the fuel can (PitFuelMan): out of the seat, so Local has no car for them, but the plate is how
+        // they watch the tank fill while the can is in - it stays on their car.
+        if (_pvc == null && PitFuelMan.Current != null) _pvc = PitFuelMan.Current.CarController;
 
         _player = _pvc != null ? _pvc.transform : null;
         _spline = _pvc != null ? _pvc.GetComponent<SplineDriver>() : null;

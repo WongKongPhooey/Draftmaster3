@@ -70,8 +70,10 @@ public class CrewChiefPresence : MonoBehaviour
     }
 
     // The player has put the chief's headset on (CrewChiefController) and is stood at the pit box as him, so
-    // the pit-box body steps out of the way rather than leave two of him side by side. Never mid-sentence.
-    bool PlayerStandsIn() => CrewChiefController.IsCrewChief && !(_pitBox != null && _pitBox.IsTalking);
+    // the pit-box body steps out of the way rather than leave two of him side by side. Never mid-sentence. Not
+    // while the player has taken the fuel can instead (CrewChiefController.IsFuelMan): the chief is still the chief.
+    bool PlayerStandsIn() => CrewChiefController.IsCrewChief && !CrewChiefController.IsFuelMan &&
+                             !(_pitBox != null && _pitBox.IsTalking);
 
     static void SetActive(GameObject go, bool on)
     {
