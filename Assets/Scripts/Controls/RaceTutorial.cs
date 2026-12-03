@@ -57,6 +57,7 @@ namespace Draftmaster.Controls
         public string onlyFor;           // left out unless this choice was picked; null = everyone gets it
         public bool doneIfAuto;          // also done once the AI has the car: on Lanes it takes over out of the box,
                                          // and a pedal lesson must not wait for a player who no longer has pedals
+        public bool afterTurnTwo;        // not shown until the race is green and the car has got to turn 2
     }
 
     // One frame of what the car and the player are doing.
@@ -74,6 +75,7 @@ namespace Draftmaster.Controls
         public bool picked;         // Choose: an answer was picked this frame...
         public int chosen;          // ...and this is its index
         public bool touch;          // playing on a touch screen
+        public bool inTurnTwo;      // the player's car is in turn 2 (TurnTwoWindow); the director reads it from the green
     }
 
     public sealed class RaceTutorialSequence
@@ -103,8 +105,13 @@ namespace Draftmaster.Controls
         public bool Finished => Index >= _steps.Count;
         // The id of the answer picked at the last question, or null before one is answered.
         public string Choice { get; private set; }
-        // The step on screen; null between steps and once finished.
-        public TutorialStep Current => Finished || _gap > 0f ? null : _steps[Index];
+        // The race has gone green and the car has since got to turn 2. Latched, whatever step is up at the time, so a
+        // step waiting on it still comes up if the step before it ran on past the corner.
+        public bool ReachedTurnTwo { get; private set; }
+        // The step on screen; null between steps, while the next one waits for turn 2, and once finished.
+        public TutorialStep Current => Finished || _gap > 0f || Waiting(_steps[Index]) ? null : _steps[Index];
+
+        bool Waiting(TutorialStep step) => step.afterTurnTwo && !ReachedTurnTwo;
         // How far through the held control the player is, 0..1 — for a fill bar if the prompt wants one.
         public float HeldFraction
         {
@@ -119,6 +126,7 @@ namespace Draftmaster.Controls
         public bool Tick(RaceTutorialInput input)
         {
             if (Finished) return false;
+            if (input.green && input.inTurnTwo) ReachedTurnTwo = true;
 
             // The frame the gap runs out puts the next prompt up; it does not count towards it.
             if (_gap > 0f)
@@ -130,6 +138,7 @@ namespace Draftmaster.Controls
 
             var step = _steps[Index];
             if (input.touch && step.skipOnTouch) { Next(withGap: false); return false; }
+            if (Waiting(step)) return false;   // off screen until the car gets there; nothing done meanwhile counts
 
             _onStep += input.dt;
             if (!Done(step, input)) return false;
@@ -199,6 +208,11 @@ namespace Draftmaster.Controls
 
         static string Pad(PadButton b) => PadGlyphs.Name(b, PadFamily.Xbox);
 
+        // The keyboard is taught on the arrow keys (WASD drives too). Spelled out: the keycap font has no arrows.
+        public const string ArrowUp = "UP";
+        public const string ArrowDown = "DOWN";
+        public const string ArrowsLeftRight = "LEFT / RIGHT";
+
         // The single race at Daytona in the #89, in the order things happen: the crew chief says hello and asks
         // how the player wants to drive while they sit in the car in the box (no setup sheet in the tutorial),
         // then pull out of the box on the pit limiter, drive the formation lap behind the pace car, and race —
@@ -235,7 +249,7 @@ namespace Draftmaster.Controls
             // (DriveModeController puts it there before the green), so there is nothing to pull away with.
             new TutorialStep
             {
-                id = "throttle", onlyFor = Manual, keyLabel = "W", padLabel = Pad(PadBindings.Throttle),
+                id = "throttle", onlyFor = Manual, keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
                 text = "Hold the throttle to pull out of your pit box",
                 touchText = "Hold the right pedal to pull out of your pit box",
                 check = TutorialCheck.HoldThrottle, amount = 1.5f, doneIfAuto = true,
@@ -244,7 +258,7 @@ namespace Draftmaster.Controls
             // Manual: steering, and the limiter down pit road.
             new TutorialStep
             {
-                id = "steer", onlyFor = Manual, keyLabel = "A / D", padLabel = "LEFT STICK",
+                id = "steer", onlyFor = Manual, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
                 text = "Steer down pit road", touchText = "Steer with the left side of the screen",
                 check = TutorialCheck.Steer, amount = 1f,
             },
@@ -258,7 +272,7 @@ namespace Draftmaster.Controls
             // Manual: the brake, before the pace lap bunches up.
             new TutorialStep
             {
-                id = "brake", onlyFor = Manual, keyLabel = "S", padLabel = Pad(PadBindings.Brake),
+                id = "brake", onlyFor = Manual, keyLabel = ArrowDown, padLabel = Pad(PadBindings.Brake),
                 text = "Brake to keep your place behind the car in front",
                 touchText = "Hold the left pedal to brake",
                 check = TutorialCheck.Brake, amount = 0.5f,
@@ -271,12 +285,6 @@ namespace Draftmaster.Controls
                 text = "The car drives itself out of the box - you don't need the pedals",
                 check = TutorialCheck.AutoOn,
             },
-            new TutorialStep
-            {
-                id = "lanepick", onlyFor = Lanes, keyLabel = "A / D", padLabel = "LEFT STICK",
-                text = "Steer left or right to pick your lane", touchText = "Tap left or right to pick your lane",
-                check = TutorialCheck.LanePick, amount = 0.15f,
-            },
 
             new TutorialStep
             {
@@ -286,7 +294,7 @@ namespace Draftmaster.Controls
 
             new TutorialStep
             {
-                id = "green", onlyFor = Manual, keyLabel = "W", padLabel = Pad(PadBindings.Throttle),
+                id = "green", onlyFor = Manual, keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
                 text = "Green flag! Flat out", touchText = "Green flag! Hold the right pedal flat out",
                 check = TutorialCheck.Seconds, amount = 5f,
             },
@@ -295,6 +303,14 @@ namespace Draftmaster.Controls
                 id = "greenlanes", onlyFor = Lanes,
                 text = "Green flag! The car goes flat out for you - you just pick the lanes",
                 check = TutorialCheck.Seconds, amount = 5f,
+            },
+            // The lane pick waits for the race: on the pace lap there is nothing to pick a lane for, and the
+            // first time it matters is down the back straight, so it comes up as the car gets to turn 2.
+            new TutorialStep
+            {
+                id = "lanepick", onlyFor = Lanes, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
+                text = "Steer left or right to pick your lane", touchText = "Tap left or right to pick your lane",
+                check = TutorialCheck.LanePick, amount = 0.15f, afterTurnTwo = true,
             },
             new TutorialStep
             {
@@ -358,5 +374,115 @@ namespace Draftmaster.Controls
                 check = TutorialCheck.Seconds, amount = 5f,
             },
         };
+    }
+
+    // Where turn 2 is, read off a track's segment labels: "Turn 2" names it outright, and a combined corner such
+    // as Daytona's "Turns 1-2" is shared out between its turns by how far each turns the car (turn 2 = the second
+    // half of the heading change). The part number after the dot in a label ("Turns 1-2 · 3/11") is ignored.
+    // Distances are along the spline from the first segment, the frame TrackBuilder.NearestCenterlineDistance uses.
+    public struct TurnTwoWindow
+    {
+        public float start;     // where turn 2 begins
+        public float length;    // how far it runs
+        public float lap;       // the lap length, for a window that wraps past the end of the segment list
+
+        public bool Contains(float distance)
+        {
+            if (lap <= 0f || length <= 0f) return false;
+            float d = (distance - start) % lap;
+            if (d < 0f) d += lap;
+            return d < length;
+        }
+
+        // False when no segment names turn 2.
+        public static bool Find(IList<string> labels, IList<float> lengths, IList<float> angles, out TurnTwoWindow window)
+        {
+            window = default;
+            int n = labels == null || lengths == null || angles == null
+                ? 0 : System.Math.Min(labels.Count, System.Math.Min(lengths.Count, angles.Count));
+            if (n == 0) return false;
+
+            var starts = new float[n];
+            float lap = 0f;
+            for (int i = 0; i < n; i++) { starts[i] = lap; lap += System.Math.Max(0f, lengths[i]); }
+
+            // The first segment of the corner holding turn 2 (the one whose predecessor is a different corner).
+            int first = -1, from = 0, to = 0;
+            string name = null;
+            for (int i = 0; i < n && first < 0; i++)
+            {
+                string b = BaseName(labels[i]);
+                if (!TurnRange(b, out from, out to) || from > 2 || to < 2) continue;
+                if (BaseName(labels[(i - 1 + n) % n]) == b && CountRun(labels, (i + 1) % n, b, n) < n) continue;
+                first = i; name = b;
+            }
+            if (first < 0) return false;
+
+            int count = CountRun(labels, first, name, n);
+            float totalAngle = 0f, totalLength = 0f;
+            for (int k = 0; k < count; k++)
+            {
+                int i = (first + k) % n;
+                totalAngle += System.Math.Abs(angles[i]);
+                totalLength += System.Math.Max(0f, lengths[i]);
+            }
+            if (totalLength <= 0f) return false;
+
+            // Turn 2's share of the corner, by heading change (by length on a corner that does not turn).
+            int turns = to - from + 1;
+            float lo = (2 - from) / (float)turns, hi = (3 - from) / (float)turns;
+            bool byAngle = totalAngle > 1e-3f;
+            float a = Along(lengths, angles, first, count, n, lo * (byAngle ? totalAngle : totalLength), byAngle);
+            float z = Along(lengths, angles, first, count, n, hi * (byAngle ? totalAngle : totalLength), byAngle);
+
+            window = new TurnTwoWindow { start = (starts[first] + a) % lap, length = z - a, lap = lap };
+            return window.length > 0f;
+        }
+
+        // Metres into the corner at which `target` degrees (or metres) of it have gone by.
+        static float Along(IList<float> lengths, IList<float> angles, int first, int count, int n, float target, bool byAngle)
+        {
+            float dist = 0f, acc = 0f;
+            for (int k = 0; k < count; k++)
+            {
+                int i = (first + k) % n;
+                float len = System.Math.Max(0f, lengths[i]);
+                float part = byAngle ? System.Math.Abs(angles[i]) : len;
+                if (part > 0f && acc + part >= target) return dist + len * ((target - acc) / part);
+                acc += part;
+                dist += len;
+            }
+            return dist;
+        }
+
+        static int CountRun(IList<string> labels, int first, string name, int n)
+        {
+            int count = 0;
+            while (count < n && BaseName(labels[(first + count) % n]) == name) count++;
+            return count;
+        }
+
+        static string BaseName(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return "";
+            // Up to the first character a turn name does not use: the dot (or slash) before the part number.
+            int cut = 0;
+            while (cut < label.Length && (char.IsLetterOrDigit(label[cut]) || label[cut] == ' ' || label[cut] == '-')) cut++;
+            return label.Substring(0, cut).Trim();
+        }
+
+        // "Turn 2" -> 2..2; "Turns 1-2" -> 1..2. Anything else is not a numbered turn.
+        static bool TurnRange(string name, out int from, out int to)
+        {
+            from = to = 0;
+            string rest;
+            if (name.StartsWith("Turns ", System.StringComparison.Ordinal)) rest = name.Substring(6);
+            else if (name.StartsWith("Turn ", System.StringComparison.Ordinal)) rest = name.Substring(5);
+            else return false;
+            int dash = rest.IndexOf('-');
+            if (dash < 0) { if (!int.TryParse(rest.Trim(), out from)) return false; to = from; return true; }
+            return int.TryParse(rest.Substring(0, dash).Trim(), out from)
+                && int.TryParse(rest.Substring(dash + 1).Trim(), out to) && to >= from;
+        }
     }
 }

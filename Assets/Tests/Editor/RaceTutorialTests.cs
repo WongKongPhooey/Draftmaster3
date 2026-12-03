@@ -208,6 +208,7 @@ public class RaceTutorialTests
             var step = seq.Current;
             var input = Driving();
             input.green = true;
+            input.inTurnTwo = true;
             if (step != null)
             {
                 if (!step.holdsStart) auto = true;   // the lanes have it
@@ -242,6 +243,109 @@ public class RaceTutorialTests
         Assert.IsTrue(seq.Finished);
     }
 
+    // The lane pick is not taught on the pace lap: it stays off screen, and a push of the stick does not count,
+    // until the race is green and the car has got to turn 2.
+    [Test]
+    public void TheLanePickWaitsForTheGreenAndTurnTwo()
+    {
+        var steps = RaceTutorialScript.Default();
+        var pick = steps.Find(s => s.id == "lanepick");
+        Assert.IsNotNull(pick);
+        Assert.IsTrue(pick.afterTurnTwo, "The lane pick is not held back for turn 2.");
+        Assert.Greater(steps.FindIndex(s => s.id == "lanepick"), steps.FindIndex(s => s.id == "formation"),
+                       "The lane pick comes up before the race has started.");
+
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "pick", check = TutorialCheck.LanePick, amount = 0.1f, afterTurnTwo = true },
+        });
+        var push = new RaceTutorialInput { dt = Dt, auto = true, steerRaw = 1f };
+
+        var paceLapTurnTwo = push; paceLapTurnTwo.inTurnTwo = true;      // turn 2 under yellow: not yet
+        for (int i = 0; i < 20; i++) seq.Tick(paceLapTurnTwo);
+        Assert.IsNull(seq.Current, "The lane pick came up on the pace lap.");
+        Assert.AreEqual(0, seq.Index, "A push before the green counted.");
+
+        var greenTurnOne = push; greenTurnOne.green = true;             // green, but still short of turn 2
+        for (int i = 0; i < 20; i++) seq.Tick(greenTurnOne);
+        Assert.IsNull(seq.Current, "The lane pick came up before turn 2.");
+        Assert.AreEqual(0, seq.Index);
+
+        var turnTwo = new RaceTutorialInput { dt = Dt, auto = true, green = true, inTurnTwo = true };
+        seq.Tick(turnTwo);
+        Assert.AreEqual("pick", seq.Current?.id, "The lane pick did not come up in turn 2.");
+
+        // Past turn 2 now: it stays up until it is done.
+        var later = push; later.green = true;
+        seq.Tick(later);
+        Assert.IsTrue(seq.Finished);
+    }
+
+    // Passing turn 2 while the step before is still up still counts: the lane pick follows it straight on.
+    [Test]
+    public void TurnTwoReachedDuringAnEarlierStepIsRemembered()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "first", check = TutorialCheck.Seconds, amount = 1f },
+            new TutorialStep { id = "pick", check = TutorialCheck.LanePick, amount = 0.1f, afterTurnTwo = true },
+        });
+        seq.Tick(new RaceTutorialInput { dt = Dt, green = true, inTurnTwo = true });
+        var away = new RaceTutorialInput { dt = Dt, green = true };
+        for (int i = 0; i < 30 && seq.Current?.id != "pick"; i++) seq.Tick(away);
+        Assert.AreEqual("pick", seq.Current?.id);
+    }
+
+    // PC keyboard prompts teach the arrow keys, not WASD.
+    [Test]
+    public void KeyboardPromptsShowTheArrowKeys()
+    {
+        var wasd = new HashSet<string> { "W", "A", "S", "D", "A / D", "W / S" };
+        foreach (var s in RaceTutorialScript.Default())
+            Assert.IsFalse(s.keyLabel != null && wasd.Contains(s.keyLabel), $"Step '{s.id}' still shows '{s.keyLabel}'.");
+        var steps = RaceTutorialScript.Default();
+        Assert.AreEqual(RaceTutorialScript.ArrowUp, steps.Find(s => s.id == "throttle").keyLabel);
+        Assert.AreEqual(RaceTutorialScript.ArrowsLeftRight, steps.Find(s => s.id == "steer").keyLabel);
+        Assert.AreEqual(RaceTutorialScript.ArrowDown, steps.Find(s => s.id == "brake").keyLabel);
+        Assert.AreEqual(RaceTutorialScript.ArrowsLeftRight, steps.Find(s => s.id == "lanepick").keyLabel);
+    }
+
+    // Daytona's turns 1 and 2 are one run of segments called "Turns 1-2 · n/11"; turn 2 is its second half by heading.
+    [Test]
+    public void TurnTwoIsTheSecondHalfOfACombinedCorner()
+    {
+        var labels = new[] { "Front Stretch", "Turns 1-2 · 1/3", "Turns 1-2 · 2/3", "Turns 1-2 · 3/3", "Back Stretch", "Turns 3-4" };
+        var lengths = new[] { 500f, 100f, 200f, 100f, 500f, 400f };
+        var angles = new[] { 0f, 45f, 90f, 45f, 0f, 180f };
+        Assert.IsTrue(TurnTwoWindow.Find(labels, lengths, angles, out var w));
+        Assert.AreEqual(700f, w.start, 0.01f, "Turn 2 should start halfway round the corner (90 of 180 degrees).");
+        Assert.AreEqual(200f, w.length, 0.01f);
+        Assert.IsFalse(w.Contains(650f), "Turn 1 counted as turn 2.");
+        Assert.IsTrue(w.Contains(750f));
+        Assert.IsFalse(w.Contains(950f), "The back straight counted as turn 2.");
+        Assert.IsTrue(w.Contains(750f + w.lap), "A distance past one lap did not wrap.");
+    }
+
+    [Test]
+    public void TurnTwoByNameAndWrappingTheLapStart()
+    {
+        var named = new[] { "Straight", "Turn 1", "Turn 2", "Straight" };
+        var lengths = new[] { 100f, 50f, 60f, 100f };
+        var angles = new[] { 0f, 90f, 90f, 0f };
+        Assert.IsTrue(TurnTwoWindow.Find(named, lengths, angles, out var w));
+        Assert.AreEqual(150f, w.start, 0.01f);
+        Assert.AreEqual(60f, w.length, 0.01f);
+
+        // The corner runs over the end of the segment list and back to the start.
+        var wrapped = new[] { "Turns 1-2 / 2", "Straight", "Turns 3-4", "Turns 1-2 / 1" };
+        Assert.IsTrue(TurnTwoWindow.Find(wrapped, new[] { 100f, 300f, 200f, 100f }, new[] { 90f, 0f, 180f, 90f }, out var v));
+        Assert.AreEqual(0f, v.start, 0.01f, "Turn 2 should begin where the list wraps round.");
+        Assert.AreEqual(100f, v.length, 0.01f);
+
+        Assert.IsFalse(TurnTwoWindow.Find(new[] { "Straight", "Turns 3-4" }, new[] { 1f, 1f }, new[] { 0f, 180f }, out _),
+                       "Found a turn 2 on a track that has none.");
+    }
+
     // The shipped script, walked by a player who does what it asks, answering the question with `answer`.
     // Returns the ids of the steps that came up, in order.
     static List<string> Walk(int answer, out RaceTutorialSequence seq)
@@ -265,6 +369,7 @@ public class RaceTutorialTests
             var step = seq.Current;
             var input = Driving();
             input.green = true;
+            input.inTurnTwo = true;
             if (step != null)
             {
                 if (walked.Count == 0 || walked[walked.Count - 1] != step.id) walked.Add(step.id);

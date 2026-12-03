@@ -26,6 +26,9 @@ public class RaceTutorialDirector : MonoBehaviour
     int _clicked = -1;     // an answer card clicked or tapped in OnGUI; read by the next Update
     TutorialStep _selectedFor;
     float _lastStickX;
+    TrackBuilder _turnTwoTrack;     // the road _turnTwo was read off
+    TurnTwoWindow _turnTwo;
+    bool _hasTurnTwo;
 
     public static RaceTutorialDirector Current { get; private set; }
     public RaceTutorialSequence Sequence => _sequence;
@@ -192,7 +195,28 @@ public class RaceTutorialDirector : MonoBehaviour
                      && (_clicked >= 0 || Confirmed()),
             chosen = _clicked >= 0 ? _clicked : _selected,
             touch = InputGlyphs.UsingTouch,
+            inTurnTwo = RaceStart.IsGreen && !_sequence.ReachedTurnTwo && InTurnTwo(mine),
         };
+    }
+
+    // Whether the player's own car (driving it or on Auto) is in turn 2. Only asked from the green until the
+    // sequence has seen it once. A track with no turn named 2 counts as there, so a step waiting on it still
+    // comes up after the green rather than never.
+    bool InTurnTwo(PlayerVehicleController car)
+    {
+        var road = TrackPackage.ActiveTrack;
+        if (car == null || road == null || road.track == null || road.track.segments == null) return false;
+        if (road != _turnTwoTrack)
+        {
+            _turnTwoTrack = road;
+            var segs = road.track.segments;
+            var labels = new string[segs.Length];
+            var lengths = new float[segs.Length];
+            var angles = new float[segs.Length];
+            for (int i = 0; i < segs.Length; i++) { labels[i] = segs[i].label; lengths[i] = segs[i].length; angles[i] = segs[i].angle; }
+            _hasTurnTwo = TurnTwoWindow.Find(labels, lengths, angles, out _turnTwo);
+        }
+        return !_hasTurnTwo || _turnTwo.Contains(road.NearestCenterlineDistance(car.transform.position));
     }
 
     // The steering as the player is pushing it, whoever has the car: on Lanes the AI drives and the push picks the lane.
