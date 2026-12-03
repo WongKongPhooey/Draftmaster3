@@ -48,10 +48,10 @@ public class DriveModeController : MonoBehaviour
     public bool suppressBroadcastCamera = false;
 
     [Header("HUD (PC)")]
-    [Tooltip("Gap from the bottom-right corner to the AUTO button, in 640x360 UI pixels. The default stands it " +
-             "on top of the crew chief's headset (CrewChiefController.buttonCorner + buttonSize + 6), where the " +
-             "chief's TIMING stack goes — that only shows while the player is on foot, and this only in the car.")]
-    public Vector2 buttonCorner = new Vector2(92f, 50f);
+    [Tooltip("Gap from the bottom-left corner of the screen to the AUTO button, in 640x360 UI pixels (the PIT " +
+             "button stands to its right, the lane pick centred above it). 12 px in, as the on-foot objective " +
+             "widget sits in the same corner - that only shows on foot, and this only in the car.")]
+    public Vector2 buttonMarginLeft = new Vector2(12f, 12f);
 
     [Header("Lane controls (Draftmaster 2)")]
     [Tooltip("With the lane controls on, the player's car goes onto Auto once it is rolling at this speed (mph) off " +
@@ -411,14 +411,14 @@ public class DriveModeController : MonoBehaviour
             es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
         }
 
-        // The root is the border's outer edge, so buttonCorner keeps meaning the button's bottom-right corner.
+        // The root is the border's outer edge, so buttonMarginLeft is the gap to the button's bottom-left corner.
         float b = ButtonBorder;
         var rootGo = new GameObject("AutoButton", typeof(RectTransform));
         rootGo.transform.SetParent(canvas.transform, false);
         var root = (RectTransform)rootGo.transform;
-        root.anchorMin = root.anchorMax = root.pivot = new Vector2(1f, 0f);
+        root.anchorMin = root.anchorMax = root.pivot = Vector2.zero;
         root.sizeDelta = ButtonSize + new Vector2(b * 2f, b * 2f);
-        root.anchoredPosition = new Vector2(-(buttonCorner.x + IronOvalRaceHUD.DialCornerClearance), buttonCorner.y);
+        root.anchoredPosition = buttonMarginLeft;
 
         // The border as four strips: the plate is see-through, so a solid green fill under it would tint it.
         Strip(root, "BorderTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -b), Vector2.zero);
@@ -467,14 +467,15 @@ public class DriveModeController : MonoBehaviour
         crt.offsetMin = new Vector2(0f, 0f);
         crt.offsetMax = new Vector2(0f, 0f);
 
-        // Over the button while Auto is off but the AI still has the car: what takes it back.
+        // Centred over the button while Auto is off but the AI still has the car: what takes it back (or, with the
+        // lane controls on, the lane pick).
         var hint = IronOvalUI.Label(root, "HandBackHint", "TAP GAS OR BRAKE", IronOvalUI.Role.HeaderSmall, DriveScoutStyle.Text);
-        hint.alignment = TextAlignmentOptions.BottomRight;
+        hint.alignment = TextAlignmentOptions.Bottom;
         hint.textWrappingMode = TextWrappingModes.NoWrap;
         hint.raycastTarget = false;
         var hrt = hint.rectTransform;
-        hrt.anchorMin = hrt.anchorMax = new Vector2(1f, 1f);
-        hrt.pivot = new Vector2(1f, 0f);
+        hrt.anchorMin = hrt.anchorMax = new Vector2(0.5f, 1f);
+        hrt.pivot = new Vector2(0.5f, 0f);
         hrt.anchoredPosition = new Vector2(0f, 3f);
         hrt.sizeDelta = new Vector2(160f, 10f);
         _hint = hint.gameObject;
@@ -490,7 +491,7 @@ public class DriveModeController : MonoBehaviour
 
     // ---- PIT button ----
     // Up whenever a race is being run and the player is in the seat - driving or on Auto - off pit road: on a phone in
-    // the touch controls' top row, where LIMIT shows on pit road (TouchDriveControls), and on PC left of AUTO in the
+    // the touch controls' top row, where LIMIT shows on pit road (TouchDriveControls), and on PC right of AUTO in the
     // same style - amber border. Tapping it books the stop (PitStopController.RequestStop), taken at the next pit entry
     // pit road allows, and it reads IN until the car turns in at the pit entry; tapped again before then - booked, or
     // already on the run in - the stop is called off and the car races on (PitStopController.CancelStop). From the wheel, the stop is Auto's to make: the car goes on Auto to be brought in, and once it is back
@@ -508,9 +509,9 @@ public class DriveModeController : MonoBehaviour
         var rootGo = new GameObject("PitButton", typeof(RectTransform));
         rootGo.transform.SetParent(canvas, false);
         var root = (RectTransform)rootGo.transform;
-        root.anchorMin = root.anchorMax = root.pivot = new Vector2(1f, 0f);
+        root.anchorMin = root.anchorMax = root.pivot = Vector2.zero;
         root.sizeDelta = PitButtonSize + new Vector2(b * 2f, b * 2f);
-        root.anchoredPosition = new Vector2(-(buttonCorner.x + IronOvalRaceHUD.DialCornerClearance) - autoRoot.sizeDelta.x - 6f, buttonCorner.y);
+        root.anchoredPosition = new Vector2(buttonMarginLeft.x + autoRoot.sizeDelta.x + 6f, buttonMarginLeft.y);
 
         foreach (var strip in new[] {
                      (n: "BorderTop", a: new Vector2(0f, 1f), c: new Vector2(1f, 1f), lo: new Vector2(0f, -b), hi: Vector2.zero),
