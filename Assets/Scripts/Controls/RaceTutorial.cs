@@ -58,6 +58,7 @@ namespace Draftmaster.Controls
         public bool doneIfAuto;          // also done once the AI has the car: on Lanes it takes over out of the box,
                                          // and a pedal lesson must not wait for a player who no longer has pedals
         public bool afterTurnTwo;        // not shown until the race is green and the car has got to turn 2
+        public float timeout;            // > 0: moves on after this many seconds whether or not it was done
     }
 
     // One frame of what the car and the player are doing.
@@ -94,6 +95,11 @@ namespace Draftmaster.Controls
         float _onStep;      // seconds the current step has been up
         float _gap;         // seconds left of the pause before the next step
 
+        // Steps put in by something that happened in the race (the tutorial's wreck), shown in turn ahead of the
+        // script, which waits where it was - its timers paused - until they are done.
+        readonly List<TutorialStep> _interjections = new();
+        float _iHeld, _iOn;
+
         public RaceTutorialSequence(List<TutorialStep> steps)
         {
             _steps = steps ?? new List<TutorialStep>();
@@ -102,14 +108,31 @@ namespace Draftmaster.Controls
 
         public IReadOnlyList<TutorialStep> Steps => _steps;
         public int Index { get; private set; }
-        public bool Finished => Index >= _steps.Count;
+        public bool Finished => Index >= _steps.Count && _interjections.Count == 0;
         // The id of the answer picked at the last question, or null before one is answered.
         public string Choice { get; private set; }
         // The race has gone green and the car has since got to turn 2. Latched, whatever step is up at the time, so a
         // step waiting on it still comes up if the step before it ran on past the corner.
         public bool ReachedTurnTwo { get; private set; }
         // The step on screen; null between steps, while the next one waits for turn 2, and once finished.
-        public TutorialStep Current => Finished || _gap > 0f || Waiting(_steps[Index]) ? null : _steps[Index];
+        public TutorialStep Current =>
+            _gap > 0f ? null
+            : _interjections.Count > 0 ? _interjections[0]
+            : Index >= _steps.Count || Waiting(_steps[Index]) ? null : _steps[Index];
+
+        // Put steps up now, ahead of the script, for something that has just happened in the race. Each is left out
+        // unless it is for the answer picked (onlyFor), as in the script. False when none of them applies, or when
+        // an earlier interjection is still up (one event at a time).
+        public bool Interject(params TutorialStep[] steps)
+        {
+            if (steps == null || _interjections.Count > 0) return false;
+            foreach (var s in steps)
+                if (s != null && (s.onlyFor == null || s.onlyFor == Choice)) _interjections.Add(s);
+            if (_interjections.Count == 0) return false;
+            _iHeld = _iOn = 0f;
+            _gap = 0f;   // straight up: the race does not wait for the beat between prompts
+            return true;
+        }
 
         bool Waiting(TutorialStep step) => step.afterTurnTwo && !ReachedTurnTwo;
         // How far through the held control the player is, 0..1 — for a fill bar if the prompt wants one.
@@ -117,7 +140,7 @@ namespace Draftmaster.Controls
         {
             get
             {
-                var s = Finished ? null : _steps[Index];
+                var s = Index >= _steps.Count ? null : _steps[Index];
                 return s == null || s.amount <= 0f ? 0f : System.Math.Min(1f, _held / s.amount);
             }
         }
@@ -132,16 +155,37 @@ namespace Draftmaster.Controls
             if (_gap > 0f)
             {
                 _gap -= input.dt;
-                if (_gap <= 0f) _gap = 0f;
+                if (_gap > 0f) return false;
+                _gap = 0f;
+                // An interjection already done as it comes up (the wreck's hand-back line, for a car that never
+                // left Auto) is dropped here, not put up for a frame.
+                var still = input; still.dt = 0f;
+                while (_interjections.Count > 0 && Done(_interjections[0], still, ref _iHeld, 0f))
+                {
+                    _interjections.RemoveAt(0);
+                    _iHeld = 0f;
+                }
                 return false;
             }
+
+            if (_interjections.Count > 0)
+            {
+                var put = _interjections[0];
+                _iOn += input.dt;
+                if (!Done(put, input, ref _iHeld, _iOn)) return false;
+                _interjections.RemoveAt(0);
+                _iHeld = _iOn = 0f;
+                _gap = Finished ? 0f : Gap;
+                return true;
+            }
+            if (Index >= _steps.Count) return false;
 
             var step = _steps[Index];
             if (input.touch && step.skipOnTouch) { Next(withGap: false); return false; }
             if (Waiting(step)) return false;   // off screen until the car gets there; nothing done meanwhile counts
 
             _onStep += input.dt;
-            if (!Done(step, input)) return false;
+            if (!Done(step, input, ref _held, _onStep)) return false;
 
             Next(withGap: true);
             return true;
@@ -153,33 +197,34 @@ namespace Draftmaster.Controls
             _held = 0f;
             _onStep = 0f;
             SkipOtherBranches();
-            _gap = withGap && !Finished ? Gap : 0f;
+            _gap = withGap && Index < _steps.Count ? Gap : 0f;
         }
 
         // Steps for an answer that was not picked never come up — not even for a frame.
         void SkipOtherBranches()
         {
-            while (!Finished && _steps[Index].onlyFor != null && _steps[Index].onlyFor != Choice) Index++;
+            while (Index < _steps.Count && _steps[Index].onlyFor != null && _steps[Index].onlyFor != Choice) Index++;
         }
 
-        bool Done(TutorialStep step, RaceTutorialInput input)
+        bool Done(TutorialStep step, RaceTutorialInput input, ref float held, float onStep)
         {
             if (step.doneIfAuto && input.auto) return true;
+            if (step.timeout > 0f && onStep >= step.timeout) return true;
             switch (step.check)
             {
-                case TutorialCheck.HoldThrottle: return Hold(input.driving && input.throttle >= PedalOn, input.dt, step.amount);
-                case TutorialCheck.Brake:        return Hold(input.driving && input.brake >= PedalOn, input.dt, step.amount);
-                case TutorialCheck.Steer:        return Hold(input.driving && System.Math.Abs(input.steer) >= SteerOn, input.dt, step.amount);
-                case TutorialCheck.LeavePitRoad: return !input.onPitRoad && _onStep >= step.amount;
+                case TutorialCheck.HoldThrottle: return Hold(ref held, input.driving && input.throttle >= PedalOn, input.dt, step.amount);
+                case TutorialCheck.Brake:        return Hold(ref held, input.driving && input.brake >= PedalOn, input.dt, step.amount);
+                case TutorialCheck.Steer:        return Hold(ref held, input.driving && System.Math.Abs(input.steer) >= SteerOn, input.dt, step.amount);
+                case TutorialCheck.LeavePitRoad: return !input.onPitRoad && onStep >= step.amount;
                 case TutorialCheck.Green:        return input.green;
-                case TutorialCheck.Seconds:      return _onStep >= step.amount;
+                case TutorialCheck.Seconds:      return onStep >= step.amount;
                 case TutorialCheck.Press:        return input.pressed;
                 case TutorialCheck.AutoOn:       return input.auto;
                 case TutorialCheck.AutoOff:      return input.driving && !input.auto;
-                case TutorialCheck.Confirm:      return input.confirmed && _onStep >= step.amount;
-                case TutorialCheck.LanePick:     return Hold(input.auto && System.Math.Abs(input.steerRaw) >= LanePush, input.dt, step.amount);
+                case TutorialCheck.Confirm:      return input.confirmed && onStep >= step.amount;
+                case TutorialCheck.LanePick:     return Hold(ref held, input.auto && System.Math.Abs(input.steerRaw) >= LanePush, input.dt, step.amount);
                 case TutorialCheck.Choose:
-                    if (_onStep < step.amount || step.choices == null) return false;
+                    if (onStep < step.amount || step.choices == null) return false;
                     if (!input.picked || input.chosen < 0 || input.chosen >= step.choices.Length) return false;
                     Choice = step.choices[input.chosen].id;
                     return true;
@@ -189,10 +234,10 @@ namespace Draftmaster.Controls
 
         // Held long enough in total. Letting go keeps what was banked: a learner feathering the throttle out of
         // the box is still learning the throttle.
-        bool Hold(bool on, float dt, float seconds)
+        static bool Hold(ref float held, bool on, float dt, float seconds)
         {
-            if (on) _held += dt;
-            return _held >= seconds;
+            if (on) held += dt;
+            return held >= seconds;
         }
     }
 
@@ -374,6 +419,99 @@ namespace Draftmaster.Controls
                 check = TutorialCheck.Seconds, amount = 5f,
             },
         };
+
+        // On lap 2 the leader puts it in the outside wall down the back straight (TutorialLeaderCrash), and on Lanes
+        // these come up over whatever the script is showing (RaceTutorialSequence.Interject). Three quick taps of
+        // one direction take the car off Auto at once (DriveModeController's quick exit). The second line comes up
+        // only for a player who did take the wheel, to hand it back - on Auto it is done before it is shown. Manual
+        // drivers are steering already: nothing to take over, so neither line is for them.
+        public static TutorialStep[] Wreck() => new[]
+        {
+            new TutorialStep
+            {
+                id = "wreck", onlyFor = Lanes, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
+                text = "Wreck ahead! Triple-tap left or right to take the wheel and steer round it",
+                touchText = "Wreck ahead! Triple-tap left or right to take the wheel",
+                check = TutorialCheck.AutoOff, timeout = WreckPromptSeconds,
+            },
+            new TutorialStep
+            {
+                id = "wreckhandback", onlyFor = Lanes, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
+                text = "Clear of it? Press it to hand the car back to the lanes",
+                touchText = "Clear of it? Tap AUTO to hand the car back to the lanes",
+                check = TutorialCheck.AutoOn, timeout = 15f,
+            },
+        };
+
+        // How long the wreck prompt stays up for a player who leaves the car on Auto (it steers round on its own).
+        public const float WreckPromptSeconds = 10f;
+    }
+
+    // The tutorial's staged wreck: when the leader goes for the wall. On lap 2 of the race (the leader's second
+    // racing lap), under green, and early enough down the back straight that it reaches the outside wall well
+    // before turn 3 - in front of a player who starts mid-pack.
+    public static class TutorialWreck
+    {
+        public const int Lap = 2;
+        // Share of the back straight the leader may be into and still be sent at the wall.
+        public const float FireWithin = 0.4f;
+        // What the back straight is called in a track's segment labels.
+        public static readonly string[] BackStraightNames = { "Back Stretch", "Backstretch", "Back Straight" };
+
+        // leaderLaps: racing laps the leader has run, plus its share of the current one (RaceDirector.TryLeaderLaps).
+        // intoStraight: metres the leader is into the back straight, < 0 when it is not on it.
+        public static bool ShouldFire(float leaderLaps, bool green, float intoStraight, float straightLength) =>
+            green && leaderLaps >= Lap - 1 && leaderLaps < Lap
+            && straightLength > 0f && intoStraight >= 0f && intoStraight <= straightLength * FireWithin;
+
+        public static bool FindBackStraight(IList<string> labels, IList<float> lengths, out TrackStretch stretch)
+        {
+            foreach (var name in BackStraightNames)
+                if (TrackStretch.Find(labels, lengths, name, out stretch)) return true;
+            stretch = default;
+            return false;
+        }
+    }
+
+    // A named run of a track's segments ("Back Stretch 1/3" .. "3/3"), which may wrap past the end of the segment
+    // list. Distances are along the spline from the first segment, as in TurnTwoWindow.
+    public struct TrackStretch
+    {
+        public float start;     // where it begins
+        public float length;    // how far it runs
+        public float lap;       // the lap length
+
+        // Metres into the stretch, or -1 when `distance` is not on it.
+        public float Into(float distance)
+        {
+            if (lap <= 0f || length <= 0f) return -1f;
+            float d = (distance - start) % lap;
+            if (d < 0f) d += lap;
+            return d < length ? d : -1f;
+        }
+
+        // The run of segments whose label starts with `name`. False when none does, or every segment does.
+        public static bool Find(IList<string> labels, IList<float> lengths, string name, out TrackStretch stretch)
+        {
+            stretch = default;
+            int n = labels == null || lengths == null ? 0 : System.Math.Min(labels.Count, lengths.Count);
+            if (n == 0 || string.IsNullOrEmpty(name)) return false;
+
+            bool Is(int i) => labels[i] != null && labels[i].StartsWith(name, System.StringComparison.OrdinalIgnoreCase);
+            var starts = new float[n];
+            float lap = 0f;
+            for (int i = 0; i < n; i++) { starts[i] = lap; lap += System.Math.Max(0f, lengths[i]); }
+
+            int first = -1;
+            for (int i = 0; i < n && first < 0; i++)
+                if (Is(i) && !Is((i - 1 + n) % n)) first = i;
+            if (first < 0) return false;
+
+            float length = 0f;
+            for (int k = 0; k < n && Is((first + k) % n); k++) length += System.Math.Max(0f, lengths[(first + k) % n]);
+            stretch = new TrackStretch { start = starts[first], length = length, lap = lap };
+            return length > 0f && lap > 0f;
+        }
     }
 
     // Where turn 2 is, read off a track's segment labels: "Turn 2" names it outright, and a combined corner such

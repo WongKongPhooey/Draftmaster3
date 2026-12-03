@@ -346,6 +346,165 @@ public class RaceTutorialTests
                        "Found a turn 2 on a track that has none.");
     }
 
+    // ------------------------------------------------------------------ the lap 2 wreck
+
+    // Answer the drive-style question on the shipped script, and clear the beat after it.
+    static RaceTutorialSequence Answered(int answer)
+    {
+        var seq = new RaceTutorialSequence(RaceTutorialScript.Default());
+        for (int i = 0; i < 200 && seq.Choice == null; i++)
+        {
+            var step = seq.Current;
+            var input = Driving();
+            input.confirmed = step != null && step.check == TutorialCheck.Confirm;
+            input.picked = step != null && step.check == TutorialCheck.Choose;
+            input.chosen = answer;
+            seq.Tick(input);
+        }
+        ClearGap(seq);
+        return seq;
+    }
+
+    static RaceTutorialInput OnAuto() => new RaceTutorialInput { dt = Dt, auto = true, green = true };
+
+    // Something that happens in the race puts its step up at once, over the script's, which waits where it was.
+    [Test]
+    public void AnInterjectionGoesUpAtOnceAndTheScriptPicksUpWhereItWas()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "a", check = TutorialCheck.Seconds, amount = 1f },
+            new TutorialStep { id = "b", check = TutorialCheck.Seconds, amount = 1f },
+        });
+        var idle = new RaceTutorialInput { dt = Dt };
+        for (int i = 0; i < 5; i++) seq.Tick(idle);   // half way through "a"
+
+        Assert.IsTrue(seq.Interject(new TutorialStep { id = "x", check = TutorialCheck.Press }));
+        Assert.AreEqual("x", seq.Current?.id, "The interjection did not go straight up.");
+        for (int i = 0; i < 30; i++) seq.Tick(idle);
+        Assert.AreEqual("x", seq.Current?.id, "The interjection went before it was done.");
+        Assert.AreEqual(0, seq.Index, "The script moved on underneath the interjection.");
+
+        var press = idle; press.pressed = true;
+        Assert.IsTrue(seq.Tick(press));
+        ClearGap(seq);
+        Assert.AreEqual("a", seq.Current?.id);
+        Assert.AreEqual(5, RunUntilNext(seq, idle), "Step 'a' did not keep the time it had banked before it was interrupted.");
+    }
+
+    [Test]
+    public void AnInterjectionAfterTheScriptHasEndedStillShows()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "a", check = TutorialCheck.Seconds, amount = 0.2f },
+        });
+        var idle = new RaceTutorialInput { dt = Dt };
+        for (int i = 0; i < 10; i++) seq.Tick(idle);
+        Assert.IsTrue(seq.Finished);
+
+        Assert.IsTrue(seq.Interject(new TutorialStep { id = "x", check = TutorialCheck.Seconds, amount = 0.5f }));
+        Assert.IsFalse(seq.Finished, "Finished while an interjection is up.");
+        Assert.AreEqual("x", seq.Current?.id);
+        for (int i = 0; i < 10; i++) seq.Tick(idle);
+        Assert.IsTrue(seq.Finished);
+        Assert.IsNull(seq.Current);
+    }
+
+    [Test]
+    public void AStepWithATimeoutMovesOnByItself()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "a", check = TutorialCheck.Press, timeout = 2f },
+        });
+        Assert.AreEqual(20, RunUntilNext(seq, new RaceTutorialInput { dt = Dt }));
+    }
+
+    // Lanes, left on Auto: the wreck prompt teaches the triple-tap, then goes after its time; the hand-back line
+    // never shows, because the car never left Auto.
+    [Test]
+    public void OnLanesTheWreckTeachesTheTripleTapAndGoesIfTheCarIsLeftOnAuto()
+    {
+        var seq = Answered(0);
+        Assert.AreEqual(RaceTutorialScript.Lanes, seq.Choice);
+        int index = seq.Index;
+
+        Assert.IsTrue(seq.Interject(RaceTutorialScript.Wreck()), "No wreck prompt on Lanes.");
+        var wreck = seq.Current;
+        Assert.AreEqual("wreck", wreck?.id);
+        StringAssert.Contains("Triple-tap", wreck.text);
+        StringAssert.Contains("Triple-tap", wreck.touchText);
+
+        var shown = new List<string>();
+        for (int i = 0; i < 400 && seq.Index == index; i++)
+        {
+            if (seq.Current != null && !shown.Contains(seq.Current.id)) shown.Add(seq.Current.id);
+            seq.Tick(OnAuto());
+            if (shown.Count > 0 && seq.Current != null && seq.Current.id != "wreck" && seq.Current.id != "wreckhandback") break;
+        }
+        CollectionAssert.DoesNotContain(shown, "wreckhandback", "Asked to hand back a car that was never taken.");
+        Assert.AreEqual(index, seq.Index, "The script moved on while the wreck was up.");
+    }
+
+    // Lanes, taking the wheel: the prompt goes the moment they have the car, and the next line shows them how
+    // to hand it back.
+    [Test]
+    public void TakingTheWheelAtTheWreckIsFollowedByHowToHandItBack()
+    {
+        var seq = Answered(0);
+        seq.Interject(RaceTutorialScript.Wreck());
+        seq.Tick(OnAuto());
+        Assert.AreEqual("wreck", seq.Current?.id);
+
+        var mine = new RaceTutorialInput { dt = Dt, driving = true, green = true };
+        Assert.IsTrue(seq.Tick(mine), "Taking the wheel did not finish the wreck prompt.");
+        ClearGap(seq);
+        Assert.AreEqual("wreckhandback", seq.Current?.id);
+        for (int i = 0; i < 50; i++) seq.Tick(mine);
+        Assert.AreEqual("wreckhandback", seq.Current?.id, "The hand-back line went before the car was handed back.");
+        Assert.IsTrue(seq.Tick(OnAuto()));
+    }
+
+    // Manual drivers are steering already: there is nothing to take over.
+    [Test]
+    public void OnManualTheWreckHasNoPrompt()
+    {
+        var seq = Answered(1);
+        Assert.AreEqual(RaceTutorialScript.Manual, seq.Choice);
+        var current = seq.Current;
+        Assert.IsFalse(seq.Interject(RaceTutorialScript.Wreck()));
+        Assert.AreSame(current, seq.Current);
+    }
+
+    [Test]
+    public void TheWreckWaitsForLapTwoDownTheBackStraight()
+    {
+        const float straight = 937f;
+        Assert.IsTrue(TutorialWreck.ShouldFire(1.4f, true, 100f, straight));
+        Assert.IsFalse(TutorialWreck.ShouldFire(0.4f, true, 100f, straight), "Fired on lap 1.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(2.4f, true, 100f, straight), "Fired on lap 3.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(1.4f, false, 100f, straight), "Fired under caution.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(1.4f, true, -1f, straight), "Fired off the back straight.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(1.6f, true, 700f, straight), "Fired too late to reach the wall before the turn.");
+    }
+
+    // Daytona's back straight runs over the end of its segment list: "Back Stretch 1/3" is the last segment.
+    [Test]
+    public void TheBackStraightIsFoundWhereItWrapsTheLap()
+    {
+        var labels = new[] { "Back Stretch 2/3", "Back Stretch 3/3", "Turns 3-4 · 1/2", "Front Stretch 1/1", "Turns 1-2 · 1/1", "Back Stretch 1/3" };
+        var lengths = new[] { 767f, 42f, 900f, 1000f, 900f, 128f };
+        Assert.IsTrue(TutorialWreck.FindBackStraight(labels, lengths, out var back));
+        Assert.AreEqual(3609f, back.start, 0.01f);
+        Assert.AreEqual(937f, back.length, 0.01f);
+        Assert.AreEqual(0f, back.Into(3609f), 0.01f);
+        Assert.AreEqual(228f, back.Into(100f), 0.01f, "Not counted on round the end of the lap.");
+        Assert.Less(back.Into(1000f), 0f, "Turn 3 counted as the back straight.");
+
+        Assert.IsFalse(TutorialWreck.FindBackStraight(new[] { "Straight", "Turn 1" }, new[] { 1f, 1f }, out _));
+    }
+
     // The shipped script, walked by a player who does what it asks, answering the question with `answer`.
     // Returns the ids of the steps that came up, in order.
     static List<string> Walk(int answer, out RaceTutorialSequence seq)

@@ -126,6 +126,20 @@ public class StartingGridTests
         for (int i = 0; i < cars.Length; i++) Assert.AreSame(cars[i], grid[i]);
     }
 
+    // The TUTORIAL race starts in the middle of the pack.
+    [Test]
+    public void TheTutorialStartsMidPack()
+    {
+        Assert.AreEqual(22, StartingGrid.MidPack(FullField));
+        Assert.AreEqual(20, StartingGrid.MidPack(41));
+        Assert.AreEqual(0, StartingGrid.MidPack(1));
+        for (int n = 2; n <= FullField; n++)
+        {
+            int slot = StartingGrid.MidPack(n);
+            Assert.That(slot, Is.InRange(0, n - 1), $"Off the grid in a field of {n}.");
+        }
+    }
+
     [Test]
     public void OnlyARealLapCountsAsATime()
     {

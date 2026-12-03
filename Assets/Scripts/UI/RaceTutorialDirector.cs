@@ -15,6 +15,9 @@ using UnityEngine.SceneManagement;
 // other prompt in the game), or a line from the crew chief as a PixelGUI.Speech plate drawn here. The first step
 // is the crew chief's welcome, and PitLaneStart does not hand the car over until it is read (HoldingStart). The
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
+//
+// It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and on Lanes the moment it hits the wall the
+// wreck's prompts (RaceTutorialScript.Wreck - triple-tap to take the wheel) go up over whatever step is showing.
 public class RaceTutorialDirector : MonoBehaviour
 {
     const string HintPrefix = "tutorial.";
@@ -29,6 +32,8 @@ public class RaceTutorialDirector : MonoBehaviour
     TrackBuilder _turnTwoTrack;     // the road _turnTwo was read off
     TurnTwoWindow _turnTwo;
     bool _hasTurnTwo;
+    TutorialLeaderCrash _wreck;
+    bool _wreckSeen;       // the wreck's prompts have been offered (put up, or left out on Manual)
 
     public static RaceTutorialDirector Current { get; private set; }
     public RaceTutorialSequence Sequence => _sequence;
@@ -66,6 +71,7 @@ public class RaceTutorialDirector : MonoBehaviour
     {
         Current = this;
         _sequence = new RaceTutorialSequence(RaceTutorialScript.Default());
+        _wreck = gameObject.AddComponent<TutorialLeaderCrash>();
     }
 
     void OnDestroy()
@@ -77,6 +83,14 @@ public class RaceTutorialDirector : MonoBehaviour
     void Update()
     {
         if (!TutorialRace.Active) { Show(null); enabled = false; return; }
+
+        if (!_wreckSeen && _wreck != null && _wreck.Crashed)
+        {
+            _wreckSeen = true;
+            // Left out on Manual (they are steering already), and for a player not on Auto it is done on its
+            // first frame and never shows.
+            _sequence.Interject(RaceTutorialScript.Wreck());
+        }
 
         var before = _sequence.Current;
         if (before != null && before.check == TutorialCheck.Choose) StepSelection(before);
@@ -90,7 +104,8 @@ public class RaceTutorialDirector : MonoBehaviour
         var step = _sequence.Current;
         bool sheetUp = CarSetupPanelUI.IsOpen || PitLaneStart.InSetup;
         Show(step != null && step.speaker == null && !sheetUp ? step : null);
-        if (_sequence.Finished) { Show(null); enabled = false; }
+        // Through the script, but the wreck may still be to come: stay up for its prompts.
+        if (_sequence.Finished && (_wreckSeen || _wreck == null || _wreck.Over)) { Show(null); enabled = false; }
     }
 
     void OnGUI()

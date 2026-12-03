@@ -36,6 +36,10 @@ namespace Draftmaster.Sim
 
         public static int BackOfTheField(int fieldSize) => fieldSize <= 1 ? 0 : fieldSize - 1;
 
+        // The TUTORIAL race's slot: the middle of the pack, with cars all round to draft and the leader's staged
+        // wreck far enough up the road to see coming. 0-based, so 40 cars puts the player 21st.
+        public static int MidPack(int fieldSize) => fieldSize <= 1 ? 0 : fieldSize / 2;
+
         // A qualifying lap counts only if one was set. Timing rows use -1 for "no time".
         public static bool HasTime(float bestLap) => bestLap > 0f;
 

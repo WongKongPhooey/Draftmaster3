@@ -60,7 +60,8 @@ public class DriveModeController : MonoBehaviour
     [Header("Quick exit")]
     [Tooltip("Triple-tap one steering direction (A / D, the arrow keys, the left stick, the phone's steer buttons) to take " +
              "the car off Auto at once - no pedal-tap wait - for a crash unfolding ahead. The third press, held, is already " +
-             "steering. Off under the Draftmaster 2 lane controls, where left / right on Auto change lanes.")]
+             "steering. Under the Draftmaster 2 lane controls, where a single tap changes lane, the first two taps of the run " +
+             "move the lane and the third takes the wheel; the lanes stay off until Auto is switched back on.")]
     public bool quickExitTripleTap = true;
     public const int QuickExitTaps = 3;
 
@@ -303,9 +304,11 @@ public class DriveModeController : MonoBehaviour
     // A crash unfolding ahead: three quick taps one way and the car is the player's that instant, the third press
     // already steering it (MultiTap fires as that press starts). Three, not two: two quick corrections of the wheel are
     // too easy to make by accident. Each direction counts on its own, so a left-right wiggle is not a run.
+    // Lane controls too (the TUTORIAL race teaches it there when the leader wrecks): single taps still pick lanes,
+    // and the lanes stand down once the player has the car, as they do for V, until Auto goes back on.
     void UpdateQuickExit()
     {
-        bool live = quickExitTripleTap && !_driving && InSeat && !PadInput.ModalOpen && !LegacyLaneControls.Enabled;
+        bool live = quickExitTripleTap && !_driving && InSeat && !PadInput.ModalOpen;
         if (!live)
         {
             // A key held through it must be let go before it counts as a tap.
@@ -317,7 +320,10 @@ public class DriveModeController : MonoBehaviour
         float now = Time.unscaledTime;
         bool left = _quickLeft.Update(Mathf.Max(0f, -steer), now);
         bool right = _quickRight.Update(Mathf.Max(0f, steer), now);
-        if (left || right) SetDriving(true);
+        if (!left && !right) return;
+        SetDriving(true);
+        // Otherwise UpdateLanes would put a car racing above laneEngageMph straight back on Auto.
+        if (LegacyLaneControls.Enabled && _driving) _laneOptOut = true;
     }
 
     // ---- Hand-back on a pedal tap ----

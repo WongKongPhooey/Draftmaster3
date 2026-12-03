@@ -396,9 +396,11 @@ public class GridSpawner : MonoBehaviour
             // the whole point of picking a track and a car is a different race each time, not the same
             // climb from 44th. Either way this replaces the physical fallback above, which maps the
             // default pit parking spot to the front.
+            // The TUTORIAL race always starts in the middle of the pack.
             else if (!practice)
-                reservedBox = Draftmaster.Sim.StartingGrid.UnqualifiedSlot(totalBoxes,
-                                                                           GameSession.IsOneOffRace);
+                reservedBox = TutorialRace.Active
+                    ? Draftmaster.Sim.StartingGrid.MidPack(totalBoxes)
+                    : Draftmaster.Sim.StartingGrid.UnqualifiedSlot(totalBoxes, GameSession.IsOneOffRace);
             // Tell the player car its reserved grid slot so the formation order holds the place open for it.
             if (pls.car != null) pls.car.SetFormationGrid(reservedBox);
             // Publish it so the player-facing pit systems (box marker, pit service) know which box is theirs.

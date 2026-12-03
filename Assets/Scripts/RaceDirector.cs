@@ -255,6 +255,15 @@ public class RaceDirector : MonoBehaviour
         if (TryLeaderLaps(rt, out float laps)) RaceProgress01 = Mathf.Clamp01(laps / raceLaps);
     }
 
+    // Racing laps the leader has run, plus its share of the current one: 0..1 on the first lap after the green,
+    // 1..2 on the second. False with nobody in the running order. (The tutorial's staged wreck waits on lap 2.)
+    public bool TryLeaderLaps(out float laps)
+    {
+        laps = 0f;
+        var rt = RacePositionTracker.Instance;
+        return rt != null && TryLeaderLaps(rt, out laps);
+    }
+
     // Racing laps the leader has run, plus its fraction of the current one (so a 3-lap race doesn't step through
     // the phases in thirds). False with nobody in the running order.
     bool TryLeaderLaps(RacePositionTracker rt, out float laps)
