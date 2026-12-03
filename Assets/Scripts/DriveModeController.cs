@@ -60,7 +60,7 @@ public class DriveModeController : MonoBehaviour
     public float laneEngageMph = 20f;
 
     [Header("Quick exit")]
-    [Tooltip("Triple-tap one steering direction (A / D, the arrow keys, the left stick, the phone's steer buttons) to take " +
+    [Tooltip("Triple-tap one steering direction (A / D, the arrow keys, the left stick, the phone's steer buttons or either half of its wheel) to take " +
              "the car off Auto at once - no pedal-tap wait - for a crash unfolding ahead. The third press, held, is already " +
              "steering. Under the Draftmaster 2 lane controls, where a single tap changes lane, the first two taps of the run " +
              "move the lane and the third takes the wheel; the lanes stay off until Auto is switched back on.")]
@@ -278,8 +278,9 @@ public class DriveModeController : MonoBehaviour
 
     // Left / right, read the way PlayerVehicleController reads its steering when the human drives: the left stick,
     // the phone's steer buttons, A / D or the arrow keys - whatever the car's control scheme listens to. Not the
-    // d-pad: from the seat its left and right open the tyre and rivalry panels.
-    float ReadSteer()
+    // d-pad: from the seat its left and right open the tyre and rivalry panels. `taps`: for the quick exit, which reads
+    // the touch controls' taps (TouchDriveControls.TapSteer) - on plain Auto their steering is put away and reads 0.
+    float ReadSteer(bool taps = false)
     {
         float steer = 0f;
         var scheme = _pvc != null ? _pvc.controlScheme : PlayerVehicleController.ControlScheme.Auto;
@@ -288,8 +289,9 @@ public class DriveModeController : MonoBehaviour
             var gp = Gamepad.current;
             if (gp != null) steer = gp.leftStick.ReadValue().x;
         }
-        if (scheme == PlayerVehicleController.ControlScheme.Auto && TouchDriveControls.Active && TouchDriveControls.Steer != 0f)
-            steer = TouchDriveControls.Steer;
+        float touch = taps ? TouchDriveControls.TapSteer : TouchDriveControls.Steer;
+        if (scheme == PlayerVehicleController.ControlScheme.Auto && TouchDriveControls.Active && touch != 0f)
+            steer = touch;
         if (scheme != PlayerVehicleController.ControlScheme.Gamepad)
         {
             var kb = Keyboard.current;
@@ -319,7 +321,7 @@ public class DriveModeController : MonoBehaviour
             _quickRight.Interrupt();
             return;
         }
-        float steer = ReadSteer();
+        float steer = ReadSteer(taps: true);
         float now = Time.unscaledTime;
         bool left = _quickLeft.Update(Mathf.Max(0f, -steer), now);
         bool right = _quickRight.Update(Mathf.Max(0f, steer), now);
