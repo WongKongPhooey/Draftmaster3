@@ -505,6 +505,65 @@ public class RaceTutorialTests
         Assert.IsFalse(TutorialWreck.FindBackStraight(new[] { "Straight", "Turn 1" }, new[] { 1f, 1f }, out _));
     }
 
+    // Under the caution, Lanes or Manual alike: the pit prompt goes up at once, names the Pit key and the phone's
+    // PIT button, and goes the moment a stop is booked - not before.
+    [Test]
+    public void ThePitPromptIsForEveryoneAndGoesOnceTheStopIsBooked()
+    {
+        foreach (int answer in new[] { 0, 1 })
+        {
+            var seq = Answered(answer);
+            int index = seq.Index;
+            Assert.IsTrue(seq.Interject(RaceTutorialScript.PitStop()), $"No pit prompt for answer {answer}.");
+            var pit = seq.Current;
+            Assert.AreEqual("pitstop", pit?.id);
+            Assert.AreEqual("P", pit.keyLabel);
+            StringAssert.Contains("We need to make a pit stop!", pit.text);
+            StringAssert.Contains("Pit key", pit.text);
+            StringAssert.Contains("PIT button", pit.touchText);
+
+            for (int i = 0; i < 100; i++) seq.Tick(OnAuto());
+            Assert.AreEqual("pitstop", seq.Current?.id, "The pit prompt went before the stop was booked.");
+
+            var booked = OnAuto();
+            booked.pitBooked = true;
+            Assert.IsTrue(seq.Tick(booked), "Booking the stop did not finish the pit prompt.");
+            Assert.AreEqual(index, seq.Index, "The script moved on while the pit prompt was up.");
+        }
+    }
+
+    [Test]
+    public void ThePitPromptGivesUpAfterItsTime()
+    {
+        var seq = Answered(0);
+        seq.Interject(RaceTutorialScript.PitStop());
+        int frames = 0;
+        while (frames < 2000 && seq.Current != null && seq.Current.id == "pitstop") { seq.Tick(OnAuto()); frames++; }
+        Assert.AreEqual(RaceTutorialScript.PitPromptSeconds / Dt, frames, 2f);
+    }
+
+    // The prompt goes up on the run in to the pit entry with pit road open, far enough out to be read before the car
+    // decides on its stop; the stop is booked for the player just before that, and never once it is too late.
+    [Test]
+    public void ThePitCallWaitsForTheRunInToAnOpenPitRoad()
+    {
+        const float decide = 350f, window = 25f, open = 5000f;
+        float lead = decide + TutorialPitCall.PromptLeadM;
+        Assert.IsTrue(TutorialPitCall.ShouldPrompt(true, true, lead - 1f, open, decide, window));
+        Assert.IsTrue(TutorialPitCall.ShouldPrompt(true, true, decide + 1f, open, decide, window));
+        Assert.IsFalse(TutorialPitCall.ShouldPrompt(false, true, lead - 1f, open, decide, window), "Prompted under green.");
+        Assert.IsFalse(TutorialPitCall.ShouldPrompt(true, false, lead - 1f, open, decide, window), "Prompted with pit road shut.");
+        Assert.IsFalse(TutorialPitCall.ShouldPrompt(true, true, lead + 1f, open, decide, window), "Prompted too far out.");
+        Assert.IsFalse(TutorialPitCall.ShouldPrompt(true, true, window - 1f, open, decide, window), "Prompted at the entry.");
+        Assert.IsFalse(TutorialPitCall.ShouldPrompt(true, true, 500f, 400f, decide, window), "Prompted for a car that gets there after pit road shuts.");
+
+        Assert.IsFalse(TutorialPitCall.MustBook(lead - 1f, decide, window), "Booked before the player had a chance.");
+        Assert.IsTrue(TutorialPitCall.MustBook(decide + TutorialPitCall.BookMarginM - 1f, decide, window));
+        Assert.IsTrue(TutorialPitCall.MustBook(decide - 100f, decide, window));
+        Assert.IsFalse(TutorialPitCall.MustBook(window - 1f, decide, window), "Booked too late to make the entry.");
+        Assert.Greater(TutorialPitCall.PromptLeadM, TutorialPitCall.BookMarginM * 5f, "No time to read the prompt.");
+    }
+
     // The shipped script, walked by a player who does what it asks, answering the question with `answer`.
     // Returns the ids of the steps that came up, in order.
     static List<string> Walk(int answer, out RaceTutorialSequence seq)

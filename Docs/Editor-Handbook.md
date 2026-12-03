@@ -78,7 +78,11 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
 * **The title menu is one column**: CAREER, SINGLE RACE, MASTER DRAFT, MULTIPLAYER, OPTIONS, **TUTORIAL**.
   TUTORIAL (took RESTART DEMO's place 2026-12-01) is a single race with the picks made — Daytona, Cup,
   the #89 — via `TutorialRace` / `SingleRaceUI.Launch`; the career is parked and restored like any single
-  race (`OneOffRacePrefs`). Rows are added,
+  race (`OneOffRacePrefs`). No setup sheet: the crew chief's welcome comes up sat in the box, then
+  `RaceTutorialDirector` walks the controls step by step (script: `RaceTutorialScript.Default`). The leader is
+  wrecked on lap 2 (`TutorialLeaderCrash`); under that first caution, on the pits-open run in to the pit entry, the
+  car goes on Auto and the pit prompt (`RaceTutorialScript.PitStop`) asks for PIT / `P` — booked for the player just
+  before the car decides if they don't (`TutorialPitCall`), handed back after the stop if they were driving. Rows are added,
   renamed or rewired by the `Draftmaster > UI` title-row items (`TitleScreenRowEditor`), which edit the
   scene in place — never rebuild the title screen for a menu change.
 * **`CareerReset` clears by deleting everything and putting the settings back**, rather than by naming the
@@ -660,6 +664,7 @@ and `PadBindingsTests` fails if two shortcuts land on one button in the same con
 | `Left Shift` | LB (hold) | Run (foot) |
 | `P` | View | Phone — on foot only: Schedule, Tasks, Notes, SoBuzz, Messages, Stats (Points + DrivR form guide; ←/→ or LB/RB swaps tab). B backs out |
 | `P` | Y | Call a tow when stranded on track (car) |
+| `P` | Y | PIT: book a stop (or call off the one booked) in a race, off pit road — same as the PIT button; the tow has the key while one is on offer (car) |
 | `T` | Y | Travel to whatever the weekend has you booked in for (foot, only while an appointment is up) |
 | `Q` | D-pad up | Bring the objective strip back (foot) |
 | `Tab` (hold) | RB (hold) | Expand the running-order board to the full field |

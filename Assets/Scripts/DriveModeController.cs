@@ -38,9 +38,11 @@ public class DriveModeController : MonoBehaviour
     public bool startInBroadcast = false;
 
     [Header("Input")]
-    [Tooltip("Keyboard shortcut to hand the car to the AI and back. The only control on this component " +
-             "since the DRIVING tab was folded into the crew chief's headset button.")]
+    [Tooltip("Keyboard shortcut to hand the car to the AI and back.")]
     public Key toggleKey = Key.V;
+    [Tooltip("Keyboard shortcut for the PIT button: book a stop, or call off the one booked. Shares its key with the " +
+             "tow (StrandedTow), which has it while a tow is on offer.")]
+    public Key pitKey = Key.P;
 
     [Tooltip("When true, another system (e.g. CrewChiefController) owns the camera, so handing the car over won't retarget it.")]
     public bool suppressBroadcastCamera = false;
@@ -135,6 +137,7 @@ public class DriveModeController : MonoBehaviour
         // On a pad it is a face button that means "back" everywhere else, so only from the seat and only
         // with nothing open over the race.
         if (PadInput.PressedDriving(PadBindings.DriveBroadcast)) Toggle();
+        UpdatePitKey();
 
         UpdateAutoAfterTow();
         UpdateHandBack();
@@ -596,6 +599,19 @@ public class DriveModeController : MonoBehaviour
         if (pit == null) return;
         if (pit.StopCancellable) pit.CancelStop();   // a hand-back waiting on this stop is armed next frame
         else if (!pit.IsPitting) pit.RequestStop();
+    }
+
+    // The PIT button from the keyboard (P) or the pad (PadBindings.Pit, the limiter's button - the PIT button is never up
+    // on pit road, where that is the limiter's). A stranded car's P is the tow's, so the key stands down while one is on
+    // offer; PressPit itself does nothing while the button is not up.
+    void UpdatePitKey()
+    {
+        var kb = Keyboard.current;
+        bool pressed = (kb != null && pitKey != Key.None && kb[pitKey].wasPressedThisFrame)
+                       || PadInput.PressedDriving(PadBindings.Pit);
+        if (!pressed || RacePauseMenu.IsPaused) return;
+        if (StrandedTow.Instance != null && StrandedTow.Instance.Offering) return;
+        PressPit();
     }
 
     // The car the PIT button took off the player is back out on the circuit, the stop made (or called off by the

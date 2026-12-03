@@ -32,6 +32,7 @@ namespace Draftmaster.Controls
         public const PadButton Brake = PadButton.LeftTrigger;        // S
         public const PadButton PitLimiter = PadButton.North;         // L
         public const PadButton Tow = PadButton.North;                // P, stranded on track
+        public const PadButton Pit = PadButton.North;                // P, book a stop: in a race, off pit road, not stranded
         public const PadButton DriveBroadcast = PadButton.East;      // V
         public const PadButton TeamBox = PadButton.LeftShoulder;     // F3
         public const PadButton Leaderboard = PadButton.DpadUp;       // F2
@@ -97,8 +98,11 @@ namespace Draftmaster.Controls
             new Shortcut("Throttle", "W", Throttle, Context.Driving),
             new Shortcut("Brake", "S", Brake, Context.Driving),
             // The limiter only arms inside the pit lane, and a tow is never offered there.
-            new Shortcut("Pit limiter", "L", PitLimiter, Context.Driving, "Tow"),
-            new Shortcut("Tow", "P", Tow, Context.Driving, "Pit limiter"),
+            new Shortcut("Pit limiter", "L", PitLimiter, Context.Driving, "Tow", "Pit"),
+            new Shortcut("Tow", "P", Tow, Context.Driving, "Pit limiter", "Pit"),
+            // Books (or calls off) a stop - the PIT button. Never on pit road, where the button is the limiter's, and
+            // stands down while a tow is on offer.
+            new Shortcut("Pit", "P", Pit, Context.Driving, "Pit limiter", "Tow"),
             new Shortcut("Drive / auto", "V", DriveBroadcast, Context.Driving),
             new Shortcut("Team box", "F3", TeamBox, Context.Driving),
             new Shortcut("Leaderboard", "F2", Leaderboard, Context.Driving),

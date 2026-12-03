@@ -28,6 +28,7 @@ namespace Draftmaster.Controls
         Confirm,        // the player read it and pressed on (Enter / A / a tap), no sooner than `amount` seconds in
         Choose,         // the player picked one of the step's `choices`, no sooner than `amount` seconds in
         LanePick,       // on Auto, the player pushed left or right to pick a lane (held `amount` seconds)
+        PitBooked,      // a pit stop is booked for the player's car (the PIT button / key), or the car is already pitting
     }
 
     // One answer to a question step.
@@ -77,6 +78,7 @@ namespace Draftmaster.Controls
         public int chosen;          // ...and this is its index
         public bool touch;          // playing on a touch screen
         public bool inTurnTwo;      // the player's car is in turn 2 (TurnTwoWindow); the director reads it from the green
+        public bool pitBooked;      // a stop is booked for the player's car, or it is on its way in / in its box
     }
 
     public sealed class RaceTutorialSequence
@@ -223,6 +225,7 @@ namespace Draftmaster.Controls
                 case TutorialCheck.AutoOff:      return input.driving && !input.auto;
                 case TutorialCheck.Confirm:      return input.confirmed && onStep >= step.amount;
                 case TutorialCheck.LanePick:     return Hold(ref held, input.auto && System.Math.Abs(input.steerRaw) >= LanePush, input.dt, step.amount);
+                case TutorialCheck.PitBooked:    return input.pitBooked;
                 case TutorialCheck.Choose:
                     if (onStep < step.amount || step.choices == null) return false;
                     if (!input.picked || input.chosen < 0 || input.chosen >= step.choices.Length) return false;
@@ -445,6 +448,45 @@ namespace Draftmaster.Controls
 
         // How long the wreck prompt stays up for a player who leaves the car on Auto (it steers round on its own).
         public const float WreckPromptSeconds = 10f;
+
+        // Under the first caution, on the pass with pit road open, as the player's car runs up to the pit entry
+        // (TutorialPitCall): the director has put the car on Auto, and this asks for the stop. It goes the moment a
+        // stop is booked - by the player, or by the director for them just before the car has to decide
+        // (TutorialPitCall.MustBook). For everyone, Lanes or Manual: on Auto both have the same PIT button.
+        public static TutorialStep PitStop() => new TutorialStep
+        {
+            id = "pitstop", keyLabel = "P", padLabel = Pad(PadBindings.Pit),
+            text = "We need to make a pit stop! Hit the Pit key to trigger a pit stop",
+            touchText = "We need to make a pit stop! Hit the PIT button to trigger a pit stop",
+            check = TutorialCheck.PitBooked, timeout = PitPromptSeconds,
+        };
+
+        // Longest the pit prompt stays up, should the stop never be booked (no pit brain on the car, say).
+        public const float PitPromptSeconds = 30f;
+    }
+
+    // The tutorial's pit stop under its first caution: when the prompt goes up and when the director books the stop
+    // itself. Distances are road (m) from the player's car to the pit entry, as PitStopController measures them.
+    // Under a caution a car on Auto decides on its stop only on the run in - within `decideWithinM` of the entry
+    // (PitStopController.DecideWithinM) and further than `entryWindowM` from it - so the prompt goes up PromptLeadM
+    // before that, and a stop not booked by BookMarginM before it is booked for the player, so the stop is always made.
+    public static class TutorialPitCall
+    {
+        // Road (m) the prompt is up for, before the car has to decide.
+        public const float PromptLeadM = 400f;
+        // How far (m) before the car decides the director books the stop for a player who has not.
+        public const float BookMarginM = 20f;
+
+        // The caution is out with pit road open, the car will get to the entry before pit road shuts
+        // (`openMetresLeft`, FullCourseCaution.PitRoadOpenMetresLeft), and it is on its way to it, not past it.
+        public static bool ShouldPrompt(bool caution, bool pitRoadOpen, float toEntryM, float openMetresLeft,
+                                        float decideWithinM, float entryWindowM) =>
+            caution && pitRoadOpen && toEntryM <= openMetresLeft
+            && toEntryM > entryWindowM && toEntryM <= decideWithinM + PromptLeadM;
+
+        // Close enough that the car is about to decide on its stop, and not so close it can no longer make the entry.
+        public static bool MustBook(float toEntryM, float decideWithinM, float entryWindowM) =>
+            toEntryM > entryWindowM && toEntryM <= decideWithinM + BookMarginM;
     }
 
     // The tutorial's staged wreck: when the leader goes for the wall. On lap 2 of the race (the leader's second

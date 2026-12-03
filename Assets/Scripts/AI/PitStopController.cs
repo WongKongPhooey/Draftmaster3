@@ -1387,8 +1387,12 @@ public class PitStopController : MonoBehaviour
     bool NearPitEntry()
     {
         float toEntry = ToPitEntry();
-        return toEntry > pitEntryWindow && toEntry <= pitApproachLeadM + 150f;
+        return toEntry > pitEntryWindow && toEntry <= DecideWithinM;
     }
+
+    // Under a caution, how near the pit entry (m) a car has to be before it decides on a stop (NearPitEntry): a stop
+    // booked by then is taken on this pass.
+    public float DecideWithinM => pitApproachLeadM + 150f;
 
     // Road (m) from here to the pit entry; infinite with no track.
     float ToPitEntry()

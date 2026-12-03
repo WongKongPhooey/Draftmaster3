@@ -18,6 +18,8 @@ using UnityEngine.SceneManagement;
 //
 // It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and on Lanes the moment it hits the wall the
 // wreck's prompts (RaceTutorialScript.Wreck - triple-tap to take the wheel) go up over whatever step is showing.
+// Under the caution that follows, as the car runs up to the pit entry with pit road open, it goes on Auto and the
+// pit-stop prompt goes up (UpdatePitCall).
 public class RaceTutorialDirector : MonoBehaviour
 {
     const string HintPrefix = "tutorial.";
@@ -34,6 +36,13 @@ public class RaceTutorialDirector : MonoBehaviour
     bool _hasTurnTwo;
     TutorialLeaderCrash _wreck;
     bool _wreckSeen;       // the wreck's prompts have been offered (put up, or left out on Manual)
+
+    // The pit stop under the first caution (UpdatePitCall).
+    enum PitCall { Waiting, Called, Done }
+    PitCall _pitCall;
+    bool _pitTookWheel;    // the player was driving it themselves: the car is handed back once the stop is made
+    bool _pitBookedForThem;
+    bool _pitSeenPitting;
 
     public static RaceTutorialDirector Current { get; private set; }
     public RaceTutorialSequence Sequence => _sequence;
@@ -91,6 +100,7 @@ public class RaceTutorialDirector : MonoBehaviour
             // first frame and never shows.
             _sequence.Interject(RaceTutorialScript.Wreck());
         }
+        UpdatePitCall();
 
         var before = _sequence.Current;
         if (before != null && before.check == TutorialCheck.Choose) StepSelection(before);
@@ -104,8 +114,85 @@ public class RaceTutorialDirector : MonoBehaviour
         var step = _sequence.Current;
         bool sheetUp = CarSetupPanelUI.IsOpen || PitLaneStart.InSetup;
         Show(step != null && step.speaker == null && !sheetUp ? step : null);
-        // Through the script, but the wreck may still be to come: stay up for its prompts.
-        if (_sequence.Finished && (_wreckSeen || _wreck == null || _wreck.Over)) { Show(null); enabled = false; }
+        // Through the script, but the wreck - and the caution's pit stop - may still be to come: stay up for them.
+        if (_sequence.Finished && (_wreckSeen || _wreck == null || _wreck.Over) && _pitCall == PitCall.Done)
+        {
+            Show(null);
+            enabled = false;
+        }
+    }
+
+    // ------------------------------------------------------------------ the caution's pit stop
+
+    // The first full-course caution (the staged wreck's, as a rule), on the pass with pit road open: as the player's
+    // car runs up to the pit entry it is put on Auto if it is not already, and the pit-stop prompt goes up
+    // (RaceTutorialScript.PitStop) - the PIT button on a phone, P on a keyboard. A player who has not booked the stop
+    // by the time the car has to decide on it has it booked for them, so the stop is always made (TutorialPitCall).
+    // A car the tutorial took off a player driving it themselves is handed back once it is out of the pits, as the PIT
+    // button does from the wheel (a tap of gas or brake and it is theirs). Once per race.
+    void UpdatePitCall()
+    {
+        if (_pitCall == PitCall.Done) return;
+        var drive = DriveModeController.Current;
+        var car = drive != null ? drive.PlayerCar : null;
+        var road = TrackPackage.ActiveTrack;
+        if (drive == null || car == null || road == null || road.track == null) return;
+        var pit = car.GetComponent<PitStopController>();
+
+        if (_pitCall == PitCall.Waiting)
+        {
+            if (!RaceStart.IsCaution) return;
+            float toEntry = MetresToPitEntry(road, car.transform.position);
+            float decide = pit != null ? pit.DecideWithinM : DefaultDecideWithinM;
+            float window = pit != null ? pit.pitEntryWindow : DefaultEntryWindowM;
+            if (!TutorialPitCall.ShouldPrompt(true, FullCourseCaution.PitRoadOpen, toEntry,
+                                              FullCourseCaution.PitRoadOpenMetresLeft, decide, window)) return;
+            if (!drive.PitButtonShown) return;   // not in the seat, on pit road already, or no box to stop in
+
+            bool booked = pit != null && (pit.StopRequested || pit.IsPitting);
+            // One event at a time: behind the wreck's prompts, wait for them to go (the run in is long enough).
+            if (!booked && !_sequence.Interject(RaceTutorialScript.PitStop())) return;
+
+            _pitCall = PitCall.Called;
+            _pitTookWheel = drive.IsDriving && !LegacyLaneControls.Enabled;
+            if (drive.IsDriving || drive.HandBackPending) drive.SetDriving(false);   // Auto makes the stop
+            Debug.Log($"[TutorialPit] caution pit call {toEntry:0} m from the pit entry" +
+                      (_pitTookWheel ? " - car put on Auto" : "") + (booked ? " - stop already booked" : ""));
+            return;
+        }
+
+        // Called: book it for them in time, then wait for the car to be back out.
+        if (pit == null) return;   // Auto fits the pit brain (DriveModeController); next frame
+        if (pit.IsPitting) _pitSeenPitting = true;
+        bool waiting = pit.StopRequested || pit.IsPitting;
+        if (!waiting && !_pitSeenPitting && !_pitBookedForThem && RaceStart.IsCaution
+            && TutorialPitCall.MustBook(MetresToPitEntry(road, car.transform.position), pit.DecideWithinM, pit.pitEntryWindow))
+        {
+            pit.RequestStop();
+            _pitBookedForThem = true;
+            Debug.Log("[TutorialPit] stop not booked by the run in - booked for the player");
+            return;
+        }
+
+        // Out of the pits again - or the caution over with no stop in hand.
+        bool over = _pitSeenPitting ? !pit.IsPitting : !waiting && !RaceStart.IsCaution;
+        if (!over) return;
+        _pitCall = PitCall.Done;
+        if (_pitTookWheel && !drive.IsDriving && !drive.HandBackPending) drive.Toggle();   // arm the hand-back
+    }
+
+    // PitStopController's defaults, for a car with no pit brain yet (it is fitted when Auto takes the car).
+    const float DefaultDecideWithinM = 350f;
+    const float DefaultEntryWindowM = 25f;
+
+    // Road (m) from `pos` to the pit entry, round the lap.
+    static float MetresToPitEntry(TrackBuilder road, Vector3 pos)
+    {
+        var segs = road.track.segments;
+        float lap = 0f;
+        if (segs != null) foreach (var s in segs) lap += Mathf.Max(0f, s.length);
+        if (lap <= 0f) return float.MaxValue;
+        return Mathf.Repeat(road.track.PitEntryDistanceOnLap - road.NearestCenterlineDistance(pos), lap);
     }
 
     void OnGUI()
@@ -211,6 +298,7 @@ public class RaceTutorialDirector : MonoBehaviour
             chosen = _clicked >= 0 ? _clicked : _selected,
             touch = InputGlyphs.UsingTouch,
             inTurnTwo = RaceStart.IsGreen && !_sequence.ReachedTurnTwo && InTurnTwo(mine),
+            pitBooked = drive != null && drive.PitBooked,
         };
     }
 

@@ -47,6 +47,9 @@ public class StrandedTow : MonoBehaviour
     bool _towing;
     float _searchTimer;
 
+    // The tow is on offer: P (and the pad's button) are the tow's, not the PIT button's (DriveModeController).
+    public bool Offering => _offering;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
