@@ -583,7 +583,7 @@ public class OnFootController : MonoBehaviour
         if (cam == null) return null;
 
         // A thumb is about 9 mm; on the 640x360 design grid that is roughly 28 px, scaled to the screen.
-        float reach = 28f * TouchLayout.UnitFor(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height);
+        float reach = 28f * TouchLayout.UnitFor(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height, PixelGUI.HandheldDpi);
         float reachSq = reach * reach;
 
         Vector2 pos = transform.position;

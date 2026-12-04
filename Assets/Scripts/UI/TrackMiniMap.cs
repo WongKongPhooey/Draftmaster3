@@ -320,7 +320,7 @@ public class TrackMiniMap : MonoBehaviour
         var chief = _chief;
         if (chief != null && chief.CornerButtonShown) up = Mathf.Max(up, chief.buttonCorner.y + chief.buttonSize);
         if (up <= 0f) return Screen.height;
-        float scale = Draftmaster.Controls.DriveOrientation.CanvasScale(Screen.width, Screen.height, PixelUITheme.ReferenceHeight);
+        float scale = Draftmaster.Controls.DriveOrientation.CanvasScale(Screen.width, Screen.height, PixelUITheme.ReferenceHeight, PixelGUI.HandheldDpi);
         return Screen.height - up * scale - TouchDriveControls.PedalsTopFromBottom;
     }
 

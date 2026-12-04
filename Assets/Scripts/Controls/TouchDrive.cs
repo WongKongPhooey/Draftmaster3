@@ -83,10 +83,13 @@ namespace Draftmaster.Controls
         // Rounded up, where the HUD's scale rounds down: a pedal is a thumb target first, and on a screen
         // between steps (480 or 800 lines) rounding down would shrink it to a fifth of the height or less.
         // Up, the pedals stay between about a quarter and two fifths of the height on any screen.
-        public static float UnitFor(float screenWidth, float screenHeight)
+        // On a tablet (`dpi` given) the unit is held to the kit's whole-number cap (HandheldScale), so the
+        // pedals are a phone's size in the hand rather than a palm's.
+        public static float UnitFor(float screenWidth, float screenHeight, float dpi = 0f)
         {
             float shortSide = screenWidth < screenHeight ? screenWidth : screenHeight;
             float u = (float)System.Math.Ceiling(shortSide / 360f - 0.001f);
+            u = HandheldScale.Apply(u, screenWidth, screenHeight, dpi);
             return u < 1f ? 1f : u;
         }
 

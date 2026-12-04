@@ -47,6 +47,9 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\RaceTutorial.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\PadGlyphs.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\PadBindings.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\HandheldScale.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\DriveOrientation.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\TouchDrive.cs" />
   </ItemGroup>
 
   <!-- Tests that only reach the assemblies above. -->
@@ -81,6 +84,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckEscapeTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PitLanesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WheelHubsTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\HandheldScaleTests.cs" />
     <Compile Include="HeadlessSetup.cs" />
   </ItemGroup>
 

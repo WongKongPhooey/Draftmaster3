@@ -23,11 +23,14 @@ namespace Draftmaster.Controls
         // The kit's whole-number UI scale for a screen this size: design pixels (the 640x360 grid) per screen
         // pixel, taken from the short side so a portrait phone is not handed a scale meant for a screen twice
         // its width. On a landscape screen the short side is the height, which is what it always was.
-        public static int KitScale(float screenWidth, float screenHeight, float designHeight = 360f)
+        // `dpi` is the screen's on a handheld (0 elsewhere): a tablet is held to a phone's size in the hand
+        // (HandheldScale) instead of filling its bigger glass with bigger UI.
+        public static int KitScale(float screenWidth, float screenHeight, float designHeight = 360f, float dpi = 0f)
         {
             float shortSide = screenWidth < screenHeight ? screenWidth : screenHeight;
             if (designHeight <= 0f) return 1;
             int s = (int)System.Math.Floor(shortSide / designHeight);
+            s = HandheldScale.Apply(s, screenWidth, screenHeight, dpi);
             return s < 1 ? 1 : s;
         }
 
@@ -35,11 +38,12 @@ namespace Draftmaster.Controls
         // side and unrounded, which is exactly what PixelUI's height-matched CanvasScaler gives a landscape
         // screen. Upright, a height match would scale off the long side and blow everything up by the
         // screen's aspect; this keeps a canvas control the same size in the hand either way up.
-        public static float CanvasScale(float screenWidth, float screenHeight, float designHeight = 360f)
+        // On a tablet (`dpi` given) it is held to the same whole-number cap as KitScale.
+        public static float CanvasScale(float screenWidth, float screenHeight, float designHeight = 360f, float dpi = 0f)
         {
             float shortSide = screenWidth < screenHeight ? screenWidth : screenHeight;
             if (designHeight <= 0f || shortSide <= 0f) return 1f;
-            return shortSide / designHeight;
+            return HandheldScale.Apply(shortSide / designHeight, screenWidth, screenHeight, dpi);
         }
 
         // What to multiply an orthographic camera's size by on a screen this shape, so a metre of track covers

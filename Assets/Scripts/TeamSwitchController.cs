@@ -557,7 +557,7 @@ public class TeamSwitchController : MonoBehaviour
     // As CrewChiefController.FitCanvasToShortSide — measured off Screen, the surface the canvas draws to.
     float FitHudCanvas()
     {
-        float scale = DriveOrientation.CanvasScale(Screen.width, Screen.height, PixelUITheme.ReferenceHeight);
+        float scale = DriveOrientation.CanvasScale(Screen.width, Screen.height, PixelUITheme.ReferenceHeight, PixelGUI.HandheldDpi);
         if (_hudScaler != null && !Mathf.Approximately(_hudScaler.scaleFactor, scale)) _hudScaler.scaleFactor = scale;
         return scale;
     }

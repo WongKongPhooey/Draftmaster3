@@ -71,10 +71,19 @@ public static class PixelGUI
             if (t != null && t.imguiScaleOverride > 0) return t.imguiScaleOverride;
             // From the short side, which is the height on any landscape screen: a phone turned upright for
             // the swing camera (Draftmaster.Controls.DriveOrientation) keeps its panels the same size in the
-            // hand, rather than doubling them on a screen half as wide.
-            return Draftmaster.Controls.DriveOrientation.KitScale(Screen.width, Screen.height, DesignHeight);
+            // hand, rather than doubling them on a screen half as wide. On a tablet it is also held to a
+            // phone's size in the hand (HandheldDpi, Draftmaster.Controls.HandheldScale).
+            return Draftmaster.Controls.DriveOrientation.KitScale(Screen.width, Screen.height, DesignHeight, HandheldDpi);
         }
     }
+
+    // The screen's dots per inch on a phone or tablet, for HandheldScale's tablet cap; 0 anywhere else, which
+    // leaves the scale uncapped. Read from UnityEngine.Device so the editor's Device Simulator reports the
+    // simulated device's dpi — but only while Handheld says the Simulator is the view being played in, since a
+    // Simulator tab left open behind the Game view keeps reporting a phone. Every in-game scale rule (the kit,
+    // the HUD canvases on DriveOrientation.CanvasScale, the touch controls) takes its dpi from here so they
+    // shrink together. Full-screen menus don't: see HandheldScale.
+    public static float HandheldDpi => Handheld ? Mathf.Max(0f, UnityEngine.Device.Screen.dpi) : 0f;
 
     // Played on a phone or tablet (or the editor's Device Simulator), where every surface is held to the
     // same two sizes of type — see Draftmaster.Controls.HandheldType. Read at runtime rather than behind

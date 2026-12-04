@@ -193,7 +193,7 @@ public class TouchDriveControls : MonoBehaviour
         var sa = UnityEngine.Device.Screen.safeArea;
         if (sa.width <= 0f || sa.height <= 0f) sa = new Rect(0f, 0f, w, h);
         var safe = new TouchRect(sa.x, h - sa.yMax, sa.width, sa.height);
-        return new TouchLayout(safe, TouchLayout.UnitFor(w, h));
+        return new TouchLayout(safe, TouchLayout.UnitFor(w, h, PixelGUI.HandheldDpi));
     }
 
     void ReadTouches()

@@ -800,7 +800,7 @@ public class CrewChiefController : MonoBehaviour
     // a third bigger than the button it stands under. On a device the two are the same.
     float FitCanvasToShortSide()
     {
-        float scale = DriveOrientation.CanvasScale(Screen.width, Screen.height, PixelUITheme.ReferenceHeight);
+        float scale = DriveOrientation.CanvasScale(Screen.width, Screen.height, PixelUITheme.ReferenceHeight, PixelGUI.HandheldDpi);
         if (_scaler != null && !Mathf.Approximately(_scaler.scaleFactor, scale)) _scaler.scaleFactor = scale;
         return scale;
     }
