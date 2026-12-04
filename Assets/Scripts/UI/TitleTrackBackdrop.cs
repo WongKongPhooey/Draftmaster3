@@ -58,6 +58,13 @@ public class TitleTrackBackdrop : MonoBehaviour
     Transform _root;
     readonly Mesh[] _meshes = new Mesh[4];
 
+    // Where the wall landed on the last build, in world x: its grass-side back face, and world units per metre.
+    // The wall moves with the screen's shape (it is hung off the right edge with the crash), so anything set
+    // beside it in the world — the crowd stand, via TitleWallAnchor — reads this rather than sitting still.
+    public float WallBackWorldX { get; private set; }
+    public float WorldPerMetre { get; private set; }
+    public bool HasLayout => _root != null;
+
     // Built straight away rather than on the first Update: in edit mode Update only runs when something in
     // the scene changes, so a scene opened (or a capture taken) before then would show no ground at all.
     void OnEnable()
@@ -134,6 +141,8 @@ public class TitleTrackBackdrop : MonoBehaviour
         // TitleCameraZoom.panPx slides the track left with the crash; the grass and asphalt still reach the edges.
         wallMid -= TitleCameraZoom.PanPx(_camera) * (top - bottom) / viewPx;
         float wallL = wallMid - wallW * 0.5f, wallR = wallMid + wallW * 0.5f;   // wallR = the track-side face
+        WallBackWorldX = _camera.transform.position.x + wallL * m;
+        WorldPerMetre = m;
         // TitleCameraZoom.panYPx slides the finish line down with the crash.
         float finishMid = Mathf.Lerp(top, bottom, finishLineAt) - TitleCameraZoom.PanYPx(_camera) * (top - bottom) / viewPx;
         float finishB = finishMid - finishLineMetres * 0.5f, finishT = finishMid + finishLineMetres * 0.5f;
