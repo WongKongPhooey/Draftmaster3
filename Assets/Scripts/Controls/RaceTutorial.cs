@@ -59,7 +59,11 @@ namespace Draftmaster.Controls
         public bool doneIfAuto;          // also done once the AI has the car: on Lanes it takes over out of the box,
                                          // and a pedal lesson must not wait for a player who no longer has pedals
         public bool afterTurnTwo;        // not shown until the race is green and the car has got to turn 2
+        public bool afterRaceEvents;     // not shown until the tutorial's wreck and the caution's pit stop are done
         public float timeout;            // > 0: moves on after this many seconds whether or not it was done
+        public bool silent;              // nothing on screen: the script just waits here until the step is done
+        public bool pauses;              // the race stands still while it is up, until the player starts doing it:
+                                         // the first press of a held control, or the whole check for the others
     }
 
     // One frame of what the car and the player are doing.
@@ -79,6 +83,7 @@ namespace Draftmaster.Controls
         public bool touch;          // playing on a touch screen
         public bool inTurnTwo;      // the player's car is in turn 2 (TurnTwoWindow); the director reads it from the green
         public bool pitBooked;      // a stop is booked for the player's car, or it is on its way in / in its box
+        public bool eventsOver;     // the staged wreck and the caution's pit stop are behind the player (or never coming)
     }
 
     public sealed class RaceTutorialSequence
@@ -101,6 +106,7 @@ namespace Draftmaster.Controls
         // script, which waits where it was - its timers paused - until they are done.
         readonly List<TutorialStep> _interjections = new();
         float _iHeld, _iOn;
+        bool _engaged, _iEngaged;   // the player has started on the pausing step up (script / interjection)
 
         public RaceTutorialSequence(List<TutorialStep> steps)
         {
@@ -116,11 +122,14 @@ namespace Draftmaster.Controls
         // The race has gone green and the car has since got to turn 2. Latched, whatever step is up at the time, so a
         // step waiting on it still comes up if the step before it ran on past the corner.
         public bool ReachedTurnTwo { get; private set; }
-        // The step on screen; null between steps, while the next one waits for turn 2, and once finished.
+        // The wreck and the pit stop under its caution are done. Latched, as ReachedTurnTwo is.
+        public bool EventsOver { get; private set; }
+        // The step on screen; null between steps, while the next one waits for turn 2, on a silent step, and once
+        // finished.
         public TutorialStep Current =>
             _gap > 0f ? null
             : _interjections.Count > 0 ? _interjections[0]
-            : Index >= _steps.Count || Waiting(_steps[Index]) ? null : _steps[Index];
+            : Index >= _steps.Count || Waiting(_steps[Index]) || _steps[Index].silent ? null : _steps[Index];
 
         // Put steps up now, ahead of the script, for something that has just happened in the race. Each is left out
         // unless it is for the answer picked (onlyFor), as in the script. False when none of them applies, or when
@@ -132,11 +141,42 @@ namespace Draftmaster.Controls
                 if (s != null && (s.onlyFor == null || s.onlyFor == Choice)) _interjections.Add(s);
             if (_interjections.Count == 0) return false;
             _iHeld = _iOn = 0f;
+            _iEngaged = false;
             _gap = 0f;   // straight up: the race does not wait for the beat between prompts
             return true;
         }
 
-        bool Waiting(TutorialStep step) => step.afterTurnTwo && !ReachedTurnTwo;
+        bool Waiting(TutorialStep step) =>
+            (step.afterTurnTwo && !ReachedTurnTwo) || (step.afterRaceEvents && !EventsOver);
+
+        // The race should stand still: a pausing step is on screen and the player has not started on it yet. The
+        // director freezes the clock on this, so the step's timers stand still with it (dt arrives as 0).
+        public bool Frozen
+        {
+            get
+            {
+                var step = Current;
+                if (step == null || !step.pauses) return false;
+                return _interjections.Count > 0 ? !_iEngaged : !_engaged;
+            }
+        }
+
+        // The player has started on a held step: the control is on this frame. Lets the race go again at the first
+        // touch, and the hold is then counted on a running clock. Steps with nothing to hold are started by being
+        // done.
+        static bool Engaging(TutorialStep step, RaceTutorialInput input)
+        {
+            switch (step.check)
+            {
+                // Not gated on having the wheel, as the hold is: a car still being handed over when the race stopped
+                // must not leave the player pressing a pedal at a race that never starts again.
+                case TutorialCheck.HoldThrottle: return input.throttle >= PedalOn;
+                case TutorialCheck.Brake:        return input.brake >= PedalOn;
+                case TutorialCheck.Steer:        return System.Math.Abs(input.steer) >= SteerOn;
+                case TutorialCheck.LanePick:     return System.Math.Abs(input.steerRaw) >= LanePush;
+                default:                         return false;
+            }
+        }
         // How far through the held control the player is, 0..1 — for a fill bar if the prompt wants one.
         public float HeldFraction
         {
@@ -152,6 +192,7 @@ namespace Draftmaster.Controls
         {
             if (Finished) return false;
             if (input.green && input.inTurnTwo) ReachedTurnTwo = true;
+            if (input.eventsOver) EventsOver = true;
 
             // The frame the gap runs out puts the next prompt up; it does not count towards it.
             if (_gap > 0f)
@@ -166,6 +207,7 @@ namespace Draftmaster.Controls
                 {
                     _interjections.RemoveAt(0);
                     _iHeld = 0f;
+                    _iEngaged = false;
                 }
                 return false;
             }
@@ -174,9 +216,11 @@ namespace Draftmaster.Controls
             {
                 var put = _interjections[0];
                 _iOn += input.dt;
+                if (put.pauses && Engaging(put, input)) _iEngaged = true;
                 if (!Done(put, input, ref _iHeld, _iOn)) return false;
                 _interjections.RemoveAt(0);
                 _iHeld = _iOn = 0f;
+                _iEngaged = false;
                 _gap = Finished ? 0f : Gap;
                 return true;
             }
@@ -187,6 +231,7 @@ namespace Draftmaster.Controls
             if (Waiting(step)) return false;   // off screen until the car gets there; nothing done meanwhile counts
 
             _onStep += input.dt;
+            if (step.pauses && Engaging(step, input)) _engaged = true;
             if (!Done(step, input, ref _held, _onStep)) return false;
 
             Next(withGap: true);
@@ -198,6 +243,7 @@ namespace Draftmaster.Controls
             Index++;
             _held = 0f;
             _onStep = 0f;
+            _engaged = false;
             SkipOtherBranches();
             _gap = withGap && Index < _steps.Count ? Gap : 0f;
         }
@@ -282,13 +328,13 @@ namespace Draftmaster.Controls
                 {
                     new TutorialChoice
                     {
-                        id = Lanes, label = "Lanes",
-                        text = "The car drives itself. You steer left or right to pick your lane - inside, middle or outside.",
+                        id = Lanes, label = "Automatic (Lanes)",
+                        text = "The classic Draftmaster experience. The car drives itself, you control which racing line.",
                     },
                     new TutorialChoice
                     {
                         id = Manual, label = "Manual",
-                        text = "Nothing is done for you. You work the throttle, the brake and the steering yourself.",
+                        text = "You control the gas, brake and steering. Best suited to controllers and steering wheels.",
                     },
                 },
             },
@@ -300,7 +346,7 @@ namespace Draftmaster.Controls
                 id = "throttle", onlyFor = Manual, keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
                 text = "Hold the throttle to pull out of your pit box",
                 touchText = "Hold the right pedal to pull out of your pit box",
-                check = TutorialCheck.HoldThrottle, amount = 1.5f, doneIfAuto = true,
+                check = TutorialCheck.HoldThrottle, amount = 1.5f, doneIfAuto = true, pauses = true,
             },
 
             // Manual: steering, and the limiter down pit road.
@@ -308,7 +354,7 @@ namespace Draftmaster.Controls
             {
                 id = "steer", onlyFor = Manual, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
                 text = "Steer down pit road", touchText = "Steer with the left side of the screen",
-                check = TutorialCheck.Steer, amount = 1f,
+                check = TutorialCheck.Steer, amount = 1f, pauses = true,
             },
             new TutorialStep
             {
@@ -323,7 +369,7 @@ namespace Draftmaster.Controls
                 id = "brake", onlyFor = Manual, keyLabel = ArrowDown, padLabel = Pad(PadBindings.Brake),
                 text = "Brake to keep your place behind the car in front",
                 touchText = "Hold the left pedal to brake",
-                check = TutorialCheck.Brake, amount = 0.5f,
+                check = TutorialCheck.Brake, amount = 0.5f, pauses = true,
             },
 
             // Lanes: the car takes itself out of the box, and left / right pick the lane.
@@ -334,11 +380,8 @@ namespace Draftmaster.Controls
                 check = TutorialCheck.AutoOn,
             },
 
-            new TutorialStep
-            {
-                id = "formation", text = "Follow the pace car. No passing until the green flag",
-                check = TutorialCheck.Green,
-            },
+            // The pace lap: nothing to say, but the green-flag prompts wait for the green.
+            new TutorialStep { id = "formation", check = TutorialCheck.Green, silent = true },
 
             new TutorialStep
             {
@@ -358,7 +401,7 @@ namespace Draftmaster.Controls
             {
                 id = "lanepick", onlyFor = Lanes, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
                 text = "Steer left or right to pick your lane", touchText = "Tap left or right to pick your lane",
-                check = TutorialCheck.LanePick, amount = 0.15f, afterTurnTwo = true,
+                check = TutorialCheck.LanePick, amount = 0.15f, afterTurnTwo = true, pauses = true,
             },
             new TutorialStep
             {
@@ -378,14 +421,14 @@ namespace Draftmaster.Controls
             {
                 id = "auto", onlyFor = Manual, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Auto - let the AI drive your car for a while", touchText = "Tap AUTO to let the AI drive your car",
-                check = TutorialCheck.AutoOn, pressKey = "V", pressPad = PadBindings.DriveBroadcast,
+                check = TutorialCheck.AutoOn, pressKey = "V", pressPad = PadBindings.DriveBroadcast, pauses = true,
             },
             new TutorialStep
             {
                 id = "takeback", onlyFor = Manual, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Take the wheel back - press it again, then tap the gas or brake",
                 touchText = "Tap DRIVE, then a pedal, to take the wheel back",
-                check = TutorialCheck.AutoOff,
+                check = TutorialCheck.AutoOff, pauses = true,
             },
 
             // Lanes: driving it yourself for a while, and handing it back.
@@ -394,37 +437,38 @@ namespace Draftmaster.Controls
                 id = "lanetakeover", onlyFor = Lanes, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Want the wheel? Press it, then tap the gas - you're driving",
                 touchText = "Tap DRIVE, then a pedal, to drive it yourself",
-                check = TutorialCheck.AutoOff,
+                check = TutorialCheck.AutoOff, pauses = true,
             },
             new TutorialStep
             {
                 id = "lanegiveback", onlyFor = Lanes, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Press it again to hand the car back to the lanes",
                 touchText = "Tap AUTO to hand the car back to the lanes",
-                check = TutorialCheck.AutoOn,
+                check = TutorialCheck.AutoOn, pauses = true,
             },
 
             new TutorialStep
             {
                 id = "leaderboard", keyLabel = "F2", padLabel = Pad(PadBindings.Leaderboard),
                 text = "Show or hide the leaderboard",
-                check = TutorialCheck.Press, pressKey = "F2", pressPad = PadBindings.Leaderboard, skipOnTouch = true,
+                check = TutorialCheck.Press, pressKey = "F2", pressPad = PadBindings.Leaderboard, skipOnTouch = true, pauses = true,
             },
             new TutorialStep
             {
                 id = "pause", keyLabel = "ESC", padLabel = Pad(PadBindings.Pause),
                 text = "Pause any time - QUIT TO TITLE ends the tutorial",
-                check = TutorialCheck.Seconds, amount = 6f,
+                check = TutorialCheck.Seconds, amount = 6f, afterRaceEvents = true,
             },
             new TutorialStep
             {
                 id = "done", text = "That's the basics. Bring it home!",
-                check = TutorialCheck.Seconds, amount = 5f,
+                check = TutorialCheck.Seconds, amount = 5f, afterRaceEvents = true,
             },
         };
 
         // On lap 2 the leader puts it in the outside wall down the back straight (TutorialLeaderCrash), and on Lanes
-        // these come up over whatever the script is showing (RaceTutorialSequence.Interject). Three quick taps of
+        // these come up over whatever the script is showing (RaceTutorialSequence.Interject). The first stops the race
+        // until the player has taken the wheel; the hand-back line does not, it comes up while they are steering round. Three quick taps of
         // one direction take the car off Auto at once (DriveModeController's quick exit). The second line comes up
         // only for a player who did take the wheel, to hand it back - on Auto it is done before it is shown. Manual
         // drivers are steering already: nothing to take over, so neither line is for them.
@@ -435,7 +479,7 @@ namespace Draftmaster.Controls
                 id = "wreck", onlyFor = Lanes, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
                 text = "Wreck ahead! Triple-tap left or right to take the wheel and steer round it",
                 touchText = "Wreck ahead! Triple-tap left or right to take the wheel",
-                check = TutorialCheck.AutoOff, timeout = WreckPromptSeconds,
+                check = TutorialCheck.AutoOff, timeout = WreckPromptSeconds, pauses = true,
             },
             new TutorialStep
             {
@@ -458,7 +502,7 @@ namespace Draftmaster.Controls
             id = "pitstop", keyLabel = "P", padLabel = Pad(PadBindings.Pit),
             text = "We need to make a pit stop! Hit the Pit key to trigger a pit stop",
             touchText = "We need to make a pit stop! Hit the PIT button to trigger a pit stop",
-            check = TutorialCheck.PitBooked, timeout = PitPromptSeconds,
+            check = TutorialCheck.PitBooked, timeout = PitPromptSeconds, pauses = true,
         };
 
         // Longest the pit prompt stays up, should the stop never be booked (no pit brain on the car, say).

@@ -57,10 +57,11 @@ public class TouchDriveControls : MonoBehaviour
 
     const string SteerButtonsPref = "TouchSteerButtons";
 
-    // Steer with a left and a right button instead of the wheel. A pause-menu toggle, kept across runs.
+    // Steer with a left and a right button instead of the wheel. A pause-menu toggle, kept across runs; buttons
+    // until the player picks the wheel there.
     public static bool SteerButtons
     {
-        get => Draftmaster.Weekend.FramePrefs.GetInt(SteerButtonsPref, 0) == 1;   // read every frame
+        get => Draftmaster.Weekend.FramePrefs.GetInt(SteerButtonsPref, 1) == 1;   // read every frame
         set
         {
             PlayerPrefs.SetInt(SteerButtonsPref, value ? 1 : 0);

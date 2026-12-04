@@ -299,8 +299,8 @@ public class PaceLapAssist : MonoBehaviour
         _outOfPosition = gap < -2f;
         _outOfPositionWho = who;
         if (gap < -2f) { _promptTitle = "Out of position"; _promptText = $"Drop in behind {who}"; _promptColor = new Color(1f, 0.3f, 0.2f); }
-        else if (gap > catchUpGap) { _promptTitle = "Pace lap"; _promptText = $"Close up behind {who}"; _promptColor = new Color(1f, 0.85f, 0.2f); }
-        else { _promptTitle = "Pace lap"; _promptText = $"Hold station behind {who}"; _promptColor = new Color(0.55f, 1f, 0.55f); }
+        else if (gap > catchUpGap) { _promptTitle = $"Pace lap, close up behind {who}"; _promptText = null; _promptColor = new Color(1f, 0.85f, 0.2f); }
+        else { _promptTitle = $"Pace lap, stay behind {who}"; _promptText = null; _promptColor = new Color(0.55f, 1f, 0.55f); }
     }
 
     // Caution: hold behind the nearest car in front on the road, whoever it is and whichever lane it is in, capped at
@@ -420,8 +420,8 @@ public class PaceLapAssist : MonoBehaviour
         _outOfPosition = fwdDist < -2f;
         _outOfPositionWho = who;
         if (fwdDist < -2f) { _promptTitle = "Out of position"; _promptText = $"Drop in behind {who}"; _promptColor = new Color(1f, 0.3f, 0.2f); }
-        else if (fwdDist > catchUpGap) { _promptTitle = "Pace lap"; _promptText = $"Close up behind {who}"; _promptColor = new Color(1f, 0.85f, 0.2f); }
-        else { _promptTitle = "Pace lap"; _promptText = $"Hold station behind {who}"; _promptColor = new Color(0.55f, 1f, 0.55f); }
+        else if (fwdDist > catchUpGap) { _promptTitle = $"Pace lap, close up behind {who}"; _promptText = null; _promptColor = new Color(1f, 0.85f, 0.2f); }
+        else { _promptTitle = $"Pace lap, stay behind {who}"; _promptText = null; _promptColor = new Color(0.55f, 1f, 0.55f); }
     }
 
     static int CarNumberOf(Transform t)

@@ -388,10 +388,18 @@ public class DriverMotorhomeLot : MonoBehaviour
         // paddock whether or not anybody is on track, and every driver entered has an address in it.
         if (!parkWholeRoster) return;
 
+        // Entered this weekend: every full-time car, and the part-time cars with a box at this track. A
+        // part-timer not entered is not here at all — no motorhome, no garage, no car parked under a canopy.
+        var grid = FindObjectOfType<GridSpawner>();
+        var entered = grid != null
+            ? Draftmaster.Data.CupRoster2026.WeekendEntryList(grid.CupFieldSlots, TrackSelection.CurrentId)
+            : null;
+
         foreach (var e in Draftmaster.Data.CupRoster2026.Entries)
         {
             if (e == null || e.Number == playerNumber) continue;
             if (TryGetSlot(e.Number, out _)) continue;
+            if (e.PartTime && entered != null && !entered.Contains(e.Number)) continue;
 
             var entrySlot = new Slot { carNumber = e.Number, teamName = e.Team };
             FillNames(entrySlot, string.IsNullOrEmpty(e.Short) ? e.Last : e.Short);

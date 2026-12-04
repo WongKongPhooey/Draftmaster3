@@ -13,10 +13,10 @@ public class FormationSkipTests
 
     static bool Offered(bool multiplayer = false, string phase = "Formation", bool closingUp = false, bool auto = true,
                         bool onFoot = false, bool leaderCaught = false, bool crossedLine = false,
-                        bool finished = false) =>
+                        bool finished = false, bool onPitRoad = false) =>
         (bool)T("FormationSkip").GetMethod("Offered")
             .Invoke(null, new object[] { multiplayer, Phase(phase), closingUp, auto, onFoot, leaderCaught, crossedLine,
-                                         finished });
+                                         finished, onPitRoad });
 
     [Test]
     public void OfferedOnThePaceLapWithTheCarOnAuto()
@@ -92,5 +92,16 @@ public class FormationSkipTests
     {
         Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, finished: true),
             "a race that ended under caution kept fast-forwarding past the player's finish");
+    }
+
+    // A stop under the caution is the player's to watch: the skip stops as the car turns onto pit road, and is on
+    // offer again once it is back out. The formation lap, which starts in the pit lane, is not held to it.
+    [Test]
+    public void TheCautionSkipStopsOnPitRoad()
+    {
+        Assert.IsTrue(Offered(phase: "Caution", leaderCaught: true, crossedLine: true));
+        Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, onPitRoad: true),
+                       "the caution skip ran on down pit road");
+        Assert.IsTrue(Offered(onPitRoad: true), "the pace lap skip was held up in the pit lane");
     }
 }

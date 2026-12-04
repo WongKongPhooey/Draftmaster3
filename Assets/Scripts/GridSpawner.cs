@@ -301,6 +301,7 @@ public class GridSpawner : MonoBehaviour
                 if (spr != null) liveries.Add((n, spr));
             }
             Shuffle(liveries);
+            ApplyEntryList(liveries, carsetPrefix);
             if (liveries.Count == 0)
                 Debug.LogWarning($"GridSpawner: no liveries found for '{carsetPrefix}' in Resources.");
         }
@@ -698,6 +699,7 @@ public class GridSpawner : MonoBehaviour
                 if (spr != null) liveries.Add((n, spr));
             }
             Shuffle(liveries);
+            ApplyEntryList(liveries, carsetPrefix);
         }
 
         List<string> namePool = null;
@@ -1156,6 +1158,7 @@ public class GridSpawner : MonoBehaviour
             if (spr != null) liveries.Add((n, spr));
         }
         Shuffle(liveries);
+        ApplyEntryList(liveries, prefix);
         return liveries;
     }
 
@@ -1221,6 +1224,21 @@ public class GridSpawner : MonoBehaviour
     {
         var c = go.GetComponent<T>();
         if (c != null) c.enabled = false;
+    }
+
+    // Pit boxes in the Cup race: the AI field plus the player. The size the weekend's entry list is drawn for,
+    // whichever field is out — the player's own, a session they are watching, or the garage lot between them.
+    public int CupFieldSlots => Mathf.Max(1, count + 1);
+
+    // The Cup carset races the weekend's entry list (CupRoster2026.WeekendEntryList): every full-time car, and
+    // only the part-time cars entered at this track. A part-timer not entered loses its paint from the pool, so
+    // it never takes a box a full-time car should have. Order is kept, so the field is still shuffled.
+    void ApplyEntryList(List<(int number, Sprite sprite)> liveries, string prefix)
+    {
+        if (liveries == null || liveries.Count == 0) return;
+        if (!string.Equals(prefix, CupRoster2026.CarsetPrefix, System.StringComparison.OrdinalIgnoreCase)) return;
+        var entered = CupRoster2026.WeekendEntryList(CupFieldSlots, TrackSelection.CurrentId);
+        liveries.RemoveAll(l => CupRoster2026.IsPartTime(l.number) && !entered.Contains(l.number));
     }
 
     static void Shuffle<T>(List<T> list)

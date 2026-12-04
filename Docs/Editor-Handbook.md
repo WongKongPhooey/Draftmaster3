@@ -719,8 +719,8 @@ under the left thumb, brake and gas under the right, and a pause button at the t
 (`Resources/UI/steering-wheel.png`) is fixed in the bottom-left corner with only its top ~60% on screen: the
 thumb turns it about its hub from wherever it landed, 45° either way is full lock, a thumb on the hub holds the
 lock, and letting go centres it. The
-pause menu's **Steer buttons** toggle (touch devices only, saved in PlayerPrefs `TouchSteerButtons`) swaps the
-wheel for pedal-sized `<` and `>` buttons in the same corner; slide between them, both held cancel. A thumb that
+pause menu's **Steer buttons** toggle (touch devices only, saved in PlayerPrefs `TouchSteerButtons`, **on by default**) swaps the
+wheel for pedal-sized `<` and `>` buttons in the same corner — turn it off for the wheel; slide between them, both held cancel. A thumb that
 lands on the left side, below the top quarter, steers; anywhere else it presses whichever pedal it is over. The controls show only when all of these hold: on a touch device, in your own car,
 nothing modal open, and the pad not the last device touched. Picking up a pad hides them; touching the screen
 brings them back. The crew chief headset button moves up above the pedals while they show. The phone's back

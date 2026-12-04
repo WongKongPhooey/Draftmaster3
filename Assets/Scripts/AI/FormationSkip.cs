@@ -48,13 +48,16 @@ public class FormationSkip : MonoBehaviour
     // Is the skip on offer? On the formation lap, before the field starts closing up; or under a caution once the
     // safety car has the leader and the player has crossed the line since it came out, until the field closes up
     // for the restart. Either way only with the AI driving the player's car and the player sat in it rather than
-    // out on foot, and never once the player has taken the chequered flag (a race that ends under caution).
+    // out on foot, and never once the player has taken the chequered flag (a race that ends under caution). Not
+    // while the player's car is on pit road under a caution: the stop is the player's to watch, so a skip running
+    // when the car turns in stops there, and is on offer again once it is back out on the track.
     public static bool Offered(bool multiplayer, RaceStart.Phase phase, bool fieldClosingUp, bool auto, bool onFoot,
-                               bool leaderCaught, bool playerCrossedLine, bool playerFinished = false)
+                               bool leaderCaught, bool playerCrossedLine, bool playerFinished = false,
+                               bool onPitRoad = false)
     {
         if (multiplayer || fieldClosingUp || !auto || onFoot || playerFinished) return false;
         if (phase == RaceStart.Phase.Formation) return true;
-        return phase == RaceStart.Phase.Caution && leaderCaught && playerCrossedLine;
+        return phase == RaceStart.Phase.Caution && leaderCaught && playerCrossedLine && !onPitRoad;
     }
 
     bool OfferedNow()
@@ -64,9 +67,17 @@ public class FormationSkip : MonoBehaviour
         var director = FormationDirector.Instance;
         bool closingUp = director != null && director.FieldClosingUp;
         var phase = RaceStart.Current;
-        bool leaderCaught = false, crossed = false, finished = false;
+        bool leaderCaught = false, crossed = false, finished = false, onPitRoad = false;
         if (phase == RaceStart.Phase.Caution)
         {
+            // On pit road: in the limiter's zone, or the pit brain has the car on its way in, in its box or out.
+            var car = drive != null ? drive.PlayerCar : null;
+            if (car != null)
+            {
+                var limiter = car.GetComponent<PitLimiter>();
+                var pit = car.GetComponent<PitStopController>();
+                onPitRoad = (limiter != null && limiter.InPitZone) || (pit != null && pit.IsPitting);
+            }
             var sc = director != null ? director.SafetyCarInstance : null;
             leaderCaught = sc != null && sc.CautionLap && !sc.PickingUp;
             // The restart close-up is the one with pit road shut (the safety car only closes up on the pass it pits
@@ -79,7 +90,7 @@ public class FormationSkip : MonoBehaviour
             finished = rt != null && RaceDirector.TookChequer(rt.PlayerTransform);
         }
         return Offered(GameSession.IsMultiplayer, phase, closingUp, auto, PadInput.OnFoot, leaderCaught, crossed,
-                       finished);
+                       finished, onPitRoad);
     }
 
     // Notes the player's lap as a caution comes out (or as soon as their car is known in one), and forgets it after.
@@ -156,7 +167,7 @@ public class FormationSkip : MonoBehaviour
         if (!OfferedNow() || PadInput.ModalOpen || RacePauseMenu.IsPaused) return;
 
         string what = RaceStart.IsCaution ? "the caution" : "the pace lap";
-        string text = _skipping ? $"Skipping {what} · back to normal speed" : $"Skip {what}";
+        string text = _skipping ? $"Skipping {what}..." : $"Skip {what}";
         string key = skipKey != Key.None ? skipKey.ToString() : null;
         _icons.Clear();
         if (InputGlyphs.UsingGamepad)

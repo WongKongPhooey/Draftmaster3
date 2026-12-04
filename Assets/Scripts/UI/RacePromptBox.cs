@@ -4,7 +4,7 @@ using UnityEngine;
 // and border, centred at the top of the screen, a coloured heading over the instruction in cream, and an
 // optional footer line under it.
 //
-// PaceLapAssist draws its caution and pace-lap prompts in it ("Caution" / "Hold station behind car #41" /
+// PaceLapAssist draws its caution and pace-lap prompts in it ("Pace lap, stay behind car #41" on one line; "Caution" /
 // "Pit road open"); the footer is FullCourseCaution.StatusLine, which used to be a full-width banner of its own.
 // Out of position keeps its flashing red OutOfPositionBox — an alarm, not an instruction.
 public static class RacePromptBox

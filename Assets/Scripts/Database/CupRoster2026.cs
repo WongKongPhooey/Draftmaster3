@@ -24,6 +24,18 @@ namespace Draftmaster.Data
             // Defining skills (0-20): aggression, qualifying pace, consistency,
             // road courses, superspeedways, short tracks.
             public int Agg, Qual, Cons, Road, Super, Short_;
+            // Part-time: runs only the weekends there is a pit box left over once every full-time car is in
+            // (WeekendEntryList). Full-time cars race every round.
+            public bool PartTime;
+        }
+
+        // A part-time entry: same columns, races only when there is room (see Entry.PartTime).
+        static Entry P(int num, string first, string last, string shortName, string team, string manu,
+            int age, int cur, int pot, int agg, int qual, int cons, int road, int super, int shortTrack)
+        {
+            var e = E(num, first, last, shortName, team, manu, age, cur, pot, agg, qual, cons, road, super, shortTrack);
+            e.PartTime = true;
+            return e;
         }
 
         static Entry E(int num, string first, string last, string shortName, string team, string manu,
@@ -39,6 +51,10 @@ namespace Draftmaster.Data
 
         // Ordered roughly by team. Entries flagged VERIFY are seats that moved (or open/part-time rides)
         // — correct the name/team here if the real 2026 entry list differs.
+        //
+        // E( ... ) = full-time: in every race. P( ... ) = part-time: fills whatever pit boxes the full-time
+        // cars leave free, a different few each track (WeekendEntryList). To move a car between the two, change
+        // its E to P or back — nothing else needs touching.
         //                num  first          last              short          team                        manu   age cur pot  AG  Q CO RC SS ST
         static readonly Entry[] Field =
         {
@@ -74,7 +90,7 @@ namespace Draftmaster.Data
             // Richard Childress Racing
             E( 3, "Austin",  "Dillon",         "A.Dillon",     "Richard Childress Racing", "CHV", 36, 72, 72, 15, 12, 12, 11, 16, 13),
             E( 8, "Kyle",    "Busch",          "Busch",        "Richard Childress Racing", "CHV", 40, 84, 84, 17, 15, 14, 16, 13, 18),
-            E(33, "Austin",  "Hill",           "Hill",         "Richard Childress Racing", "CHV", 31, 66, 72, 14, 12, 11, 11, 14, 12), // part-time
+            P(33, "Austin",  "Hill",           "Hill",         "Richard Childress Racing", "CHV", 31, 66, 72, 14, 12, 11, 11, 14, 12),
 
             // RFK Racing
             E( 6, "Brad",    "Keselowski",     "Keselowski",   "RFK Racing",               "FRD", 42, 83, 83, 15, 14, 15, 12, 19, 16),
@@ -95,7 +111,7 @@ namespace Draftmaster.Data
             // Legacy Motor Club
             E(42, "John Hunter","Nemechek",    "Nemechek",     "Legacy Motor Club",        "TYT", 29, 73, 77, 12, 13, 12, 12, 13, 15),
             E(43, "Erik",    "Jones",          "Jones",        "Legacy Motor Club",        "TYT", 30, 76, 78, 11, 13, 14, 12, 17, 14),
-            E(84, "Jimmie",  "Johnson",        "Johnson",      "Legacy Motor Club",        "TYT", 50, 72, 72, 13, 12, 14, 12, 15, 16), // part-time
+            E(84, "Jimmie",  "Johnson",        "Johnson",      "Legacy Motor Club",        "TYT", 50, 72, 72, 13, 12, 14, 12, 15, 16),
 
             // Kaulig Racing
             E(10, "Ty",      "Dillon",         "T.Dillon",     "Kaulig Racing",            "CHV", 34, 66, 67, 12, 11, 12, 11, 14, 12),
@@ -107,11 +123,11 @@ namespace Draftmaster.Data
             E(47, "Ricky",   "Stenhouse Jr.",  "Stenhouse",    "Hyak Motorsports",         "CHV", 38, 74, 74, 16, 12, 12, 11, 18, 13),
             E(51, "Cody",    "Ware",           "Ware",         "Rick Ware Racing",         "FRD", 30, 55, 58, 10,  8,  9, 10, 11,  9),
             E(40, "Kaz",     "Grala",          "Grala",        "Rick Ware Racing",         "FRD", 27, 58, 64, 11, 10,  9, 14, 12, 10), // VERIFY seat
-            E(44, "J.J.",    "Yeley",          "Yeley",        "NY Racing Team",           "CHV", 49, 50, 50, 10,  7,  9,  9, 12,  9), // part-time
-            E(50, "Josh",    "Bilicki",        "Bilicki",      "Garage 66",                "FRD", 31, 50, 55,  9,  7,  9, 12, 11,  8), // part-time
-            E(62, "Anthony", "Alfredo",        "Alfredo",      "Beard Motorsports",        "CHV", 26, 54, 62, 10,  9,  9, 10, 14,  9), // part-time
-            E(66, "Chad",    "Finchum",        "Finchum",      "Garage 66",                "FRD", 31, 46, 50,  9,  6,  8,  8, 11,  8), // part-time
-            E(78, "Katherine","Legge",         "Legge",        "Live Fast Motorsports",    "CHV", 45, 52, 54,  9,  8,  9, 15, 10,  8), // part-time
+            P(44, "J.J.",    "Yeley",          "Yeley",        "NY Racing Team",           "CHV", 49, 50, 50, 10,  7,  9,  9, 12,  9),
+            P(50, "Josh",    "Bilicki",        "Bilicki",      "Garage 66",                "FRD", 31, 50, 55,  9,  7,  9, 12, 11,  8),
+            P(62, "Anthony", "Alfredo",        "Alfredo",      "Beard Motorsports",        "CHV", 26, 54, 62, 10,  9,  9, 10, 14,  9),
+            P(66, "Chad",    "Finchum",        "Finchum",      "Garage 66",                "FRD", 31, 46, 50,  9,  6,  8,  8, 11,  8),
+            P(78, "Katherine","Legge",         "Legge",        "Live Fast Motorsports",    "CHV", 45, 52, 54,  9,  8,  9, 15, 10,  8),
 
             // Fictional — the demo's own driver, the one the player is. A veteran in the last seasons of a
             // championship-winning career, raced the Earnhardt Sr. way: maximum aggression, a master of the
@@ -121,6 +137,55 @@ namespace Draftmaster.Data
         };
 
         public static IReadOnlyList<Entry> Entries => Field;
+
+        // Is this car number a part-time entry? False for a number not on the roster.
+        public static bool IsPartTime(int carNumber)
+        {
+            foreach (var e in Field) if (e.Number == carNumber) return e.PartTime;
+            return false;
+        }
+
+        // The car numbers entered for one weekend, when there are `slots` pit boxes (the player's car counts as
+        // one of them). Every full-time car is in; the part-time cars fill what is left, picked by `weekendKey`
+        // (the track id) so the same track always gets the same part-timers and the garage lot, the race field
+        // and every session of the weekend agree without passing a list around. More full-time cars than
+        // slots: all of them are still listed — dropping a full-time car is not this list's call, the spawner
+        // takes the first `slots` it is given.
+        public static HashSet<int> WeekendEntryList(int slots, string weekendKey)
+        {
+            var entered = new HashSet<int>();
+            var partTime = new List<int>();
+            foreach (var e in Field)
+            {
+                if (e.PartTime) partTime.Add(e.Number);
+                else entered.Add(e.Number);
+            }
+
+            int room = slots - entered.Count;
+            if (room <= 0 || partTime.Count == 0) return entered;
+
+            // Deterministic shuffle keyed on the weekend: a stable FNV-1a hash (string.GetHashCode is not
+            // guaranteed stable between runs) seeding System.Random.
+            var rng = new System.Random(StableHash(weekendKey));
+            for (int i = partTime.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                (partTime[i], partTime[j]) = (partTime[j], partTime[i]);
+            }
+            for (int i = 0; i < partTime.Count && i < room; i++) entered.Add(partTime[i]);
+            return entered;
+        }
+
+        static int StableHash(string key)
+        {
+            unchecked
+            {
+                uint h = 2166136261;
+                if (!string.IsNullOrEmpty(key))
+                    foreach (char c in key) { h ^= c; h *= 16777619; }
+                return (int)(h & 0x7fffffff);
+            }
+        }
 
         // Full Driver rows for the database. Stats not in the table above are derived from CurrentAbility
         // so every driver stays internally consistent without 47 hand-tuned rows.

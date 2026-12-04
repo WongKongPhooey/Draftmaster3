@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Draftmaster.Controls;
 using NUnit.Framework;
@@ -177,6 +178,7 @@ public class RaceTutorialTests
         Assert.AreEqual(id, seq.Choice);
         foreach (var step in seq.Steps)
         {
+            if (step.silent) { CollectionAssert.DoesNotContain(walked, step.id, $"Silent step '{step.id}' was shown."); continue; }
             if (step.onlyFor == null) CollectionAssert.Contains(walked, step.id, $"Everyone's step '{step.id}' was skipped.");
             else if (step.onlyFor == id) CollectionAssert.Contains(walked, step.id, $"{id} missed its step '{step.id}'.");
             else CollectionAssert.DoesNotContain(walked, step.id, $"{id} was shown the other answer's '{step.id}'.");
@@ -209,6 +211,7 @@ public class RaceTutorialTests
             var input = Driving();
             input.green = true;
             input.inTurnTwo = true;
+            input.eventsOver = true;
             if (step != null)
             {
                 if (!step.holdsStart) auto = true;   // the lanes have it
@@ -573,7 +576,7 @@ public class RaceTutorialTests
         foreach (var s in steps)
         {
             Assert.IsTrue(ids.Add(s.id), $"Two tutorial steps are called '{s.id}'.");
-            Assert.IsNotEmpty(s.text, $"Step '{s.id}' has no text.");
+            if (!s.silent) Assert.IsNotEmpty(s.text, $"Step '{s.id}' has no text.");
             if (s.check == TutorialCheck.Press)
                 Assert.IsTrue(!string.IsNullOrEmpty(s.pressKey) || s.pressPad != PadButton.None,
                               $"Step '{s.id}' waits for a press of nothing.");
@@ -588,6 +591,7 @@ public class RaceTutorialTests
             var input = Driving();
             input.green = true;
             input.inTurnTwo = true;
+            input.eventsOver = true;
             if (step != null)
             {
                 if (walked.Count == 0 || walked[walked.Count - 1] != step.id) walked.Add(step.id);
@@ -607,5 +611,150 @@ public class RaceTutorialTests
             seq.Tick(input);
         }
         return walked;
+    }
+
+    // The pace lap says nothing, but still holds the green-flag prompts back until the green.
+    [Test]
+    public void ThePaceLapIsASilentWaitForTheGreen()
+    {
+        var formation = RaceTutorialScript.Default().Find(s => s.id == "formation");
+        Assert.IsNotNull(formation);
+        Assert.IsTrue(formation.silent, "The pace lap puts a prompt on screen.");
+
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "wait", check = TutorialCheck.Green, silent = true },
+            new TutorialStep { id = "go", check = TutorialCheck.Seconds, amount = 1f },
+        });
+        for (int i = 0; i < 20; i++) seq.Tick(new RaceTutorialInput { dt = Dt });
+        Assert.AreEqual(0, seq.Index, "The silent step let the script on before the green.");
+        Assert.IsNull(seq.Current, "The silent step is on screen.");
+
+        seq.Tick(new RaceTutorialInput { dt = Dt, green = true });
+        Assert.AreEqual(1, seq.Index);
+    }
+
+    // A prompt that asks for an action stops the race until the player starts on it: the first press of a held
+    // control lets it go (the hold is then counted on a running clock), anything else waits for the step to be done.
+    [Test]
+    public void APausingHoldStepFreezesUntilTheFirstPress()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "gas", check = TutorialCheck.HoldThrottle, amount = 1f, pauses = true },
+        });
+        seq.Tick(new RaceTutorialInput { dt = 0f, driving = true });
+        Assert.IsTrue(seq.Frozen, "The race runs on under the prompt.");
+
+        // Frozen: the clock arrives as 0. The first press lets it go, but a press at a stopped clock holds nothing.
+        seq.Tick(new RaceTutorialInput { dt = 0f, driving = true, throttle = 1f });
+        Assert.IsFalse(seq.Frozen, "The press did not let the race go.");
+        Assert.AreEqual(0, seq.Index, "The hold counted at a stopped clock.");
+
+        for (int i = 0; i < 11; i++) seq.Tick(new RaceTutorialInput { dt = Dt, driving = true, throttle = 1f });
+        Assert.IsTrue(seq.Finished);
+    }
+
+    // A car still being handed over (no wheel yet) must not leave the player pressing at a race that never restarts.
+    [Test]
+    public void APressWithoutTheWheelStillLetsTheRaceGo()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "gas", check = TutorialCheck.HoldThrottle, amount = 1f, pauses = true },
+        });
+        seq.Tick(new RaceTutorialInput { dt = 0f });
+        Assert.IsTrue(seq.Frozen);
+        seq.Tick(new RaceTutorialInput { dt = 0f, throttle = 1f });
+        Assert.IsFalse(seq.Frozen);
+    }
+
+    [Test]
+    public void APausingTakeOverStepFreezesUntilItIsDone()
+    {
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "wheel", check = TutorialCheck.AutoOff, pauses = true },
+            new TutorialStep { id = "read", check = TutorialCheck.Seconds, amount = 1f },
+        });
+        for (int i = 0; i < 5; i++) seq.Tick(new RaceTutorialInput { dt = 0f, auto = true });
+        Assert.IsTrue(seq.Frozen);
+        seq.Tick(new RaceTutorialInput { dt = 0f, driving = true });
+        Assert.IsFalse(seq.Frozen, "Taking the wheel did not let the race go.");
+
+        // The next step does not stop the race: there is nothing to do but read it.
+        for (int i = 0; i < 9; i++) seq.Tick(new RaceTutorialInput { dt = Dt, driving = true });
+        Assert.AreEqual("read", seq.Current?.id);
+        Assert.IsFalse(seq.Frozen);
+    }
+
+    // The wreck stops the race until the player has the wheel; the hand-back line comes up while they are
+    // steering round it, so that one does not.
+    [Test]
+    public void TheWreckStopsTheRaceUntilThePlayerHasTheWheel()
+    {
+        var wreck = RaceTutorialScript.Wreck();
+        Assert.IsTrue(wreck.First(s => s.id == "wreck").pauses, "The wreck ahead does not stop the race.");
+        Assert.IsFalse(wreck.First(s => s.id == "wreckhandback").pauses, "The hand-back line stops a car mid-dodge.");
+
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "pick", check = TutorialCheck.Choose, choices = new[] { new TutorialChoice { id = RaceTutorialScript.Lanes } } },
+            new TutorialStep { id = "read", check = TutorialCheck.Seconds, amount = 100f },
+        });
+        seq.Tick(new RaceTutorialInput { dt = Dt, picked = true, chosen = 0 });
+        Assert.IsTrue(seq.Interject(wreck));
+        seq.Tick(new RaceTutorialInput { dt = 0f, auto = true });
+        Assert.AreEqual("wreck", seq.Current?.id);
+        Assert.IsTrue(seq.Frozen);
+
+        // Left on Auto, it waits: the stopped clock never runs the prompt's timeout out.
+        for (int i = 0; i < 200; i++) seq.Tick(new RaceTutorialInput { dt = 0f, auto = true });
+        Assert.IsTrue(seq.Frozen, "The wreck prompt gave up at a stopped clock.");
+
+        seq.Tick(new RaceTutorialInput { dt = 0f, driving = true });
+        Assert.IsFalse(seq.Frozen);
+    }
+
+    // Every prompt in the script that asks for something the player does stops the race; the ones that only want
+    // reading, or wait on the race itself, do not.
+    [Test]
+    public void EveryActionPromptStopsTheRace()
+    {
+        var steps = RaceTutorialScript.Default();
+        steps.Add(RaceTutorialScript.PitStop());
+        foreach (var s in steps)
+        {
+            if (s.speaker != null || s.silent) { Assert.IsFalse(s.pauses, $"'{s.id}' is not a prompt but stops the race."); continue; }
+            bool action = s.check == TutorialCheck.HoldThrottle || s.check == TutorialCheck.Steer
+                          || s.check == TutorialCheck.Brake || s.check == TutorialCheck.LanePick
+                          || s.check == TutorialCheck.Press || s.check == TutorialCheck.AutoOff
+                          || s.check == TutorialCheck.PitBooked
+                          || (s.check == TutorialCheck.AutoOn && s.keyLabel != null);
+            Assert.AreEqual(action, s.pauses, action ? $"'{s.id}' asks for an action without stopping the race."
+                                                     : $"'{s.id}' stops the race with nothing to do.");
+        }
+    }
+
+    // "Pause any time" and "that's the basics" close the lesson, so they wait for the wreck and the caution's pit stop
+    // rather than telling the player they are done before it.
+    [Test]
+    public void TheClosingLinesWaitForTheWreckAndThePitStop()
+    {
+        var steps = RaceTutorialScript.Default();
+        foreach (var id in new[] { "pause", "done" })
+            Assert.IsTrue(steps.Find(s => s.id == id).afterRaceEvents, $"'{id}' comes up before the pit stop.");
+
+        var seq = new RaceTutorialSequence(new List<TutorialStep>
+        {
+            new TutorialStep { id = "done", check = TutorialCheck.Seconds, amount = 1f, afterRaceEvents = true },
+        });
+        for (int i = 0; i < 50; i++) seq.Tick(new RaceTutorialInput { dt = Dt, green = true });
+        Assert.IsNull(seq.Current, "The closing line is up with the pit stop still to come.");
+        Assert.AreEqual(0, seq.Index);
+
+        seq.Tick(new RaceTutorialInput { dt = Dt, eventsOver = true });
+        for (int i = 0; i < 20; i++) seq.Tick(new RaceTutorialInput { dt = Dt });
+        Assert.IsTrue(seq.Finished, "The closing line never came once the pit stop was done.");
     }
 }

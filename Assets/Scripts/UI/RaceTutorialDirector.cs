@@ -20,6 +20,11 @@ using UnityEngine.SceneManagement;
 // wreck's prompts (RaceTutorialScript.Wreck - triple-tap to take the wheel) go up over whatever step is showing.
 // Under the caution that follows, as the car runs up to the pit entry with pit road open, it goes on Auto and the
 // pit-stop prompt goes up (UpdatePitCall).
+//
+// A prompt that asks for an action (TutorialStep.pauses) stops the race while it is up - the clock at 0, the sound
+// paused, as the pause menu does - until the player starts doing it, so there is time to read it: the wreck ahead
+// waits for the player to take the wheel. The car reads its pedals in FixedUpdate, which a stopped clock never runs,
+// so while frozen the keys, pad and touch pedals are read here instead.
 public class RaceTutorialDirector : MonoBehaviour
 {
     const string HintPrefix = "tutorial.";
@@ -43,6 +48,11 @@ public class RaceTutorialDirector : MonoBehaviour
     bool _pitTookWheel;    // the player was driving it themselves: the car is handed back once the stop is made
     bool _pitBookedForThem;
     bool _pitSeenPitting;
+    float _wreckOverAt = -1f;   // unscaled time the staged wreck finished, for a caution that never comes
+
+    // The race stopped for a prompt (ApplyFreeze), and the clock to put back when the player gets on with it.
+    bool _frozen;
+    float _resumeScale = 1f;
 
     public static RaceTutorialDirector Current { get; private set; }
     public RaceTutorialSequence Sequence => _sequence;
@@ -83,8 +93,11 @@ public class RaceTutorialDirector : MonoBehaviour
         _wreck = gameObject.AddComponent<TutorialLeaderCrash>();
     }
 
+    void OnDisable() => ApplyFreeze(false, force: true);
+
     void OnDestroy()
     {
+        ApplyFreeze(false, force: true);
         if (Current == this) Current = null;
         if (_shown != null) ControlHints.Hide(HintPrefix + _shown.id);
     }
@@ -113,13 +126,42 @@ public class RaceTutorialDirector : MonoBehaviour
         // A control prompt waits for the setup sheet to close; there is nothing to drive behind it.
         var step = _sequence.Current;
         bool sheetUp = CarSetupPanelUI.IsOpen || PitLaneStart.InSetup;
-        Show(step != null && step.speaker == null && !sheetUp ? step : null);
+        bool prompt = step != null && step.speaker == null && !sheetUp;
+        Show(prompt ? step : null);
+        ApplyFreeze(prompt && _sequence.Frozen);
         // Through the script, but the wreck - and the caution's pit stop - may still be to come: stay up for them.
         if (_sequence.Finished && (_wreckSeen || _wreck == null || _wreck.Over) && _pitCall == PitCall.Done)
         {
             Show(null);
             enabled = false;
         }
+    }
+
+    // ------------------------------------------------------------------ stopping the race for a prompt
+
+    // Hold the race still while a pausing prompt waits for the player, and let it go once they start. Asserted every
+    // frame while on: the pause menu, closed over a frozen race, puts the clock back to 1 and the sound back on.
+    // While the menu is open it owns both. `force` lets go whatever the menu says (the director going away).
+    void ApplyFreeze(bool on, bool force = false)
+    {
+        if (on)
+        {
+            if (!_frozen)
+            {
+                _frozen = true;
+                _resumeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
+            }
+            if (RacePauseMenu.IsPaused) return;
+            Time.timeScale = 0f;
+            AudioListener.pause = true;
+            return;
+        }
+
+        if (!_frozen) return;
+        _frozen = false;
+        if (RacePauseMenu.IsPaused && !force) return;   // Resume puts back what the menu found
+        Time.timeScale = _resumeScale;
+        AudioListener.pause = false;
     }
 
     // ------------------------------------------------------------------ the caution's pit stop
@@ -285,9 +327,11 @@ public class RaceTutorialDirector : MonoBehaviour
             dt = Time.deltaTime,   // a paused race (timeScale 0) teaches nothing
             driving = human != null && !PitLaneStart.InSetup,
             auto = drive != null && drive.AutoCar != null,
-            throttle = human != null ? human.ThrottleInput : 0f,
-            brake = human != null ? human.BrakeInput : 0f,
-            steer = human != null ? human.SteerInput : 0f,
+            // The car's own reading, refreshed in FixedUpdate - which a frozen race does not run, so then the controls
+            // are read directly, as the car would read them.
+            throttle = _frozen ? RawPedal(throttle: true) : human != null ? human.ThrottleInput : 0f,
+            brake = _frozen ? RawPedal(throttle: false) : human != null ? human.BrakeInput : 0f,
+            steer = _frozen ? RawSteer() : human != null ? human.SteerInput : 0f,
             steerRaw = RawSteer(),
             onPitRoad = limiter != null && limiter.InPitZone,
             green = RaceStart.IsGreen,
@@ -299,7 +343,24 @@ public class RaceTutorialDirector : MonoBehaviour
             touch = InputGlyphs.UsingTouch,
             inTurnTwo = RaceStart.IsGreen && !_sequence.ReachedTurnTwo && InTurnTwo(mine),
             pitBooked = drive != null && drive.PitBooked,
+            eventsOver = EventsOver(),
         };
+    }
+
+    // How long after the wreck a caution has to come for its pit stop to be waited for.
+    const float CautionWaitSeconds = 20f;
+
+    // The race part of the lesson - the wreck and the pit stop under its caution - is done, so the closing lines
+    // ("pause any time", "that's the basics") can come up without telling the player they are finished before the
+    // pit stop. Also done when it is never coming: no wreck staged, or a wreck the race never threw a caution for.
+    bool EventsOver()
+    {
+        if (_pitCall == PitCall.Done || _wreck == null) return true;
+        if (_pitCall == PitCall.Called || !_wreck.Over) return false;
+        if (!_wreck.Crashed) return true;   // the wreck was never staged (no leader, no back straight)
+        if (RaceStart.IsCaution) return false;   // the pit call follows on the run to the entry
+        if (_wreckOverAt < 0f) _wreckOverAt = Time.unscaledTime;
+        return Time.unscaledTime - _wreckOverAt >= CautionWaitSeconds;
     }
 
     // Whether the player's own car (driving it or on Auto) is in turn 2. Only asked from the green until the
@@ -336,6 +397,19 @@ public class RaceTutorialDirector : MonoBehaviour
             if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steer = 1f;
         }
         return steer;
+    }
+
+    // A pedal as PlayerVehicleController reads it: pad trigger, the phone's touch pedal, W/S or the arrow keys.
+    static float RawPedal(bool throttle)
+    {
+        float v = 0f;
+        var pad = Gamepad.current;
+        if (pad != null) v = (throttle ? pad.rightTrigger : pad.leftTrigger).ReadValue();
+        if (TouchDriveControls.Active) v = Mathf.Max(v, throttle ? TouchDriveControls.Throttle : TouchDriveControls.Brake);
+        var kb = Keyboard.current;
+        if (kb != null && (throttle ? kb.wKey.isPressed || kb.upArrowKey.isPressed
+                                    : kb.sKey.isPressed || kb.downArrowKey.isPressed)) v = 1f;
+        return v;
     }
 
     static bool Confirmed()
