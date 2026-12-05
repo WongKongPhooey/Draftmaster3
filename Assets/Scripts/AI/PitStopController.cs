@@ -137,6 +137,66 @@ public class PitStopController : MonoBehaviour
     const float MphToMps = 1f / 2.237f;
 
     enum State { Racing, HeadingToPit, Servicing, Leaving, Parked }
+
+    // ------------------------------------------------------------------ pit jam watchdog (device diagnostics)
+    // Josh, 2026-12-05: AI cars that pit under green get stuck on pit road and back the lane up - seen on the phone,
+    // where there is no debugger, and nothing here logged. A car stood still on pit road outside its service writes
+    // one [PitJam] line with everything its stop is waiting on and the car in front of it, then again every
+    // pitJamRepeatSeconds while it stays put, and a last line when it gets going.
+    [Tooltip("A car stopped on pit road this long (s), not being serviced, logs a [PitJam] line: its stop state and the car ahead of it.")]
+    public float pitJamLogSeconds = 8f;
+    [Tooltip("...and again this often (s) while it stays stopped.")]
+    public float pitJamRepeatSeconds = 20f;
+    float _pitStoppedSeconds, _pitJamNextLog;
+    bool _pitJamLogged;
+
+    void WatchForPitJam()
+    {
+        float dt = Time.fixedDeltaTime;
+        bool stopped = _spline.IsOnPit && _state != State.Servicing && _state != State.Parked
+                       && OvalTrain.SpeedOf(_spline) < 0.5f;
+        if (!stopped)
+        {
+            if (_pitJamLogged)
+                Debug.Log($"[PitJam] {name} moving again after {_pitStoppedSeconds:0} s stopped (state {_state}, " +
+                          $"pit d {_spline.CentreDistanceOnPit:0.0} m, on pit {_spline.IsOnPit})");
+            _pitStoppedSeconds = 0f;
+            _pitJamLogged = false;
+            return;
+        }
+        _pitStoppedSeconds += dt;
+        if (_pitStoppedSeconds < pitJamLogSeconds) return;
+        if (_pitJamLogged && _pitStoppedSeconds < _pitJamNextLog) return;
+        _pitJamLogged = true;
+        _pitJamNextLog = _pitStoppedSeconds + Mathf.Max(1f, pitJamRepeatSeconds);
+
+        // The nearest car ahead on pit road, and the nearest behind - one of them is usually the other half of the jam.
+        float myD = _spline.CentreDistanceOnPit;
+        SplineDriver ahead = null, behind = null;
+        float aheadGap = float.MaxValue, behindGap = float.MaxValue;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == _spline || !d.isActiveAndEnabled || !d.IsOnPit) continue;
+            float gap = d.CentreDistanceOnPit - myD;
+            if (gap >= 0f && gap < aheadGap) { aheadGap = gap; ahead = d; }
+            if (gap < 0f && -gap < behindGap) { behindGap = -gap; behind = d; }
+        }
+        string Other(SplineDriver d, float gap)
+        {
+            if (d == null) return "none";
+            var ps = d.GetComponent<PitStopController>();
+            return $"{d.name} {gap:0.0} m (lat {d.CarLateral:0.0}, {OvalTrain.SpeedOf(d) * 2.237f:0} mph, " +
+                   $"{(ps != null ? ps._state.ToString() : "no stop ctrl")}{(d.pitStopHold ? ", held" : "")})";
+        }
+        Debug.Log($"[PitJam] {name} stopped {_pitStoppedSeconds:0} s on pit road under {(RaceStart.IsCaution ? "caution" : "green")}: " +
+                  $"state {_state}, pit d {myD:0.0}/{_spline.PitLength:0} m, lat {_spline.CarLateral:0.0}, box {BoxIndex}, " +
+                  $"lane {_lane}{(_laneMoving ? " (moving)" : "")}, cutting {_cutting}, pullingOut {_pullingOut}, " +
+                  $"hold {_spline.pitStopHold}, crossWait {_crossWait:0.0}, parking {_parking}, raceOver {_raceOver}, " +
+                  $"usePitLane {_spline.usePitLane}, crew {(_crew != null ? "yes" : "no")}; " +
+                  $"ahead {Other(ahead, aheadGap)}; behind {Other(behind, -behindGap)}");
+    }
     State _state = State.Racing;
 
     SplineDriver _spline;
@@ -264,6 +324,7 @@ public class PitStopController : MonoBehaviour
 
         AcquireRefs();
         UpdateBody();
+        WatchForPitJam();
         if (_greenTime < 0f) _greenTime = Time.time;   // first green frame this car saw
         TrackCoolDown();
         _cautionGate.Step(RaceStart.IsCaution, FullCourseCaution.GreenSignalled, !_spline.IsOnPit,
