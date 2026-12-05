@@ -100,9 +100,21 @@ public class PitLimiter : MonoBehaviour
 
         car.pitLimiterMps = Armed ? LimitMph / 2.237f : Mathf.Infinity;
 
-        Speeding = InSpeedZone && !Armed && car.SpeedMph > LimitMph + violationToleranceMph;
+        // Only a human at the wheel speeds. A car the AI has (Auto, a hand-over, the kinematic caution/formation brain
+        // with the controller switched off) keeps to the limit itself - and with the controller off its speed reading is
+        // stale - so nothing it does on pit road is a violation, and none is held against the player (under a caution
+        // a violation is a trip to the tail, CautionLineup).
+        bool humanDriving = car.enabled && !car.externalInput && !AIHasTheWheel();
+        Speeding = humanDriving && InSpeedZone && !Armed && car.SpeedMph > LimitMph + violationToleranceMph;
         if (Speeding && !_wasSpeeding) Violations++;
         _wasSpeeding = Speeding;
+    }
+
+    SplineInputDriver _aiInput;
+    bool AIHasTheWheel()
+    {
+        if (_aiInput == null) _aiInput = GetComponent<SplineInputDriver>();
+        return _aiInput != null && _aiInput.isActiveAndEnabled;
     }
 
     // Engage/disengage by hand. Public so a HUD button or a tutorial beat can drive it too.

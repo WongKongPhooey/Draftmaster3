@@ -314,12 +314,15 @@ public class PaceLapAssist : MonoBehaviour
         var field = RaceField.Drivers;
         float playerDist = pvc.TrackDistance;
         float myLat = pvc.TrackLateral;
-        // Caught up in the crash: to the tail of the restart order (CautionLineup). With a car due ahead coming up
-        // behind, the player is slowed to let it by. A caught car moving over for the player is not held behind.
+        // Caught up in the crash, sent to the tail (free pass, wave-around, penalty) or a lapped car once the restart
+        // order is set: back to where the restart order has the player (CautionLineup.MustGiveWay). With a car due ahead
+        // coming up behind, the player is slowed to let it by. A car moving over to let the player by is not held behind.
         bool meCaught = CautionLineup.IsCaught(pvc.transform);
+        bool meGiveWay = CautionLineup.MustGiveWay(pvc.transform);
+        var tailReason = CautionLineup.TailReasonOf(pvc.transform);
         float lap = 0f;
         for (int i = 0; i < field.Count && lap <= 0f; i++) if (field[i] != null) lap = field[i].TrackLength;
-        bool letBy = meCaught && CautionLineup.ShouldYield(pvc.transform, playerDist, lap, pvc.ObstacleTrack, cautionLetByBehindM);
+        bool letBy = meGiveWay && CautionLineup.ShouldYield(pvc.transform, playerDist, lap, pvc.ObstacleTrack, cautionLetByBehindM);
         CautionLineup.SetYielding(pvc.transform, letBy);
         // The safety car out of the pits crawling on the inside to pick up the leader: unless the player IS that leader,
         // they drive past it on the outside like the rest of the field.
@@ -340,7 +343,7 @@ public class PaceLapAssist : MonoBehaviour
             if (infield == 0f && d.GetComponent<SafetyCar>() == null) infield = d.InfieldSide;
             if (partnerSlot >= 0 && CautionLineup.Slot(d.transform) == partnerSlot) { partner = d; continue; }
             if (d.CurrentMph < cautionMovingMph) continue;
-            if (!meCaught && CautionLineup.IsYielding(d.transform)) continue;
+            if (CautionLineup.IsYielding(d.transform) && CautionLineup.DueBehind(d.transform, pvc.transform)) continue;
             bool inMyLane = Mathf.Abs(d.LateralOnTrack - myLat) <= cautionLaneHalfWidth;
             if (!inMyLane && d.CurrentMph < cautionPassableMph) continue;
             float g = Mathf.Repeat(d.DistanceOnTrack - playerDist, d.TrackLength);
@@ -381,15 +384,29 @@ public class PaceLapAssist : MonoBehaviour
         _showPrompt = true;
         _outOfPosition = false;
         _promptColor = new Color(1f, 0.85f, 0.2f);
-        if (letBy) { _promptTitle = "Caught in the wreck"; _promptText = "Move low, let the field by"; _promptColor = new Color(1f, 0.3f, 0.2f); return; }
-        if (meCaught) { _promptTitle = "Caught in the wreck"; _promptText = "Restart from the tail"; _promptColor = new Color(1f, 0.3f, 0.2f); return; }
+        if (meGiveWay)
+        {
+            // Why the player is going back: the wreck, the tail rules, or a lap down.
+            bool lapBack = tailReason == Draftmaster.Sim.TailReason.FreePass || tailReason == Draftmaster.Sim.TailReason.WaveAround;
+            _promptTitle = tailReason == Draftmaster.Sim.TailReason.FreePass ? "Free pass: lap back"
+                         : tailReason == Draftmaster.Sim.TailReason.WaveAround ? "Wave-around: lap back"
+                         : tailReason == Draftmaster.Sim.TailReason.PitRoadClosed ? "Penalty: pit road was closed"
+                         : tailReason == Draftmaster.Sim.TailReason.PitSpeeding ? "Penalty: speeding on pit road"
+                         : meCaught ? "Caught in the wreck"
+                         : "Lapped car";
+            _promptColor = lapBack ? new Color(0.55f, 1f, 0.55f) : new Color(1f, 0.3f, 0.2f);
+            bool lapped = tailReason == Draftmaster.Sim.TailReason.None && !meCaught;
+            if (letBy) { _promptText = lapped ? "Move low, let the lead-lap cars by" : "Move low, let the field by"; return; }
+            // Back where the order has the player: once lined up two-wide, the double-up instruction below.
+            if (mySlot < 0) { _promptText = lapped ? "Restart behind the lead-lap cars" : "Restart from the tail"; return; }
+        }
         if (passSc != null && !passSc.IsOnPit && passSc.TrackLength > 0f
             && Mathf.Repeat(passSc.DistanceOnTrack - playerDist, passSc.TrackLength) < 200f)
         {
             _promptTitle = "Caution"; _promptText = "Safety car picking up the leader: pass it on the outside";
             return;
         }
-        _promptTitle = "Caution";
+        if (!meGiveWay) _promptTitle = CautionLineup.IsFreePassDue(pvc.transform) ? "Caution: you're the free pass" : "Caution";
         if (mySlot >= 0)
         {
             // The columns as on the formation lap (FormationLanes.Column): even slots at -lateral, odd at +lateral.

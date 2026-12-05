@@ -702,8 +702,10 @@ public class FormationController : MonoBehaviour
         float boundLo = float.NegativeInfinity, boundHi = float.PositiveInfinity;
         _spline.GetLateralBounds(out boundLo, out boundHi);
 
-        // Under a caution, a car caught up in the crash drops to the tail: with a car due ahead of it coming up behind,
-        // it slows and moves down to the inside, and the cars due ahead go by on the outside of it. Nobody else passes.
+        // Under a caution, a car caught up in the crash drops to the tail - as does one sent there (free pass, wave-around,
+        // penalty) and, once the restart order is set, a lapped car (CautionLineup.MustGiveWay): with a car due ahead of
+        // it coming up behind, it slows and moves down to the inside, and the cars due ahead go by on the outside of it.
+        // Nobody else passes.
         bool yielding = false, makingWay = false;
         if (caution && !closingUp && !settling)
         {
@@ -728,7 +730,7 @@ public class FormationController : MonoBehaviour
                 // Round a caught car moving over, or the safety car crawling on the inside: whichever needs me further
                 // out.
                 float yLat = 0f;
-                bool passCaught = !CautionLineup.IsCaught(transform) && YieldingAhead(out yLat);
+                bool passCaught = YieldingAhead(out yLat);
                 bool passSc = SafetyCarToPass(out float scLat);
                 if (passSc && (!passCaught || (infield > 0f ? scLat < yLat : scLat > yLat))) yLat = scLat;
                 if (passCaught || passSc)
@@ -945,15 +947,16 @@ public class FormationController : MonoBehaviour
         float front = 0f;
         int count = 0;
 
-        // Under a caution a caught car moving over to let me by is not the car I close up on - the one beyond it is.
-        bool passCaught = RaceStart.IsCaution && !CautionLineup.IsCaught(transform);
+        // Under a caution a car moving over to let me by (one due behind me) is not the car I close up on - the one
+        // beyond it is.
+        bool passCaught = RaceStart.IsCaution;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
             if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
-            if (passCaught && CautionLineup.IsYielding(d.transform)) continue;
+            if (passCaught && LettingMeBy(d.transform)) continue;
             bool pace = d.qualifyingPosition == FormationOrder.SafetyCarGrid;
             if (pace && d == _passSc) continue;   // picking up the leader: driven past, not closed up on
             Consider(Mathf.Repeat(d.CentreDistanceOnTrack - myC, len), pace, !pace && SlotOf(d) == partner, d.CurrentMph);
@@ -963,7 +966,7 @@ public class FormationController : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
-            if (passCaught && CautionLineup.IsYielding(p.transform)) continue;
+            if (passCaught && LettingMeBy(p.transform)) continue;
             int pSlot = HumanSlot(p);
             Consider(Mathf.Repeat(p.TrackDistance - myC, len), false, pSlot >= 0 && pSlot == partner, p.SpeedMph);
         }
@@ -994,8 +997,11 @@ public class FormationController : MonoBehaviour
     // The free-driven human's slot, the same way.
     static int HumanSlot(PlayerVehicleController p) => RaceStart.IsCaution ? CautionLineup.Slot(p.transform) : p.GridPosition;
 
-    // The nearest caught car moving over to be passed, from alongside to cautionPassScanM up the road: where it is
-    // across the track.
+    // A car moving over under a caution to let by the cars due ahead of it, me among them.
+    bool LettingMeBy(Transform other) => CautionLineup.IsYielding(other) && CautionLineup.DueBehind(other, transform);
+
+    // The nearest car moving over to let me by (caught in the crash, sent to the tail, lapped), from alongside to
+    // cautionPassScanM up the road: where it is across the track.
     bool YieldingAhead(out float lateral)
     {
         lateral = 0f;
@@ -1006,7 +1012,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled || !CautionLineup.IsYielding(d.transform)) continue;
+            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled || !LettingMeBy(d.transform)) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             float g = PackAvoidance.SignedGap(d.CentreDistanceOnTrack, myC, len);
             if (g < -8f || g > cautionPassScanM || Mathf.Abs(g) >= best) continue;
@@ -1017,7 +1023,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < humans.Count; i++)
         {
             var p = humans[i];
-            if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track || !CautionLineup.IsYielding(p.transform)) continue;
+            if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track || !LettingMeBy(p.transform)) continue;
             float g = PackAvoidance.SignedGap(p.TrackDistance, myC, len);
             if (g < -8f || g > cautionPassScanM || Mathf.Abs(g) >= best) continue;
             best = Mathf.Abs(g);

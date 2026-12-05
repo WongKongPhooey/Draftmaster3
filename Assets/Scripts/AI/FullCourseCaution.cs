@@ -14,6 +14,11 @@ using UnityEngine;
 //   * pit road is closed until the safety car has the leader; then it leads the field round to pit road once with pit
 //     road open (PitRoadOpen) - the one chance under the caution to stop, for tyres or repairs
 //     (PitStopController.cautionRepairDamage, PlayerPitService);
+//   * NASCAR's caution rules decide who restarts where (CautionLineup / Draftmaster.Sim.CautionOrder): a car that comes
+//     onto pit road while it is closed, or speeds on it, restarts from the tail; as the green is signalled the free pass
+//     (first car a lap down at the flag, unless it brought the caution out) and the wave-arounds (lapped cars lined up
+//     ahead of the restart leader that stayed out) get a lap back and go to the tail; lapped cars line up behind the
+//     lead lap;
 //   * the next time it comes round to the pit entry it closes the field up and pits, and the green waves as the
 //     leader reaches the line (FormationDirector) — the same restart as the end of the pace lap. Nothing holds it
 //     out longer: a car still stopped on the track has had its caution (CautionRules.PitsOpenPass).
@@ -42,6 +47,10 @@ public class FullCourseCaution : MonoBehaviour
     public float stoppedMph = CautionOrder.DefaultStopMph;
     [Tooltip("A dropped car back up to this speed (mph) joins the back of the restart order. (A car that pits takes whatever place it is in on the road when it leaves pit road.)")]
     public float rejoinMph = CautionOrder.DefaultRejoinMph;
+
+    [Header("Tail rules (NASCAR)")]
+    [Tooltip("Coming onto pit road while it is closed sends a car to the tail of the restart order. Not in the first this-many seconds after the flag: a car already committed to the pits when it flew was caught out by it, not breaking the rule.")]
+    public float closedPitGraceSeconds = 3f;
 
     // Seconds into the current caution; -1 when there is none.
     public float CautionSeconds { get; private set; } = -1f;
@@ -234,7 +243,7 @@ public class FullCourseCaution : MonoBehaviour
     void StepCaution(float dt)
     {
         CautionSeconds += dt;
-        CautionLineup.Step(RacePositionTracker.Instance);
+        CautionLineup.Step(RacePositionTracker.Instance, !PitRoadOpen && CautionSeconds >= closedPitGraceSeconds);
         CautionLineup.UpdateDoubleFile();   // two-wide for the restart once the order is settled
         var sc = _director.SafetyCarInstance;
         if (sc == null) return;

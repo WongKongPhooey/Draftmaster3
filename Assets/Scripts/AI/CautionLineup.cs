@@ -3,16 +3,22 @@ using Draftmaster.Sim;
 using UnityEngine;
 
 // The restart queue under a full-course caution (rules: Draftmaster.Sim.CautionOrder). FullCourseCaution takes it from
-// the running order the moment the caution comes out, and it changes only three ways while the caution runs:
+// the running order the moment the caution comes out, and it changes only these ways while the caution runs:
 //
 //   * a car that stops on the track, for any length of time, is dropped from it;
-//   * once that car is back up to speed (rejoinMph, 30) it joins the back of the queue;
-//   * a car that pits loses its place, and takes whatever place it is in on the road when it leaves pit road.
+//   * once that car is back up to speed (rejoinMph, 30) it takes its place on the road;
+//   * a car that pits loses its place, and takes whatever place it is in on the road when it leaves pit road;
+//   * the NASCAR tail rules: a car that comes onto pit road while it is closed, or speeds on pit road (PitLimiter), restarts
+//     from the tail; and as the field is told the green is coming (UpdateDoubleFile) the free pass - the first car a lap
+//     down at the flag, unless it brought the caution out - and the wave-arounds - lapped cars lined up ahead of the
+//     restart leader that did not pit - get a lap back (RacePositionTracker.AwardLap) and go to the tail too. Lapped
+//     cars line up behind the lead lap.
 //
 // The order is what the position readout and the classification show for as long as the caution lasts
 // (RacePositionTracker sorts by it), and the field drives into it: a car that stopped and rejoined at the back, with
 // anybody behind it who is due ahead of it, slows and moves down to the inside to be passed (FormationController,
-// PaceLapAssist for the player), and the cars due ahead go by it on the outside. Nobody else passes under the caution.
+// PaceLapAssist for the player), and the cars due ahead go by it on the outside. So does a car sent to the tail, and -
+// once the order is settled for the restart - a lapped car (MustGiveWay). Nobody else passes under the caution.
 //
 // Single file until the order is settled for the restart; then two-wide, as at the start (RestartSlots): once pit road
 // has shut for the last time and the last car is off it, each car is given a slot in a two-wide line-up from the queue,
@@ -23,42 +29,71 @@ public static class CautionLineup
     static readonly RestartSlots _slots = new();
     static readonly HashSet<Transform> _yielding = new();
     static readonly List<int> _scratch = new();
+    static readonly List<double> _scratchDist = new();
     static readonly Dictionary<Transform, PlayerVehicleController> _pvcOf = new();
+    static readonly Dictionary<int, Transform> _tfOf = new();
+    static readonly Dictionary<Transform, PitLimiter> _limiterOf = new();
+    static readonly Dictionary<Transform, int> _violations = new();
+    static readonly Dictionary<int, float> _behindPaceCar = new();
+    static readonly List<int> _awards = new();
+
+    // A car has just been sent to the tail or given a lap back (the HUD / commentary can say so).
+    public static event System.Action<Transform, TailReason> SentToTail;
 
     // A caution's restart queue is frozen and in force.
     public static bool Active { get; private set; }
 
     // The queue from the tracker's running order now; `stopped` = cars already stopped on the track, dropped from it at
     // once. A car is stopped under `stoppedMph` and rejoins (at the back) at `rejoinMph`.
+    // With the tracker the laps are known too: the free pass is picked now, from the order at the flag.
     public static void Begin(RacePositionTracker rt, IEnumerable<Transform> stopped, float stoppedMph, float rejoinMph)
     {
         List<Transform> running = null;
+        _scratchDist.Clear();
         if (rt != null)
         {
             running = new List<Transform>();
             var order = rt.Order;
             for (int i = 0; i < order.Count; i++)
-                if (order[i] != null && order[i].tf != null) running.Add(order[i].tf);
+                if (order[i] != null && order[i].tf != null) { running.Add(order[i].tf); _scratchDist.Add(order[i].progress); }
         }
-        Begin(running, stopped, stoppedMph, rejoinMph);
+        Begin(running, _scratchDist, rt != null ? rt.TrackLength : 0f, stopped, stoppedMph, rejoinMph);
+        _order.PickFreePass();
+        if (_order.FreePass >= 0 && _tfOf.TryGetValue(_order.FreePass, out var fp) && fp != null)
+            Debug.Log($"[Caution] free pass: {fp.name} (first car a lap down) gets its lap back at the restart");
+        else if (_order.FreePassWithheld)
+            Debug.Log("[Caution] no free pass: the first car a lap down brought the caution out");
     }
 
     // The same from a running order given car by car, leader first (the headless caution sims, which have no tracker).
-    public static void Begin(IList<Transform> running, IEnumerable<Transform> stopped, float stoppedMph, float rejoinMph)
+    public static void Begin(IList<Transform> running, IEnumerable<Transform> stopped, float stoppedMph, float rejoinMph) =>
+        Begin(running, null, 0f, stopped, stoppedMph, rejoinMph);
+
+    static void Begin(IList<Transform> running, IReadOnlyList<double> raceDistance, float lapLength,
+                      IEnumerable<Transform> stopped, float stoppedMph, float rejoinMph)
     {
         _scratch.Clear();
+        _tfOf.Clear();
+        var dist = raceDistance != null && raceDistance.Count > 0 ? new List<double>() : null;
         if (running != null)
             for (int i = 0; i < running.Count; i++)
-                if (running[i] != null) _scratch.Add(running[i].GetInstanceID());
-        _order.Freeze(_scratch);
+            {
+                if (running[i] == null) continue;
+                int id = running[i].GetInstanceID();
+                _scratch.Add(id);
+                _tfOf[id] = running[i];
+                if (dist != null) dist.Add(i < raceDistance.Count ? raceDistance[i] : 0.0);
+            }
+        _order.Freeze(_scratch, dist, lapLength);
         _slots.Clear();
+        _violations.Clear();
         _order.StopMps = Mathf.Max(0f, stoppedMph) * CautionOrder.MphToMps;
         _order.RejoinMps = Mathf.Max(_order.StopMps, rejoinMph * CautionOrder.MphToMps);
         _yielding.Clear();
         _pvcOf.Clear();
         if (stopped != null)
             foreach (var t in stopped)
-                if (t != null) _order.Drop(t.GetInstanceID());
+                if (t != null) { _order.Drop(t.GetInstanceID()); _tfOf[t.GetInstanceID()] = t; }
         Active = true;
     }
 
@@ -69,6 +104,8 @@ public static class CautionLineup
         _pvcOf.Clear();
         _order.Freeze(null);
         _slots.Clear();
+        _tfOf.Clear();
+        _violations.Clear();
     }
 
     // The field has its two-wide restart line-up (RestartSlots) and is lining up two-wide for the green.
@@ -87,27 +124,113 @@ public static class CautionLineup
         // Not while pit road is still open: SafetyCar.ClosingUp also reads true for a moment as the safety car crosses the
         // line on the pits-open lap, and cars still to stop would be given slots.
         bool closingUp = director != null && director.FieldClosingUp && !FullCourseCaution.PitRoadOpen;
-        if (RestartSlots.ShouldLatch(FullCourseCaution.GreenSignalled, _order.OnPitCount, closingUp))
-            _slots.Latch(_order.Queue);
+        if (!RestartSlots.ShouldLatch(FullCourseCaution.GreenSignalled, _order.OnPitCount, closingUp)) return;
+        SettleRestart(director);
+        _slots.Latch(_order.Queue);
+    }
+
+    // The restart order is set: the free pass and the wave-arounds get their lap back and go to the tail, and the lapped
+    // cars are marked to drop in behind the lead lap (CautionOrder.SettleRestart).
+    static void SettleRestart(FormationDirector director)
+    {
+        if (_order.Settled) return;
+        var rt = RacePositionTracker.Instance;
+        _behindPaceCar.Clear();
+        _awards.Clear();
+        if (rt != null && rt.TrackLength > 0f)
+        {
+            float len = rt.TrackLength;
+            var sc = director != null ? director.SafetyCarInstance : null;
+            var scDrv = sc != null ? sc.Driver : null;
+            bool scOnTrack = scDrv != null && scDrv.isActiveAndEnabled && !scDrv.IsOnPit;
+            // With the safety car in already, stand in for it just up the road from the restart leader.
+            float paceAt = -1f;
+            if (scOnTrack) paceAt = scDrv.DistanceOnTrack;
+            var order = rt.Order;
+            for (int i = 0; i < order.Count && paceAt < 0f; i++)
+            {
+                var e = order[i];
+                if (e != null && e.tf != null && _order.IsQueued(e.tf.GetInstanceID())) paceAt = Mathf.Repeat(e.trackDistance + 40f, len);
+            }
+            for (int i = 0; i < order.Count; i++)
+            {
+                var e = order[i];
+                if (e == null || e.tf == null) continue;
+                _tfOf[e.tf.GetInstanceID()] = e.tf;
+                if (paceAt >= 0f) _behindPaceCar[e.tf.GetInstanceID()] = Mathf.Repeat(paceAt - e.trackDistance, len);
+            }
+        }
+        _order.SettleRestart(_behindPaceCar, _awards);
+        for (int i = 0; i < _awards.Count; i++)
+        {
+            if (!_tfOf.TryGetValue(_awards[i], out var t) || t == null) continue;
+            var reason = _order.TailReasonOf(_awards[i]);
+            rt?.AwardLap(t);
+            Debug.Log($"[Caution] {(reason == TailReason.FreePass ? "free pass" : "wave-around")}: {t.name} gets its lap back, restarts from the tail");
+            SentToTail?.Invoke(t, reason);
+        }
     }
 
     // Once a step under the caution: every car's speed, pit road and race distance into the queue (CautionOrder.Observe)
     // - stopped cars out, cars back up to speed onto the back, cars off pit road in where they are.
-    public static void Step(RacePositionTracker rt)
+    // `pitEntryPenalised`: a car coming onto pit road now goes to the tail (pit road is closed, and the flag is not so
+    // fresh that a car already committed to the pits was caught out by it).
+    public static void Step(RacePositionTracker rt, bool pitEntryPenalised = false)
     {
         if (!Active || rt == null) return;
+        _order.PitRoadClosed = pitEntryPenalised;
         var order = rt.Order;
+        var track = rt.track;
         for (int i = 0; i < order.Count; i++)
         {
             var e = order[i];
             if (e == null || e.tf == null) continue;
+            int id = e.tf.GetInstanceID();
+            _tfOf[id] = e.tf;
             bool onPit = e.spline != null && e.spline.enabled ? e.spline.IsOnPit
-                       : rt.track != null && rt.track.IsOnPitSurface(e.tf.position);
-            _order.Observe(e.tf.GetInstanceID(), onPit, SpeedOf(e), e.progress);
+                       : track != null && track.IsOnPitSurface(e.tf.position);
+            // Really in the pits - past the pit speed line - not just over the apron by the pit entry.
+            bool pastLine = onPit && track != null && track.track != null && track.track.hasPitLane
+                            && track.NearestPitDistance(e.tf.position) >= track.PitSpeedLineDistance;
+            var before = _order.TailReasonOf(id);
+            _order.Observe(id, onPit, SpeedOf(e), e.progress, pastLine);
+            CheckPitSpeeding(e.tf, id);
+            var after = _order.TailReasonOf(id);
+            if (after != before && after != TailReason.None)
+            {
+                Debug.Log($"[Caution] {e.tf.name} to the tail: {Describe(after)}");
+                SentToTail?.Invoke(e.tf, after);
+            }
         }
         _slots.Update(_order.Queue);
         _yielding.RemoveWhere(t => t == null);
     }
+
+    // Speeding on pit road under the caution (the human's PitLimiter counts it): to the tail. Only while a human is
+    // driving the car: the AI - every AI car, and the player's own car on Auto or handed to the AI - is never penalised
+    // for pit speed, even if it runs a touch over the limit (PitLimiter doesn't count it either; this is the backstop).
+    static void CheckPitSpeeding(Transform tf, int id)
+    {
+        if (!_limiterOf.TryGetValue(tf, out var lim)) _limiterOf[tf] = lim = tf.GetComponent<PitLimiter>();
+        if (lim == null) return;
+        int now = lim.Violations;
+        if (!_violations.TryGetValue(tf, out int seen)) { _violations[tf] = now; return; }
+        if (now <= seen) return;
+        _violations[tf] = now;
+        if (!_pvcOf.TryGetValue(tf, out var pvc)) _pvcOf[tf] = pvc = tf.GetComponent<PlayerVehicleController>();
+        bool human = pvc != null && pvc.enabled && !pvc.externalInput && PlayerVehicleController.Human == pvc;
+        if (human) _order.SendToTail(id, TailReason.PitSpeeding);
+    }
+
+    // What sent a car to the tail, in a few words.
+    public static string Describe(TailReason reason) => reason switch
+    {
+        TailReason.FreePass => "free pass, lap back",
+        TailReason.WaveAround => "wave-around, lap back",
+        TailReason.PitRoadClosed => "pitted with pit road closed",
+        TailReason.PitSpeeding => "speeding on pit road",
+        _ => "",
+    };
 
     // The car's real speed, step by step: the dynamic model's when it drives the car, else the brain's. The tracker's
     // own figure is a per-frame difference of positions, which reads 0 on any frame a kinematic car was not moved in -
@@ -122,6 +245,20 @@ public static class CautionLineup
 
     // Stopped under this caution and not since placed by a pit exit: dropped, or at the back of the queue it rejoined.
     public static bool IsCaught(Transform t) => Active && t != null && _order.IsCaught(t.GetInstanceID());
+
+    // Has to drop back on the road to where it restarts: caught in the crash, sent to the tail, or (once the restart
+    // order is set) a lapped car. It lets every car due ahead of it by (ShouldYield).
+    public static bool MustGiveWay(Transform t) => Active && t != null && _order.MustGiveWay(t.GetInstanceID());
+
+    // Sent to the tail under this caution, and why; None if not.
+    public static TailReason TailReasonOf(Transform t) => Active && t != null ? _order.TailReasonOf(t.GetInstanceID()) : TailReason.None;
+
+    // A lap or more down as the restart order was set: lines up behind the lead lap.
+    public static bool IsLapped(Transform t) => Active && t != null && _order.IsLapped(t.GetInstanceID());
+
+    // Due the free pass at the restart (picked at the flag, not yet given).
+    public static bool IsFreePassDue(Transform t) =>
+        Active && t != null && !_order.Settled && _order.FreePass == t.GetInstanceID();
 
     // Sort key for the restart order, lowest first (CautionOrder.Key).
     public static long Key(Transform t) => t != null ? _order.Key(t.GetInstanceID()) : long.MaxValue;
@@ -139,11 +276,15 @@ public static class CautionLineup
 
     public static bool IsYielding(Transform t) => Active && t != null && _yielding.Contains(t);
 
-    // A caught car should be letting a car by: something due ahead of it in the queue is on the track within
-    // `behindM` behind it (or alongside it). Pit road does not count - those cars come out wherever they come out.
+    // A car that has to give way (caught, sent to the tail, lapped - MustGiveWay) should be letting a car by: something
+    // due ahead of it in the queue is on the track within `behindM` behind it (or alongside it). Pit road does not count
+    // - those cars come out wherever they come out. A row partner in the two-wide line-up is never one to let by.
     public static bool ShouldYield(Transform self, float selfDistance, float lapLength, TrackBuilder road, float behindM)
     {
-        if (!Active || self == null || lapLength <= 0f || !IsCaught(self)) return false;
+        if (!Active || self == null || lapLength <= 0f || !MustGiveWay(self)) return false;
+        // Lined up two-wide: my row partner draws level with me, it is not a car to let by.
+        int mySlot = Slot(self);
+        int partner = mySlot >= 0 ? mySlot ^ 1 : -1;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
@@ -151,6 +292,7 @@ public static class CautionLineup
             if (d == null || d.transform == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
             if (System.Math.Abs(d.TrackLength - lapLength) > 0.5f) continue;
             if (d.qualifyingPosition == FormationOrder.SafetyCarGrid) continue;
+            if (partner >= 0 && Slot(d.transform) == partner) continue;
             if (!DueBehind(self, d.transform)) continue;
             float behind = PackAvoidance.SignedGap(selfDistance, d.CentreDistanceOnTrack, lapLength);
             if (behind > -6f && behind < behindM) return true;
@@ -161,6 +303,7 @@ public static class CautionLineup
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.transform == self) continue;
             if (road != null && p.ObstacleTrack != road) continue;
+            if (partner >= 0 && Slot(p.transform) == partner) continue;
             if (!DueBehind(self, p.transform)) continue;
             float behind = PackAvoidance.SignedGap(selfDistance, p.TrackDistance, lapLength);
             if (behind > -6f && behind < behindM) return true;
