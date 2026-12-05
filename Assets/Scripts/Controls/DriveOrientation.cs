@@ -6,7 +6,9 @@ namespace Draftmaster.Controls
     // bottom — and a landscape phone then shows a short strip of road ahead and a lot of grass either side.
     // Held upright instead, the same camera shows the road coming, so on a handheld with the swing camera
     // chosen the screen turns to portrait while the player is in the car, and back to the game's landscape
-    // the moment they are not (on foot, the fixed camera picked, the results table up).
+    // the moment they are not (on foot, the fixed camera picked). The car's setup sheet opened from the seat
+    // and the race results table stay upright with it (Josh, 2026-12-05: portrait is the chosen view, so the
+    // screens that come up in the car follow it rather than spinning the phone round for one panel).
     //
     // Everything drawn over the race lays itself out from the screen's size, so it follows the turn on its
     // own: the kit's scale is taken from the short side (KitScale), which keeps a panel the same size in the
@@ -16,9 +18,10 @@ namespace Draftmaster.Controls
     // the game and turns the screen.
     public static class DriveOrientation
     {
-        // Whether the screen should be upright right now.
-        public static bool WantsPortrait(bool handheld, bool swingCamera, bool inCar, bool resultsUp)
-            => handheld && swingCamera && inCar && !resultsUp;
+        // Whether the screen should be upright right now. `resultsUp` / `setupUp`: the race results table, or the
+        // car's setup sheet with the driver sat in the car - both drawn upright too when portrait is the view.
+        public static bool WantsPortrait(bool handheld, bool swingCamera, bool inCar, bool resultsUp, bool setupUp = false)
+            => handheld && swingCamera && (inCar || resultsUp || setupUp);
 
         // The kit's whole-number UI scale for a screen this size: design pixels (the 640x360 grid) per screen
         // pixel, taken from the short side so a portrait phone is not handed a scale meant for a screen twice

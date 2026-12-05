@@ -16,7 +16,11 @@ public class DriveOrientationTests
         Assert.IsFalse(DriveOrientation.WantsPortrait(false, true, true, false), "a desktop is never turned");
         Assert.IsFalse(DriveOrientation.WantsPortrait(true, false, true, false), "the fixed camera stays landscape");
         Assert.IsFalse(DriveOrientation.WantsPortrait(true, true, false, false), "on foot stays landscape");
-        Assert.IsFalse(DriveOrientation.WantsPortrait(true, true, true, true), "the results table is landscape");
+        Assert.IsTrue(DriveOrientation.WantsPortrait(true, true, true, true), "the results table stays upright");
+        Assert.IsTrue(DriveOrientation.WantsPortrait(true, true, false, true), "...with the AI bringing the car in");
+        Assert.IsTrue(DriveOrientation.WantsPortrait(true, true, false, false, setupUp: true), "the setup sheet from the seat");
+        Assert.IsFalse(DriveOrientation.WantsPortrait(true, false, false, true, true), "the fixed camera: all landscape");
+        Assert.IsFalse(DriveOrientation.WantsPortrait(false, true, false, true, true), "a desktop: all landscape");
     }
 
     // --- the latch -----------------------------------------------------------------------------------------

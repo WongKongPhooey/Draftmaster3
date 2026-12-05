@@ -31,8 +31,8 @@ public class RaceDirector : MonoBehaviour
     Phase _phase = Phase.Waiting;
 
     // The race is over and the results table owns the screen (shown or folded away). Read by
-    // DriveOrientationController: the table is laid out for a landscape screen, so a phone turned upright
-    // for the swing camera turns back for it.
+    // DriveOrientationController: a phone turned upright for the swing camera stays upright for it, and the
+    // table lays itself out for whichever way up the screen is (DrawResults).
     public static bool InResults => Instance != null && Instance._phase == Phase.Results;
 
     // The player is classified first: from the moment they take the chequer ahead of everybody (the table holds
@@ -729,11 +729,14 @@ public class RaceDirector : MonoBehaviour
                 if (lt.Rows[i] != null && lt.Rows[i].tf != null) best[lt.Rows[i].tf] = lt.Rows[i].bestLap;
 
         float row = PixelGUI.Px(12f);
+        // A phone held upright for the swing camera keeps the table upright too: 360 kit px across has no room
+        // for the rail beside the classification, so the rail goes under it at the panel's full width.
+        bool upright = Screen.height > Screen.width;
         float railW = PixelGUI.Px(150f);          // the design's right-hand column
         // As wide as the screen allows, less a margin, so the classification gets the room - capped so an
         // ultrawide doesn't stretch the columns into separate islands. The rail keeps its width; the list takes
         // the rest.
-        float w = Mathf.Round(Mathf.Min(Screen.width - PixelGUI.Px(24f), PixelGUI.Px(760f)));
+        float w = Mathf.Round(Mathf.Min(Screen.width - PixelGUI.Px(upright ? 8f : 24f), PixelGUI.Px(760f)));
         float bandH = PixelGUI.Px(18f);
         // Buttons on a phone carry the dialogue-sized face and grow to fit it; the rail they stack in can then
         // outgrow the classification, so the panel is made tall enough for whichever is longer.
@@ -741,10 +744,24 @@ public class RaceDirector : MonoBehaviour
         float railH = PixelGUI.Px(20f) + (GameSession.CareerActive
             ? PixelGUI.Px(94f) + (bh + PixelGUI.Px(4f))
             : (VictoryLapOffered ? 4f : 3f) * (bh + PixelGUI.Px(4f)));
-        float h = bandH + PixelGUI.Px(30f) + Mathf.Max(_results.Count * row, PixelGUI.Px(174f),
-                                                      PixelGUI.Handheld ? railH : 0f);
+        float h;
+        if (upright)
+        {
+            // Band, list, rail stacked. A full field that will not fit the screen gives way in the row pitch,
+            // never below the data face's own cell.
+            float chrome = bandH + PixelGUI.Px(56f) + railH;   // insets 12+12, band gap 6, list head 20, rail gap 6
+            float fit = Screen.height - PixelGUI.Px(16f) - chrome;
+            if (_results.Count > 0 && _results.Count * row > fit)
+                row = Mathf.Max(PixelGUI.Px(9f), Mathf.Floor(fit / _results.Count));
+            h = chrome + _results.Count * row;
+        }
+        else
+        {
+            h = bandH + PixelGUI.Px(30f) + Mathf.Max(_results.Count * row, PixelGUI.Px(174f),
+                                                    PixelGUI.Handheld ? railH : 0f);
+        }
         float x = Mathf.Round((Screen.width - w) * 0.5f);
-        float y = Mathf.Max(PixelGUI.Px(12f), Mathf.Round((Screen.height - h) * 0.35f));
+        float y = Mathf.Max(PixelGUI.Px(upright ? 8f : 12f), Mathf.Round((Screen.height - h) * 0.35f));
 
         PixelGUI.Scrim(0.7f);
         PixelGUI.Panel(new Rect(x, y, w, h), focused: true);
@@ -765,10 +782,12 @@ public class RaceDirector : MonoBehaviour
         meta.alignment = metaAlign;
 
         float top = c.y + bandH + PixelGUI.Px(6f);
-        float listW = c.width - railW - PixelGUI.Px(6f);
+        if (upright) railW = c.width;
+        float listW = upright ? c.width : c.width - railW - PixelGUI.Px(6f);
 
         // --- classification ------------------------------------------------------------------------
-        float listH = h - (top - y) - PixelGUI.Px(10f);
+        float listH = upright ? PixelGUI.Px(20f) + _results.Count * row
+                              : h - (top - y) - PixelGUI.Px(10f);
         PixelGUI.Fill(new Rect(c.x, top, listW, listH), PixelGUI.Plate);
 
         float cx = c.x + PixelGUI.Px(4f), cy = top + PixelGUI.Px(3f);
@@ -781,6 +800,9 @@ public class RaceDirector : MonoBehaviour
         float innerW = listW - PixelGUI.Px(8f);
         float posX = cx, numX = posX + 5f * charW, nameX = numX + 5f * charW;
         float bestX = cx + innerW - 10f * charW, resultX = bestX - 12f * charW;
+        // Too narrow for a readable name with the best lap beside it (an upright phone): the best lap goes.
+        bool showBest = resultX - nameX >= 12f * charW;
+        if (!showBest) { bestX = cx + innerW; resultX = bestX - 10f * charW; }
         float nameW = resultX - nameX;
         int nameChars = Mathf.Max(8, Mathf.FloorToInt(nameW / charW) - 1);
 
@@ -790,7 +812,7 @@ public class RaceDirector : MonoBehaviour
         GUI.Label(new Rect(numX, cy, nameX - numX, headH), "#", head);
         GUI.Label(new Rect(nameX, cy, nameW, headH), "Driver", head);
         GUI.Label(new Rect(resultX, cy, bestX - resultX, headH), "Result", head);
-        GUI.Label(new Rect(bestX, cy, cx + innerW - bestX, headH), "Best", head);
+        if (showBest) GUI.Label(new Rect(bestX, cy, cx + innerW - bestX, headH), "Best", head);
         cy += PixelGUI.Px(11f);
         PixelGUI.Rule(cx, cy, listW - PixelGUI.Px(8f));
         cy += PixelGUI.Px(3f);
@@ -818,14 +840,14 @@ public class RaceDirector : MonoBehaviour
             GUI.Label(new Rect(numX, cy, nameX - numX, row), "#" + r.carNumber, rowStyle);
             GUI.Label(new Rect(nameX, cy, nameW, row), name, rowStyle);
             GUI.Label(new Rect(resultX, cy, bestX - resultX, row), result, rowStyle);
-            GUI.Label(new Rect(bestX, cy, cx + innerW - bestX + PixelGUI.Px(4f), row), bestStr, rowStyle);
+            if (showBest) GUI.Label(new Rect(bestX, cy, cx + innerW - bestX + PixelGUI.Px(4f), row), bestStr, rowStyle);
             cy += row;
         }
         rowStyle.normal.textColor = prevRow;
 
-        // --- right column --------------------------------------------------------------------------
-        float rx = c.x + listW + PixelGUI.Px(6f);
-        float ry = top;
+        // --- right column (under the list, upright) -------------------------------------------------
+        float rx = upright ? c.x : c.x + listW + PixelGUI.Px(6f);
+        float ry = upright ? top + listH + PixelGUI.Px(6f) : top;
 
         int playerPos = 0;
         for (int i = 0; i < _results.Count; i++) if (_results[i].isPlayer) { playerPos = i + 1; break; }

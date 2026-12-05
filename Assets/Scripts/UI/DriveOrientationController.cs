@@ -212,10 +212,13 @@ public class DriveOrientationController : MonoBehaviour
         bool handheld = PixelGUI.Handheld;
         if (!handheld && !_applied) return;
 
-        // Across the finishing line the AI has the car and the camera stops on the line: landscape again, ready
-        // for the results table that follows.
-        bool finished = RaceDirector.InResults || RaceEndPitIn.HandedOverAtLine;
-        bool want = DriveOrientation.WantsPortrait(handheld, CameraViewMode.Swinging, InCar, finished);
+        // Across the finishing line the AI has the car and the camera stops on the line, then the results table:
+        // all still upright when portrait is the view, as is the setup sheet opened from the seat (getting in, or
+        // a stop in practice). Not on foot: the motorhome's race-plan sheet is a paddock screen.
+        bool seated = !PadInput.OnFoot;
+        bool finished = seated && (RaceDirector.InResults || RaceEndPitIn.HandedOverAtLine);
+        bool setupUp = seated && CarSetupPanelUI.IsOpen;
+        bool want = DriveOrientation.WantsPortrait(handheld, CameraViewMode.Swinging, InCar, finished, setupUp);
         bool portrait = _latch.Update(want, Time.unscaledDeltaTime);
         if (portrait == _applied) return;
 
