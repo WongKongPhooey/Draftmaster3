@@ -26,6 +26,10 @@ public class TrackBuilder : MonoBehaviour
     public float pitBoxFirstOffset = -1f;
     [Tooltip("Where the grey box-lane strip ends, metres BEFORE the pit lane's end. 0 = all the way to the end.")]
     public float pitBoxLaneEndOffset = 0f;
+    [Tooltip("Past the end of the strip (the exit end) the paving tapers back into the pit road over this many metres instead of stopping square, so a car pulling out of one of the last boxes has tarmac to turn out across. 0 = square end.")]
+    public float pitBoxLaneExitTaper = 30f;
+    [Tooltip("Before the start of the strip (the entry end) the paving widens out of the pit road over this many metres, so a car cutting in to one of the first boxes stays on tarmac. 0 = square end.")]
+    public float pitBoxLaneEntryTaper = 15f;
     [Tooltip("Material for the box lane. Null = a flat grey tarmac is built automatically (pitBoxLaneColor).")]
     public Material pitBoxLaneMaterial;
     public Color pitBoxLaneColor = new Color(0.42f, 0.42f, 0.44f);
@@ -65,6 +69,41 @@ public class TrackBuilder : MonoBehaviour
     // The boxes are placed from the pit entry line (pitBoxFirstOffset) rather than fitted back from the exit.
     public bool BoxesFromEntryLine => pitBoxFirstOffset >= 0f && track != null;
     public float PitBoxLaneTo(float pitLen) => Mathf.Clamp(pitLen - Mathf.Max(0f, pitBoxLaneEndOffset), 0f, pitLen);
+
+    // How far (m) the paved box strip reaches past the pit road's box-side edge at `pitDistance` along the pit lane:
+    // the full strip width between PitBoxLaneFrom and PitBoxLaneTo, easing to nothing over the entry and exit tapers
+    // (pitBoxLaneEntryTaper / pitBoxLaneExitTaper), 0 elsewhere or with no strip. The strip mesh is built to it.
+    public float PitBoxLaneReach(float pitDistance, float pitLen)
+    {
+        if (!HasPitBoxLane || pitBoxLaneWidth <= 0f || pitLen <= 0f) return 0f;
+        float from = PitBoxLaneFrom(pitLen), to = PitBoxLaneTo(pitLen);
+        if (to - from < 0.01f) return 0f;
+        if (pitDistance >= from && pitDistance <= to) return pitBoxLaneWidth;
+        float taper = pitDistance > to ? pitBoxLaneExitTaper : pitBoxLaneEntryTaper;
+        float past = pitDistance > to ? pitDistance - to : from - pitDistance;
+        if (taper <= 0f || past >= taper) return 0f;
+        return pitBoxLaneWidth * (1f - Mathf.SmoothStep(0f, 1f, past / taper));
+    }
+
+    // How far (m) from the pit centreline the paving reaches on the box side at `pitDistance`: the pit road's half
+    // width plus the box strip there (PitBoxLaneReach). Unsigned.
+    public float PitBoxSidePavedEdge(float pitDistance, float pitLen) => PitHalfWidth + PitBoxLaneReach(pitDistance, pitLen);
+
+    // A pull-out off the box strip, no longer than `maxLength` (m rolled) from lateral `fromLat` to `toLat`, shortened
+    // until the car stays on the paving to the end of the strip and its taper (Draftmaster.Sim.PitBoxPath.FitInsideEdge):
+    // the car's leading corner, `halfLength` ahead of its centre at `bodyPitDistance` along the pit lane, `halfWidth`
+    // plus `margin` out from its centre. Never shorter than `minLength`. Unchanged with no box strip.
+    public float FitPullOutToPaving(float bodyPitDistance, float pitLen, float fromLat, float toLat,
+                                    float halfWidth, float halfLength, float margin, float minLength, float maxLength)
+    {
+        if (!HasPitBoxLane || pitLen <= 0f || pitBoxLaneWidth <= 0f) return Mathf.Max(minLength, maxLength);
+        float full = pitBoxLaneWidth - 0.01f;
+        return Draftmaster.Sim.PitBoxPath.FitInsideEdge(fromLat, toLat, halfWidth + Mathf.Max(0f, margin), r =>
+        {
+            float at = bodyPitDistance + r + halfLength;
+            return PitBoxLaneReach(at, pitLen) >= full ? float.PositiveInfinity : PitBoxSidePavedEdge(at, pitLen);
+        }, minLength, maxLength);
+    }
 
     [Tooltip("Where the pit speed limit starts when the track authors no pit entry line: this many metres before the first pit box.")]
     public float pitSpeedLineLeadMetres = 40f;
@@ -429,7 +468,14 @@ public class TrackBuilder : MonoBehaviour
             float pitLen = pitSamples[pitSamples.Count - 1].distance;
             float from = PitBoxLaneFrom(pitLen);
             float to = PitBoxLaneTo(pitLen);
-            var bandSamples = SampleRange(pitSamples, from, to);
+            // The strip proper, with its tapered ends either side, sampled every metre or so through the tapers.
+            var bandSamples = new List<Sample>();
+            float entryFrom = Mathf.Max(0f, from - Mathf.Max(0f, pitBoxLaneEntryTaper));
+            float exitTo = Mathf.Min(pitLen, to + Mathf.Max(0f, pitBoxLaneExitTaper));
+            for (float d = entryFrom; d < from - 0.5f; d += 1f) bandSamples.Add(SamplePitAt(d, pitSamples));
+            bandSamples.AddRange(SampleRange(pitSamples, from, to));
+            for (float d = to + 1f; d < exitTo; d += 1f) bandSamples.Add(SamplePitAt(d, pitSamples));
+            if (exitTo > to + 0.5f) bandSamples.Add(SamplePitAt(exitTo, pitSamples));
             if (bandSamples.Count >= 2)
             {
                 var laneGo = new GameObject("PitBoxLane");
@@ -439,9 +485,9 @@ public class TrackBuilder : MonoBehaviour
                 lmr.sharedMaterial = pitBoxLaneMaterial != null ? pitBoxLaneMaterial : BuildBoxLaneMaterial();
                 // Built from the lower lateral to the higher one whichever side it is on, so it winds the same way.
                 lmf.sharedMesh = pitBoxLaneOnRight
-                    ? BuildBandMesh(bandSamples, s => s.width * 0.5f, s => s.width * 0.5f + pitBoxLaneWidth,
+                    ? BuildBandMesh(bandSamples, s => s.width * 0.5f, s => s.width * 0.5f + PitBoxLaneReach(s.distance, pitLen),
                                     $"PitBoxLane_{track.name}", PixelArt.UvScale(lmr.sharedMaterial))
-                    : BuildBandMesh(bandSamples, s => -(s.width * 0.5f + pitBoxLaneWidth), s => -s.width * 0.5f,
+                    : BuildBandMesh(bandSamples, s => -(s.width * 0.5f + PitBoxLaneReach(s.distance, pitLen)), s => -s.width * 0.5f,
                                     $"PitBoxLane_{track.name}", PixelArt.UvScale(lmr.sharedMaterial));
             }
             BuildPitBoxLines(pitSamples, pitLen);

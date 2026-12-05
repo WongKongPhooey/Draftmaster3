@@ -135,4 +135,56 @@ public class PitBoxPathTests
         // Nothing to move: the floor.
         Assert.AreEqual(MinLen, PitBoxPath.Length(0f, Spacing, CarLength, Clearance, Gentle, MinLen), 1e-4f);
     }
+
+    // ---- On the paving: the box strip ends a few metres past the last box and tapers back into pit road ----
+
+    const float PitHalf = 4.5f;     // Daytona pit road half width
+    const float Strip = 6f;         // box strip width: parked at PitHalf + Strip / 2 = 7.5
+    const float CarHalfW = 1.25f;
+    const float Margin = 0.4f;
+
+    // Paving edge (box side) `ahead` m past the strip end, with a `taper` m smoothstep run-out; +inf on the strip.
+    static System.Func<float, float> Edge(float stripEndAhead, float taper) => r =>
+    {
+        float past = r - stripEndAhead;
+        if (past <= 0f) return float.PositiveInfinity;
+        if (past >= taper) return PitHalf;
+        return PitHalf + Strip * (1f - Mathf.SmoothStep(0f, 1f, past / taper));
+    };
+
+    static void AssertOnPaving(float from, float to, float len, System.Func<float, float> edge)
+    {
+        for (float r = 0f; r <= len; r += 0.25f)
+        {
+            float flank = PitBoxPath.Lateral(from, to, r, len) * Mathf.Sign(from) + CarHalfW + Margin;
+            Assert.LessOrEqual(flank, edge(r) + 0.01f, $"off the paving {r:0.0} m into a {len:0.0} m pull-out");
+        }
+    }
+
+    [Test]
+    public void APullOutFromTheLastBoxStaysOnThePaving()
+    {
+        float from = -(PitHalf + Strip * 0.5f), to = 2.25f;          // box strip on the left, out to the far lane
+        var edge = Edge(stripEndAhead: 2.9f, taper: 30f);              // Daytona box 0: nose 2.9 m from the strip end
+        float gentle = PitBoxPath.GentleLength(to - from, 12f, 5f);
+        float len = PitBoxPath.FitInsideEdge(from, to, CarHalfW + Margin, edge, 5f, gentle);
+        Assert.Less(len, gentle, "the gentle curve runs off the end of the strip");
+        AssertOnPaving(from, to, len, edge);
+        Assert.Greater(len, 15f, "the taper leaves room for a curve a car can drive");
+    }
+
+    [Test]
+    public void APullOutWellUpTheStripIsLeftAlone()
+    {
+        float from = 7.5f, to = -2.25f;
+        float gentle = PitBoxPath.GentleLength(to - from, 12f, 5f);
+        Assert.AreEqual(gentle, PitBoxPath.FitInsideEdge(from, to, CarHalfW + Margin, Edge(200f, 30f), 5f, gentle), 1e-3f);
+    }
+
+    [Test]
+    public void WithNoRoomAtAll_TheShortestCurveAllowed()
+    {
+        float from = 7.5f, to = -2.25f;
+        Assert.AreEqual(5f, PitBoxPath.FitInsideEdge(from, to, CarHalfW + Margin, Edge(0f, 0.01f), 5f, 60f), 1e-3f);
+    }
 }

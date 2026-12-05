@@ -73,6 +73,39 @@ namespace Draftmaster.Sim
             return t > 1e-4f ? room / t : float.PositiveInfinity;
         }
 
+        // The longest curve from `from` to `to` - no longer than `maxLength`, no shorter than `minLength` - that keeps the
+        // car on paved ground as it pulls out: at every metre rolled, its flank on the `from` side (|lateral| that side,
+        // plus `halfWidth`) inside `edgeAt(rolled)`, how far the paving reaches that side of the pit centreline there
+        // (+infinity where the box strip runs at full width). The strip ends a few metres past the last box - a curve
+        // fitted only to be done before the pit exit ran the cars in the end boxes out across the grass. `minLength`
+        // when even that does not fit: as tight as the car is allowed to turn.
+        public static float FitInsideEdge(float from, float to, float halfWidth, System.Func<float, float> edgeAt,
+                                          float minLength, float maxLength)
+        {
+            float lo = Mathf.Max(0.5f, minLength);
+            float hi = Mathf.Max(lo, maxLength);
+            if (edgeAt == null || Mathf.Abs(to - from) < 1e-3f || Fits(hi)) return hi;
+            if (!Fits(lo)) return lo;
+            // A shorter curve is inside a longer one at every metre rolled, so what fits is a range from lo up.
+            for (int i = 0; i < 24 && hi - lo > 0.05f; i++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (Fits(mid)) lo = mid; else hi = mid;
+            }
+            return lo;
+
+            bool Fits(float len)
+            {
+                float side = from >= 0f ? 1f : -1f;
+                for (float r = 0f; r <= len + 0.25f; r += 0.5f)
+                {
+                    float at = Mathf.Min(r, len);
+                    if (Lateral(from, to, at, len) * side + halfWidth > edgeAt(at) + 1e-3f) return false;
+                }
+                return true;
+            }
+        }
+
         // Lateral after rolling `travelled` m of a `length` m curve from `from` to `to`.
         public static float Lateral(float from, float to, float travelled, float length)
             => to + FormationLanes.PullOutLateral(from - to, travelled, length);

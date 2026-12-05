@@ -910,10 +910,19 @@ public class FormationController : MonoBehaviour
             _pullOutTravel = 0f;
             // On the line before the merge: SplineDriver zeroes lateralOffset at the pit exit and eases whatever is
             // left out as a merge bias, which is a sideways slide of its own.
-            float room = _spline.IsOnPit && _spline.PitLength > 0f
-                ? (_spline.PitLength * _spline.pitExitThreshold - _spline.DistanceOnTrack) * 0.8f
-                : 0f;
+            bool onPit = _spline.IsOnPit && _spline.PitLength > 0f;
+            float pitD = onPit ? _spline.PitProgress01 * _spline.PitLength : 0f;
+            float room = onPit ? (_spline.PitLength * _spline.pitExitThreshold - pitD) * 0.8f : 0f;
             _pullOutLength = FormationLanes.PullOutLength(_pullOutFrom, pitPullOutAngleDeg, room, pitPullOutMinLength);
+            // And on the paving all the way: from one of the last boxes the gentle curve ran on past the end of the box
+            // strip and out across the grass (TrackBuilder.FitPullOutToPaving).
+            if (onPit && _spline.track != null)
+            {
+                var vc = GetComponent<VehicleCollision>();
+                Vector2 half = vc != null ? vc.halfExtents : new Vector2(1.25f, 2.5f);
+                _pullOutLength = _spline.track.FitPullOutToPaving(_spline.CentreDistanceOnPit, _spline.PitLength, _pullOutFrom, 0f,
+                                                                  half.x, half.y, 0.4f, pitPullOutMinLength, _pullOutLength);
+            }
         }
         _pullOutTravel += Mathf.Max(0f, _spline.CurrentMph) / 2.237f * dt;
         _spline.lateralOffset = FormationLanes.PullOutLateral(_pullOutFrom, _pullOutTravel, _pullOutLength);

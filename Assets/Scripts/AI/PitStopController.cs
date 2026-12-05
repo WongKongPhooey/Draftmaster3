@@ -41,6 +41,8 @@ public class PitStopController : MonoBehaviour
     public float boxPathClearance = 0.5f;
     [Tooltip("Shortest run (m) over which a car leaving its box gets back across to its lane - shorter than boxPathMinLength, so a car can turn out sharply round a car stopped close in front of it (the player, who parks wherever they stop) instead of meeting its tail and waiting there.")]
     public float exitPathMinLength = 5f;
+    [Tooltip("Margin (m) a car's flank keeps inside the edge of the paving as it pulls out of its box - the box strip ends (tapering back into pit road) a few metres past the last boxes (TrackBuilder.FitPullOutToPaving).")]
+    public float pullOutPavingMargin = 0.4f;
     [Tooltip("Leaving the box, be across past the car parked ahead (boxPathClearance) this far (m) before the nose reaches its tail - a margin for a car that lags its path, and for a car stopped short of its box.")]
     public float exitClearAheadM = 1f;
     [Tooltip("Braking rate (m/s^2) used to size the approach to the box. The car is capped at the speed it can still stop from, so it arrives AT its own box instead of sailing through it into the next car's.")]
@@ -610,6 +612,15 @@ public class PitStopController : MonoBehaviour
                             : PitBoxPath.GentleLength(outLat - _pathFrom, boxPathAngleDeg, exitPathMinLength, maxLen);
                         _pathLength = Mathf.Max(exitPathMinLength,
                                                 Mathf.Min(_pathLength, ExitFitPastParked(myBodyD, _pathFrom, outLat, boxCars, _pathLength)));
+                        // And on the paving all the way: the strip ends a few metres past the last boxes (with a short
+                        // taper), and the gentle curve from one of those - nobody parked further down to fit it to -
+                        // ran the car out across the grass.
+                        if (_spline.track != null)
+                        {
+                            Vector2 half = HalfExtents;
+                            _pathLength = _spline.track.FitPullOutToPaving(myBodyD, _spline.PitLength, _pathFrom, outLat,
+                                                                           half.x, half.y, pullOutPavingMargin, exitPathMinLength, _pathLength);
+                        }
                         // As on the way in: a dynamic car steers for where the curve is going, from where it is. Aimed
                         // off the brain's point it rolled straight on for metres and into the car in the next box.
                         _pullOutLag = CarLagOnPit();
