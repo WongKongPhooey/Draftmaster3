@@ -660,6 +660,91 @@ public class OvalLaneTests
         }
     }
 
+    // A lane pick held up by a car level with it in that lane (Josh, 2026-12-05: "from Middle to Outside and there's no
+    // gap ... I could continue for any length of time in the middle lane"). The two run the same speed, so no gap ever
+    // comes on its own: the picked car lifts to drop in behind it (Draftmaster.Sim.LaneCommit) and is in the lane in a
+    // few seconds - sooner for an aggressive driver - without touching it. Texas, two cars started level.
+    [TestCase(0.2f)]
+    [TestCase(0.9f)]
+    public void APickBlockedByACarAlongsideDropsInBehindIt_AtTexas(float aggression)
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var raceStart = Runtime("RaceStart");
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+            float aiPace = (float)Runtime("TrackConditions").GetField("AiPaceMultiplier").GetValue(null);
+            SpawnTrack(TrackId);
+            var me = BuildLaneCar("Middle", aiPace, out var meGo, out var mePvc, out var meInput);
+            var them = BuildLaneCar("Outside", aiPace, out var themGo, out var themPvc, out var themInput);
+            Call(me, "OnEnable");
+            Call(them, "OnEnable");
+            var splineType = me.GetType();
+            var laneField = splineType.GetField("ovalLane");
+            var middle = Enum.Parse(laneField.FieldType, "Middle");
+            var outside = Enum.Parse(laneField.FieldType, "Outside");
+            splineType.GetField("forcedOvalLane").SetValue(me, middle);
+            Set(me, "laneAggression01", aggression);
+            Set(them, "lanePassing", false);
+            var changing = splineType.GetProperty("LaneChanging");
+            var centreDistance = splineType.GetProperty("CentreDistanceOnTrack");
+            var carLateral = splineType.GetProperty("CarLateral");
+            var trackLength = splineType.GetProperty("TrackLength");
+            var onLegal = Runtime("LapTimingManager").GetMethod("OnLegalSurface", BindingFlags.Public | BindingFlags.Static);
+            var track = (Component)_package.GetComponentInChildren(Runtime("TrackBuilder"), true);
+            var steps = new[] { Step(meInput), Step(mePvc), Step(me), Step(themInput), Step(themPvc), Step(them) };
+            float dt = Time.fixedDeltaTime;
+            int offs = 0, contacts = 0;
+            float closest = float.MaxValue;
+            void StepAll()
+            {
+                foreach (var a in steps) a();
+                if (!(bool)onLegal.Invoke(null, new object[] { track, meGo.transform.position, 1f })) offs++;
+                float len = (float)trackLength.GetValue(me);
+                float along = Mathf.Repeat((float)centreDistance.GetValue(them) - (float)centreDistance.GetValue(me) + len * 0.5f, len) - len * 0.5f;
+                float across = Mathf.Abs((float)carLateral.GetValue(them) - (float)carLateral.GetValue(me));
+                if (across < 2.2f) closest = Mathf.Min(closest, Mathf.Abs(along));
+                if (Mathf.Abs(along) < 4.8f && across < 1.9f) contacts++;
+            }
+
+            // Settle side by side (3 s at least), then pick the outside lane at a moment the two are level - the lanes
+            // differ in length, so the pair drifts a little through the turns.
+            float len0 = (float)trackLength.GetValue(me);
+            float Along() => Mathf.Repeat((float)centreDistance.GetValue(them) - (float)centreDistance.GetValue(me) + len0 * 0.5f, len0) - len0 * 0.5f;
+            for (float t = 0f; t < 30f; t += dt)
+            {
+                StepAll();
+                if (t >= 3f && Mathf.Abs(Along()) < 1f) break;
+            }
+            float startAlong = Along();
+            splineType.GetField("forcedOvalLane").SetValue(me, outside);
+            float landedAt = -1f, settled = 0f;
+            for (float t = 0f; t < 20f; t += dt)
+            {
+                StepAll();
+                bool landed = Equals(laneField.GetValue(me), outside) && !(bool)changing.GetValue(me);
+                settled = landed ? settled + dt : 0f;
+                if (settled >= 1f) { landedAt = t - 1f; break; }
+            }
+            string report = $"aggression {aggression:0.0}: level by {startAlong:0.0} m at the pick, in the outside lane after " +
+                            $"{(landedAt < 0f ? "never" : landedAt.ToString("0.0") + " s")}, closest in line {closest:0.0} m, " +
+                            $"contacts {contacts}, offs {offs}, lane changes started {splineType.GetProperty("LaneChangesStarted").GetValue(me)} " +
+                            $"aborted {splineType.GetProperty("LaneChangesAborted").GetValue(me)}";
+            Debug.Log("[LanePickBlocked] " + report);
+            Assert.Less(Mathf.Abs(startAlong), 4f, "The cars weren't level when the pick was made. " + report);
+            Assert.GreaterOrEqual(landedAt, 0f, "Never got into the picked lane. " + report);
+            Assert.Less(landedAt, aggression > 0.5f ? 8f : 12f, "Too long getting into the picked lane. " + report);
+            Assert.AreEqual(0, contacts, "Touched the car it was dropping in behind. " + report);
+            Assert.AreEqual(0, offs, "Left the racing surface. " + report);
+        }
+        finally
+        {
+            calib.Invoke(null, new object[] { "" });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+        }
+    }
+
     // The player's pick is the lane through the turns: alone on the track, a car picked onto the Inside lane is in it
     // through the middle of every turn, folds onto the ideal down the straights, and is back in its lane by turn-in
     // (Josh, 2026-11-28). Two laps at Texas, one car.

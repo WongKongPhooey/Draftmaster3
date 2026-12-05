@@ -33,6 +33,14 @@ public static class AIHandover
         var racing = car.GetComponent<AIRacingBehaviour>();
         if (racing == null) racing = car.AddComponent<AIRacingBehaviour>();
         racing.enabled = true;
+        // The player's own temperament on Auto: their Aggression is how hard the car forces a lane they pick
+        // (SplineDriver.laneAggression01, Draftmaster.Sim.LaneCommit) - not the AI field's difficulty setting.
+        if (pvc == PlayerVehicleController.Local)
+        {
+            var me = PlayerDriver.Row();
+            if (me != null)
+                racing.aggression01 = Mathf.Clamp01(me.Aggression / (float)Draftmaster.Data.Driver.StatMax);
+        }
         racing.JoinRunningRace();             // mid-race under green: not a start (no start-side hold, no restart settle)
         // From where the car is across the road, not swept back onto the line by a merge the AI doesn't steer.
         racing.TakeLateral(spline.FoldMergeIntoTactical());

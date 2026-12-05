@@ -576,6 +576,8 @@ public class AIRacingBehaviour : MonoBehaviour
             ? RaceCraft.NormaliseProgress(RaceDirector.Progress01)
             : RaceCraft.NeutralProgress;
         _phaseAggression = RaceCraft.PhaseAggression(aggression01, raceProgress);
+        // How keen the driver is to force a lane change it has been waiting on (SplineDriver, Draftmaster.Sim.LaneCommit).
+        _spline.laneAggression01 = _phaseAggression;
         float followMargin = RaceCraft.PhaseFollowMargin(raceProgress);
 
         // The grid-row stagger (lateralOffset) is only a parked-field look. Once racing, ease it off so cars

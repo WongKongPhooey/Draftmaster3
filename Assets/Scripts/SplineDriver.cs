@@ -956,8 +956,30 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     [System.NonSerialized] public Draftmaster.Tracks.OvalLanes.Lane forcedOvalLane = Draftmaster.Tracks.OvalLanes.Lane.None;
     [Tooltip("The player's own lane pick (forcedOvalLane) goes into any gap with this much room (m, centre to centre) to the " +
              "nearest car in the lane ahead and behind: a car length and a little daylight. The AI's lane changes keep the " +
-             "train's room rules (OvalPass.TargetLaneClear).")]
-    public float playerLaneRoomMetres = 5.6f;
+             "train's room rules (OvalPass.TargetLaneClear). The comfortable end: the pick tightens it toward " +
+             "playerLaneTightRoomMetres the longer it waits (Draftmaster.Sim.LaneCommit); the fold onto the ideal keeps it.")]
+    public float playerLaneRoomMetres = 6f;
+    [Tooltip("The tightest gap (m, centre to centre) a waiting lane pick will take: a Cup car is 4.8 m, so this is a few tenths of daylight.")]
+    public float playerLaneTightRoomMetres = 5.1f;
+    [Tooltip("The cornering load (m/s^2) over the move up to which a lane pick that has waited as long as it will may start: well into a turn. A fresh pick starts at OvalPass.Spec.maxCornerAccel (straights and corner exits) and tightens toward this.")]
+    public float playerLaneCornerAccelMax = 30f;
+    [Tooltip("How much under the speed of a car level with it in the picked lane (m/s) the car lifts to drop in behind it, at eagerness 0 and 1.")]
+    public Vector2 playerLaneHuntLiftMps = new Vector2(2.5f, 4.5f);
+    [Tooltip("An AI pass that has waited as long as it will goes into this share of the room a fresh one wants in the other lane (OvalPass.TargetLaneClear). Never below LaneChange.Spec.abortShare, or it would start a move it at once turns back from.")]
+    [Range(0.6f, 1f)] public float aiPassTightestShare = 0.75f;
+    // The driver's aggression for lane moves (0..1): AIRacingBehaviour writes its race-phase aggression here each step
+    // (the player's own Aggression on Auto, AIHandover). Read through Draftmaster.Sim.LaneCommit.
+    [System.NonSerialized] public float laneAggression01 = 0.5f;
+    float _chosenWaitSeconds;                                  // how long the player's pick has waited for room
+    Draftmaster.Tracks.OvalLanes.Lane _chosenWaitFor;          // ...for this lane
+    float _chosenBlockedSeconds;                               // ...of it held up by a car in that lane (not the corner)
+    float _huntCapMps = float.MaxValue;                        // this step's lift to drop in behind that car
+    float _playerMoveRoom;                                     // the room the player's move under way started with
+    float _passWaitSeconds;                                    // how long an AI pass has wanted out and waited
+    // The player's pick has been waiting this long for room (0 when it is in its lane or moving), and how keen it now
+    // is (Draftmaster.Sim.LaneCommit.Eagerness) - for the HUD and the tests.
+    public float ChosenLaneWaitSeconds => _chosenWaitSeconds;
+    public float ChosenLaneEagerness => Draftmaster.Sim.LaneCommit.Eagerness(_chosenWaitSeconds, laneAggression01);
     [Tooltip("The player's lane move runs this much quicker sideways than an AI move (speed and acceleration).")]
     public float playerLaneSpeedScale = 1.3f;
     bool _laneMoveByPlayer;   // the move under way is the player's pick, not one of the lane AI's
@@ -1257,6 +1279,18 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
 
     void StepTrain()
     {
+        StepTrainFollow();
+        // The player's lane pick held up by a car level with it in that lane: lift to drop in behind it
+        // (TryStartChosenLane). Under green in a lane only - the same as the train itself.
+        if (_huntCapMps < float.MaxValue && LaneFollowing && !_onPit && RaceStart.IsGreen && !_launchHold)
+        {
+            TrainActive = true;
+            TrainCapMps = Mathf.Min(TrainCapMps, _huntCapMps);
+        }
+    }
+
+    void StepTrainFollow()
+    {
         TrainActive = false;
         TrainEmergency = false;
         TrainCapMps = float.MaxValue;
@@ -1457,7 +1491,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             // back into the lane for it, from wherever the move has got to.
             if (ChosenFoldMustTurnBack()
                 || !_laneAborting && !_laneSplit && Draftmaster.Sim.LaneChange.CanAbort(spec, _laneP, _laneRate, spacing)
-                && !(_laneMoveByPlayer ? PlayerLaneHasRoom(ovalLane)
+                && !(_laneMoveByPlayer ? PlayerLaneHasRoom(ovalLane, _playerMoveRoom, out _, out _)
                                        : OvalPass.TargetLaneClear(this, ovalLane, 0f, spec.abortShare)))   // 0: a train gap ahead, not the pass
             {
                 var back = _laneFrom;
@@ -1482,9 +1516,13 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         // The pick is the lane through the turns: down a straight with nobody level the car runs the ideal, as an AI
         // car does (StepPairLanes), and is back in its lane by the next turn-in (Josh, 2026-11-28: Auto - Inside "stays
         // on the inside on the straights rather than using the ideal line").
+        _huntCapMps = float.MaxValue;
         if (forcedOvalLane != Draftmaster.Tracks.OvalLanes.Lane.None)
         {
             _passAdvantage = 0f;
+            _passWaitSeconds = 0f;
+            if (forcedOvalLane != _chosenWaitFor) { _chosenWaitFor = forcedOvalLane; _chosenWaitSeconds = 0f; _chosenBlockedSeconds = 0f; }
+            bool waiting = false;
             if (LaneFollowing && !_onPit && !usePitLane && _pitApproachBlend <= 0f
                 && !_apronEntryActive && _apronExitBlend <= 0f && RaceStart.IsGreen && _startSide == 0)
             {
@@ -1496,14 +1534,20 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
                 bool timed = fold || _chosenFolded && ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Ideal;
                 if (ovalLane != want)
                 {
-                    TryStartChosenLane(want, !timed);
+                    // The player's own pick waits keener by the second (LaneCommit); the fold and the way back keep the
+                    // comfortable room - they are the car's own tidying, not a move anyone asked for.
+                    TryStartChosenLane(want, !timed, !timed);
                     if (fold && ovalLane == want) _chosenFolded = true;
+                    waiting = !timed && ovalLane != want;
                 }
             }
+            if (!waiting) { _chosenWaitSeconds = 0f; _chosenBlockedSeconds = 0f; }
             if (ovalLane == forcedOvalLane && !LaneChanging) _chosenFolded = false;
             return;
         }
         _chosenFolded = false;
+        _chosenWaitSeconds = 0f;
+        _chosenBlockedSeconds = 0f;
         // Nor while still on (or easing off) a start lane: the field stays two-wide in its start lanes until up to speed.
         if (!LaneFollowing || !lanePassing || _onPit || usePitLane || _pitApproachBlend > 0f || _apronEntryActive || _apronExitBlend > 0f
             || !RaceStart.IsGreen || _startSide != 0)
@@ -1532,8 +1576,10 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         }
         _passAdvantage = Mathf.Lerp(_passAdvantage, advantage, Mathf.Clamp01(dt / Mathf.Max(dt, spec.advantageSeconds)));
 
-        if (_laneCooldown > 0f || TrainEmergency) return;
-        if (!Draftmaster.Sim.LaneChange.WantsToPass(spec, _passAdvantage, TrainGap, TrainWantedGap)) return;
+        if (_laneCooldown > 0f || TrainEmergency) { _passWaitSeconds = 0f; return; }
+        if (!Draftmaster.Sim.LaneChange.WantsToPass(spec, _passAdvantage, TrainGap, TrainWantedGap)) { _passWaitSeconds = 0f; return; }
+        // Wanting out and held up: the longer it goes on, the tighter a gap the driver takes (LaneCommit, by aggression).
+        _passWaitSeconds += dt;
         float here = CentreDistanceOnTrack;
         if (ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Ideal)
         {
@@ -1561,9 +1607,12 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         float laneSpacing = Mathf.Abs(LaneLateralAt(target, here) - LaneLateralAt(ovalLane, here));
         if (laneSpacing < 1f) return false;   // the road is too narrow for two lanes here
         if (!CornerAllowsLaneChange(v, Draftmaster.Sim.LaneChange.MoveDuration(spec, laneSpacing), spec.maxCornerAccel)) return false;
-        if (!OvalPass.TargetLaneClear(this, target, TrainGap, 1f)) return false;
-        if (!CrossedLaneClear(target, TrainGap, 1f)) return false;
+        float share = Draftmaster.Sim.LaneCommit.Tighten(1f, Mathf.Max(spec.abortShare + 0.05f, aiPassTightestShare),
+                                                         Draftmaster.Sim.LaneCommit.Eagerness(_passWaitSeconds, laneAggression01));
+        if (!OvalPass.TargetLaneClear(this, target, TrainGap, share)) return false;
+        if (!CrossedLaneClear(target, TrainGap, share)) return false;
         BeginLaneMove(target, _trainAhead, false);
+        _passWaitSeconds = 0f;
         return true;
     }
 
@@ -1600,19 +1649,46 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
 
     // Into the lane the player chose (forcedOvalLane), once the corner allows the sideways move and the lane has room.
     // Until then the car stays where it is and the next step asks again.
-    void TryStartChosenLane(Draftmaster.Tracks.OvalLanes.Lane target, bool checkCorner = true)
+    //
+    // `committed`: the player's own pick (not the fold onto the ideal and back). It goes for a gap that is there at
+    // once even when it is close, and the longer it waits the tighter the gap and the further into a turn it will go
+    // (Draftmaster.Sim.LaneCommit, by the driver's aggression). Held up by a car level with it in that lane - which
+    // runs the same speed, so no gap ever comes - it lifts to drop in behind it (_huntCapMps, read by StepTrain).
+    void TryStartChosenLane(Draftmaster.Tracks.OvalLanes.Lane target, bool checkCorner = true, bool committed = false)
     {
         var spec = OvalPass.Spec;
         float here = CentreDistanceOnTrack;
         float spacing = Mathf.Abs(LaneLateralAt(target, here) - LaneLateralAt(ovalLane, here));
+        float eager = committed ? Draftmaster.Sim.LaneCommit.Eagerness(_chosenWaitSeconds, laneAggression01) : 0f;
+        float room = committed ? Draftmaster.Sim.LaneCommit.Tighten(playerLaneRoomMetres, playerLaneTightRoomMetres, eager)
+                               : playerLaneRoomMetres;
         if (spacing > 0.05f)
         {
+            float dt = Time.fixedDeltaTime;
+            if (committed) _chosenWaitSeconds += dt;
             float v = OvalTrain.SpeedOf(this);
-            if (checkCorner && !CornerAllowsLaneChange(v, Draftmaster.Sim.LaneChange.MoveDuration(spec, spacing), spec.maxCornerAccel)) return;
-            if (!PlayerLaneHasRoom(target)) return;
+            float cornerAccel = committed ? Draftmaster.Sim.LaneCommit.Tighten(spec.maxCornerAccel, playerLaneCornerAccelMax, eager)
+                                          : spec.maxCornerAccel;
+            var moveSpec = spec;
+            moveSpec.maxLateralSpeed *= playerLaneSpeedScale;
+            moveSpec.lateralAccel *= playerLaneSpeedScale;
+            bool cornerOk = !checkCorner || CornerAllowsLaneChange(v, Draftmaster.Sim.LaneChange.MoveDuration(moveSpec, spacing), cornerAccel);
+            bool roomOk = PlayerLaneHasRoom(target, room, out float blockAlong, out float blockMps);
+            if (!roomOk && committed)
+            {
+                _chosenBlockedSeconds += dt;
+                if (_chosenBlockedSeconds >= Draftmaster.Sim.LaneCommit.HuntAfterSeconds(laneAggression01))
+                    _huntCapMps = Draftmaster.Sim.LaneCommit.GapHuntCap(blockAlong, blockMps, v,
+                        Draftmaster.Sim.LaneCommit.Tighten(playerLaneHuntLiftMps.x, playerLaneHuntLiftMps.y, eager));
+            }
+            else _chosenBlockedSeconds = 0f;
+            if (!cornerOk || !roomOk) return;
         }
         BeginLaneMove(target, null, false);
         _laneMoveByPlayer = true;
+        _playerMoveRoom = room;
+        _chosenWaitSeconds = 0f;
+        _chosenBlockedSeconds = 0f;
     }
 
     // Whether the player's chosen lane gives way to the ideal here: off a turn, nobody level with the car, no car close
@@ -1670,12 +1746,17 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         return maxLook;
     }
 
-    // The player's pick: room for the car in `target` - nobody in that lane's line within playerLaneRoomMetres ahead or
-    // behind (centre to centre). Any gap the car fits is enough; the AI's own moves use OvalPass.TargetLaneClear.
-    bool PlayerLaneHasRoom(Draftmaster.Tracks.OvalLanes.Lane target)
+    // The player's pick: room for the car in `target` - nobody in that lane's line within `room` m ahead or behind
+    // (centre to centre). Any gap the car fits is enough; the AI's own moves use OvalPass.TargetLaneClear. When there
+    // is not, the nearest car in the way: how far along (+ ahead) and how fast (m/s).
+    bool PlayerLaneHasRoom(Draftmaster.Tracks.OvalLanes.Lane target, float room, out float blockAlong, out float blockMps)
     {
+        blockAlong = 0f;
+        blockMps = 0f;
         float len = TrackLength;
         if (len <= 0f) return false;
+        bool clear = true;
+        float nearest = float.MaxValue;
         float myD = CentreDistanceOnTrack;
         float targetLat = LaneLateralAt(target, myD);
         var drivers = RaceField.Drivers;
@@ -1688,9 +1769,16 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
                             || Mathf.Abs(d.CarLateral - targetLat) < OvalTrain.CorridorWidth;
             if (!inTarget) continue;
             float along = Mathf.Repeat(d.CentreDistanceOnTrack - myD + len * 0.5f, len) - len * 0.5f;
-            if (Mathf.Abs(along) < playerLaneRoomMetres) return false;
+            if (Mathf.Abs(along) >= room) continue;
+            clear = false;
+            if (Mathf.Abs(along) < nearest)
+            {
+                nearest = Mathf.Abs(along);
+                blockAlong = along;
+                blockMps = OvalTrain.SpeedOf(d);
+            }
         }
-        return true;
+        return clear;
     }
 
     void BeginLaneMove(Draftmaster.Tracks.OvalLanes.Lane target, SplineDriver passing, bool split)
