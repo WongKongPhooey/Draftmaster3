@@ -83,9 +83,26 @@ public class TouchDriveControls : MonoBehaviour
             ? Mathf.Max(PedalsTopFromBottom, UnityEngine.Device.Screen.height - _layout.wheel.y)
             : PedalsTopFromBottom;
 
-    // Where the crew chief's headset sits while the phone is held upright: in the top row, right of the TV
-    // button and the size of pause. Screen pixels, top-left origin; only meaningful while Active.
-    public static Rect CrewChiefSlot => ToRect(_layout.crewChief);
+    // The top row's last spot, right of the Auto button and the size of pause: its foot is the top row's, which the
+    // HUD under it clears. Screen pixels, top-left origin; only meaningful while Active.
+    public static Rect TvSlot => ToRect(_layout.tv);
+
+    // Held upright for the swing camera, with the controls up, the bottom-left corner above the steering stacks
+    // (TouchLayout's upright rows): the lane pick as wide as the steering, then the headset, the TV and the
+    // teammates button, then - while that is open - a button per teammate. Screen pixels, top-left origin; only
+    // meaningful while Upright.
+    public static bool Upright => Active && UnityEngine.Device.Screen.height > UnityEngine.Device.Screen.width;
+    public static Rect UprightHeadset => UprightButton(TouchLayout.UprightHeadsetSlot);
+    public static Rect UprightTv => UprightButton(TouchLayout.UprightTvSlot);
+    public static Rect UprightTeam => UprightButton(TouchLayout.UprightTeamSlot);
+    public static float UprightTeammatesBottom => _layout.UprightTeammatesBottom(_state.SteerMode, UprightLaneRow);
+    public static float UprightLeft => _layout.SteerLeft(_state.SteerMode);
+    public static float UprightButtonGap => _layout.UprightButtonGap(_state.SteerMode);
+    // TeamSwitchController's teammates button is open: their row is up, and a tap on it is not a steer.
+    public static bool UprightTeammatesOpen { get; set; }
+    static Rect UprightButton(int slot) => ToRect(_layout.UprightButton(_state.SteerMode, UprightLaneRow, slot));
+    // The lane has its row whenever the lane controls are on, whether the lanes have the car right now or not.
+    static bool UprightLaneRow => LegacyLaneControls.Enabled;
 
     // What the race HUD lays itself out against on a landscape phone (IronOvalRaceHUD.LandscapeTouchLayout): the
     // brake, the left pedal of the pair, which the rev counter stands beside; the right edge of whichever steering
@@ -177,6 +194,9 @@ public class TouchDriveControls : MonoBehaviour
         _state.PitShown = !_state.LimiterShown && drive != null && drive.PitButtonShown;
         _state.BroadcastShown = DriveModeController.Current != null;
         _state.SteerMode = SteerButtons || lanes ? TouchSteerMode.Buttons : TouchSteerMode.Wheel;
+        _state.UprightRowShown = UnityEngine.Device.Screen.height > UnityEngine.Device.Screen.width;
+        _state.UprightLaneRow = UprightLaneRow;
+        _state.UprightTeammatesOpen = UprightTeammatesOpen;
         _state.Update(_touches, _layout);
         Active = true;
 
@@ -259,11 +279,26 @@ public class TouchDriveControls : MonoBehaviour
             bool booked = DriveModeController.Current != null && DriveModeController.Current.PitBooked;
             DrawTopButton(_layout.limiter, booked ? "IN" : "PIT", booked, PixelGUI.Gold);
         }
+        // Held upright the lane goes in the row just above the steering, as wide as the left/right buttons that pick
+        // it, as it stands over the AUTO button on PC; the button itself then reads Auto, lit. Landscape keeps it on
+        // the button.
+        bool upright = _state.UprightRowShown;
         if (_state.BroadcastShown)
         {
-            string label = lanes ? DriveModeController.Current.LaneName : _state.ButtonsOnly ? "Drive" : "Auto";
+            string label = lanes && !upright ? DriveModeController.Current.LaneName : _state.ButtonsOnly && !lanes ? "Drive" : "Auto";
             DrawTopButton(_layout.broadcast, label, lanes, PixelGUI.Confirm);
         }
+        if (upright && lanes) DrawLane(_layout.UprightLane(_state.SteerMode), DriveModeController.Current.LaneName);
+    }
+
+    // The lane pick as the PC HUD shows it over the AUTO button: "< INSIDE >", on a plate so it reads over the track.
+    // Not a button - the steer buttons under it pick the lane.
+    void DrawLane(TouchRect r, string lane)
+    {
+        if (string.IsNullOrEmpty(lane)) return;
+        var rect = ToRect(r);
+        PixelGUI.Fill(rect, Fade(PixelGUI.PlateDeep, 0.55f));
+        Label(rect, "< " + lane.ToUpperInvariant() + " >", 1f);
     }
 
     void DrawTopButton(TouchRect r, string text, bool on, Color tint)

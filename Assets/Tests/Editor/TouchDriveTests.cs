@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Draftmaster.Controls;
 using NUnit.Framework;
@@ -424,14 +425,108 @@ public class TouchDriveTests
             var l = Layout(w, h);
             string at = $"{w}x{h}";
             float slop = TouchLayout.Slop * l.unit;
-            Assert.IsFalse(l.crewChief.Overlaps(l.broadcast), $"{at}: the headset sits on the Auto button");
-            foreach (var (name, r) in new[] { ("limiter", l.limiter), ("broadcast", l.broadcast), ("crew chief", l.crewChief) })
+            Assert.IsFalse(l.tv.Overlaps(l.broadcast), $"{at}: the TV sits on the Auto button");
+            foreach (var (name, r) in new[] { ("limiter", l.limiter), ("broadcast", l.broadcast), ("tv", l.tv) })
             {
                 Assert.IsTrue(Inside(r, l.safe), $"{at}: {name} {r} runs off the screen");
                 Assert.IsFalse(r.Overlaps(l.pause), $"{at}: {name} sits on pause");
                 Assert.IsFalse(r.Inflate(slop).Overlaps(l.steerZone), $"{at}: a tap on {name} could take the wheel");
                 Assert.IsFalse(r.Overlaps(l.brakeHit) || r.Overlaps(l.throttleHit), $"{at}: {name} sits on a pedal");
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ upright rows (lane, buttons, teammates)
+
+    [Test]
+    public void UprightRows_OnEveryScreen_StackBottomLeft_OverTheSteering_ClearOfEverything()
+    {
+        foreach (var (lw, lh) in Screens)
+        {
+            float w = lh, h = lw;   // the same phones held upright
+            var l = Layout(w, h);
+            float slop = TouchLayout.Slop * l.unit, gap = TouchLayout.UprightGap * l.unit, p = TouchLayout.PauseSize * l.unit;
+            foreach (var mode in new[] { TouchSteerMode.Buttons, TouchSteerMode.Wheel })
+            foreach (var laneRow in new[] { true, false })
+            {
+                string at = $"{w}x{h} {mode} lane row {laneRow}";
+                var lane = l.UprightLane(mode);
+                var headset = l.UprightButton(mode, laneRow, TouchLayout.UprightHeadsetSlot);
+                var tv = l.UprightButton(mode, laneRow, TouchLayout.UprightTvSlot);
+                var team = l.UprightButton(mode, laneRow, TouchLayout.UprightTeamSlot);
+                float steerTop = mode == TouchSteerMode.Buttons ? l.steerLeft.y : l.wheel.y;
+                var steer = mode == TouchSteerMode.Buttons
+                    ? new TouchRect(l.steerLeft.x, l.steerLeft.y, l.steerRight.xMax - l.steerLeft.x, l.steerLeft.height)
+                    : l.wheel;
+
+                // The lane spans the steering under it and stands a slop over it.
+                Assert.AreEqual(steer.x, lane.x, 0.01f, $"{at}: the lane starts at the steering's left edge");
+                Assert.AreEqual(steer.xMax, lane.xMax, 0.01f, $"{at}: the lane ends at the steering's right edge");
+                Assert.AreEqual(steerTop - slop, lane.yMax, 0.01f, $"{at}: the lane stands a slop over the steering");
+
+                // The buttons sit over the lane (or on the steering without it), left-aligned, in a row.
+                float foot = laneRow ? lane.y - gap : steerTop - slop;
+                Assert.AreEqual(foot, headset.yMax, 0.01f, $"{at}: the button row stands in the wrong place");
+                Assert.AreEqual(steer.x, headset.x, 0.01f, $"{at}: the headset lines up with the steering's left edge");
+                Assert.AreEqual(headset.y, tv.y, 0.01f, $"{at}: the TV sits level with the headset");
+                Assert.AreEqual(headset.y, team.y, 0.01f, $"{at}: the teammates button sits level with the headset");
+                float bgap = l.UprightButtonGap(mode), side = l.UprightButtonSize(mode);
+                Assert.GreaterOrEqual(bgap, gap - 0.01f, $"{at}: the buttons crowd each other");
+                Assert.Less(bgap, gap + l.unit * 1.5f, $"{at}: the buttons spread apart");
+                Assert.AreEqual(side, headset.width, 0.01f, $"{at}: the headset is not the row's size");
+                Assert.AreEqual(headset.height, headset.width, 0.01f, $"{at}: the headset is not square");
+                Assert.Greater(side, p, $"{at}: the row buttons are no bigger than pause");
+                Assert.AreEqual(0f, side / l.unit % 1f, 0.01f, $"{at}: the row buttons are off the design grid");
+                Assert.AreEqual(headset.xMax + bgap, tv.x, 0.01f, $"{at}: the TV follows the headset");
+                Assert.AreEqual(tv.xMax + bgap, team.x, 0.01f, $"{at}: the teammates button follows the TV");
+                Assert.AreEqual(steer.xMax, team.xMax, 0.01f, $"{at}: the three buttons don't end at the steering's right edge");
+
+                // The teammates open in the row over the buttons.
+                float teamFoot = l.UprightTeammatesBottom(mode, laneRow);
+                Assert.AreEqual(headset.y - gap, teamFoot, 0.01f, $"{at}: the teammates row stands in the wrong place");
+                var mate = new TouchRect(steer.x, teamFoot - side, side, side);
+
+                var pieces = new[] { ("headset", headset), ("tv", tv), ("teammates", team), ("teammate", mate) };
+                foreach (var (name, r) in laneRow ? new[] { ("lane", lane) }.Concat(pieces) : pieces)
+                {
+                    Assert.IsTrue(Inside(r, l.safe), $"{at}: {name} {r} runs off the screen");
+                    Assert.IsFalse(r.Overlaps(l.steerLeftHit) || r.Overlaps(l.steerRightHit), $"{at}: {name} sits on a steer button");
+                    if (mode == TouchSteerMode.Wheel) Assert.IsFalse(r.Overlaps(l.wheel), $"{at}: {name} sits on the wheel");
+                    Assert.IsFalse(r.Overlaps(l.brakeHit) || r.Overlaps(l.throttleHit), $"{at}: {name} sits on a pedal");
+                    Assert.IsFalse(r.Overlaps(l.pause) || r.Overlaps(l.broadcast) || r.Overlaps(l.tv), $"{at}: {name} sits in the top row");
+                    if (name != "teammate")
+                        Assert.IsTrue(Inside(r, l.UprightRow(mode, laneRow, false)), $"{at}: a tap on {name} is outside the rows' band");
+                    Assert.IsTrue(Inside(r, l.UprightRow(mode, laneRow, true)), $"{at}: open, a tap on {name} is outside the rows' band");
+                }
+                Assert.IsFalse(Inside(mate, l.UprightRow(mode, laneRow, false)), $"{at}: closed, the teammates row still holds the band");
+            }
+        }
+    }
+
+    [Test]
+    public void UprightRows_ATapOnThem_NeitherSteersNorCountsAsATap()
+    {
+        var l = Layout(1080f, 2400f);
+        foreach (var mode in new[] { TouchSteerMode.Buttons, TouchSteerMode.Wheel })
+        {
+            var s = new TouchDriveState { SteerMode = mode, UprightRowShown = true, UprightLaneRow = true, UprightTeammatesOpen = true };
+            float b = l.UprightButtonSize(mode);
+            var mate = new TouchRect(l.SteerLeft(mode), l.UprightTeammatesBottom(mode, true) - b, b, b);
+            foreach (var (name, r) in new[] { ("lane", l.UprightLane(mode)), ("headset", l.UprightButton(mode, true, 0)), ("teammate", mate) })
+            {
+                s.Update(Fingers(F(1, r.centerX, r.centerY)), l);
+                s.Update(Fingers(F(1, r.centerX + 40f, r.centerY)), l);   // and dragged
+                Assert.AreEqual(0f, s.Steer, $"{mode}: a tap on the {name} steers");
+                Assert.AreEqual(0f, s.TapSteer, $"{mode}: a tap on the {name} counts towards the quick exit");
+                Assert.IsFalse(s.Steering, $"{mode}: a tap on the {name} took the wheel");
+                s.Update(Fingers(), l);
+            }
+
+            // The steering under the rows still steers.
+            var steer = mode == TouchSteerMode.Buttons ? l.steerLeft : l.wheel;
+            s.Update(Fingers(F(2, steer.x + 4f, steer.centerY)), l);
+            Assert.AreEqual(-1f, s.TapSteer, $"{mode}: the steering under the rows stopped answering");
+            s.Update(Fingers(), l);
         }
     }
 

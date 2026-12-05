@@ -141,7 +141,7 @@ public class BroadcastController : MonoBehaviour
     // The player's own race, while it runs.
     public bool Available => RaceWeekend.SessionLive && RaceWeekend.IsRaceSession && driveMode != null;
 
-    // The TV is on the HUD in its bottom-right corner spot (not up in a phone's portrait top row), so anything
+    // The TV is on the HUD in its bottom-right corner spot (not in a phone's upright rows), so anything
     // else in that row (TeamSwitchController's swap buttons) lines up to the left of it.
     public bool CornerButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy && !_onTopRow;
 
@@ -438,11 +438,11 @@ public class BroadcastController : MonoBehaviour
         float scale = Mathf.Max(1, PixelGUI.Scale);
         float pad = PixelGUI.Px(4f);
         float barH = PixelGUI.SnapUp(_sData.CalcSize(new GUIContent("0")).y + PixelGUI.Px(2f));
-        // On a phone the touch controls' top row (pause, Auto, the headset) owns the top edge; the ticker goes under it.
+        // On a phone the touch controls' top row (pause, Auto, the TV) owns the top edge; the ticker goes under it.
         float top = 0f;
         if (TouchDriveControls.Active)
         {
-            var slot = TouchDriveControls.CrewChiefSlot;
+            var slot = TouchDriveControls.TvSlot;
             top = Mathf.Ceil(slot.yMax + PixelGUI.Px(4f));
         }
 
@@ -679,17 +679,17 @@ public class BroadcastController : MonoBehaviour
     }
 
     // As CrewChiefController.KeepClearOfTouchPedals: stood on top of the phone's pedals while they show; on a phone
-    // held upright, in the touch controls' top row, right of the headset.
+    // held upright, in the bottom-left button row above the steering, right of the headset (TouchLayout's upright
+    // rows).
     void KeepClearOfTouchPedals()
     {
         if (_buttonRoot == null || _canvas == null) return;
         float scale = FitCanvasToShortSide();
         var root = (RectTransform)_buttonRoot.transform;
 
-        if (TouchDriveControls.Active && UnityEngine.Device.Screen.height > UnityEngine.Device.Screen.width)
+        if (TouchDriveControls.Upright)
         {
-            var chief = TouchDriveControls.CrewChiefSlot;
-            var slot = new Rect(chief.xMax + chief.width * 0.25f, chief.y, chief.width, chief.height);
+            var slot = TouchDriveControls.UprightTv;
             if (_onTopRow && slot == _topSlot && scale == _topScale) return;
             _onTopRow = true;
             _topSlot = slot;

@@ -43,7 +43,8 @@ public class TeamSwitchController : MonoBehaviour
 
     [Header("HUD swap buttons")]
     [Tooltip("A swap button showing the car number (Resources/cup20num<N>) on the HUD for every other car on the player's team, in the bottom-right row " +
-             "left of the broadcast TV and the crew chief's headset — a teammate one tap away during the race, " +
+             "left of the broadcast TV and the crew chief's headset (on a phone held upright, folded behind a teammates " +
+             "button after the headset and the TV, opening into a row above them) — a teammate one tap away during the race, " +
              "without opening the TEAM box (F3), which a phone has no key for.")]
     public bool hudButtons = true;
     [Tooltip("Width of a swap button for a car with no number art (a text 'Drive <name>' plate), in 640x360 UI pixels. " +
@@ -102,6 +103,7 @@ public class TeamSwitchController : MonoBehaviour
             _window.gameObject.SetActive(available);
         if (_hudCanvas != null && _hudCanvas.gameObject.activeSelf != hud)
             _hudCanvas.gameObject.SetActive(hud);
+        if (!hud) CloseTeammates();
         if (!available && !hud) return;
 
         bool touch = InputGlyphs.UsingTouch;
@@ -410,8 +412,17 @@ public class TeamSwitchController : MonoBehaviour
     readonly List<GameObject> _hudRoots = new();   // parallel to _teamCars; the current car's is hidden
     readonly List<Button> _hudButtons = new();
     readonly List<Graphic> _hudLabels = new();     // the caption or the number icon, greyed when the swap is refused
+    readonly List<Vector2> _hudIconSizes = new();  // a number button's icon as built (at HudIconSize); zero for a text plate
     bool _hudLayoutDirty = true;
-    float _hudScale = -1f, _hudLift = -1f, _hudStartX = -1f;
+    float _hudScale = -1f, _hudLift = -1f, _hudStartX = -1f, _hudSlot = -1f;
+    bool _hudUpright;
+    // Held upright (swing camera) the swap buttons fold away behind one teammates button - a head - in the button
+    // row above the steering, after the headset and the TV; a tap opens them into a row above it, a swap or a
+    // second tap folds them again.
+    GameObject _teamToggleRoot;
+    Image _teamToggleFace, _teamToggleIcon;
+    Vector2 _teamToggleIconSize;
+    bool _teammatesOpen;
     CrewChiefController _chief;
     bool _chiefLooked;
 
@@ -425,6 +436,22 @@ public class TeamSwitchController : MonoBehaviour
         if (_hudScaler != null) _hudScaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         FitHudCanvas();
         _hudCanvas.gameObject.SetActive(false);
+
+        var toggle = IronOvalUI.IconButton(_hudCanvas.transform, "TeammatesButton", HeadGlyph(), HudIconSize());
+        toggle.onClick.AddListener(() => { _teammatesOpen = !_teammatesOpen; _hudLayoutDirty = true; });
+        _teamToggleRoot = toggle.transform.parent.gameObject;   // IconButton returns the face; the root is the shadow
+        _teamToggleFace = toggle.GetComponent<Image>();
+        var glyph = toggle.transform.Find("Icon");
+        _teamToggleIcon = glyph != null ? glyph.GetComponent<Image>() : null;
+        if (_teamToggleIcon != null) _teamToggleIconSize = _teamToggleIcon.rectTransform.sizeDelta;
+        _teamToggleRoot.SetActive(false);
+    }
+
+    void CloseTeammates()
+    {
+        if (_teammatesOpen) _hudLayoutDirty = true;
+        _teammatesOpen = false;
+        TouchDriveControls.UprightTeammatesOpen = false;
     }
 
     // The player's own race is running and they are sat in a car the camera is following.
@@ -440,6 +467,7 @@ public class TeamSwitchController : MonoBehaviour
         _hudRoots.Clear();
         _hudButtons.Clear();
         _hudLabels.Clear();
+        _hudIconSizes.Clear();
         if (_hudCanvas == null) return;
 
         foreach (var car in _teamCars)
@@ -450,12 +478,14 @@ public class TeamSwitchController : MonoBehaviour
             var number = HudNumberSprite(car);
             Button btn;
             Graphic label;
+            var iconSize = Vector2.zero;
             if (number != null)
             {
                 btn = IronOvalUI.IconButton(_hudCanvas.transform, "TeamSwapButton", number, HudIconSize());
                 var icon = btn.transform.Find("Icon");
                 var img = icon != null ? icon.GetComponent<Image>() : null;
                 if (img != null) { img.preserveAspect = true; img.color = Color.white; }   // the art's own colours
+                if (img != null) iconSize = img.rectTransform.sizeDelta;
                 label = img;
             }
             else
@@ -464,11 +494,12 @@ public class TeamSwitchController : MonoBehaviour
                                            new Vector2(hudButtonWidth, Draftmaster.Controls.UIButton.KitPx));
                 label = btn.GetComponentInChildren<TMP_Text>(true);
             }
-            btn.onClick.AddListener(() => SwitchTo(carRef));
+            btn.onClick.AddListener(() => { CloseTeammates(); SwitchTo(carRef); });
             var root = btn.transform.parent.gameObject;   // TabButton/IconButton return the face; the root is the shadow
             _hudRoots.Add(root);
             _hudButtons.Add(btn);
             _hudLabels.Add(label);
+            _hudIconSizes.Add(iconSize);
         }
         _hudLayoutDirty = true;
     }
@@ -502,28 +533,68 @@ public class TeamSwitchController : MonoBehaviour
     void UpdateHudButtons()
     {
         float scale = FitHudCanvas();
-        float lift = Mathf.Ceil(TouchDriveControls.PedalsTopFromBottom / scale);
-        float startX = HudStartX();
-        if (_hudLayoutDirty || scale != _hudScale || lift != _hudLift || startX != _hudStartX)
+        // Held upright (swing camera) the swap buttons fold behind the teammates button in the button row above the
+        // steering (TouchLayout's upright rows) and, opened, stand in the row over it: lift is then that row's foot,
+        // in UI pixels down from the top, startX its left end, and every button is the headset's and the TV's size,
+        // spaced as they are. Otherwise the bottom-right row, stood on the pedals.
+        bool upright = TouchDriveControls.Upright;
+        bool anyTeammate = false;
+        foreach (var car in _teamCars) if (car != null && car != _current) { anyTeammate = true; break; }
+        bool toggle = upright && anyTeammate && _teamToggleRoot != null;
+        if (!toggle) CloseTeammates();
+        TouchDriveControls.UprightTeammatesOpen = toggle && _teammatesOpen;
+        if (_teamToggleRoot != null && _teamToggleRoot.activeSelf != toggle) _teamToggleRoot.SetActive(toggle);
+
+        float lift = upright ? Mathf.Round(TouchDriveControls.UprightTeammatesBottom / scale)
+                             : Mathf.Ceil(TouchDriveControls.PedalsTopFromBottom / scale);
+        float startX = upright ? Mathf.Round(TouchDriveControls.UprightLeft / scale) : HudStartX();
+        float slot = upright ? TouchDriveControls.UprightTeam.width / scale : HudIconSize();   // as the headset sizes itself
+        if (_hudLayoutDirty || scale != _hudScale || lift != _hudLift || startX != _hudStartX || slot != _hudSlot
+            || upright != _hudUpright)
         {
             _hudLayoutDirty = false;
             _hudScale = scale;
             _hudLift = lift;
             _hudStartX = startX;
+            _hudSlot = slot;
+            _hudUpright = upright;
 
-            // Right to left from the TV: the original car first, then the teammates in grid order.
+            if (toggle)
+            {
+                var team = TouchDriveControls.UprightTeam;
+                var trt = (RectTransform)_teamToggleRoot.transform;
+                SizeIconButton(trt, slot, HudIconSize(), _teamToggleIcon, _teamToggleIconSize);
+                UprightCorner(trt, new Vector2(team.x / scale, team.yMax / scale));
+            }
+
+            // Away from the TV / headset: the original car first, then the teammates in grid order.
             float x = startX;
+            float gap = upright ? TouchDriveControls.UprightButtonGap / scale : hudButtonGap;   // the button row's spacing
             for (int i = 0; i < _hudRoots.Count && i < _teamCars.Count; i++)
             {
                 var root = _hudRoots[i];
                 if (root == null) continue;
-                bool show = _teamCars[i] != null && _teamCars[i] != _current;
+                bool show = _teamCars[i] != null && _teamCars[i] != _current && (!upright || _teammatesOpen);
                 if (root.activeSelf != show) root.SetActive(show);
                 if (!show) continue;
                 var rt = (RectTransform)root.transform;
-                HudCorner(rt, new Vector2(x, hudFallbackCorner.y + lift));
-                x += rt.sizeDelta.x + hudButtonGap;   // sizeDelta: a phone grows the plate to its caption
+                // A number button goes to the row's size and back; a text plate keeps the size its caption gave it.
+                var icon = i < _hudIconSizes.Count ? _hudIconSizes[i] : Vector2.zero;
+                if (icon != Vector2.zero)
+                    SizeIconButton(rt, slot, HudIconSize(), _hudLabels[i] as Image, icon);
+                if (upright) UprightCorner(rt, new Vector2(x, lift));
+                else HudCorner(rt, new Vector2(x, hudFallbackCorner.y + lift));
+                x += rt.sizeDelta.x + gap;   // sizeDelta: a phone grows the plate to its caption
             }
+        }
+
+        // Open, the teammates button is lit, as the headset and the TV are while theirs is on.
+        if (toggle)
+        {
+            var face = _teammatesOpen ? PixelGUI.Danger : PixelGUI.PlateDeep;
+            var ink = _teammatesOpen ? PixelGUI.Text : PixelGUI.TextDim;
+            if (_teamToggleFace != null && _teamToggleFace.color != face) _teamToggleFace.color = face;
+            if (_teamToggleIcon != null && _teamToggleIcon.color != ink) _teamToggleIcon.color = ink;
         }
 
         bool green = RaceStart.IsGreen;
@@ -569,6 +640,70 @@ public class TeamSwitchController : MonoBehaviour
         rt.anchorMax = new Vector2(1f, 0f);
         rt.pivot = new Vector2(1f, 0f);
         rt.anchoredPosition = new Vector2(-(margin.x + IronOvalRaceHUD.DialCornerClearance), margin.y);
+    }
+
+    // An IconButton (root = its shadow) at `size`, its 3px face offset and its glyph scaled from the size it was
+    // built at, as CrewChiefController.SizeButton does the headset.
+    static void SizeIconButton(RectTransform root, float size, float builtSize, Image icon, Vector2 builtIcon)
+    {
+        float k = builtSize > 0f ? size / builtSize : 1f;
+        root.sizeDelta = new Vector2(size, size);
+        if (root.childCount > 0 && root.GetChild(0) is RectTransform face)
+            face.offsetMin = face.offsetMax = new Vector2(-3f * k, 3f * k);
+        if (icon != null) icon.rectTransform.sizeDelta = builtIcon * k;
+    }
+
+    // A head and shoulders, 16x16: the teammates button's glyph.
+    static readonly string[] HeadRows =
+    {
+        "................",
+        "......####......",
+        ".....######.....",
+        "....########....",
+        "....########....",
+        "....########....",
+        "....########....",
+        ".....######.....",
+        "......####......",
+        "................",
+        "....########....",
+        "..############..",
+        ".##############.",
+        ".##############.",
+        ".##############.",
+        "................",
+    };
+
+    static Sprite _headGlyph;
+
+    static Sprite HeadGlyph()
+    {
+        if (_headGlyph != null) return _headGlyph;
+        const int n = 16;
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            name = "TeammatesHeadGlyph",
+        };
+        var px = new Color32[n * n];
+        for (int row = 0; row < n; row++)
+            for (int col = 0; col < n; col++)
+                px[(n - 1 - row) * n + col] = HeadRows[row][col] == '#' ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+        tex.SetPixels32(px);
+        tex.Apply();
+        _headGlyph = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        _headGlyph.name = "TeammatesHeadGlyph";
+        return _headGlyph;
+    }
+
+    // Stand a control in the upright rows: its bottom-left corner `at` UI pixels in from the screen's left edge and
+    // down from its top.
+    static void UprightCorner(RectTransform rt, Vector2 at)
+    {
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = Vector2.zero;
+        rt.anchoredPosition = new Vector2(at.x, -at.y);
     }
 
     static void EnsureEventSystem()

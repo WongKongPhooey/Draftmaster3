@@ -258,9 +258,9 @@ public class CrewChiefController : MonoBehaviour
     // session. What does not count is the rest of the weekend, when no series of the player's is on track.
     public bool Available => RaceWeekend.SessionLive;
 
-    // The headset is on the HUD in its bottom-right corner spot (not up in a phone's portrait top row), so
+    // The headset is on the HUD in its bottom-right corner spot (not in a phone's upright bottom-left row), so
     // anything else in that row (TeamSwitchController's swap buttons) lines up to the left of it.
-    public bool CornerButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy && !_onTopRow;
+    public bool CornerButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy && !_upright;
 
     public void Toggle() { if (_active) Exit(); else Enter(fuelMan: false); }
 
@@ -751,21 +751,22 @@ public class CrewChiefController : MonoBehaviour
     // On a phone the on-screen pedals sit in this corner while the player drives; the headset (and TIMING
     // above it) step up to stand on top of them, and drop back when the pedals are put away.
     //
-    // Held upright for the swing camera, the headset goes up into the touch controls' top row instead,
-    // beside the Auto button and the same size as pause, since the pedals fill the bottom of a narrow screen.
+    // Held upright for the swing camera, the headset goes to the bottom-left corner instead, the same size as pause,
+    // at the head of the button row above the steering (and above the lane pick, with the lane controls on), the TV
+    // and the teammates button after it (TouchLayout's upright rows).
     void KeepClearOfTouchPedals()
     {
         if (_buttonRoot == null || _canvas == null) return;
         float scale = FitCanvasToShortSide();
         var root = (RectTransform)_buttonRoot.transform;
 
-        if (TouchDriveControls.Active && UnityEngine.Device.Screen.height > UnityEngine.Device.Screen.width)
+        if (TouchDriveControls.Upright)
         {
-            var slot = TouchDriveControls.CrewChiefSlot;
-            if (_onTopRow && slot == _topSlot && scale == _topScale) return;
-            _onTopRow = true;
-            _topSlot = slot;
-            _topScale = scale;
+            var slot = TouchDriveControls.UprightHeadset;
+            if (_upright && slot == _uprightSlot && scale == _uprightScale) return;
+            _upright = true;
+            _uprightSlot = slot;
+            _uprightScale = scale;
             _lift = -1f;   // put back in the corner on the way out
 
             root.anchorMin = root.anchorMax = new Vector2(0f, 1f);
@@ -776,8 +777,8 @@ public class CrewChiefController : MonoBehaviour
         }
 
         float lift = Mathf.Ceil(TouchDriveControls.PedalsTopFromBottom / scale);
-        if (!_onTopRow && lift == _lift) return;
-        _onTopRow = false;
+        if (!_upright && lift == _lift) return;
+        _upright = false;
         _lift = lift;
 
         SizeButton(buttonSize);
@@ -806,9 +807,9 @@ public class CrewChiefController : MonoBehaviour
     }
 
     CanvasScaler _scaler;
-    bool _onTopRow;
-    Rect _topSlot;
-    float _topScale;
+    bool _upright;
+    Rect _uprightSlot;
+    float _uprightScale;
     Vector2 _iconSize;   // the glyph's size at buttonSize, as IconButton built it
 
     // The plate, its 3px drop shadow and the glyph, all scaled together from the size they were built at.

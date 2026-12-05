@@ -281,7 +281,6 @@ public class IronOvalRaceHUD : MonoBehaviour
     // number scale with point filtering, so every edge lands on a screen pixel; the numerals are the kit's
     // Silkscreen face, sharp at any scale. Road speed stays as the readout under the hub (pit-lane limits are
     // in mph). A car with no gearbox falls back to the plain numeral speed readout.
-    static readonly Color DialInk = new Color32(0x05, 0x06, 0x0A, 0xFF);        // hard shadow
     static readonly Color DialReadoutInk = new Color32(0x12, 0x14, 0x1C, 0xFF); // readout on the white face
     static readonly Color32 DialBezel = new Color32(0x1E, 0x22, 0x30, 0xFF);
     static readonly Color32 DialRim = new Color32(0x8A, 0x90, 0xA0, 0xFF);
@@ -377,9 +376,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         if (besidePedals) _footDial = rect;
         var prevColour = GUI.color;
 
-        // 3 px ink drop shadow: the face's own silhouette in ink, offset down-right.
-        GUI.color = DialInk;
-        GUI.DrawTexture(new Rect(x + PixelGUI.Px(3f), y + PixelGUI.Px(3f), side, side), _faceTex);
+        // No drop shadow: the face stands on the track by its own bezel.
         GUI.color = Color.white;
         GUI.DrawTexture(rect, _faceTex);
 
@@ -632,10 +629,10 @@ public class IronOvalRaceHUD : MonoBehaviour
         float h = inset * 2f + 4f * PixelGUI.LineH + 4f * PixelGUI.CellsHeight + PixelGUI.Px(14f);
         float x = Screen.width - w - PixelGUI.Px(8f);
         float y = PixelGUI.Px(96f);
-        // Held upright (swing camera), lower: the headset and TV buttons sit in the top row above this corner.
+        // Held upright (swing camera), lower: the touch controls' top row runs above this corner.
         if (Screen.height > Screen.width)
             y = Mathf.Round(Draftmaster.Controls.DriveOrientation.UprightMetersTop(
-                y, TouchDriveControls.Active ? TouchDriveControls.CrewChiefSlot.yMax : 0f, PixelGUI.Scale));
+                y, TouchDriveControls.Active ? TouchDriveControls.TvSlot.yMax : 0f, PixelGUI.Scale));
         // Landscape phone: at the foot of the screen just right of the steering (wheel or left/right buttons), its
         // bottom level with the pedals', leaving the top-right corner to the track map. A phone draws it at full
         // size (MeterScale 1), so nothing below scales it away from this spot.

@@ -206,7 +206,7 @@ public class DriveOrientationTests
     [Test]
     public void UprightTheMeterPlateKeepsItsGapUnderADeepTopRow()
     {
-        // A notch pushes the top row (headset, TV) down to 200 px: the plate stays a full gap under it.
+        // A notch pushes the top row (pause, Auto, TV) down to 200 px: the plate stays a full gap under it.
         float top = DriveOrientation.UprightMetersTop(192f, 200f, 2f);
         Assert.That(top, Is.EqualTo(200f + DriveOrientation.UprightMetersGap * 2f));
     }

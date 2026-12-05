@@ -74,9 +74,10 @@ namespace Draftmaster.Controls
         // view. A keyboard has L and V for them; a phone has these. Off pit road, while a race is on, the
         // limiter's place is the PIT button's.
         public readonly TouchRect limiter, broadcast;
-        // Right of the broadcast view, pause-sized: where the crew chief's headset goes while the phone is held
-        // upright (swing camera). Drawn by CrewChiefController, not here, so it takes no touch role.
-        public readonly TouchRect crewChief;
+        // Right of the broadcast view, pause-sized: the top row's last spot, which the HUD under the top row clears
+        // (the meter plate and the broadcast ticker read its foot). Nothing is drawn in it now that the TV button
+        // stands in the upright rows bottom-left, so it takes no touch role.
+        public readonly TouchRect tv;
 
         // The size of one design pixel on a screen this big: whole numbers, so the controls land on a clean
         // pixel grid. Taken from the short side so a portrait screen isn't given pedals wider than itself.
@@ -119,7 +120,7 @@ namespace Draftmaster.Controls
             float side = p * 2f, sideGap = 8f * u;
             limiter = new TouchRect(pause.x - sideGap - side, pause.y, side, p);
             broadcast = new TouchRect(pause.xMax + sideGap, pause.y, side, p);
-            crewChief = new TouchRect(broadcast.xMax + sideGap, pause.y, p, p);
+            tv = new TouchRect(broadcast.xMax + sideGap, pause.y, p, p);
 
             // Steering has the left half, stopping short of the brake on a narrow screen, and leaves the top of
             // the screen alone so the pause button and the HUD up there are never mistaken for a steer.
@@ -142,6 +143,79 @@ namespace Draftmaster.Controls
             steerLeftHit = new TouchRect(steerZone.x, steerTop, steerSplit - steerZone.x, steerBottom - steerTop);
             float rightEdge = System.Math.Min(steerRight.xMax + slop, steerZone.xMax);
             steerRightHit = new TouchRect(steerSplit, steerTop, rightEdge - steerSplit, steerBottom - steerTop);
+        }
+
+        // ---- The upright rows ----
+        // Held upright (swing camera), the bottom-left corner above the steering holds up to three rows, bottom up:
+        //   1. the lane pick (Draftmaster 2's lane controls), as wide as the steering under it. Kept for as long as the
+        //      lane controls are switched on, shown or not, so the rows over it don't hop up and down with Auto;
+        //   2. the crew chief's headset, the broadcast TV and the teammates button: three square buttons that fill
+        //      the steering's width between them, its left edge to its right;
+        //   3. while the teammates button is open, a button for each teammate, the same size and spacing, from the left.
+        // The lowest row stands a slop's height over the steering, so a tap on it never lands on a steer button's hit
+        // area. Drawn by TouchDriveControls (the lane), CrewChiefController, BroadcastController and
+        // TeamSwitchController.
+        public const float UprightGap = 8f;            // between the rows; the least between the buttons in a row
+        public const int UprightHeadsetSlot = 0, UprightTvSlot = 1, UprightTeamSlot = 2;
+        public const int UprightButtonsAcross = 3;     // headset, TV, teammates: as wide as the steering together
+
+        // The top of whichever control is steering: the wheel, or the left/right buttons.
+        public float SteerTop(TouchSteerMode mode) => mode == TouchSteerMode.Buttons ? steerLeft.y : wheel.y;
+        // Its left and right edges.
+        public float SteerLeft(TouchSteerMode mode) => mode == TouchSteerMode.Buttons ? steerLeft.x : wheel.x;
+        public float SteerRight(TouchSteerMode mode) => mode == TouchSteerMode.Buttons ? steerRight.xMax : wheel.xMax;
+
+        // Where the lowest row stands: its foot, in screen pixels from the top.
+        public float UprightRowBottom(TouchSteerMode mode) => SteerTop(mode) - Slop * unit;
+
+        public TouchRect UprightLane(TouchSteerMode mode)
+        {
+            float p = PauseSize * unit, left = SteerLeft(mode);
+            return new TouchRect(left, UprightRowBottom(mode) - p, SteerRight(mode) - left, p);
+        }
+
+        // A row button's side: three of them and two UprightGaps across the steering's width, in whole design pixels
+        // so the glyphs stay on the grid; the gaps take what is left over (UprightButtonGap).
+        public float UprightButtonSize(TouchSteerMode mode)
+        {
+            float across = (SteerRight(mode) - SteerLeft(mode)) / unit;
+            float side = (float)System.Math.Floor((across - (UprightButtonsAcross - 1) * UprightGap) / UprightButtonsAcross + 0.001f);
+            return (side < PauseSize ? PauseSize : side) * unit;
+        }
+
+        // Between the row's buttons: whatever puts the last one's right edge on the steering's.
+        public float UprightButtonGap(TouchSteerMode mode) =>
+            (SteerRight(mode) - SteerLeft(mode) - UprightButtonsAcross * UprightButtonSize(mode)) / (UprightButtonsAcross - 1);
+
+        // The foot of the button row: over the lane while it has a row, else on the steering.
+        public float UprightButtonsBottom(TouchSteerMode mode, bool laneRow) =>
+            laneRow ? UprightLane(mode).y - UprightGap * unit : UprightRowBottom(mode);
+
+        // A button in the button row; `slot` counts from the left (UprightHeadsetSlot ...).
+        public TouchRect UprightButton(TouchSteerMode mode, bool laneRow, int slot)
+        {
+            float b = UprightButtonSize(mode);
+            return new TouchRect(SteerLeft(mode) + slot * (b + UprightButtonGap(mode)),
+                                 UprightButtonsBottom(mode, laneRow) - b, b, b);
+        }
+
+        // The foot of the teammates row, one gap over the buttons.
+        public float UprightTeammatesBottom(TouchSteerMode mode, bool laneRow) =>
+            UprightButtonsBottom(mode, laneRow) - UprightButtonSize(mode) - UprightGap * unit;
+
+        // The band a finger landing in is the rows', not the steering's: from the left edge to the steering zone's
+        // right (or the rows', on a narrow phone where they reach further), from a slop over the top row down to the
+        // steer buttons' hit area. The rows' buttons are uGUI and take their own taps; this only keeps the same tap
+        // from grabbing the wheel or counting towards the quick exit. Teammate buttons that run further right are
+        // over nothing a thumb can press.
+        public TouchRect UprightRow(TouchSteerMode mode, bool laneRow, bool teammatesOpen)
+        {
+            float topRow = teammatesOpen ? UprightTeammatesBottom(mode, laneRow) - UprightButtonSize(mode)
+                                         : UprightButton(mode, laneRow, 0).y;
+            float top = topRow - Slop * unit;
+            float right = System.Math.Max(steerZone.xMax,
+                System.Math.Max(UprightLane(mode).xMax, UprightButton(mode, laneRow, UprightTeamSlot).xMax));
+            return new TouchRect(safe.x, top, right - safe.x, UprightRowBottom(mode) - top);
         }
     }
 
@@ -196,6 +270,12 @@ namespace Draftmaster.Controls
         public bool BroadcastShown { get; set; }
         // The PIT button, in the limiter's place: there only while the limiter is not, so the two never share it.
         public bool PitShown { get; set; }
+        // Held upright: the lane / button / teammate rows stand above the steering (TouchLayout.UprightRow), and a
+        // finger landing on them is not a steering thumb. UprightLaneRow: the lane controls are on, so the lane has
+        // its row; UprightTeammatesOpen: the teammates button is open, so their row is up too.
+        public bool UprightRowShown { get; set; }
+        public bool UprightLaneRow { get; set; }
+        public bool UprightTeammatesOpen { get; set; }
 
         // Broadcast view: the AI has the car, so the wheel and pedals are put away and only the buttons at the
         // top stand. Fingers anywhere else do nothing - but the steering zone's taps (TapSteer).
@@ -330,6 +410,7 @@ namespace Draftmaster.Controls
             if (LimiterShown && layout.limiter.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Limiter;
             if (PitShown && layout.limiter.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Pit;
             if (BroadcastShown && layout.broadcast.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Broadcast;
+            if (UprightRowShown && layout.UprightRow(SteerMode, UprightLaneRow, UprightTeammatesOpen).Contains(t.x, t.y)) return Role.Ignored;
             if (layout.steerZone.Contains(t.x, t.y))
             {
                 // On Auto too: the steering zone counts the quick exit's taps (TapSteer), steering nothing yet.
