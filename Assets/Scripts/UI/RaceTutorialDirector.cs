@@ -17,7 +17,7 @@ using UnityEngine.SceneManagement;
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
 //
 // It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and on Lanes the moment it hits the wall the
-// wreck's prompts (RaceTutorialScript.Wreck - triple-tap to take the wheel) go up over whatever step is showing.
+// wreck's prompts (RaceTutorialScript.Wreck - take the wheel) go up over whatever step is showing.
 // Under the caution that follows, as the car runs up to the pit entry with pit road open, it goes on Auto and the
 // pit-stop prompt goes up (UpdatePitCall).
 //

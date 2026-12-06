@@ -189,7 +189,8 @@ public class WeekendObjectiveHUD : MonoBehaviour
         if (!FastTravelTutorial.Locked &&
             ((kb != null && kb[TravelKey].wasPressedThisFrame) || PadInput.PressedOnFoot(PadBindings.TravelThere)))
             TravelThere();
-        if ((kb != null && kb[RecallKey].wasPressedThisFrame) || PadInput.PressedOnFoot(PadBindings.RecallObjective))
+        // On foot only, as the pad's is: in the car Tab is the Auto toggle.
+        if ((kb != null && PadInput.OnFoot && kb[RecallKey].wasPressedThisFrame) || PadInput.PressedOnFoot(PadBindings.RecallObjective))
             ToggleNow();
     }
 

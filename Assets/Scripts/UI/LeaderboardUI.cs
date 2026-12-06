@@ -17,8 +17,10 @@ public class LeaderboardUI : MonoBehaviour
 {
     [Tooltip("Rows shown in the compact view.")]
     public int compactRows = 12;
-    [Tooltip("Hold this key to expand to the full field.")]
-    public KeyCode expandKey = KeyCode.Tab;
+    // Renamed from expandKey when Tab went to the Auto toggle (2026-12-04): the tower is F2's alone on a keyboard,
+    // and the full field is a click on its header. The Tab saved in the scenes is dropped with the old name.
+    [Tooltip("Hold this key to expand to the full field. None: click the header instead.")]
+    public KeyCode fullFieldKey = KeyCode.None;
     [Tooltip("Press to show/hide the board. Every session starts with it hidden (SessionHud).")]
     public KeyCode toggleKey = KeyCode.F2;
     [Tooltip("Row height in UI pixels, before PixelGUI.Scale.")]
@@ -69,7 +71,7 @@ public class LeaderboardUI : MonoBehaviour
         if (!byLap && !BuildFromRunningOrder()) return;
 
         // Held, so it can't clash with anything that acts on a press; a fight has the same button for a hook.
-        bool expanded = _expandedByTap || LegacyKeys.Held(expandKey) ||
+        bool expanded = _expandedByTap || LegacyKeys.Held(fullFieldKey) ||
                         (!DriverFight.IsActive && PadInput.IsHeld(PadBindings.LeaderboardExpand));
         int n = _rows.Count;
         int show = expanded ? n : Mathf.Min(compactRows, n);
@@ -96,7 +98,7 @@ public class LeaderboardUI : MonoBehaviour
         float rx = x + pad, ry = y + pad;
         var headerRect = new Rect(rx, ry, w, row);
         GUI.Label(headerRect, Header(byLap, expanded, n), PixelGUI.HeadingSmall);
-        // A phone has no Tab to hold: a tap (or click) on the header opens the full field, another folds it.
+        // A tap (or click) on the header opens the full field, another folds it - the keyboard's way in too.
         if (TouchTaps.Button(headerRect, GUIContent.none, GUIStyle.none)) _expandedByTap = !_expandedByTap;
         ry += row;
 

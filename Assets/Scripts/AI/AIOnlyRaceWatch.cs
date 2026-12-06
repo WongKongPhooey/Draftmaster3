@@ -105,7 +105,7 @@ public class AIOnlyRaceWatch : MonoBehaviour
         }
         drive.SetDriving(false);
         _handedOver = !drive.IsDriving;
-        _status = _handedOver ? "" : "Couldn't put the player car on Auto — press V.";
+        _status = _handedOver ? "" : "Couldn't put the player car on Auto — press Tab.";
         if (!_handedOver) Debug.LogWarning("[AIOnlyRace] " + _status);
         else Debug.Log("[AIOnlyRace] Player car on Auto. , . = previous/next car, [ ] = game speed, V = take the wheel.");
     }
@@ -200,7 +200,7 @@ public class AIOnlyRaceWatch : MonoBehaviour
                 }
 
         string line = $"AI-ONLY RACE   watching {watching}   {Speeds[_speedIndex]:0.##}x" +
-                      "   [ , . ] car   [ [ ] ] speed   [V] take the wheel";
+                      "   [ , . ] car   [ [ ] ] speed   [TAB] take the wheel";
         if (!string.IsNullOrEmpty(_status)) line += "   — " + _status;
         var size = _style.CalcSize(new GUIContent(line));
         GUI.Box(new Rect(8f, 8f, size.x, size.y), line, _style);

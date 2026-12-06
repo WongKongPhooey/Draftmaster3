@@ -48,7 +48,7 @@ namespace Draftmaster.Controls
         public string touchText;         // what it says on a phone instead (no keycap); null = same text
         public TutorialCheck check;
         public float amount;             // seconds, for the checks that take one
-        public string pressKey;          // Press: the Input System key name ("V", "F2")
+        public string pressKey;          // Press: the Input System key name ("Tab", "F2")
         public PadButton pressPad;       // Press: the pad button
         public bool skipOnTouch;         // a phone has no such key and no button for it — leave the step out there
         public string speaker;           // someone saying it: "headset" = the crew chief, drawn as a speech plate
@@ -419,13 +419,13 @@ namespace Draftmaster.Controls
             // Manual: Auto, and taking the car back.
             new TutorialStep
             {
-                id = "auto", onlyFor = Manual, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "auto", onlyFor = Manual, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Auto - let the AI drive your car for a while", touchText = "Tap AUTO to let the AI drive your car",
-                check = TutorialCheck.AutoOn, pressKey = "V", pressPad = PadBindings.DriveBroadcast, pauses = true,
+                check = TutorialCheck.AutoOn, pressKey = "Tab", pressPad = PadBindings.DriveBroadcast, pauses = true,
             },
             new TutorialStep
             {
-                id = "takeback", onlyFor = Manual, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "takeback", onlyFor = Manual, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Take the wheel back - press it again, then tap the gas or brake",
                 touchText = "Tap DRIVE, then a pedal, to take the wheel back",
                 check = TutorialCheck.AutoOff, pauses = true,
@@ -434,14 +434,14 @@ namespace Draftmaster.Controls
             // Lanes: driving it yourself for a while, and handing it back.
             new TutorialStep
             {
-                id = "lanetakeover", onlyFor = Lanes, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "lanetakeover", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Want the wheel? Press it, then tap the gas - you're driving",
                 touchText = "Tap DRIVE, then a pedal, to drive it yourself",
                 check = TutorialCheck.AutoOff, pauses = true,
             },
             new TutorialStep
             {
-                id = "lanegiveback", onlyFor = Lanes, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "lanegiveback", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Press it again to hand the car back to the lanes",
                 touchText = "Tap AUTO to hand the car back to the lanes",
                 check = TutorialCheck.AutoOn, pauses = true,
@@ -468,22 +468,21 @@ namespace Draftmaster.Controls
 
         // On lap 2 the leader puts it in the outside wall down the back straight (TutorialLeaderCrash), and on Lanes
         // these come up over whatever the script is showing (RaceTutorialSequence.Interject). The first stops the race
-        // until the player has taken the wheel; the hand-back line does not, it comes up while they are steering round. Three quick taps of
-        // one direction take the car off Auto at once (DriveModeController's quick exit). The second line comes up
+        // until the player has taken the wheel; the hand-back line does not, it comes up while they are steering round. The second line comes up
         // only for a player who did take the wheel, to hand it back - on Auto it is done before it is shown. Manual
         // drivers are steering already: nothing to take over, so neither line is for them.
         public static TutorialStep[] Wreck() => new[]
         {
             new TutorialStep
             {
-                id = "wreck", onlyFor = Lanes, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
-                text = "Wreck ahead! Triple-tap left or right to take the wheel and steer round it",
-                touchText = "Wreck ahead! Triple-tap left or right to take the wheel",
+                id = "wreck", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
+                text = "Wreck ahead! Press it, then tap the gas, to take the wheel and steer round it",
+                touchText = "Wreck ahead! Tap AUTO, then a pedal, to take the wheel",
                 check = TutorialCheck.AutoOff, timeout = WreckPromptSeconds, pauses = true,
             },
             new TutorialStep
             {
-                id = "wreckhandback", onlyFor = Lanes, keyLabel = "V", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "wreckhandback", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Clear of it? Press it to hand the car back to the lanes",
                 touchText = "Clear of it? Tap AUTO to hand the car back to the lanes",
                 check = TutorialCheck.AutoOn, timeout = 15f,

@@ -424,10 +424,10 @@ public class RaceTutorialTests
         Assert.AreEqual(20, RunUntilNext(seq, new RaceTutorialInput { dt = Dt }));
     }
 
-    // Lanes, left on Auto: the wreck prompt teaches the triple-tap, then goes after its time; the hand-back line
+    // Lanes, left on Auto: the wreck prompt says how to take the wheel, then goes after its time; the hand-back line
     // never shows, because the car never left Auto.
     [Test]
-    public void OnLanesTheWreckTeachesTheTripleTapAndGoesIfTheCarIsLeftOnAuto()
+    public void OnLanesTheWreckSaysHowToTakeTheWheelAndGoesIfTheCarIsLeftOnAuto()
     {
         var seq = Answered(0);
         Assert.AreEqual(RaceTutorialScript.Lanes, seq.Choice);
@@ -436,8 +436,8 @@ public class RaceTutorialTests
         Assert.IsTrue(seq.Interject(RaceTutorialScript.Wreck()), "No wreck prompt on Lanes.");
         var wreck = seq.Current;
         Assert.AreEqual("wreck", wreck?.id);
-        StringAssert.Contains("Triple-tap", wreck.text);
-        StringAssert.Contains("Triple-tap", wreck.touchText);
+        StringAssert.Contains("take the wheel", wreck.text);
+        StringAssert.Contains("take the wheel", wreck.touchText);
 
         var shown = new List<string>();
         for (int i = 0; i < 400 && seq.Index == index; i++)

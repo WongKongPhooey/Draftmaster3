@@ -51,9 +51,6 @@ public class TouchDriveControls : MonoBehaviour
     public static float Steer => Active ? _state.Steer : 0f;
     public static float Throttle => Active ? _state.Throttle : 0f;
     public static float Brake => Active ? _state.Brake : 0f;
-    // Which way the left thumb is tapping, on Auto too (where Steer stays 0): DriveModeController counts these for the
-    // quick exit - triple-tap a direction to take the car straight back.
-    public static float TapSteer => Active ? _state.TapSteer : 0f;
 
     const string SteerButtonsPref = "TouchSteerButtons";
 
@@ -257,10 +254,8 @@ public class TouchDriveControls : MonoBehaviour
             bool off = _state.ButtonsOnly;
             if (_state.SteerMode == TouchSteerMode.Buttons)
             {
-                // Faded on Auto, but a held button still lights: its taps count towards the quick exit.
-                bool leftOff = off && !_state.SteerLeftHeld, rightOff = off && !_state.SteerRightHeld;
-                DrawPedal(_layout.steerLeft, "<", _state.SteerLeftHeld, PixelGUI.Gold, leftOff);
-                DrawPedal(_layout.steerRight, ">", _state.SteerRightHeld, PixelGUI.Gold, rightOff);
+                DrawPedal(_layout.steerLeft, "<", !off && _state.SteerLeftHeld, PixelGUI.Gold, off);
+                DrawPedal(_layout.steerRight, ">", !off && _state.SteerRightHeld, PixelGUI.Gold, off);
             }
             else DrawSteering(off);
             DrawPedal(_layout.brake, "Brake", !off && _state.Brake > 0f, PixelGUI.Danger, off);

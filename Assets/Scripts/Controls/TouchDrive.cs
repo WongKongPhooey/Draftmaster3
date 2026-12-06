@@ -206,7 +206,7 @@ namespace Draftmaster.Controls
         // The band a finger landing in is the rows', not the steering's: from the left edge to the steering zone's
         // right (or the rows', on a narrow phone where they reach further), from a slop over the top row down to the
         // steer buttons' hit area. The rows' buttons are uGUI and take their own taps; this only keeps the same tap
-        // from grabbing the wheel or counting towards the quick exit. Teammate buttons that run further right are
+        // from grabbing the wheel. Teammate buttons that run further right are
         // over nothing a thumb can press.
         public TouchRect UprightRow(TouchSteerMode mode, bool laneRow, bool teammatesOpen)
         {
@@ -232,17 +232,11 @@ namespace Draftmaster.Controls
     //     now, like a pedal thumb. Left and right held together cancel.
     //   - anywhere else: a pedal thumb, which presses whichever pedal it is over right now. Sliding from the
     //     brake to the throttle works, and a steering thumb that strays over the pedals presses nothing.
-    //
-    // On Auto (ButtonsOnly) the pedals take no finger, but the steering zone still counts taps for the quick exit
-    // (DriveModeController: triple-tap a direction to take the car straight back) through TapSteer: the steer
-    // buttons as they are held, or the half of the wheel a thumb lands on. They steer nothing until the car is the
-    // player's again; a wheel thumb still down then takes the wheel from where it is, turned from straight.
     public sealed class TouchDriveState
     {
-        enum Role { Steer, SteerButton, WheelTap, Pedal, Pause, Limiter, Pit, Broadcast, Ignored }
+        enum Role { Steer, SteerButton, Pedal, Pause, Limiter, Pit, Broadcast, Ignored }
 
         readonly Dictionary<int, Role> _roles = new Dictionary<int, Role>();
-        readonly Dictionary<int, float> _landSide = new Dictionary<int, float>();   // wheel thumbs: -1 left half, +1 right
         readonly HashSet<int> _present = new HashSet<int>();
         readonly List<int> _lifted = new List<int>();
         bool _steering;
@@ -255,10 +249,6 @@ namespace Draftmaster.Controls
         public float Steer { get; private set; }        // -1 full left .. +1 full right
         public float Throttle { get; private set; }     // 0 or 1
         public float Brake { get; private set; }        // 0 or 1
-        // Which way the left thumb is tapping, for the quick exit's taps: -1, 0 or +1. Live on Auto too, where
-        // Steer stays 0. Buttons: the button held. Wheel: the half of the wheel the thumb landed on (fixed until it
-        // lifts, so turning a held wheel across the middle is not a tap).
-        public float TapSteer { get; private set; }
         public bool PauseTapped { get; private set; }   // a finger came down on the pause button this update
         public bool LimiterTapped { get; private set; }
         public bool PitTapped { get; private set; }
@@ -278,7 +268,7 @@ namespace Draftmaster.Controls
         public bool UprightTeammatesOpen { get; set; }
 
         // Broadcast view: the AI has the car, so the wheel and pedals are put away and only the buttons at the
-        // top stand. Fingers anywhere else do nothing - but the steering zone's taps (TapSteer).
+        // top stand. Fingers anywhere else do nothing.
         public bool ButtonsOnly { get; set; }
 
         public TouchSteerMode SteerMode { get; set; }
@@ -293,7 +283,7 @@ namespace Draftmaster.Controls
 
         public void Update(IReadOnlyList<TouchPoint> touches, in TouchLayout layout)
         {
-            Steer = 0f; Throttle = 0f; Brake = 0f; TapSteer = 0f; PauseTapped = false; LimiterTapped = false; PitTapped = false; BroadcastTapped = false;
+            Steer = 0f; Throttle = 0f; Brake = 0f; PauseTapped = false; LimiterTapped = false; PitTapped = false; BroadcastTapped = false;
             SteerLeftHeld = false; SteerRightHeld = false;
 
             // Let go of the fingers that have lifted before placing the ones that have landed: a thumb taken
@@ -308,7 +298,6 @@ namespace Draftmaster.Controls
             {
                 if (_roles[_lifted[i]] == Role.Steer) _steering = false;
                 _roles.Remove(_lifted[i]);
-                _landSide.Remove(_lifted[i]);
             }
 
             _present.Clear();
@@ -322,7 +311,6 @@ namespace Draftmaster.Controls
                 {
                     role = Classify(t, layout, slop);
                     _roles[t.id] = role;
-                    if (role == Role.Steer || role == Role.WheelTap) _landSide[t.id] = t.x < layout.wheel.centerX ? -1f : 1f;
                     if (role == Role.Steer) { _steering = true; _gripped = false; _turned = 0f; _wheelSteer = 0f; }
                     else if (role == Role.Pause) PauseTapped = true;
                     else if (role == Role.Limiter) LimiterTapped = true;
@@ -330,23 +318,10 @@ namespace Draftmaster.Controls
                     else if (role == Role.Broadcast) BroadcastTapped = true;
                 }
 
-                if (role == Role.WheelTap && !ButtonsOnly)
-                {
-                    // Auto has let go of the car under this thumb (the quick exit fired on it): it takes the wheel
-                    // from where it is, turned from straight - unless another thumb has the wheel already.
-                    role = _steering ? Role.Ignored : Role.Steer;
-                    _roles[t.id] = role;
-                    if (role == Role.Steer) { _steering = true; _gripped = false; _turned = 0f; _wheelSteer = 0f; }
-                }
-
                 switch (role)
                 {
                     case Role.Steer:
                         Steer = TurnWheel(t, layout);
-                        TapSteer = _landSide[t.id];
-                        break;
-                    case Role.WheelTap:
-                        TapSteer = _landSide[t.id];
                         break;
                     case Role.SteerButton:
                         if (layout.steerLeftHit.Contains(t.x, t.y)) SteerLeftHeld = true;
@@ -358,11 +333,7 @@ namespace Draftmaster.Controls
                         break;
                 }
             }
-            if (SteerMode == TouchSteerMode.Buttons)
-            {
-                TapSteer = (SteerRightHeld ? 1f : 0f) - (SteerLeftHeld ? 1f : 0f);
-                Steer = ButtonsOnly ? 0f : TapSteer;
-            }
+            if (SteerMode == TouchSteerMode.Buttons) Steer = (SteerRightHeld ? 1f : 0f) - (SteerLeftHeld ? 1f : 0f);
             _returning = false;
         }
 
@@ -373,10 +344,9 @@ namespace Draftmaster.Controls
         public void Reset()
         {
             _roles.Clear();
-            _landSide.Clear();
             _steering = false;
             _returning = true;
-            Steer = 0f; Throttle = 0f; Brake = 0f; TapSteer = 0f; PauseTapped = false; LimiterTapped = false; PitTapped = false; BroadcastTapped = false;
+            Steer = 0f; Throttle = 0f; Brake = 0f; PauseTapped = false; LimiterTapped = false; PitTapped = false; BroadcastTapped = false;
             SteerLeftHeld = false; SteerRightHeld = false;
         }
 
@@ -411,14 +381,12 @@ namespace Draftmaster.Controls
             if (PitShown && layout.limiter.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Pit;
             if (BroadcastShown && layout.broadcast.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Broadcast;
             if (UprightRowShown && layout.UprightRow(SteerMode, UprightLaneRow, UprightTeammatesOpen).Contains(t.x, t.y)) return Role.Ignored;
+            if (ButtonsOnly) return Role.Ignored;
             if (layout.steerZone.Contains(t.x, t.y))
             {
-                // On Auto too: the steering zone counts the quick exit's taps (TapSteer), steering nothing yet.
                 if (SteerMode == TouchSteerMode.Buttons) return Role.SteerButton;
-                if (ButtonsOnly) return Role.WheelTap;
                 return _steering ? Role.Ignored : Role.Steer;
             }
-            if (ButtonsOnly) return Role.Ignored;
             return Role.Pedal;
         }
     }

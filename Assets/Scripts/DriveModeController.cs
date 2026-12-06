@@ -38,8 +38,10 @@ public class DriveModeController : MonoBehaviour
     public bool startInBroadcast = false;
 
     [Header("Input")]
+    // Renamed from toggleKey when the shortcut moved from V to Tab (2026-12-04), so the V saved in the scenes is
+    // dropped rather than winning over the new default.
     [Tooltip("Keyboard shortcut to hand the car to the AI and back.")]
-    public Key toggleKey = Key.V;
+    public Key autoKey = Key.Tab;
     [Tooltip("Keyboard shortcut for the PIT button: book a stop, or call off the one booked. Shares its key with the " +
              "tow (StrandedTow), which has it while a tow is on offer.")]
     public Key pitKey = Key.P;
@@ -58,14 +60,6 @@ public class DriveModeController : MonoBehaviour
              "pit road. Below it - pulling out of the pit box - the player still drives. On the grid before the start " +
              "it goes onto Auto whatever the speed.")]
     public float laneEngageMph = 20f;
-
-    [Header("Quick exit")]
-    [Tooltip("Triple-tap one steering direction (A / D, the arrow keys, the left stick, the phone's steer buttons or either half of its wheel) to take " +
-             "the car off Auto at once - no pedal-tap wait - for a crash unfolding ahead. The third press, held, is already " +
-             "steering. Under the Draftmaster 2 lane controls, where a single tap changes lane, the first two taps of the run " +
-             "move the lane and the third takes the wheel; the lanes stay off until Auto is switched back on.")]
-    public bool quickExitTripleTap = true;
-    public const int QuickExitTaps = 3;
 
     public bool IsDriving => _driving;
     // Auto has been switched off and the AI is still driving, waiting for the player to tap a pedal.
@@ -86,7 +80,6 @@ public class DriveModeController : MonoBehaviour
 
     bool _keyPrev;
     readonly AutoHandBack _handBack = new AutoHandBack();
-    readonly MultiTap _quickLeft = new MultiTap(QuickExitTaps), _quickRight = new MultiTap(QuickExitTaps);
     readonly LaneSelect _laneSelect = new LaneSelect();
     bool _laneActive;            // the lane controls have the player's lane on the car's brain
     // The player took the car back off the lane controls (V / AUTO): they drive it, and the lanes do not put it back on
@@ -127,9 +120,9 @@ public class DriveModeController : MonoBehaviour
 
     void Update()
     {
-        if (Keyboard.current != null && toggleKey != Key.None)
+        if (Keyboard.current != null && autoKey != Key.None)
         {
-            bool held = Keyboard.current[toggleKey].isPressed;
+            bool held = Keyboard.current[autoKey].isPressed;
             if (held && !_keyPrev) Toggle();
             _keyPrev = held;
         }
@@ -141,7 +134,6 @@ public class DriveModeController : MonoBehaviour
 
         UpdateAutoAfterTow();
         UpdateHandBack();
-        UpdateQuickExit();
         UpdateChiefFuelCall();
         // Lanes put the car on Auto on the grid, before GridSpawner has published the player's pit box, and the one try
         // at fitting the pit brain then gave up for the race (Daytona, 2026-11-21). Tried again until it sticks; once
@@ -278,9 +270,8 @@ public class DriveModeController : MonoBehaviour
 
     // Left / right, read the way PlayerVehicleController reads its steering when the human drives: the left stick,
     // the phone's steer buttons, A / D or the arrow keys - whatever the car's control scheme listens to. Not the
-    // d-pad: from the seat its left and right open the tyre and rivalry panels. `taps`: for the quick exit, which reads
-    // the touch controls' taps (TouchDriveControls.TapSteer) - on plain Auto their steering is put away and reads 0.
-    float ReadSteer(bool taps = false)
+    // d-pad: from the seat its left and right open the tyre and rivalry panels.
+    float ReadSteer()
     {
         float steer = 0f;
         var scheme = _pvc != null ? _pvc.controlScheme : PlayerVehicleController.ControlScheme.Auto;
@@ -289,9 +280,8 @@ public class DriveModeController : MonoBehaviour
             var gp = Gamepad.current;
             if (gp != null) steer = gp.leftStick.ReadValue().x;
         }
-        float touch = taps ? TouchDriveControls.TapSteer : TouchDriveControls.Steer;
-        if (scheme == PlayerVehicleController.ControlScheme.Auto && TouchDriveControls.Active && touch != 0f)
-            steer = touch;
+        if (scheme == PlayerVehicleController.ControlScheme.Auto && TouchDriveControls.Active && TouchDriveControls.Steer != 0f)
+            steer = TouchDriveControls.Steer;
         if (scheme != PlayerVehicleController.ControlScheme.Gamepad)
         {
             var kb = Keyboard.current;
@@ -302,33 +292,6 @@ public class DriveModeController : MonoBehaviour
             }
         }
         return steer;
-    }
-
-    // ---- Quick exit: triple-tap a steering direction ----
-
-    // A crash unfolding ahead: three quick taps one way and the car is the player's that instant, the third press
-    // already steering it (MultiTap fires as that press starts). Three, not two: two quick corrections of the wheel are
-    // too easy to make by accident. Each direction counts on its own, so a left-right wiggle is not a run.
-    // Lane controls too (the TUTORIAL race teaches it there when the leader wrecks): single taps still pick lanes,
-    // and the lanes stand down once the player has the car, as they do for V, until Auto goes back on.
-    void UpdateQuickExit()
-    {
-        bool live = quickExitTripleTap && !_driving && InSeat && !PadInput.ModalOpen;
-        if (!live)
-        {
-            // A key held through it must be let go before it counts as a tap.
-            _quickLeft.Interrupt();
-            _quickRight.Interrupt();
-            return;
-        }
-        float steer = ReadSteer(taps: true);
-        float now = Time.unscaledTime;
-        bool left = _quickLeft.Update(Mathf.Max(0f, -steer), now);
-        bool right = _quickRight.Update(Mathf.Max(0f, steer), now);
-        if (!left && !right) return;
-        SetDriving(true);
-        // Otherwise UpdateLanes would put a car racing above laneEngageMph straight back on Auto.
-        if (LegacyLaneControls.Enabled && _driving) _laneOptOut = true;
     }
 
     // ---- Hand-back on a pedal tap ----

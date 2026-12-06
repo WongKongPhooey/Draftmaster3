@@ -25,7 +25,7 @@ namespace Draftmaster.Controls
         // ---- anywhere
         public const PadButton Pause = PadButton.Start;              // Esc
         public const PadButton CrewChief = PadButton.West;           // C
-        public const PadButton LeaderboardExpand = PadButton.RightShoulder;   // hold Tab
+        public const PadButton LeaderboardExpand = PadButton.RightShoulder;   // keyboard: click the tower's header
 
         // ---- driving
         public const PadButton Throttle = PadButton.RightTrigger;    // W
@@ -93,7 +93,7 @@ namespace Draftmaster.Controls
             // fight stands the crew chief toggle down while it lasts.
             new Shortcut("Crew chief", "C", CrewChief, Context.Anywhere, "Live timing", "Shove"),
             // Held rather than pressed, and ignored for the length of a fight.
-            new Shortcut("Full field (hold)", "TAB", LeaderboardExpand, Context.Anywhere, "Right hook"),
+            new Shortcut("Full field (hold)", "CLICK HEADER", LeaderboardExpand, Context.Anywhere, "Right hook"),
 
             new Shortcut("Throttle", "W", Throttle, Context.Driving),
             new Shortcut("Brake", "S", Brake, Context.Driving),
@@ -103,7 +103,7 @@ namespace Draftmaster.Controls
             // Books (or calls off) a stop - the PIT button. Never on pit road, where the button is the limiter's, and
             // stands down while a tow is on offer.
             new Shortcut("Pit", "P", Pit, Context.Driving, "Pit limiter", "Tow"),
-            new Shortcut("Drive / auto", "V", DriveBroadcast, Context.Driving),
+            new Shortcut("Drive / auto", "TAB", DriveBroadcast, Context.Driving),
             new Shortcut("Team box", "F3", TeamBox, Context.Driving),
             new Shortcut("Leaderboard", "F2", Leaderboard, Context.Driving),
             new Shortcut("Lap timing", "F1", LapTiming, Context.Driving),
@@ -118,7 +118,7 @@ namespace Draftmaster.Controls
             new Shortcut("Phone", "P", Phone, Context.OnFoot),
             // Travel stands down while the player is sat in a stand.
             new Shortcut("Fast travel", "T", TravelThere, Context.OnFoot, "Leave seat"),
-            // Tab is also the timing tower's hold; that is a hold and this a press, and both only show information.
+            // Tab is Auto in the car; this one is on foot only (WeekendObjectiveHUD reads it only then).
             new Shortcut("Show / hide objective", "TAB", RecallObjective, Context.OnFoot),
             new Shortcut("Weekend sheet", "F10", WeekendSheet, Context.OnFoot),
             // Only read while the player is the crew chief on the pit wall.

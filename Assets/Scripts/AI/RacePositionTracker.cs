@@ -208,6 +208,21 @@ public class RacePositionTracker : MonoBehaviour
                 _entries.RemoveAt(i);
             }
         }
+        // No player car found by the rule in RefreshIdentity (an enabled PlayerVehicleController with no AI brain): the
+        // car may have been on Auto from the first time it was seen - with the lane controls it goes on Auto straight
+        // from the pit box - so it carried a SplineInputDriver and was taken for an AI. PlayerVehicleController.Local
+        // knows the player's car on Auto too (DriveModeController.AutoCar). Only while nobody is flagged, so a team
+        // switch's hand-over (SetLocalPlayer) is never second-guessed.
+        if (_playerEntry == null)
+        {
+            var local = PlayerVehicleController.Local;
+            if (local != null && _byTf.TryGetValue(local.transform, out var le))
+            {
+                le.isPlayer = true;                 // sticky from here, as for a car found the usual way
+                RefreshIdentity(le, local.gameObject);   // picks up the player's name
+            }
+        }
+
         // Prune dictionary keys whose transform died.
         var dead = new List<Transform>();
         foreach (var kv in _byTf) if (kv.Key == null) dead.Add(kv.Key);

@@ -504,7 +504,7 @@ public class TouchDriveTests
     }
 
     [Test]
-    public void UprightRows_ATapOnThem_NeitherSteersNorCountsAsATap()
+    public void UprightRows_ATapOnThem_DoesNotSteer()
     {
         var l = Layout(1080f, 2400f);
         foreach (var mode in new[] { TouchSteerMode.Buttons, TouchSteerMode.Wheel })
@@ -517,7 +517,6 @@ public class TouchDriveTests
                 s.Update(Fingers(F(1, r.centerX, r.centerY)), l);
                 s.Update(Fingers(F(1, r.centerX + 40f, r.centerY)), l);   // and dragged
                 Assert.AreEqual(0f, s.Steer, $"{mode}: a tap on the {name} steers");
-                Assert.AreEqual(0f, s.TapSteer, $"{mode}: a tap on the {name} counts towards the quick exit");
                 Assert.IsFalse(s.Steering, $"{mode}: a tap on the {name} took the wheel");
                 s.Update(Fingers(), l);
             }
@@ -525,7 +524,7 @@ public class TouchDriveTests
             // The steering under the rows still steers.
             var steer = mode == TouchSteerMode.Buttons ? l.steerLeft : l.wheel;
             s.Update(Fingers(F(2, steer.x + 4f, steer.centerY)), l);
-            Assert.AreEqual(-1f, s.TapSteer, $"{mode}: the steering under the rows stopped answering");
+            Assert.IsTrue(mode == TouchSteerMode.Buttons ? s.SteerLeftHeld : s.Steering, $"{mode}: the steering under the rows stopped answering");
             s.Update(Fingers(), l);
         }
     }
@@ -597,95 +596,12 @@ public class TouchDriveTests
         Assert.IsTrue(s.BroadcastTapped, "the Auto button still answers while the AI drives");
     }
 
-    // ------------------------------------------------------------------ the quick exit's taps on Auto
-
-    // Three quick taps on one spot, fed through MultiTap the way DriveModeController counts them. Returns the
-    // update (0-based) it fired on, or -1. Taps are 0.1 s down, 0.1 s up.
-    static int TripleTap(TouchDriveState s, TouchPoint p, float dir)
-    {
-        var run = new MultiTap(3);
-        float t = 0f;
-        for (int i = 0; i < 6; i++)
-        {
-            bool down = i % 2 == 0;
-            s.Update(down ? Fingers(F(p.id + i, p.x, p.y)) : Fingers(), L);
-            if (run.Update(System.Math.Max(0f, dir * s.TapSteer), t)) return i;
-            t += 0.1f;
-        }
-        return -1;
-    }
-
     [Test]
-    public void OnAuto_SteerButtons_CountTaps_ButSteerNothing()
+    public void ButtonsOnly_TheSteerButtonsTakeNoFinger()
     {
         var s = new TouchDriveState { SteerMode = TouchSteerMode.Buttons, ButtonsOnly = true };
         s.Update(Fingers(F(1, L.steerLeft.centerX, L.steerLeft.centerY)), L);
-        Assert.AreEqual(-1f, s.TapSteer, "the left button's press counts as a tap");
-        Assert.AreEqual(0f, s.Steer, "the AI has the car: the button steers nothing");
-        Assert.IsTrue(s.SteerLeftHeld);
-
-        s.Update(Fingers(F(1, L.steerRight.centerX, L.steerRight.centerY), F(2, L.throttle.centerX, L.throttle.centerY)), L);
-        Assert.AreEqual(1f, s.TapSteer);
-        Assert.AreEqual(0f, s.Throttle, "the pedals still take no finger on Auto");
-
-        s.ButtonsOnly = false;   // the quick exit fired: the held button is steering now
-        s.Update(Fingers(F(1, L.steerRight.centerX, L.steerRight.centerY)), L);
-        Assert.AreEqual(1f, s.Steer);
-    }
-
-    [Test]
-    public void OnAuto_TripleTapOfASteerButton_FiresOnTheThirdPress()
-    {
-        var s = new TouchDriveState { SteerMode = TouchSteerMode.Buttons, ButtonsOnly = true };
-        Assert.AreEqual(4, TripleTap(s, F(10, L.steerLeft.centerX, L.steerLeft.centerY), -1f));
-        s = new TouchDriveState { SteerMode = TouchSteerMode.Buttons, ButtonsOnly = true };
-        Assert.AreEqual(4, TripleTap(s, F(10, L.steerRight.centerX, L.steerRight.centerY), 1f));
-    }
-
-    [Test]
-    public void OnAuto_TripleTapOfAWheelHalf_FiresOnTheThirdPress()
-    {
-        var s = new TouchDriveState { ButtonsOnly = true };
-        Assert.AreEqual(4, TripleTap(s, At(10, -60f), -1f), "left half of the wheel");
-        Assert.IsFalse(s.Steering, "on Auto a wheel tap does not take the wheel");
-        s = new TouchDriveState { ButtonsOnly = true };
-        Assert.AreEqual(4, TripleTap(s, At(10, 60f), 1f), "right half of the wheel");
-        s = new TouchDriveState { ButtonsOnly = true };
-        Assert.AreEqual(-1, TripleTap(s, At(10, 60f), -1f), "the right half is not a left tap");
-    }
-
-    [Test]
-    public void HandBackWaiting_TripleTapOfAWheelHalf_StillCounts()
-    {
-        // Auto off and waiting for a pedal: the wheel is live, and a tap on it is straight - but it is still a tap.
-        var s = new TouchDriveState();
-        Assert.AreEqual(4, TripleTap(s, At(10, -60f), -1f));
-    }
-
-    [Test]
-    public void OnAuto_WheelThumbStillDown_TakesTheWheelStraight_OnceTheCarIsTheirs()
-    {
-        var s = new TouchDriveState { ButtonsOnly = true };
-        s.Update(Fingers(At(1, -30f)), L);
-        Assert.IsFalse(s.Steering);
-        Assert.AreEqual(-1f, s.TapSteer);
-
-        s.ButtonsOnly = false;   // the quick exit fired on this thumb
-        s.Update(Fingers(At(1, -30f)), L);
-        Assert.IsTrue(s.Steering, "the thumb has the wheel");
-        Assert.AreEqual(0f, s.Steer, "from straight, wherever it landed");
-
-        s.Update(Fingers(At(1, -30f - TouchLayout.WheelLock)), L);
-        Assert.AreEqual(-1f, s.Steer, 0.001f, "and turns it from there");
-    }
-
-    [Test]
-    public void TurningAHeldWheelAcrossTheMiddle_IsNotATap()
-    {
-        var s = new TouchDriveState();
-        s.Update(Fingers(At(1, -60f)), L);
-        Assert.AreEqual(-1f, s.TapSteer);
-        s.Update(Fingers(At(1, 60f)), L);
-        Assert.AreEqual(-1f, s.TapSteer, "the side is where the thumb landed");
+        Assert.AreEqual(0f, s.Steer);
+        Assert.IsFalse(s.SteerLeftHeld);
     }
 }
