@@ -757,7 +757,6 @@ public class GridSpawner : MonoBehaviour
                 pvc.track = track;
                 pvc.spriteFacesUp = false;
                 pvc.angleOffsetDeg = 180f;
-                pvc.grassTrails = false;
                 pvc.enableWheelspin = false;
                 pvc.externalInput = true;
                 if (aiCorneringStiffness > 0f) pvc.corneringStiffness = aiCorneringStiffness;
@@ -1182,7 +1181,6 @@ public class GridSpawner : MonoBehaviour
         pvc.track = track;
         pvc.spriteFacesUp = false;   // match the AI sprite convention used by SplineDriver
         pvc.angleOffsetDeg = 180f;
-        pvc.grassTrails = false;     // perf: no trail renderers across a full AI field
         pvc.enableWheelspin = false; // AI launch cleanly; no donuts off the line
         pvc.externalInput = true;
         if (aiCorneringStiffness > 0f) pvc.corneringStiffness = aiCorneringStiffness;

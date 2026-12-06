@@ -202,6 +202,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     [Range(0f, 0.6f)] public float damageGripLoss = 0.22f;
     [Tooltip("Extra deceleration (m/s²) at full damage — bent panels drag.")]
     public float damageDragAdd = 3f;
+    [Tooltip("Speed (mph) at which that drag reaches full strength; it fades to nothing at a standstill (Draftmaster.Sim.BodyworkDrag). At full strength from 0 mph it out-pulled the wheelspinning engine on grass and a wrecked car could never move off.")]
+    public float damageDragRampMph = 30f;
     [Tooltip("Fraction of top speed lost at full damage.")]
     [Range(0f, 0.5f)] public float damageTopSpeedLoss = 0.12f;
     [Tooltip("Steering pull (radians) at full damage with full side bias — a battered car wanders toward the hit side.")]
@@ -248,7 +250,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     public bool tyreSmoke = true;
 
     [Header("Tyre Trails")]
-    [Tooltip("Leave faint tyre trails while on grass.")]
+    [Tooltip("Leave faint tyre trails while on grass, whoever is driving (TyreTrails).")]
     public bool grassTrails = true;
     [Tooltip("Trail tint (alpha = faintness).")]
     public Color trailColor = new Color(0.18f, 0.14f, 0.10f, 0.5f);
@@ -302,7 +304,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // Start has seeded the physics state: a parked player car sits disabled through the chief's briefing and
     // the setup panel, and the 0 it held until then turned the swing camera to face the wrong way.
     public float HeadingDeg => _started ? _headingDeg : PoseHeadingDeg;
-    float PoseHeadingDeg => transform.eulerAngles.z + (spriteFacesUp ? 90f : 0f) - angleOffsetDeg;
+    // The same read off the transform, so it holds whatever is moving the car.
+    public float PoseHeadingDeg => transform.eulerAngles.z + (spriteFacesUp ? 90f : 0f) - angleOffsetDeg;
     bool _started;
     // Commanded longitudinal accel (m/s², + = driving, - = braking/coasting) and lateral accel (m/s², + = left
     // in the body frame). Read by the camera for lean; below the kinematic threshold the stored lateral figure
@@ -346,7 +349,17 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     public float SpinSlideBreakAngleDeg => Draftmaster.Sim.SpinSlide.BreakAngleDeg(SpeedMps,
         spinSlideLowSpeedMph / 2.237f, spinSlideLowSpeedAngleDeg, spinSlideHighSpeedMph / 2.237f, spinSlideHighSpeedAngleDeg);
     public TrackEnvironment.SurfaceType CurrentSurface { get; private set; } = TrackEnvironment.SurfaceType.Grass;
-    // World centre of the rear axle — where tyre trails and surface spray come from.
+    // Whether this spot is loose ground (grass, gravel) rather than road, pit lane, kerb or paved run-off. For a car
+    // some other driver is moving (OnLooseSurface is only kept up while this model drives it).
+    public bool IsLooseGround(Vector3 worldPos)
+    {
+        if (track == null || track.IsOnSurface(worldPos, out _)) return false;
+        return !SurfaceField.TryGetSurface(worldPos, out var surf)
+            || surf == TrackEnvironment.SurfaceType.Grass || surf == TrackEnvironment.SurfaceType.Gravel;
+    }
+    // CoM to the rear axle (m).
+    public float RearAxleMetres => _b;
+    // World centre of the rear axle — where the surface spray comes from.
     public Vector2 RearAxleWorld
     {
         get
@@ -462,8 +475,6 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // Forward-speed ceiling actually applied this step. Infinity = free.
     public float SpeedCapMps => Mathf.Min(speedGovernorMps, pitLimiterMps);
     float _inSteer, _inThrottle, _inBrake;        // last externally-supplied inputs
-    bool _wasEmitting;      // trail emit state last step (for streak-free re-enable)
-    TrailRenderer _trailL, _trailR; // rear tyre trails (grass)
 
     void OnEnable()
     {
@@ -492,6 +503,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // would ever clear a slide or a wheelspin caught at that moment, and TyreSmoke smoked off them all caution.
         _spinSliding = false; _spinArmTimer = 0f;
         Wheelspin = 0f;
+        _onGrass = false;   // the same for the tyre spray
     }
 
     // Project our world position onto the track centerline so the AI can compare our progress to its own.
@@ -567,7 +579,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         RecomputeGeometry();
 
         if (track == null) track = FindFirstObjectByType<TrackBuilder>();
-        if (grassTrails) CreateTrails();
+        if (grassTrails && GetComponent<TyreTrails>() == null) gameObject.AddComponent<TyreTrails>();
 
         // FX components install themselves onto every car (player and AI) so no prefab wiring is needed.
         if (surfaceSpray && GetComponent<TyreSurfaceParticles>() == null) gameObject.AddComponent<TyreSurfaceParticles>();
@@ -599,12 +611,6 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         if (track == null) track = FindFirstObjectByType<TrackBuilder>();
     }
 
-    void CreateTrails()
-    {
-        _trailL = MakeTrail("TyreTrailL");
-        _trailR = MakeTrail("TyreTrailR");
-    }
-
     // Feed driving inputs from an external controller (AI). Each is -1..1 / 0..1; only used when externalInput is true.
     public void SetInput(float steer, float throttle, float brake)
     {
@@ -625,25 +631,6 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         _vy = _r = 0f;
         _spinSliding = false; _spinArmTimer = 0f;
         transform.rotation = Quaternion.Euler(0, 0, (spriteFacesUp ? _headingDeg - 90f : _headingDeg) + angleOffsetDeg);
-    }
-
-    TrailRenderer MakeTrail(string name)
-    {
-        var go = new GameObject(name);
-        // Parented to the scene root, not the (scaled) car, so width/position stay in world metres.
-        var tr = go.AddComponent<TrailRenderer>();
-        tr.time = trailTime;
-        tr.startWidth = trailWidth;
-        tr.endWidth = trailWidth;
-        tr.numCapVertices = 2;
-        tr.minVertexDistance = 0.1f;
-        tr.autodestruct = false;
-        tr.emitting = false;
-        tr.sortingOrder = trailSortingOrder;
-        tr.material = trailMaterial != null ? trailMaterial : new Material(Shader.Find("Sprites/Default"));
-        tr.startColor = trailColor;
-        tr.endColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0f);
-        return tr;
     }
 
     void RecomputeGeometry()
@@ -874,7 +861,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             float ramp = grassDragRamp ? GrassDragRamp(aiPower) : grassDragRampSpeed;
             decel += surfDrag * Mathf.Clamp01(speedNow / Mathf.Max(0.1f, ramp));
         }
-        if (dmg > 0f) decel += dmg * damageDragAdd;                  // bent bodywork drags
+        if (dmg > 0f) decel += Draftmaster.Sim.BodyworkDrag.Decel(dmg, damageDragAdd, speedNow, damageDragRampMph); // bent bodywork drags
         if (sideDraft > 0f) decel += vehicleInfo.sideDraftDrag * sideDraft; // air stolen off the spoiler drags
         accel *= (1f - wheelspinAccelLoss * wheelspin);              // spinning wheels put down less power
         float axCmd = accel + reverseDrive - decel; // commanded longitudinal accel (m/s²)
@@ -1064,8 +1051,6 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         Vector2 newPos = (Vector2)transform.position + worldVel * dt;
         transform.position = new Vector3(newPos.x, newPos.y, transform.position.z);
         transform.rotation = Quaternion.Euler(0, 0, (spriteFacesUp ? _headingDeg - 90f : _headingDeg) + angleOffsetDeg);
-
-        UpdateTrails();
     }
 
     // Spin Slide state for this step. A car hit arms it for spinSlideArmSeconds; while armed, turning past the
@@ -1089,42 +1074,6 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         {
             _spinSliding = true;
         }
-    }
-
-    // Park the two trail emitters over the rear tyres (world metres) and emit only while sliding on grass.
-    void UpdateTrails()
-    {
-        if (!grassTrails || _trailL == null) return;
-        float hr = _headingDeg * Mathf.Deg2Rad;
-        Vector2 fwd = new Vector2(Mathf.Cos(hr), Mathf.Sin(hr));
-        Vector2 nrm = new Vector2(fwd.y, -fwd.x); // right of travel
-        Vector2 rear = (Vector2)transform.position - fwd * _b;
-        float z = transform.position.z;
-
-        Vector2 lp = rear + nrm * (trailTrackWidth * 0.5f);
-        Vector2 rp = rear - nrm * (trailTrackWidth * 0.5f);
-        bool emit = _onGrass && SpeedMps > 0.5f;
-
-        if (emit && !_wasEmitting)
-        {
-            // Snap to the tyre positions and wipe history so re-enabling doesn't draw a streak from the last spot.
-            _trailL.transform.position = new Vector3(lp.x, lp.y, z);
-            _trailR.transform.position = new Vector3(rp.x, rp.y, z);
-            _trailL.Clear();
-            _trailR.Clear();
-        }
-
-        _trailL.transform.position = new Vector3(lp.x, lp.y, z);
-        _trailR.transform.position = new Vector3(rp.x, rp.y, z);
-        _trailL.emitting = emit;
-        _trailR.emitting = emit;
-        _wasEmitting = emit;
-    }
-
-    void OnDestroy()
-    {
-        if (_trailL != null) Destroy(_trailL.gameObject);
-        if (_trailR != null) Destroy(_trailR.gameObject);
     }
 
     public void ApplyContact(Vector2 worldMtv, Vector2 contactPoint, float severity)
