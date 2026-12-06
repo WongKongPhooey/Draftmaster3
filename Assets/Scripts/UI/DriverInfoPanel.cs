@@ -132,6 +132,7 @@ public class DriverInfoPanel : MonoBehaviour
 
     static Driver FindDriverRow(DatabaseManager dbm, string name, int carNumber)
     {
+        if (SingleRaceField.TryDriver(carNumber, out var entered)) return entered;
         if (carNumber > 0)
             foreach (var d in dbm.Connection.Table<Driver>())
                 if (d.CarNumber == carNumber) return d;

@@ -41,15 +41,15 @@ public static class PlayerCarLivery
             return;
         }
 
-        int number = PlayerPrefs.GetInt(PlayerDriver.NumberKey, 0);
-        if (number <= 0) return;
-
         var car = CarIdentity.FindPlayerCar();
         if (car == null || car.scene != scene) return;
 
+        // Before the saved number is asked for: #0 is a car that can be picked, and it is never saved.
         if (GameSession.CurrentMode == GameSession.Mode.SingleRace && !string.IsNullOrEmpty(SingleRaceLivery)
             && ApplySprite(car, SingleRaceLivery)) return;
 
+        int number = PlayerPrefs.GetInt(PlayerDriver.NumberKey, 0);
+        if (number <= 0) return;
         Apply(car, number);
     }
 

@@ -162,6 +162,28 @@ public class SingleRaceScreenTests
         Assert.AreEqual("Track", Step, "BACK from series goes to tracks.");
     }
 
+    // The Challenger Series fields the xfi25 cars: every tile a car with that carset's paint and a driver's name.
+    [Test]
+    public void TheChallengerSeriesFieldsTheXfi25Cars()
+    {
+        Call("ConfirmSelection");
+        int challenger = -1;
+        for (int i = 0; i < Count; i++)
+            if (Find("Tile_" + i).Find("Art/Car")?.GetComponent<RawImage>()?.texture?.name == "xfi25blank") challenger = i;
+        Assert.GreaterOrEqual(challenger, 0, "No series tile shows the xfi25 car.");
+
+        Call("TapTile", challenger);
+        Call("ConfirmSelection");
+        Assert.AreEqual("Car", Step);
+        Assert.AreEqual(Draftmaster.Weekend.SeriesEntryLists2025.For(Draftmaster.Weekend.RacingSeries.National).Count, Count);
+        for (int i = 0; i < Count; i++)
+        {
+            var livery = Find("Tile_" + i).Find("Art/Livery")?.GetComponent<Image>()?.sprite;
+            Assert.IsNotNull(livery, $"Car tile {i} has no paint.");
+            StringAssert.StartsWith("xfi25livery", livery.name);
+        }
+    }
+
     // The handoff's phone layout: bigger tiles, no keycaps, a "TAP A ..." hint, a taller footer button.
     [Test]
     public void ThePhoneLayoutUsesBiggerTilesAndNoKeycaps()

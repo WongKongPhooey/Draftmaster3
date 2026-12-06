@@ -85,25 +85,26 @@ public class GarageScreenDropdownTests
         foreach (var row in series)
         {
             if ((bool)Call("IsSeededField", row)) continue;
-            // The National and Truck fields that share the weekend have their own list (SimulatedField).
+            // The National and Truck fields that share the weekend have their own list (SimulatedField), and the
+            // Challenger Series runs the National one: the xfi25 cars.
             string code = (string)row.GetType().GetProperty("ShortName").GetValue(row);
-            if (code == "NSS" || code == "TRK") continue;
+            if (code == "NSS" || code == "TRK" || code == "CHL") continue;
             Assert.IsEmpty(Drivers(row),
                            $"'{Label(row)}' has no entry list yet, so it must not show another series' drivers.");
         }
     }
 
     // The two championships that share every weekend list their own drivers — the names the simulator races —
-    // not the seeded Cup field.
+    // not the seeded Cup field. The Challenger Series lists the drivers of the xfi25 cars it runs.
     [Test]
     public void TheNationalAndTruckFieldsAreTheirOwnDrivers()
     {
         foreach (var row in AllSeries())
         {
             string code = (string)row.GetType().GetProperty("ShortName").GetValue(row);
-            if (code != "NSS" && code != "TRK") continue;
+            if (code != "NSS" && code != "TRK" && code != "CHL") continue;
 
-            var series = code == "NSS" ? Draftmaster.Weekend.RacingSeries.National : Draftmaster.Weekend.RacingSeries.Trucks;
+            var series = code == "TRK" ? Draftmaster.Weekend.RacingSeries.Trucks : Draftmaster.Weekend.RacingSeries.National;
             var names = new HashSet<string>(Draftmaster.Weekend.SeriesSimulator.RosterFor(series));
             var field = Drivers(row);
             Assert.AreEqual(names.Count, field.Count, $"{code} field size");

@@ -453,6 +453,15 @@ public class SingleRaceUI : MonoBehaviour
                                                 System.StringComparison.OrdinalIgnoreCase))
                 SeriesCatalog.PlayerSeries = s;
 
+        // A championship with cars of its own brings its own field: its paint and its drivers on every car, not
+        // the Cup's (SingleRaceField). The Challenger Series races as the weekend's National cars.
+        SingleRaceField.Clear();
+        if (SimulatedField.TryRacingSeries(series, out var racing))
+        {
+            SeriesCatalog.PlayerSeries = racing;
+            SingleRaceField.Set(CarsetOf(series), SeriesRoster.Drivers(series));
+        }
+
         // PlayerDriver.CarNumber is read-only — the keys are the public contract.
         PlayerCarLivery.SingleRaceLivery = null;
         if (driver != null)
@@ -462,7 +471,7 @@ public class SingleRaceUI : MonoBehaviour
             if (!string.IsNullOrWhiteSpace(name)) PlayerPrefs.SetString(PlayerDriver.NameKey, name);
             PlayerPrefs.Save();
 
-            // Race in the paint the tile showed: a Truck or National pick is in that championship's carset, not
+            // Race in the paint the tile showed: a Truck, Challenger or National pick is in that championship's carset, not
             // the Cup paint the scene's car is authored in.
             string livery = LiveryName(CarsetOf(series), driver.CarNumber);
             if (livery != null && Resources.Load<Sprite>(livery) != null) PlayerCarLivery.SingleRaceLivery = livery;

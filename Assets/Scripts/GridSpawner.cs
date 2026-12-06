@@ -219,6 +219,13 @@ public class GridSpawner : MonoBehaviour
 
     void OnDisable() => FieldReady = false;
 
+    // A single race in a championship other than the Cup is run in its own paint. In Awake so everything that asks
+    // the spawner for its carset from Start on (the player's label, the pit stands) gets the one being raced.
+    void Awake()
+    {
+        if (SingleRaceField.Active) carsetPrefix = SingleRaceField.Carset;
+    }
+
     IEnumerator Start()
     {
         FieldReady = false;
@@ -279,6 +286,10 @@ public class GridSpawner : MonoBehaviour
             ? DatabaseManager.Instance.Connection.Table<Driver>().ToList()
             : new List<Driver>();
 
+        // A single race in another championship: its entry list, not the Drivers table (the Cup's).
+        bool ownField = SingleRaceField.Active;
+        if (ownField) drivers = new List<Driver>(SingleRaceField.Drivers);
+
         var pool = new List<Driver>(drivers);
         Shuffle(pool);
 
@@ -286,7 +297,7 @@ public class GridSpawner : MonoBehaviour
         // number, which is also the livery sprite's number, so the timing tower matches the paintwork.
         var driversByNumber = new Dictionary<int, Driver>();
         foreach (var d in drivers)
-            if (d.CarNumber > 0) driversByNumber[d.CarNumber] = d;
+            if (d.CarNumber > 0 || ownField) driversByNumber[d.CarNumber] = d;   // #0 is a real car in some fields
 
         var parent = new GameObject("AIField").transform;
         parent.SetParent(transform, false);
@@ -310,6 +321,15 @@ public class GridSpawner : MonoBehaviour
         // player is racing it, and the player already IS that number's driver.
         int playerCarNumber = CarIdentity.NumberOf(CarIdentity.FindPlayerCar());
         if (playerCarNumber >= 0) liveries.RemoveAll(l => l.number == playerCarNumber);
+
+        // Another championship's field is its entry list: no paint without a driver, and no more cars than it has
+        // entries, or the grid would have two of the same number on it.
+        int count = this.count;
+        if (ownField)
+        {
+            liveries.RemoveAll(l => !driversByNumber.ContainsKey(l.number));
+            if (liveries.Count > 0) count = Mathf.Min(count, liveries.Count);
+        }
 
         // Driver names from DriverNames (surname pool), instead of the database.
         List<string> namePool = null;

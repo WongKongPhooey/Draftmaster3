@@ -8,6 +8,9 @@ public static class RosterLookup
 {
     public static Driver ByCarNumber(int carNumber)
     {
+        // A single race in another championship: its numbers belong to its own drivers, not the Cup's.
+        if (SingleRaceField.Active) return SingleRaceField.TryDriver(carNumber, out var entered) ? entered : null;
+
         if (carNumber <= 0) return null;
 
         var dbm = DatabaseManager.Instance;

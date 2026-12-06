@@ -12,11 +12,15 @@ using Draftmaster.Weekend;
 // the list rates higher. Trucks sit a rung below National, and both below the Cup field's real ratings.
 public static class SimulatedField
 {
-    // Laptop series rows (ShortName) for the two championships that only exist as names.
+    // The Challenger Series row (DummySeries). It runs the xfi25 cars, so it lists the field they belong to.
+    public const string ChallengerCode = "CHL";
+
+    // Series rows (ShortName) for the championships that only exist as names.
     public static bool TryRacingSeries(Draftmaster.Data.Series row, out RacingSeries series)
     {
         series = RacingSeries.Cup;
         if (row == null) return false;
+        if (row.ShortName == ChallengerCode) { series = RacingSeries.National; return true; }
         if (row.ShortName == SeriesCatalog.ShortCode(RacingSeries.National)) { series = RacingSeries.National; return true; }
         if (row.ShortName == SeriesCatalog.ShortCode(RacingSeries.Trucks)) { series = RacingSeries.Trucks; return true; }
         return false;

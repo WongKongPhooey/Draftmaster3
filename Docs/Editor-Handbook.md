@@ -46,8 +46,9 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   Track layouts are traced off each track's own spline at runtime (`RaceFlowArt`), not the handoff's 17 PNGs;
   series stripes and asphalt are drawn too. Rules (towns, tags, filters, grid cursor, scale) in
   `Draftmaster.Tracks.RaceFlow` (headless-tested). Tap selects, tap again or NEXT/RACE moves on; Q/E or the
-  shoulders step the ALL/ROAD/OVAL/DIRT filter. A Truck/National pick races in that carset's paint
-  (`PlayerCarLivery.SingleRaceLivery`). Preview the phone layout with `SingleRaceUI.ForceHandheld`.
+  shoulders step the ALL/ROAD/OVAL/DIRT filter. A Truck / Challenger / National pick races in that carset's paint
+  (`PlayerCarLivery.SingleRaceLivery`) against that championship's own cars and drivers (`SingleRaceField`, read by
+  `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Preview the phone layout with `SingleRaceUI.ForceHandheld`.
 * **OPTIONS** opens `Assets/Scenes/Options.unity` (`OptionsUI`), which is where the player sets their
   first and last name. Both halves are saved, and so is the joined name in `career.drivername` — the one
   key the garage plate, the timing tower and every `{playerfirst}` an NPC speaks already read, so nothing
@@ -667,7 +668,7 @@ and `PadBindingsTests` fails if two shortcuts land on one button in the same con
 | `P` | Y | PIT: book a stop (or call off the one booked) in a race, off pit road — same as the PIT button; the tow has the key while one is on offer (car) |
 | `T` | Y | Travel to whatever the weekend has you booked in for (foot, only while an appointment is up) |
 | `Q` | D-pad up | Bring the objective strip back (foot) |
-| `Tab` (hold) | RB (hold) | Expand the running-order board to the full field |
+| click the board's header | RB (hold) | Expand the running-order board to the full field (Tab no longer does — it is Auto) |
 | `F1` | D-pad down | Lap timing readout (car) |
 | `F2` | D-pad up | Running-order board (car; in practice/qualifying it ranks on best lap) |
 | `F3` | LB | TEAM box — mid-race car switch (car) |
@@ -684,7 +685,7 @@ and `PadBindingsTests` fails if two shortcuts land on one button in the same con
 | `F` | — (FUEL MAN on the chief's button stack) | Fuel man — race only, car on Auto. Walk the pit box; when the car stops a gold marker comes up at its left rear: stand on it and fuel flows (watch the HUD fuel bar). `E` / Space / A pulls the can — how long it was in is how much fuel the car gets; the car waits for it (20 s if you never connect, then leaves dry). CALL IN books the stop, CHIEF swaps back to the headset, `F` again goes back the way you came (`PitFuelMan`, `Draftmaster.Sim.FuelHose`) |
 | `,` / `.` | D-pad left / right | Crew chief only: point the camera at the previous / next car in the running order; past either end it comes back to the chief. The chief stands still while the camera is away |
 | `B` | — | Broadcast mode (your race only) — same as the TV button left of the headset: the camera cuts between cars on its own (battles first, the leader often), jumps to any big hit, every fourth cut plants the camera at a fixed spot up the road so the cars fly past it (`tracksideEvery`), and a TV ticker runs along the top (flag-coloured LAP plate, race clock, running order with gaps). A driving player is put on Auto and gets the car back on a pedal tap when it ends. `BroadcastController`, rules in `Draftmaster.Sim.BroadcastShots` |
-| `V` | B | Drive / Auto toggle — AI drives your car, camera stays on it; watch other cars as crew chief (pad: from the seat only) |
+| `Tab` | B | Drive / Auto toggle — AI drives your car, camera stays on it; watch other cars as crew chief (pad: from the seat only) |
 | `A` `D` / `←` `→` | Left stick | **Lane controls** (OPTIONS > AI Drivers > Controls: *Lanes*, Draftmaster 2's scheme, `LegacyLaneControls`): the car goes onto Auto once rolling off pit road (or on the grid) and each press moves it one lane — inside / middle (ideal) / outside on ovals, left / middle / right of the racing line on road courses, the pack grooves at the plate tracks. V / the AUTO button takes the car back (tap a pedal), and the lanes then leave it with you until you go back on Auto; phone shows `<` `>` and the lane in the Auto slot. `DriveModeController` → `AIRacingBehaviour.playerLane` / `SplineDriver.forcedOvalLane` |
 | `L` | Y | Pit limiter (car) |
 | `N` | View | Skip the pace lap — only on Auto during the formation lap: fast-forwards (`FormationSkip`, 8x) until the safety car peels off and the field closes up for the start, then back to normal speed. Under a full-course caution the same skip ("Skip the caution") appears once the safety car has picked up the leader and the player has crossed the start/finish line since the flag, and runs to the restart close-up (pit road shut). Press again to stop; taking the wheel stops it too. Also a tappable prompt along the bottom |
@@ -777,7 +778,7 @@ it, B would close the pause menu and open it again, and in the car it would paus
 ### `Draftmaster > AI`
 | Item | Does |
 | --- | --- |
-| **Watch AI-Only Race…** | Pick track, series and field size, then Start: enters play mode straight into `RaceScene` as a one-off race with the player car on Auto (no setup sheet, formation starts itself). In play: `,` `.` cycle the camera through the running order, `[` `]` game speed 0.25x–4x, `V` takes the player car back. The career's track / series / session-live prefs are snapshotted and restored when play stops (`AIOnlyRaceMenu` + `AIOnlyRaceWatch`, editor-only) |
+| **Watch AI-Only Race…** | Pick track, series and field size, then Start: enters play mode straight into `RaceScene` as a one-off race with the player car on Auto (no setup sheet, formation starts itself). In play: `,` `.` cycle the camera through the running order, `[` `]` game speed 0.25x–4x, `Tab` takes the player car back. The career's track / series / session-live prefs are snapshotted and restored when play stops (`AIOnlyRaceMenu` + `AIOnlyRaceWatch`, editor-only) |
 | Watch AI-Only Race (Last Settings) | The same race again without the window |
 | Train Racing Line (Selected Track) | One more session for the selected `TrackInfoV2`, picking up its stored line. Writes `Resources/RacingLines/<id>.json` |
 | **Train Racing Lines (Another Session)** | **The one to keep clicking.** Anything missing or trained by an older optimiser first, then whichever line has had the least practice. About 3 minutes a click; six clicks covers the calendar |

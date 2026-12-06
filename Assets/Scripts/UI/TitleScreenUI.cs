@@ -114,6 +114,8 @@ public class TitleScreenUI : MonoBehaviour
         // they were before the subtitle reads them or CAREER loads them.
         OneOffRacePrefs.Restore();
         TutorialRace.End();
+        SingleRaceField.Clear();
+        PlayerCarLivery.SingleRaceLivery = null;
 
         DrawContinueSubtitle();
         DrawVersion();
