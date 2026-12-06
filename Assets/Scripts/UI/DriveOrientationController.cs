@@ -29,6 +29,7 @@ public class DriveOrientationController : MonoBehaviour
     static DriveOrientationController _instance;
 
     readonly PortraitLatch _latch = new PortraitLatch();
+    readonly LandscapeGuard _guard = new LandscapeGuard();
     ScreenOrientation _home;
     bool _applied;   // the orientation this component last wrote; false = never written, or handed back
 
@@ -220,7 +221,17 @@ public class DriveOrientationController : MonoBehaviour
         bool setupUp = seated && CarSetupPanelUI.IsOpen;
         bool want = DriveOrientation.WantsPortrait(handheld, CameraViewMode.Swinging, InCar, finished, setupUp);
         bool portrait = _latch.Update(want, Time.unscaledDeltaTime);
-        if (portrait == _applied) return;
+        if (portrait == _applied)
+        {
+            // Upright without being asked: the app came back up in the orientation it was left in.
+            int w = UnityEngine.Device.Screen.width, h = UnityEngine.Device.Screen.height;
+            if (_guard.Update(handheld, _applied, w, h, Time.unscaledDeltaTime))
+            {
+                Debug.Log($"[Orientation] upright ({w}x{h}) outside the car: sent back to {_home}");
+                UnityEngine.Device.Screen.orientation = _home;
+            }
+            return;
+        }
 
         _applied = portrait;
         UnityEngine.Device.Screen.orientation = portrait ? ScreenOrientation.Portrait : _home;

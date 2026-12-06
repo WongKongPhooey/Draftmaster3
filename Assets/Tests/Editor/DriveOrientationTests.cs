@@ -78,6 +78,40 @@ public class DriveOrientationTests
         Assert.IsFalse(latch.Portrait);
     }
 
+    // --- upright without being asked -------------------------------------------------------------------------
+
+    [Test]
+    public void AScreenLeftUprightIsSentBackToLandscape()
+    {
+        // Killed in the background mid-drive: the next launch opens the title screen in portrait.
+        var guard = new LandscapeGuard();
+        Assert.IsFalse(guard.Update(true, false, 1060f, 2376f, 0.5f), "could still be turning");
+        Assert.IsTrue(guard.Update(true, false, 1060f, 2376f, 0.6f));
+        Assert.IsFalse(guard.Update(true, false, 2376f, 1060f, 5f), "landscape: done");
+    }
+
+    [Test]
+    public void TheDriveAndTheDesktopAreLeftAlone()
+    {
+        var guard = new LandscapeGuard();
+        Assert.IsFalse(guard.Update(true, true, 1060f, 2376f, 5f), "upright on purpose");
+        Assert.IsFalse(guard.Update(false, false, 1060f, 2376f, 5f), "a tall desktop window");
+        // Time spent driving upright does not count once the drive is over.
+        Assert.IsFalse(guard.Update(true, false, 1060f, 2376f, 0.5f));
+    }
+
+    [Test]
+    public void AScreenThatWillNotTurnIsNotAskedForEver()
+    {
+        var guard = new LandscapeGuard();
+        int asked = 0;
+        for (int i = 0; i < 100; i++) if (guard.Update(true, false, 2156f, 2344f, 0.5f)) asked++;
+        Assert.AreEqual(LandscapeGuard.MaxTries, asked);
+        // Folded and turned, then left upright again: a fresh start.
+        guard.Update(true, false, 2376f, 1060f, 0.5f);
+        Assert.IsTrue(guard.Update(true, false, 1060f, 2376f, 1.5f));
+    }
+
     // --- UI scale -----------------------------------------------------------------------------------------
 
     [Test]

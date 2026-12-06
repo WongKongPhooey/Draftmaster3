@@ -97,6 +97,41 @@ namespace Draftmaster.Controls
         }
     }
 
+    // Catches a screen left upright that nobody asked to be: every scene outside the car is landscape.
+    //
+    // Android keeps an app's last requested orientation with its task. Leave the game in the background while
+    // driving upright and let the OS reclaim it, and the next launch opens in portrait, title screen and all,
+    // with nothing in the new session having turned it - so nothing would ever turn it back.
+    //
+    // It waits out a turn the OS is still animating, and gives up after a few goes: an unfolded foldable or a
+    // tablet is free to ignore the request, and must not be asked for ever.
+    public sealed class LandscapeGuard
+    {
+        public const float Wait = 1f;
+        public const int MaxTries = 3;
+
+        float _uprightFor;
+        int _tries;
+
+        // True on the frames the screen should be sent back to landscape. `wantPortrait`: the drive has turned
+        // the screen upright on purpose.
+        public bool Update(bool handheld, bool wantPortrait, float screenWidth, float screenHeight, float dt)
+        {
+            if (!handheld || wantPortrait || screenHeight <= screenWidth)
+            {
+                _uprightFor = 0f;
+                _tries = 0;
+                return false;
+            }
+            if (_tries >= MaxTries) return false;
+            _uprightFor += dt > 0f ? dt : 0f;
+            if (_uprightFor < Wait) return false;
+            _uprightFor = 0f;
+            _tries++;
+            return true;
+        }
+    }
+
     // Turns to portrait at once and back only after the reason has been gone for a moment. The in-car test
     // blinks false for a frame or two whenever the player's car is swapped (a scene reload, a team switch, the
     // broadcast view handing the car over), and a phone that spins its screen round for each of those — a
