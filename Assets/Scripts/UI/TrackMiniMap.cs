@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using Draftmaster.Tracks;
 using UnityEngine;
 
 // Corner-of-screen track mini-map for the spline scenes. The main (and pit) centerline is baked
 // once into a small texture — cream main loop, dim pit lane, notch at the start/finish — and the
-// live cars are plotted over it every frame: dim square pips for AI, a bigger gold one for the
-// player's car. World-aligned (no rotation), so it matches what the top-down camera shows.
+// live cars are plotted over it every frame: dim square pips for AI, light blue for the player's
+// teammates, green for the race leader, a bigger gold one for the player's car. World-aligned (no rotation), so it matches what the top-down camera shows.
 //
 // Iron Oval furniture: no plate and no frame — the line drawing lies straight over the race, held
 // legible by an ink halo baked around it — and the pips are hard-edged squares rather than soft
@@ -33,10 +34,14 @@ public class TrackMiniMap : MonoBehaviour
 
     [Header("Dots (UI pixels, before PixelGUI.Scale)")]
     public float aiDotSize = 3f;
-    public float playerDotSize = 5f;
+    public float teammateDotSize = 4f;
+    public float playerDotSize = 5f;   // the race leader's too
     [Tooltip("Left at clear, these take the theme's colours: dim for the field, accent gold for the player.")]
     public Color aiDotColor = new Color(0f, 0f, 0f, 0f);
     public Color playerDotColor = new Color(0f, 0f, 0f, 0f);
+    [Tooltip("Brighter than the theme's green and blue, which are too muted to pick out at a few pixels across.")]
+    public Color leaderDotColor = new Color(0.25f, 0.90f, 0.30f);
+    public Color teammateDotColor = new Color(0.50f, 0.82f, 1f);
     [Tooltip("Also theme-defaulted when left at clear: the pit lane draws dim, the racing surface in the " +
              "primary text colour.")]
     public Color pitLaneColor = new Color(0f, 0f, 0f, 0f);
@@ -51,6 +56,7 @@ public class TrackMiniMap : MonoBehaviour
     // worth a whole-scene search, even once a second.
     System.Collections.Generic.IReadOnlyList<SplineDriver> _aiCars = System.Array.Empty<SplineDriver>();
     PlayerVehicleController _playerCar;
+    readonly HashSet<SplineDriver> _teammates = new();   // refreshed on the poll
 
     public static bool Visible
     {
@@ -98,7 +104,17 @@ public class TrackMiniMap : MonoBehaviour
         // Point at the field register and the car register; both stay current on their own, and positions
         // are read live each frame.
         _aiCars = RaceField.Drivers;
-        if (_playerCar == null || !_playerCar.isActiveAndEnabled) _playerCar = PlayerVehicleController.Local;
+        // Asked again every poll, not only once the last answer has gone: after a team switch the car the player
+        // left races on under the AI, and it has to become a teammate's pip. No answer keeps the last car.
+        var local = PlayerVehicleController.Local;
+        if (local != null || _playerCar == null || !_playerCar.isActiveAndEnabled) _playerCar = local;
+
+        _teammates.Clear();
+        for (int i = 0; i < _aiCars.Count; i++)
+        {
+            var car = _aiCars[i];
+            if (car != null && car.TryGetComponent(out DriverLabel label) && label.teamId == 0) _teammates.Add(car);
+        }
     }
 
     // The race scene's road is the active package's; the scene search is only for a hand-built test scene
@@ -202,8 +218,7 @@ public class TrackMiniMap : MonoBehaviour
 
     // Sat in a grandstand watching another championship. The vantage only shows one length of circuit, so
     // without the map there is no telling where the rest of the field is — who is about to come past, who
-    // has dropped off the back. The player's own car is parked, so there is no gold pip for it; in a race
-    // the gold goes to the leader instead.
+    // has dropped off the back. The player's own car is parked, so there is no gold pip for it.
     static bool WatchingFromStand => GrandstandVisit.Watching;
 
     // Where the map was last drawn while it holds the top-right corner (landscape phone, touch controls up), or
@@ -275,21 +290,56 @@ public class TrackMiniMap : MonoBehaviour
         GUI.color = Color.white;
         GUI.DrawTexture(rect, _mapTex);
 
-        var leader = stand && GrandstandRaceDirector.Current != null ? GrandstandRaceDirector.Current.Leader : null;
+        // Drawn least important first, so the cars worth finding sit on top of anybody they are racing with: the
+        // field, the teammates, the leader, the player.
+        var leader = LeaderCar(stand);
+        var player = _playerCar != null ? _playerCar.transform : null;
+        DrawField(rect, leader, player, MiniMapPip.Field);
+        DrawField(rect, leader, player, MiniMapPip.Teammate);
+        if (leader != null && leader != player && leader.gameObject.activeInHierarchy)
+            DrawPip(rect, leader, MiniMapPip.Leader);
+        if (player != null && !stand)
+            DrawPip(rect, player, MiniMapPips.For(leader == player, true, false));
+        GUI.color = Color.white;
+    }
+
+    // The car leading the race, or null when there is no race on: in practice and qualifying nobody leads, the
+    // running order is only who has driven furthest.
+    static Transform LeaderCar(bool stand)
+    {
+        if (stand)
+        {
+            var watched = GrandstandRaceDirector.Current != null ? GrandstandRaceDirector.Current.Leader : null;
+            return watched != null ? watched.transform : null;
+        }
+        if (!RaceWeekend.IsRaceSession) return null;
+        var tracker = RacePositionTracker.Instance;
+        return tracker != null && tracker.Order.Count > 0 ? tracker.Order[0].tf : null;
+    }
+
+    // Every AI car that gets this kind of pip. The leader and the player's own car (it carries a SplineDriver too,
+    // for the AI hand-off) are drawn on their own.
+    void DrawField(Rect rect, Transform leader, Transform player, MiniMapPip pip)
+    {
         for (int i = 0; i < _aiCars.Count; i++)
         {
             var car = _aiCars[i];
-            if (car == null || !car.isActiveAndEnabled || car == leader) continue;
-            // The player's car also carries a SplineDriver (AI hand-off) — skip it here, it gets the green dot.
-            if (_playerCar != null && car.transform == _playerCar.transform) continue;
-            DrawDot(rect, car.transform.position, Resolve(aiDotColor, PixelGUI.TextDim), aiDotSize);
+            if (car == null || !car.isActiveAndEnabled) continue;
+            var tf = car.transform;
+            if (tf == leader || tf == player) continue;
+            if (MiniMapPips.For(false, false, _teammates.Contains(car)) == pip) DrawPip(rect, tf, pip);
         }
-        // Drawn last so it sits on top of anybody it is racing with.
-        if (leader != null && leader.isActiveAndEnabled)
-            DrawDot(rect, leader.transform.position, Resolve(playerDotColor, PixelGUI.Gold), playerDotSize);
-        if (_playerCar != null && !stand)
-            DrawDot(rect, _playerCar.transform.position, Resolve(playerDotColor, PixelGUI.Gold), playerDotSize);
-        GUI.color = Color.white;
+    }
+
+    void DrawPip(Rect rect, Transform car, MiniMapPip pip)
+    {
+        switch (pip)
+        {
+            case MiniMapPip.Leader: DrawDot(rect, car.position, leaderDotColor, playerDotSize); break;
+            case MiniMapPip.Player: DrawDot(rect, car.position, Resolve(playerDotColor, PixelGUI.Gold), playerDotSize); break;
+            case MiniMapPip.Teammate: DrawDot(rect, car.position, teammateDotColor, teammateDotSize); break;
+            default: DrawDot(rect, car.position, Resolve(aiDotColor, PixelGUI.TextDim), aiDotSize); break;
+        }
     }
 
     // What CanvasScaler does to the HUD at this resolution, so a measurement taken off the speedometer's

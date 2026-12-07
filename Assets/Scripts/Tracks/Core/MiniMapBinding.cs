@@ -22,4 +22,18 @@ namespace Draftmaster.Tracks
             return currentTrack != bakedTrack || (!haveMap && currentTrack != null);
         }
     }
+
+    // Which pip a car gets on the track map.
+    public enum MiniMapPip { Field, Teammate, Player, Leader }
+
+    public static class MiniMapPips
+    {
+        // Leading the race beats everything: a teammate out front is the leader, and so is the player - the map
+        // then has no gold pip, so the green one can only be them.
+        public static MiniMapPip For(bool isLeader, bool isPlayer, bool isTeammate) =>
+            isLeader ? MiniMapPip.Leader
+            : isPlayer ? MiniMapPip.Player
+            : isTeammate ? MiniMapPip.Teammate
+            : MiniMapPip.Field;
+    }
 }

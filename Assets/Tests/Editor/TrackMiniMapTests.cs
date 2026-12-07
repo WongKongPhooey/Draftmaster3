@@ -63,4 +63,14 @@ public class TrackMiniMapTests
         Assert.IsFalse(MiniMapBinding.NeedsRebake(gone, _glen, null, null, haveMap: true));
         Assert.IsTrue(MiniMapBinding.NeedsRebake(gone, _glen, _roadB, _daytona, haveMap: true));
     }
+
+    [Test]
+    public void Pips_LeaderBeatsPlayerBeatsTeammate()
+    {
+        Assert.AreEqual(MiniMapPip.Field, MiniMapPips.For(isLeader: false, isPlayer: false, isTeammate: false));
+        Assert.AreEqual(MiniMapPip.Teammate, MiniMapPips.For(isLeader: false, isPlayer: false, isTeammate: true));
+        Assert.AreEqual(MiniMapPip.Player, MiniMapPips.For(isLeader: false, isPlayer: true, isTeammate: true));
+        Assert.AreEqual(MiniMapPip.Leader, MiniMapPips.For(isLeader: true, isPlayer: false, isTeammate: true));
+        Assert.AreEqual(MiniMapPip.Leader, MiniMapPips.For(isLeader: true, isPlayer: true, isTeammate: false));
+    }
 }
