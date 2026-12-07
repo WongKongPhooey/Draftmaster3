@@ -150,6 +150,9 @@ public class OvalPassingTests
         public float trainLiftGapMax;
         public float TrainLiftShare => timedCarSteps > 0 ? trainLiftSteps / (float)timedCarSteps : 0f;
         public float TrainLiftGapMean => trainLiftSteps > 0 ? (float)(trainLiftGapSum / trainLiftSteps) : 0f;
+        // Beside another car's door, just behind it (SqueezeGap along, SqueezeLateral across): car-steps, those on the brake
+        // for it past a tenth, and the hardest.
+        public int squeezeSteps, squeezeBrakeSteps; public float squeezeBrakeMax;
         public int unassigned, rowsInOneLane;   // live handover: cars with no lane, rows put in one lane
         // idealWhenSingleFile: car-steps alone (nobody within SingleFileMetres along) and how many of them on the ideal;
         // pair-steps overlapping side by side and how many split the right way (infield car inside, the other outside).
@@ -192,6 +195,7 @@ public class OvalPassingTests
             sb.Append($"\n  lane changes started {started}, completed {completed}, aborted {aborted}; passes made by a lane change {passes}, lane changes that didn't get by in {PassWindowSeconds:0} s {noPass}; running-order changes {overtakes}");
             sb.Append($"\n  car contacts {contacts}, wall hits {wallHits}, spins {spins}, offs {offs}, train emergencies {emergencySteps} steps; closest door to door {minDoor:0.00} m, nose to tail {minBumper:0.00} m; closest car behind in the other lane as a move began {minRearGapAtStart:0.0} m");
             sb.Append($"\n  lifting for the car ahead {TrainLiftShare:P1} of car-steps, at a gap of {TrainLiftGapMean:0.0} m mean / {trainLiftGapMax:0.0} m max centre to centre ({(trainLiftSteps > 0 ? trainLiftOver30 / (float)trainLiftSteps : 0f):P1} of those over 30 m)");
+            sb.Append($"\n  beside another car and just behind it: {squeezeSteps} car-steps, on the brake for it {squeezeBrakeSteps} (hardest {squeezeBrakeMax:P0})");
             sb.Append($"\n  lane error outside lane changes: mean {ErrOut:0.000} m, max {errOutMax:0.000} m at {errOutMaxAt:0} m");
             sb.Append($"\n  lane error during lane changes (vs the blended line): mean {ErrIn:0.000} m, max {errInMax:0.000} m; fastest sideways {maxLatRateIn:0.00} m/s (outside lane changes {maxLatRateOut:0.00} m/s); max slip {maxSlip:0.0}°");
             if (singleSteps > 0 || pairSteps > 0)
@@ -895,6 +899,18 @@ public class OvalPassingTests
                 if (lap >= 0)
                 {
                     r.timedCarSteps++;
+                    for (int j = 0; j < cars; j++)
+                    {
+                        if (j == i) continue;
+                        float up = Mathf.Repeat(cd[j] - cd[i] + length * 0.5f, length) - length * 0.5f;
+                        if (up <= 0f || !TrainFollow.Squeezed(up, lat[j] - lat[i], 0f) || Mathf.Abs(lat[j] - lat[i]) > 4f) continue;
+                        float squeezeBrake = (bool)trainBinding.GetValue(inputs[i]) && (float)trainGapProp.GetValue(splines[i]) < TrainFollow.SqueezeGap
+                            ? (float)lastBrake.GetValue(inputs[i]) : 0f;
+                        r.squeezeSteps++;
+                        if (squeezeBrake > 0.1f) r.squeezeBrakeSteps++;
+                        r.squeezeBrakeMax = Mathf.Max(r.squeezeBrakeMax, squeezeBrake);
+                        break;
+                    }
                     float liftGap = (float)trainGapProp.GetValue(splines[i]);
                     if ((bool)trainBinding.GetValue(inputs[i]) && (float)lastThrottle.GetValue(inputs[i]) < 0.95f && liftGap < 1e6f)
                     {

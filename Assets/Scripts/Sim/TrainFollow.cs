@@ -92,6 +92,29 @@ namespace Draftmaster.Sim
             public float brakeDecelMps2;
         }
 
+        // Backing out of a squeeze: the car being followed is beside this one's nose, not in front of it (overlapped, or a
+        // car length up and half a lane across - three wide with the lines coming together). Its gap is centre to centre
+        // along the road, so Follow reads a car alongside as one about to be run into and asks for the brakes; the driver
+        // only has to drop back a car length. Not when really closing on it.
+        public const float SqueezeGap = 12f;        // m along the road: nearer than this
+        public const float SqueezeLateral = 1.4f;   // m across, centre to centre: further than this (a car is 2 m wide)
+        public const float SqueezeClosing = 4f;     // m/s: closing faster than this is a car about to be hit
+        public const float SqueezeEase = 2f;        // m/s under the car alongside: as slow as the driver goes to drop back
+
+        public const float SqueezeClear = 2.2f;     // m across: further than this and the bodies miss
+        public const float CarLength = 5f;
+
+        // With the bodies still overlapping across the road and the other car's tail ahead of this one's nose, lifting is
+        // only for a car that has a second in hand before it gets there: when the pack checks up it has to brake.
+        public static bool Squeezed(float gap, float lateralGap, float closingMps)
+        {
+            float across = Mathf.Abs(lateralGap);
+            if (gap >= SqueezeGap || across <= SqueezeLateral) return false;
+            float room = gap - CarLength;
+            float limit = across < SqueezeClear && room > 0f ? Mathf.Min(SqueezeClosing, room) : SqueezeClosing;
+            return closingMps < limit;
+        }
+
         public static float WantedGap(in Spec s, float speedMps) =>
             s.standstillGap + s.headwaySeconds * Mathf.Max(0f, speedMps);
 

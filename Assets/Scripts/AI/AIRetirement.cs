@@ -125,6 +125,9 @@ public class AIRetirement : MonoBehaviour
     static TrackBuilder _pitSamplesFor;
     static List<TrackBuilder.Sample> _pitSamples;
 
+    // Every retired car. They are out of RaceField, but one parked in its pit box is still in the way there
+    // (PitStopController.BoxCars).
+    public static HashSet<Transform> RetiredCars => _retired;
     // Whether this car has retired from the race.
     public static bool IsRetired(Transform car) => car != null && _retired.Contains(car);
     // Retired, or due to and only waiting for the camera to look away before it is moved off the circuit. Either
@@ -235,7 +238,9 @@ public class AIRetirement : MonoBehaviour
         // repaired car (the stop's RepairFull) is back to racing.
         if (!BrokenDown && _bodywork != null)
         {
-            bool limp = AIRetirementRule.Limping(_bodywork.DentAmount, limpDent, breakdownDent);
+            if (_tyres == null) _tyres = GetComponent<TireModel>();
+            bool limp = AIRetirementRule.Limping(_bodywork.DentAmount, limpDent, breakdownDent)
+                        || (_tyres != null && _tyres.BlownTyre >= 0);   // on the rim: in for a new set (PitStopController)
             if (limp != Limping) SetLimping(limp);
         }
 
@@ -303,6 +308,7 @@ public class AIRetirement : MonoBehaviour
         return front;
     }
 
+    TireModel _tyres;
     PitStopController _pits;
     float _greenRepairBefore = -1f;
 

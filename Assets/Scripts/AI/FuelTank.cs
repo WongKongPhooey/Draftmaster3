@@ -82,7 +82,7 @@ public class FuelTank : MonoBehaviour
         _driverResolved = true;
     }
 
-    public void ClearPlan() { _litresPerMetreFull = 0f; LitresPerLapFull = 0f; }
+    public void ClearPlan() { _litresPerMetreFull = 0f; LitresPerLapFull = 0f; _greenLitres = _greenMetres = 0f; }
 
     // A race is on (green or caution, a real race session with a lap count): plan the tank at the first step of it,
     // then burn for the distance actually driven. Measured off the transform so it counts the same whether the car
@@ -127,8 +127,22 @@ public class FuelTank : MonoBehaviour
         float throttle = _pvc != null && _pvc.enabled ? _pvc.ThrottleInput : kinematicThrottle;
         float before = fuelLitres;
         BurnDistance(throttle, moved);
+        if (before > 0f && !RaceStart.IsCaution && _pvc != null && _pvc.enabled)
+        {
+            _greenLitres += before - fuelLitres;
+            _greenMetres += moved;
+        }
         LogPlayerBurn(before - fuelLitres, moved);
     }
+
+    // What this car really burns per metre under green - lifts, drafting and all - since the race began: how far its tank
+    // goes, which is how long its tyres have to (TireModel, TyrePlan). Starts from a typical share of flat out and is
+    // the car's own after a few laps.
+    const float TypicalBurnShare = 0.75f, TypicalMetres = 4000f;
+    float _greenLitres, _greenMetres;
+    public float GreenLitresPerMetre => !Planned ? 0f
+        : (_greenLitres + _litresPerMetreFull * TypicalBurnShare * TrackConditions.FuelUseMultiplier * TypicalMetres)
+          / (_greenMetres + TypicalMetres);
 
     // The player's tank every 10 s of a race: what it holds and what it burnt, green or caution, model or kinematic.
     // Josh saw it hold steady under a caution (Daytona, 2026-11-21) - this says from the phone's log whether it did.

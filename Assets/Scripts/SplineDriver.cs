@@ -994,6 +994,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     public bool TrainActive { get; private set; }
     public float TrainCapMps { get; private set; } = float.MaxValue;
     public bool TrainEmergency { get; private set; }
+    // Backing out of a squeeze with a car alongside (TrainFollow.Squeezed): a smooth lift, no brake.
+    public bool TrainSqueezed { get; private set; }
     public float TrainGap { get; private set; } = float.MaxValue;
     public float TrainWantedGap { get; private set; }
     // The dab of brake (m/s², on top of a lift) the train's approach is planned on this step (TrainFollow.Command.brakeDecelMps2).
@@ -1293,6 +1295,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     {
         TrainActive = false;
         TrainEmergency = false;
+        TrainSqueezed = false;
         TrainCapMps = float.MaxValue;
         TrainGap = float.MaxValue;
         TrainBrakeDecelMps2 = 0f;
@@ -1359,7 +1362,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         if (!LaneFollowing || !trainFollowing || _onPit || !green) return;
         float v = OvalTrain.SpeedOf(this);
         float upShare = launchUpToSpeedShare;
-        if (!OvalTrain.TryFindAhead(this, out float gap, out float aheadMps, out _trainAhead))
+        if (!OvalTrain.TryFindAhead(this, out float gap, out float aheadMps, out _trainAhead, out float aheadAcross))
         {
             if (_trainLaunching && v >= upShare * DesiredMph * MphToMps) _trainLaunching = false;
             return;
@@ -1383,6 +1386,16 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         TrainGap = gap;
         TrainWantedGap = c.wantedGap;
         TrainBrakeDecelMps2 = c.brakeDecelMps2;
+        // Two or three wide and running out of room: whoever backs out was standing on the brake for a moment, as the car
+        // beside it read as one it was about to run into. It lifts instead, until it has dropped back behind.
+        if (OvalTrain.SmoothBackOut && aheadMps > OvalTrain.StoppedMps
+            && Draftmaster.Sim.TrainFollow.Squeezed(gap, aheadAcross, v - aheadMps))
+        {
+            TrainSqueezed = true;
+            TrainEmergency = false;
+            TrainBrakeDecelMps2 = 0f;
+            TrainCapMps = Mathf.Max(TrainCapMps, aheadMps - Draftmaster.Sim.TrainFollow.SqueezeEase);
+        }
     }
 
     [Tooltip("Under green, a car in an oval lane train may move to the other lane to pass the car it is following, when it has a run on it and the other lane has room (OvalPass, Draftmaster.Sim.LaneChange; Docs/Oval-Lanes.md stage 3). The move is a smooth blend between the two lane lines at a capped sideways speed and acceleration; it turns back if the room closes while the car is still mostly in its own lane. Off = it stays in its lane.")]

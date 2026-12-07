@@ -431,7 +431,7 @@ public class CautionOrderTests
         o.Observe(3, false, Racing, 1200);
         o.Observe(4, false, Racing, 1100);
         o.PitRoadClosed = true;
-        o.Observe(2, true, 20f, 1310, pastPitSpeedLine: true);
+        o.Observe(2, true, 20f, 1310, crossedPitEntryLine: true);
         Assert.AreEqual(TailReason.PitRoadClosed, o.TailReasonOf(2));
         o.PitRoadClosed = false;
         // Out again ahead of 3 and 4 on the road - but it restarts from the tail all the same.
@@ -441,16 +441,28 @@ public class CautionOrderTests
     }
 
     [Test]
-    public void OverTheApronWithoutPassingThePitSpeedLine_IsNotPitting()
+    public void OnPitRoadWithoutCrossingThePitEntryLine_IsNotPitting()
     {
         var o = new CautionOrder();
         o.Freeze(new[] { 1, 2 });
         o.Observe(1, false, Racing, 1400);
         o.Observe(2, false, Racing, 1300);
         o.PitRoadClosed = true;
-        o.Observe(2, true, Racing, 1310, pastPitSpeedLine: false);
+        o.Observe(2, true, Racing, 1310, crossedPitEntryLine: false);
         o.Observe(2, false, Racing, 1320);
         Assert.AreEqual(TailReason.None, o.TailReasonOf(2));
+    }
+
+    // Only over the entry line: a car that gets onto pit road past it - off the track onto the exit lane - never crossed it.
+    [Test]
+    public void OnlyDrivingOverThePitEntryLineIsComingIn()
+    {
+        const float line = 141f;
+        Assert.IsTrue(PitEntryLine.Crossed(140.5f, 141.2f, line), "over the line");
+        Assert.IsFalse(PitEntryLine.Crossed(139f, 140f, line), "short of it");
+        Assert.IsFalse(PitEntryLine.Crossed(700f, 701f, line), "on the exit lane");
+        Assert.IsFalse(PitEntryLine.Crossed(141.5f, 140.5f, line), "backwards over it");
+        Assert.IsFalse(PitEntryLine.Crossed(0f, 400f, line), "towed to its box");
     }
 
     [Test]
@@ -459,7 +471,7 @@ public class CautionOrderTests
         var o = new CautionOrder();
         o.Freeze(new[] { 1, 2 });
         o.Observe(2, false, Racing, 1300);
-        o.Observe(2, true, 20f, 1310, pastPitSpeedLine: true);
+        o.Observe(2, true, 20f, 1310, crossedPitEntryLine: true);
         Assert.AreEqual(TailReason.None, o.TailReasonOf(2));
     }
 
@@ -469,7 +481,7 @@ public class CautionOrderTests
         var o = new CautionOrder();
         o.Freeze(new[] { 1, 2 });
         o.PitRoadClosed = true;
-        o.Observe(2, true, 20f, 1310, pastPitSpeedLine: true);
+        o.Observe(2, true, 20f, 1310, crossedPitEntryLine: true);
         Assert.AreEqual(TailReason.None, o.TailReasonOf(2));
     }
 

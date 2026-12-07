@@ -10,6 +10,7 @@ using Draftmaster.Sim;
 // emitted manually like TyreSmoke so every velocity stays in the top-down plane. The particle system is only
 // built the first time a car is dented enough to drag, so the field of clean cars never pays for one. A
 // repair (pit stop, the crew between runs) straightens the panels, DentAmount drops and the sparks stop.
+// A blown tyre throws the same sparks, steadily, off its wheel rim until the car gets new tyres.
 [RequireComponent(typeof(PlayerVehicleController))]
 public class DamageDragSparks : MonoBehaviour
 {
@@ -50,6 +51,7 @@ public class DamageDragSparks : MonoBehaviour
 
     PlayerVehicleController _car;
     VehicleDamage _bodywork;
+    TireModel _tyres;   // a blown tyre (TireModel.BlownTyre) grinds the rim along the road
     ParticleSystem _ps;
     Vector2 _lastPos;
     bool _havePos;
@@ -71,10 +73,12 @@ public class DamageDragSparks : MonoBehaviour
         _lastPos = pos;
         _havePos = true;
 
-        if (_car == null || _bodywork == null) { _spawnAccum = 0f; return; }
+        if (_tyres == null) _tyres = GetComponent<TireModel>();   // added by PlayerVehicleController's Start
+        int blown = _tyres != null ? _tyres.BlownTyre : -1;
+        if (_car == null || (_bodywork == null && blown < 0)) { _spawnAccum = 0f; return; }
         if (onlyOnTrack && _car.OnLooseSurface) { _spawnAccum = 0f; return; }
 
-        float intensity = DamageDrag.Intensity(_bodywork.DentAmount, startDent, fullDent);
+        float intensity = blown >= 0 ? 1f : DamageDrag.Intensity(_bodywork.DentAmount, startDent, fullDent);
         float speed = _car.SpeedMps;
         float rate = DamageDrag.Rate(intensity, speed, minSpeed, fullSpeed, maxRate);
         if (rate <= 0f) { _spawnAccum = 0f; return; }
@@ -82,7 +86,7 @@ public class DamageDragSparks : MonoBehaviour
         // The panel bounces on the asphalt: noise in ~0..1, and at full bounce the low part of its swing
         // lifts the metal clear and the stream stops for a moment.
         float n = Mathf.PerlinNoise(_noiseSeed, Time.time * bounceFrequency);
-        rate *= Mathf.Clamp01(1f + bounce * (2f * n - 1f) * 2f);
+        if (blown < 0) rate *= Mathf.Clamp01(1f + bounce * (2f * n - 1f) * 2f);
         if (rate <= 0f) return;
 
         _spawnAccum += rate * dt;
@@ -95,7 +99,14 @@ public class DamageDragSparks : MonoBehaviour
         float hr = _car.HeadingDeg * Mathf.Deg2Rad;
         Vector2 travel = vel.sqrMagnitude > 1f ? vel.normalized : new Vector2(Mathf.Cos(hr), Mathf.Sin(hr));
         float backAngle = Mathf.Atan2(-travel.y, -travel.x);
-        Vector2 point = _bodywork.DragPointWorld;
+        // The rim of the front wheel that has gone (WheelHubs), or the lowest-hanging metal.
+        Vector2 point;
+        if (blown >= 0)
+        {
+            Vector2 fwd = new Vector2(Mathf.Cos(hr), Mathf.Sin(hr));
+            point = pos + fwd * 1.65f + new Vector2(-fwd.y, fwd.x) * (blown == TireModel.FL ? 1f : -1f);
+        }
+        else point = _bodywork.DragPointWorld;
         float z = transform.position.z;
 
         var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };

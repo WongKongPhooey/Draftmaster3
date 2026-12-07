@@ -3,7 +3,7 @@ using Draftmaster.Sim;
 
 // Four-tyre wear + temperature model. Each tyre (FL, FR, RL, RR) tracks accumulated wear (0..1) and a working
 // temperature. Grip = wear-grip × temp-grip:
-//   • wear drops grip linearly toward the vehicle's tireMinGrip as the tyre shreds,
+//   • wear drops grip linearly, to the vehicle's tireMinGrip by the end of a stint and on past it (TyrePlan.GripLoss),
 //   • temperature has a window — cold tyres are greasy, an optimal band is full grip, overheated tyres go off.
 // Cornering load transfers to the OUTSIDE tyres, so they heat and wear faster (visible in the UI as one side
 // going red/worn first). Fed each physics step by PlayerVehicleController; read by it for per-axle grip and by
@@ -136,7 +136,34 @@ public class TireModel : MonoBehaviour
         StepTyre(FR, wFR, scrubF * 2f * rightFrac, dt, speedMps, metres, avgF);
         StepTyre(RL, wRL, scrubR * 2f * leftFrac, dt, speedMps, metres, avgR);
         StepTyre(RR, wRR, scrubR * 2f * rightFrac, dt, speedMps, metres, avgR);
+        StepBlowout(frontWork, speedMps, metres, steerDeg);
     }
+
+    // ---- Blowouts (TyrePlan) ----
+    // The tyre that has let go (FL or FR), or -1. New tyres (PitReset) put it right. The car has next to no front grip
+    // left (AxleGripFront) and grinds along on the rim (DamageDragSparks).
+    public int BlownTyre { get; private set; } = -1;
+    float _wornMetres;
+    bool _blowoutDue;
+    float _blownAt;
+
+    void StepBlowout(float frontWork, float speedMps, float metres, float steerDeg)
+    {
+        if (BlownTyre >= 0 || !Planned || RaceStart.IsCaution) return;
+        // Once round every lap the gauge has read 0/10, a chance of it; due, it goes in the next turn, at speed.
+        if (TyrePlan.WornLapDone(ref _wornMetres, Mathf.Max(FrontWear, RearWear), metres, _planLapM)
+            && Random.value < TyrePlan.BlowoutChancePerLap) _blowoutDue = true;
+        if (!_blowoutDue || speedMps < 20f || frontWork <= Mathf.Max(0.02f, s_fieldFront.Average)) return;
+        _blowoutDue = false;
+        BlownTyre = steerDeg >= 0f ? FR : FL;   // the outside front: steering left loads the right
+        _blownAt = Time.time;
+        Debug.Log($"[Tyre] {name} blew its {(BlownTyre == FR ? "right" : "left")} front at {speedMps * 2.237f:0} mph " +
+                  $"(wear front {FrontWear:0.00}, rear {RearWear:0.00})");
+    }
+
+    // Long enough after the blowout for the driver to know about it, and drive to it (OverallGrip). Until then an AI car
+    // carries the speed it always did into the turn, and goes straight on.
+    bool BlowoutNoticed => BlownTyre >= 0 && Time.time - _blownAt > 2.5f;
 
     void StepTyre(int i, float work, float scrubWork, float dt, float speedMps, float metres, float fieldAverageWork)
     {
@@ -150,6 +177,7 @@ public class TireModel : MonoBehaviour
 
         // Wear: scales with work and accelerates when the tyre runs hot.
         float overheat = 1f + Mathf.Max(0f, tempC[i] - overheatWearStartC) * overheatWearPerDeg;
+        if (_wearPerMetre > 0f) overheat = Mathf.Min(overheat, TyrePlan.MaxOverheatWear);
         float driver = driverWearScale * CompoundWear * overheat;
         if (_wearPerMetre > 0f)
         {
@@ -158,12 +186,13 @@ public class TireModel : MonoBehaviour
             wear[i] = Mathf.Clamp01(wear[i] + TyrePlan.StepWear(_wearPerMetre, metres, work, fieldAverageWork) * driver * slider);
             return;
         }
-        wear[i] = Mathf.Clamp01(wear[i] + _wearRate * driver * TrackConditions.TireWearMultiplier * TrackConditions.TyreWearScale * work * dt * 60f);
+        // x StintWear: the grip loss comes sooner on the gauge now (TyrePlan.GripLoss), so the pace falls away as it did.
+        wear[i] = Mathf.Clamp01(wear[i] + _wearRate * driver * TrackConditions.TireWearMultiplier * TrackConditions.TyreWearScale * work * dt * 60f * TyrePlan.StintWear);
     }
 
     // ---- Race tyres (Draftmaster.Sim.TyrePlan) ----
-    // Planned at the first step of a race, as the fuel is (FuelTank): wear per metre so an average car's tyres lose
-    // TyrePlan.StintWear over one fuel stint. Practice and qualifying keep the work-rate model above.
+    // Planned from the first step of a race, as the fuel is (FuelTank): wear per metre so an average car's tyres lose
+    // TyrePlan.StintWear over the distance its tank really lasts. Practice and qualifying keep the work-rate model above.
     float _wearPerMetre;
     float _planLapM;
     TyrePlan.FieldWork _lapFront, _lapRear;   // this car's running total for the lap it is on
@@ -182,7 +211,7 @@ public class TireModel : MonoBehaviour
         bool race = rd != null && rd.isActiveAndEnabled && rd.raceLaps > 0 && !RaceWeekend.IsPracticeLike && RaceStart.IsRunning;
         if (!race) { _wearPerMetre = 0f; _plannedFor = 0; return false; }
         int id = rd.GetInstanceID();
-        if (_plannedFor == id && _wearPerMetre > 0f) return true;
+        if (_plannedFor == id && _wearPerMetre > 0f) { PlanOnFuel(); return true; }
 
         if (_spline == null) _spline = GetComponent<SplineDriver>();
         if (_pvc == null) _pvc = GetComponent<PlayerVehicleController>();
@@ -195,8 +224,19 @@ public class TireModel : MonoBehaviour
         _lapFront = default; _lapRear = default;
         _plannedFor = id;
         if (s_fieldFor != id) { s_fieldFront = default; s_fieldRear = default; s_fieldFor = id; }
+        PlanOnFuel();
         return _wearPerMetre > 0f;
     }
+
+    // The distance this car's tank is really lasting (FuelTank.GreenLitresPerMetre), once it has a fuel plan.
+    void PlanOnFuel()
+    {
+        if (_fuel == null) _fuel = GetComponent<FuelTank>();
+        if (_fuel == null) return;
+        float onFuel = TyrePlan.WearPerMetreOnFuel(_fuel.GreenLitresPerMetre, _fuel.capacityLitres);
+        if (onFuel > 0f) _wearPerMetre = onFuel;
+    }
+    FuelTank _fuel;
 
     // Compound multipliers. Soft is the reference (1.0) so the tuned defaults keep their meaning.
     public float CompoundGrip => compound == Compound.Hard ? hardGripScale : 1f;
@@ -213,7 +253,7 @@ public class TireModel : MonoBehaviour
 
     public float TyreGrip(int i)
     {
-        float wg = Mathf.Lerp(1f, minWearGrip, Mathf.Clamp01(wear[i]) * TrackConditions.TyreGripLossScale);
+        float wg = Mathf.LerpUnclamped(1f, minWearGrip, TyrePlan.GripLoss(wear[i]) * TrackConditions.TyreGripLossScale);
         return wg * TempGrip(tempC[i]) * CompoundGrip;
     }
 
@@ -224,14 +264,19 @@ public class TireModel : MonoBehaviour
         return Mathf.Lerp(1f, hotGrip, Mathf.Clamp01(Mathf.InverseLerp(optimalC, overheatC, t)));
     }
 
-    public float AxleGripFront => 0.5f * (TyreGrip(FL) + TyreGrip(FR));
+    public float AxleGripFront => 0.5f * (TyreGrip(FL) + TyreGrip(FR)) * (BlownTyre >= 0 ? TyrePlan.BlownFrontGrip : 1f);
     public float AxleGripRear => 0.5f * (TyreGrip(RL) + TyreGrip(RR));
-    public float OverallGrip => 0.25f * (TyreGrip(FL) + TyreGrip(FR) + TyreGrip(RL) + TyreGrip(RR));
+    // What the AI drives to. With a tyre gone (and the driver onto it) the front is the limit.
+    public float OverallGrip => 0.25f * (TyreGrip(FL) + TyreGrip(FR) + TyreGrip(RL) + TyreGrip(RR))
+                                * (BlowoutNoticed ? TyrePlan.BlownFrontGrip : 1f);
     public float FrontWear => 0.5f * (wear[FL] + wear[FR]);
     public float RearWear => 0.5f * (wear[RL] + wear[RR]);
 
     public void PitReset()
     {
         for (int i = 0; i < 4; i++) { wear[i] = 0f; tempC[i] = ambientC; }
+        BlownTyre = -1;
+        _blowoutDue = false;
+        _wornMetres = 0f;
     }
 }

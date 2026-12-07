@@ -68,6 +68,18 @@ public class CautionRulesTests
         Assert.IsFalse(CautionRules.Declare(true, true, false, 60f, 5f, -1f, 2f));
     }
 
+    // The two-wide line-up: how far a car is short of its place behind the safety car.
+    [Test]
+    public void ACarFarBehindItsRestartSlotIsStrungOut()
+    {
+        const float Lap = 2367f;
+        Assert.AreEqual(0f, CautionRules.MetresShortOfSlot(26f, Lap, 0, 26f, 9f), 1e-3f, "the leader, in its place");
+        Assert.AreEqual(0f, CautionRules.MetresShortOfSlot(26f + 9f * 10, Lap, 21, 26f, 9f), 1e-3f, "row 11, in its place");
+        Assert.AreEqual(843f, CautionRules.MetresShortOfSlot(1058f, Lap, 43, 26f, 9f), 1e-3f, "last off pit road (Texas, 2026-12-06)");
+        Assert.AreEqual(0f, CautionRules.MetresShortOfSlot(Lap - 5f, Lap, 0, 26f, 9f), 1e-3f, "just in front of the safety car, not a lap behind it");
+        Assert.AreEqual(0f, CautionRules.MetresShortOfSlot(900f, Lap, -1, 26f, 9f), 1e-3f, "no slot");
+    }
+
     // The plan from the pickup: round to pit road once with pit road open, then in the next time by.
     [Test]
     public void ThePitsOpenPassIsTheNextPitEntryAtLeastHalfALapOn()

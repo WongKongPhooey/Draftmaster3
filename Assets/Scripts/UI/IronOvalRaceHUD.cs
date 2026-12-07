@@ -740,7 +740,7 @@ public class IronOvalRaceHUD : MonoBehaviour
     void DrawCautionFlag()
     {
         var watch = CautionWatch.Instance;
-        // Up for a stopped car ahead, and for the whole of a full-course caution (FullCourseCaution).
+        // Up for a stopped car ahead (road courses only: CautionWatch), and for the whole of a full-course caution (FullCourseCaution).
         if (!RaceStart.IsCaution && (watch == null || !watch.CautionAhead)) return;
 
         float size = PixelGUI.Px(cautionFlagSize);

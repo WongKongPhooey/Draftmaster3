@@ -323,10 +323,10 @@ public class FullCourseCaution : MonoBehaviour
         bool Blocks(float gap) => gap > -clearRoadBehindM && gap < clearRoadAheadM;
     }
 
-    public const string PitRoadOpenText = "Pit road open", PitRoadClosedText = "Pit road closed";
+    public const string PitRoadOpenText = "Pit Road Open", PitRoadClosedText = "Pit Road Closed";
 
-    // Where the caution stands, as one line for the caution prompt box (PaceLapAssist → RacePromptBox) to carry
-    // under its instruction; null under green. This used to be a full-width banner of its own (a flash as the
+    // Where the caution stands, for the caution prompt box (PaceLapAssist → RacePromptBox) to carry on its
+    // heading line ("Caution - Pit Road Closed"); null under green. This used to be a full-width banner of its own (a flash as the
     // flag came out, then a slim plate, "Overtime · …" in an overtime caution) — dropped 2026-11-17 for the
     // single boxed prompt at the top of the screen.
     public static string StatusLine
@@ -336,15 +336,15 @@ public class FullCourseCaution : MonoBehaviour
             if (!RaceStart.IsCaution) return null;
             var director = FormationDirector.Instance;
             var sc = director != null ? director.SafetyCarInstance : null;
-            return sc != null && (sc.ClosingUp || sc.Pitted) ? "Green at the line"
+            return sc != null && (sc.ClosingUp || sc.Pitted) ? "Green at the Line"
                  : sc == null || sc.PitRoadOpen ? PitRoadOpenText
                  : sc.PickingUp ? PitRoadClosedText
-                 : "Green next time by";
+                 : "Green Next Time By";
         }
     }
 
-    // The colour StatusLine is drawn in: red for "Pit road closed", green for "Pit road open", null (the box's
-    // own footer colour) for everything else. Same red and green as PaceLapAssist's prompt headings.
+    // The colour StatusLine is drawn in: red for "Pit Road Closed", green for "Pit Road Open", null (the
+    // heading's own colour) for everything else. Same red and green as PaceLapAssist's prompt headings.
     public static Color? StatusLineColour(string statusLine) =>
         statusLine == PitRoadClosedText ? new Color(1f, 0.3f, 0.2f)
       : statusLine == PitRoadOpenText ? new Color(0.55f, 1f, 0.55f)

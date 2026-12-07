@@ -71,7 +71,8 @@ public class CautionWatch : MonoBehaviour
     public float SecondsSinceWreck(Transform car) =>
         car != null && _lastWreckAt.TryGetValue(car, out float at) ? _now - at : float.PositiveInfinity;
 
-    // True while there is a stopped car within lookAheadMetres up the road from the player.
+    // The player's local yellow: a stopped car (or one just into the wall) within lookAheadMetres up the road. Road
+    // courses only - never on an oval.
     public bool CautionAhead { get; private set; }
     // Distance (m) along the track to the nearest stopped car ahead; 0 when nothing is flagged.
     public float DistanceToIncident { get; private set; }
@@ -302,6 +303,9 @@ public class CautionWatch : MonoBehaviour
             }
         }
 
+        // An oval has no local yellows: it stays green, or the full-course caution comes out (FullCourseCaution).
+        if (OvalTrack(tracker)) { nearest = float.MaxValue; _holdUntil = 0f; }
+
         if (nearest < float.MaxValue)
         {
             CautionAhead = true;
@@ -313,6 +317,14 @@ public class CautionWatch : MonoBehaviour
             CautionAhead = false;
             DistanceToIncident = 0f;
         }
+    }
+
+    static bool OvalTrack(RacePositionTracker tracker)
+    {
+        var info = tracker != null && tracker.track != null ? tracker.track.track : null;
+        return info != null && Draftmaster.Tracks.TrackDimensions.TryGet(info.name.Replace("(Clone)", "").Trim(), out var row)
+               && (row.kind == Draftmaster.Tracks.TrackKind.ShortTrack || row.kind == Draftmaster.Tracks.TrackKind.Speedway
+                   || row.kind == Draftmaster.Tracks.TrackKind.Superspeedway);
     }
 
     // No brain (SplineDriver) and no dynamic model (PlayerVehicleController) moving it, and not on the road or the

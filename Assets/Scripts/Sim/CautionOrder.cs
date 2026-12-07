@@ -26,7 +26,7 @@ namespace Draftmaster.Sim
     //     race distance (laps and all), behind every car it is not. A stop on pit road is a pit stop, not a stop;
     //   * a car sent to the tail (SendToTail) restarts behind every car that was not: the free pass and wave-arounds
     //     first, then the penalised, each group in the order it was sent there. A tail car that pits, stops or rejoins
-    //     stays in the tail. Pit road entered while it is closed (PitRoadClosed, past the pit speed line) sends a car
+    //     stays in the tail. Pit road entered while it is closed (PitRoadClosed, over the pit entry line) sends a car
     //     there, as does speeding on pit road (the caller's call);
     //   * as the restart order is settled for the green (SettleRestart): the free pass - the first car a lap or more
     //     down when the flag flew (PickFreePass), unless it is what brought the caution out - and every lapped car
@@ -63,7 +63,7 @@ namespace Draftmaster.Sim
         readonly HashSet<int> _pitted = new();              // has been on pit road under this caution
         readonly HashSet<int> _caught = new();              // stopped and not since placed by a pit exit
         readonly HashSet<int> _offPitSeen = new();          // seen off pit road under this caution
-        readonly HashSet<int> _pastPitLine = new();         // on pit road past the speed line, this visit
+        readonly HashSet<int> _pastPitLine = new();         // drove in over the pit entry line, this visit
         readonly HashSet<int> _lapped = new();              // a lap or more down when the restart order was settled
         readonly HashSet<int> _awarded = new();             // given a lap back under this caution
 
@@ -202,9 +202,9 @@ namespace Draftmaster.Sim
         static int Group(TailReason r) => r == TailReason.FreePass || r == TailReason.WaveAround ? 0 : 1;
 
         // Where a car is right now: on pit road or not, how fast, and how far into the race (laps x lap length + distance
-        // into the lap - any measure that grows with the race, the same for every car). `pastPitSpeedLine`: on pit road
-        // past the pit speed line - really in the pits, not just over the apron by the entry. Once per car per step.
-        public void Observe(int id, bool onPitRoad, float speedMps, double raceDistance, bool pastPitSpeedLine = false)
+        // into the lap - any measure that grows with the race, the same for every car). `crossedPitEntryLine`: it drove in
+        // over the pit entry line this step (PitEntryLine.Crossed). Once per car per step.
+        public void Observe(int id, bool onPitRoad, float speedMps, double raceDistance, bool crossedPitEntryLine = false)
         {
             _distance[id] = raceDistance;
             _dirty = true;
@@ -213,7 +213,7 @@ namespace Draftmaster.Sim
             {
                 // Into the pits with pit road closed: to the tail. Not a car that was already on pit road when the flag
                 // flew (never seen off it since).
-                if (pastPitSpeedLine && _pastPitLine.Add(id) && PitRoadClosed && _offPitSeen.Contains(id))
+                if (crossedPitEntryLine && _pastPitLine.Add(id) && PitRoadClosed && _offPitSeen.Contains(id))
                     SendToTail(id, TailReason.PitRoadClosed);
                 // Pitting: out of the queue. A stop in the pit box is a pit stop, not a stop.
                 _queue.Remove(id);

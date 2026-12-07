@@ -48,8 +48,47 @@ public class TyrePlanTests
         float stint = FuelPlan.StintLaps(13, 0, 2f);
         float hard = WearOverStint(stint, 2367f, 0.5f, 0.6f, 1.25f);
         float easy = WearOverStint(stint, 2367f, 0.5f, 0.6f, 0.8f);
-        Assert.AreEqual(TyrePlan.StintWear * 1.25f, hard, 0.03f);
-        Assert.AreEqual(TyrePlan.StintWear * 0.8f, easy, 0.03f);
+        Assert.AreEqual(TyrePlan.StintWear * (1f + 0.25f * TyrePlan.WorkInfluence), hard, 0.03f);
+        Assert.AreEqual(TyrePlan.StintWear * (1f - 0.2f * TyrePlan.WorkInfluence), easy, 0.03f);
+    }
+
+    // Josh's Texas race, 2026-12-06: planned for 14.5 flat-out laps a tank, really ~3.2 L a lap - ~24 laps - and the tyres
+    // were at 0/10 two thirds of the way. A full tank now ends at 3/10 however far it goes.
+    [Test]
+    public void AFullTankEndsAtThreeTenthsHoweverFarItGoes()
+    {
+        const float tank = 76f, lap = 2367f;
+        foreach (float litresPerLap in new[] { 5.2f, 4.5f, 3.2f })
+        {
+            float perMetre = TyrePlan.WearPerMetreOnFuel(litresPerLap / lap, tank);
+            float metres = tank / litresPerLap * lap;
+            Assert.AreEqual(0.3f, 1f - TyrePlan.StepWear(perMetre, metres, 0.5f, 0.5f), 0.01f, $"{litresPerLap} L a lap");
+        }
+        // A hard driver on hot tyres with the worst tyre management still gets there above the blowout line.
+        float hard = TyrePlan.StintWear * (1f + 0.25f * TyrePlan.WorkInfluence) * TyrePlan.MaxOverheatWear;
+        Assert.Less(hard, TyrePlan.BlowoutWear);
+    }
+
+    [Test]
+    public void ThreeTenthsIsAsSlowAsEmptyUsedToBe()
+    {
+        Assert.AreEqual(0f, TyrePlan.GripLoss(0f));
+        Assert.AreEqual(1f, TyrePlan.GripLoss(0.7f), 1e-4f);
+        Assert.Greater(TyrePlan.GripLoss(1f), 1.4f);
+    }
+
+    [Test]
+    public void ABlowoutIsRolledForOnceALapAndOnlyOnDeadTyres()
+    {
+        float worn = 0f;
+        int rolls = 0;
+        for (int i = 0; i < 60; i++) if (TyrePlan.WornLapDone(ref worn, 0.7f, 100f, 2000f)) rolls++;
+        Assert.AreEqual(0, rolls, "3/10 is safe");
+        for (int i = 0; i < 60; i++) if (TyrePlan.WornLapDone(ref worn, 0.97f, 100f, 2000f)) rolls++;
+        Assert.AreEqual(3, rolls, "three laps at 0/10");
+        TyrePlan.WornLapDone(ref worn, 0.97f, 1500f, 2000f);
+        TyrePlan.WornLapDone(ref worn, 0f, 100f, 2000f);   // new tyres
+        Assert.AreEqual(0f, worn);
     }
 
     [Test]

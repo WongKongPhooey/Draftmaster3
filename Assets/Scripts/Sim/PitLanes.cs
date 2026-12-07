@@ -121,11 +121,11 @@ namespace Draftmaster.Sim
         // the box-side lane, so that has to be clear too: a car in the box-side lane always means wait.
         // One lane (too narrow, or no box strip): the middle - the caller keeps its own gate there.
         public static int ExitLane(float myDistance, IReadOnlyList<Car> cars, float pitWidth, float parkLateral,
-                                   float behindSeconds, float behindMinM, float aheadM)
+                                   float behindSeconds, float behindMinM, float aheadM, bool standoff = false)
         {
             if (!TwoLanes(pitWidth, parkLateral)) return BoxSide;
-            if (ExitBlocked(BoxSide, myDistance, cars, pitWidth, parkLateral, behindSeconds, behindMinM, aheadM)) return -1;
-            return ExitBlocked(FarSide, myDistance, cars, pitWidth, parkLateral, behindSeconds, behindMinM, aheadM)
+            if (ExitBlocked(BoxSide, myDistance, cars, pitWidth, parkLateral, behindSeconds, behindMinM, aheadM, standoff)) return -1;
+            return ExitBlocked(FarSide, myDistance, cars, pitWidth, parkLateral, behindSeconds, behindMinM, aheadM, standoff)
                 ? BoxSide : FarSide;
         }
 
@@ -135,8 +135,12 @@ namespace Draftmaster.Sim
         // (never less than `behindMinM`): pit-road speed covers a short fixed gap in well under the time a car takes
         // to get rolling out of its box. Not a car behind that is braking to stop in a box short of mine - it never
         // gets here - nor one stopped or queuing behind, which waits for me.
+        // `standoff`: I have been waiting a while. A car standing alongside, its centre behind mine, is then no longer in
+        // the way: I pull out ahead of it. It may well be waiting for me - one nosed in towards the next box down stops
+        // beside me, as I am in its way, and with each waiting for the other the whole field stood behind the two of
+        // them for the rest of the race (Texas, 2026-12-06: box 39 and the car for box 38).
         public static bool ExitBlocked(int lane, float myDistance, IReadOnlyList<Car> cars, float pitWidth, float parkLateral,
-                                       float behindSeconds, float behindMinM, float aheadM)
+                                       float behindSeconds, float behindMinM, float aheadM, bool standoff = false)
         {
             if (cars == null) return false;
             for (int i = 0; i < cars.Count; i++)
@@ -145,6 +149,7 @@ namespace Draftmaster.Sim
                 if (LaneOf(c, pitWidth, parkLateral) != lane) continue;
                 float g = c.distance - myDistance;
                 if (g > aheadM) continue;
+                if (standoff && g < -0.5f && c.mph < MovingMph) continue;
                 if (g >= -AlongsideM) return true;
                 if (c.mph < MovingMph) continue;
                 if (c.stopLine > 0f && c.stopLine < myDistance - AlongsideM) continue;

@@ -170,6 +170,10 @@ public class FormationController : MonoBehaviour
     [Tooltip("Metres beyond the station gap (targetGap off a car, paceCarGap off the safety car) by which a car closing up under a caution is down to the speed of the one ahead.")]
     public float cautionArriveMarginM = 16f;
 
+    [Tooltip("Lining up two-wide for the restart, a car further than this (m) behind its place in the line-up drives on round as it does before the field doubles up (at cautionApproachPace, off the car ahead's own speed) until it is back within half of it. Held to the line-up's own catch-up (15-30 mph over the safety car) a car that came off pit road late never got to the train: Texas went green with its last cars a kilometre back (2026-12-06).")]
+    public float cautionStrungOutM = 80f;
+    bool _strungOut;   // well short of its restart slot (cautionStrungOutM)
+
     // Caution approach state: the racing pace the car had when the flag came out (-1 = not under a caution), the pace
     // its speed plan runs at now (eased down from that), and the caution's own speed cap (mph, eased).
     float _racePace = -1f, _cautionPaceNow = 1f, _cautionCapMph = float.PositiveInfinity;
@@ -513,6 +517,12 @@ public class FormationController : MonoBehaviour
         // hardFollowGap, which caps a car to 60% of the speed of the one in front - a car slowing hard on the green and
         // the car behind into it.
         bool doubled = caution && MySlot() >= 0;
+        // ...unless it is still a long way back from its slot: then it carries on closing up on the train first.
+        _strungOut = doubled && !_spline.IsOnPit
+                     && !(FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp)
+                     && CautionLineup.MetresShortOfSlot(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength, paceCarGap, targetGap)
+                        > (_strungOut ? cautionStrungOutM * 0.5f : cautionStrungOutM);
+        if (_strungOut) doubled = false;
         // Under a caution the safety car comes out of the pits and crawls round on the inside until the restart leader is
         // up behind it (SafetyCar.PickingUp). Till then it is not the car to keep station off: every car but the leader
         // drives past it on the outside.

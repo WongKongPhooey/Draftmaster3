@@ -457,7 +457,7 @@ public class PaceLapAssist : MonoBehaviour
         if (!_showPrompt) return;
         // Out of position is the design's boxed, flashing red warning; the other formation and caution prompts go
         // in the quest-box-style panel, the heading in the prompt's colour, with where the caution stands (pit
-        // road open/closed, green next time by) under the instruction.
+        // road open/closed, green next time by) on the same line: "Caution - Pit Road Closed".
         if (_outOfPosition) { OutOfPositionBox.Draw($"Drop in behind {_outOfPositionWho}"); return; }
         string status = FullCourseCaution.StatusLine;
         RacePromptBox.Draw(_promptTitle, _promptColor, _promptText, status, FullCourseCaution.StatusLineColour(status));

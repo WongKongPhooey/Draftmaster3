@@ -97,6 +97,15 @@ namespace Draftmaster.Sim
             return pass < 0f ? -1f : pass + lap * 0.5f;
         }
 
+        // How far (m) a car `behind` the safety car (along the road, 0..lap) is short of its place in the two-wide line-up:
+        // `paceCarGap` back to the front row and `rowGap` a row. 0 for a car in its place or ahead of it - including one
+        // just in front of the safety car, which measures nearly a whole lap behind it.
+        public static float MetresShortOfSlot(float behind, float lap, int slot, float paceCarGap, float rowGap)
+        {
+            if (slot < 0 || lap <= 0f || behind > lap - paceCarGap) return 0f;
+            return UnityEngine.Mathf.Max(0f, behind - (paceCarGap + (slot / 2) * rowGap));
+        }
+
         static float Repeat(float t, float length)
         {
             float r = t - (float)System.Math.Floor(t / length) * length;
@@ -107,6 +116,17 @@ namespace Draftmaster.Sim
     // Overtime (RaceDirector): a caution that is out with fewer than two laps left would see the race finish behind
     // the safety car, so the distance is extended — once the field goes green again it gets two laps of racing to
     // the chequer. It happens once a race: a caution after the overtime green finishes the race under caution.
+    // Driving into the pits: over the pit entry line, down pit road. Anywhere else a car gets onto pit road - off the track
+    // onto the exit lane, across the grass - is not coming in.
+    public static class PitEntryLine
+    {
+        // The furthest (m) a car moves down pit road in a step: further, and it was put there (a tow).
+        public const float MaxStep = 20f;
+
+        // `from`, `to`: how far down the pit lane the car was last step and is now. `line`: where the entry line is.
+        public static bool Crossed(float from, float to, float line) => from < line && to >= line && to - from <= MaxStep;
+    }
+
     public static class OvertimeRules
     {
         // Laps of green racing the overtime restart is given.

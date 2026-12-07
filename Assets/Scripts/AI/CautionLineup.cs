@@ -34,6 +34,7 @@ public static class CautionLineup
     static readonly Dictionary<int, Transform> _tfOf = new();
     static readonly Dictionary<Transform, PitLimiter> _limiterOf = new();
     static readonly Dictionary<Transform, int> _violations = new();
+    static readonly Dictionary<int, Vector3> _lastPos = new();   // where each car was last step
     static readonly Dictionary<int, float> _behindPaceCar = new();
     static readonly List<int> _awards = new();
 
@@ -87,6 +88,7 @@ public static class CautionLineup
         _order.Freeze(_scratch, dist, lapLength);
         _slots.Clear();
         _violations.Clear();
+        _lastPos.Clear();
         _order.StopMps = Mathf.Max(0f, stoppedMph) * CautionOrder.MphToMps;
         _order.RejoinMps = Mathf.Max(_order.StopMps, rejoinMph * CautionOrder.MphToMps);
         _yielding.Clear();
@@ -106,6 +108,7 @@ public static class CautionLineup
         _slots.Clear();
         _tfOf.Clear();
         _violations.Clear();
+        _lastPos.Clear();
     }
 
     // The field has its two-wide restart line-up (RestartSlots) and is lining up two-wide for the green.
@@ -114,6 +117,60 @@ public static class CautionLineup
     // This car's slot in the two-wide restart line-up (0 the leader; 2k and 2k+1 a row, even and odd the two columns, as
     // grid slots on the formation lap); -1 before the field doubles up, or for a car that has no place in it.
     public static int Slot(Transform t) => Active && t != null ? _slots.SlotOf(t.GetInstanceID()) : -1;
+
+    // How far (m) a car at `distance` round the lap is behind its place in the two-wide line-up behind the safety car:
+    // `paceCarGap` back to the front row, `rowGap` a row. 0 with no slot, or no safety car on the track to measure from.
+    public static float MetresShortOfSlot(Transform car, float distance, float lap, float paceCarGap, float rowGap)
+    {
+        int slot = Slot(car);
+        var sc = FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
+        var scDriver = sc != null ? sc.Driver : null;
+        if (slot < 0 || lap <= 0f || scDriver == null || scDriver.IsOnPit || !scDriver.isActiveAndEnabled
+            || Mathf.Abs(scDriver.TrackLength - lap) > 0.5f) return 0f;
+        return CautionRules.MetresShortOfSlot(Mathf.Repeat(scDriver.CentreDistanceOnTrack - distance, lap), lap,
+                                              slot, paceCarGap, rowGap);
+    }
+
+    // The field is not together for the green: StrungOutCars or more still on pit road, or more than `strungOutM` short
+    // of their places in the line-up (SafetyCar runs another lap for them). A straggler or two is left to catch up: the
+    // whole field doesn't wait a lap for one car.
+    const int StrungOutCars = 3;
+    public static bool StrungOut(float strungOutM, float paceCarGap, float rowGap, out string why)
+    {
+        why = null;
+        if (!Active) return false;
+        if (!_slots.Latched)
+        {
+            if (_order.OnPitCount < StrungOutCars) return false;
+            why = $"{_order.OnPitCount} car(s) still on pit road";
+            return true;
+        }
+        float worst = 0f;
+        Transform who = null;
+        int strung = 0;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            float m = MetresShortOfSlot(d.transform, d.CentreDistanceOnTrack, d.TrackLength, paceCarGap, rowGap);
+            if (m > strungOutM) strung++;
+            if (m > worst) { worst = m; who = d.transform; }
+        }
+        var sc = FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
+        var humans = RaceObstacles.All;
+        for (int i = 0; sc != null && sc.Driver != null && i < humans.Count; i++)
+        {
+            var p = humans[i];
+            if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != sc.Driver.track) continue;
+            float m = MetresShortOfSlot(p.transform, p.TrackDistance, sc.Driver.TrackLength, paceCarGap, rowGap);
+            if (m > strungOutM) strung++;
+            if (m > worst) { worst = m; who = p.transform; }
+        }
+        if (strung < StrungOutCars) return false;
+        why = $"{strung} cars short of their places in the line-up, {who.name} by {worst:0} m";
+        return true;
+    }
 
     // Once a step under the caution, after Step: set the two-wide line-up once pit road has shut for good and nobody is
     // left on it, or as the field closes up for the green whatever (RestartSlots.ShouldLatch).
@@ -187,13 +244,21 @@ public static class CautionLineup
             if (e == null || e.tf == null) continue;
             int id = e.tf.GetInstanceID();
             _tfOf[id] = e.tf;
-            bool onPit = e.spline != null && e.spline.enabled ? e.spline.IsOnPit
-                       : track != null && track.IsOnPitSurface(e.tf.position);
-            // Really in the pits - past the pit speed line - not just over the apron by the pit entry.
-            bool pastLine = onPit && track != null && track.track != null && track.track.hasPitLane
-                            && track.NearestPitDistance(e.tf.position) >= track.PitSpeedLineDistance;
+            // A retired car is out of it, stopped, wherever it is parked. In its pit box (AIRetirement) it counted as on pit
+            // road for good, so pit road never emptied and the restart order was not set until the last run to the green:
+            // the free pass got its lap too late to drop to the tail, and the field doubled up late (Texas, 2026-12-06).
+            bool retired = AIRetirement.IsRetired(e.tf);
+            bool onPit = !retired && (e.spline != null && e.spline.enabled ? e.spline.IsOnPit
+                       : track != null && track.IsOnPitSurface(e.tf.position));
+            // Driving into the pits is driving over the entry line: not being on pit road past it, which a car that ran
+            // wide onto the exit lane is too (the player was penalised for that, 2026-12-06).
+            bool crossedLine = onPit && track != null && track.track != null && track.track.hasPitLane
+                               && _lastPos.TryGetValue(id, out var was)
+                               && PitEntryLine.Crossed(track.NearestPitDistance(was), track.NearestPitDistance(e.tf.position),
+                                                       track.PitEntryCrossDistance);
+            _lastPos[id] = e.tf.position;
             var before = _order.TailReasonOf(id);
-            _order.Observe(id, onPit, SpeedOf(e), e.progress, pastLine);
+            _order.Observe(id, onPit, retired ? 0f : SpeedOf(e), e.progress, crossedLine);
             CheckPitSpeeding(e.tf, id);
             var after = _order.TailReasonOf(id);
             if (after != before && after != TailReason.None)

@@ -11,6 +11,8 @@ public static class OvalTrain
     // The gap law every lane car follows (TrainFollow.Spec.Default). Static so a test or a tuning pass can change
     // the whole field at once.
     public static TrainFollow.Spec Spec = TrainFollow.Spec.Default;
+    // A car backing out of a squeeze (TrainFollow.Squeezed) does it on a smooth lift. Off = it brakes for the car alongside.
+    public static bool SmoothBackOut = true;
 
     // Centre to centre across the track (m) inside which a car is in our path whatever lane it was given: two
     // 2 m wide cars closer than this would touch. The lanes are 3.2 m apart, so a car in the other lane never is.
@@ -27,12 +29,18 @@ public static class OvalTrain
     // The nearest car ahead in this car's lane (or physically in its path), within half a lap: the centre-to-centre
     // gap along the track and its speed. False when there is none.
     public static bool TryFindAhead(SplineDriver self, out float gap, out float aheadMps) =>
-        TryFindAhead(self, out gap, out aheadMps, out _);
+        TryFindAhead(self, out gap, out aheadMps, out _, out _);
 
-    // The same, and the car it is (null for a free-driven human car).
-    public static bool TryFindAhead(SplineDriver self, out float gap, out float aheadMps, out SplineDriver ahead)
+    public static bool TryFindAhead(SplineDriver self, out float gap, out float aheadMps, out SplineDriver ahead) =>
+        TryFindAhead(self, out gap, out aheadMps, out ahead, out _);
+
+    // The same, the car it is (null for a free-driven human car) and how far across from this one it is (m, centre to
+    // centre, signed).
+    public static bool TryFindAhead(SplineDriver self, out float gap, out float aheadMps, out SplineDriver ahead,
+                                    out float lateralGap)
     {
         ahead = null;
+        lateralGap = 0f;
         gap = float.MaxValue;
         aheadMps = 0f;
         if (self == null || self.TrackLength <= 0f) return false;
@@ -69,6 +77,7 @@ public static class OvalTrain
             gap = g;
             aheadMps = SpeedOf(d);
             ahead = d;
+            lateralGap = d.CarLateral - myLat;
             found = true;
         }
 
@@ -84,6 +93,7 @@ public static class OvalTrain
             gap = g;
             aheadMps = p.SpeedMph * MphToMps;
             ahead = null;
+            lateralGap = p.TrackLateral - myLat;
             found = true;
         }
         return found;

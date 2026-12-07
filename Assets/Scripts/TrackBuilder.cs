@@ -124,6 +124,27 @@ public class TrackBuilder : MonoBehaviour
         }
     }
 
+    // Where a car driving in crosses the pit entry line (PitEntryLine.Crossed): the line itself, or on a track whose line
+    // is still over the main road (most have none authored, and it falls at the very start of the lane) a metre past
+    // where pit road comes clear of it - a car on the track there is not on pit road.
+    public float PitEntryCrossDistance
+    {
+        get
+        {
+            if (track == null || !track.hasPitLane) return 0f;
+            float line = PitSpeedLineDistance;
+            if (_pitClearFrom < 0f)
+            {
+                _pitClearFrom = 0f;
+                var pit = SamplePitCenterline();
+                for (int i = 0; i < pit.Count; i++)
+                    if (IsOnPitSurface(transform.TransformPoint(pit[i].position))) { _pitClearFrom = pit[i].distance + 1f; break; }
+            }
+            return Mathf.Max(line, _pitClearFrom);
+        }
+    }
+    float _pitClearFrom = -1f;   // -1 = not worked out since the last build
+
     // How many boxes the strip is cut into. One answer for the painted lines, the gizmo and anything else
     // that needs it before GridSpawner has run and published the real layout through PitLane.Configure.
     public int ResolvePitBoxCount()
@@ -209,6 +230,7 @@ public class TrackBuilder : MonoBehaviour
         _surfaceGrid = null;
         _frontApron = null;
         _pitSurfaceCache = null;
+        _pitClearFrom = -1f;
 
         var mf = GetComponent<MeshFilter>();
         var mr = GetComponent<MeshRenderer>();
@@ -563,8 +585,10 @@ public class TrackBuilder : MonoBehaviour
     [Tooltip("Paint the pit entry line (where the speed limit starts, PitSpeedLineDistance) and the pit exit line (where it ends) across pit road.")]
     public bool buildPitSpeedLines = true;
     public Color pitSpeedLineColor = new Color(1f, 0.82f, 0.1f, 1f);
-    [Tooltip("Width (m, along the lane) of the painted pit entry and exit lines.")]
+    [Tooltip("Width (m, along the lane) of the painted pit exit line.")]
     public float pitSpeedLineWidth = 0.6f;
+    [Tooltip("Width (m, along the lane) of the painted pit entry line.")]
+    public float pitEntryLineWidth = 0.25f;
 
     // The two yellow lines across pit road: the entry line with its paint just past the speed line (cross it and the
     // limit is on), the exit line with its paint just short of the exit line (cross it and you are free). Kerb to
@@ -574,7 +598,8 @@ public class TrackBuilder : MonoBehaviour
         if (!buildPitSpeedLines || pitSpeedLineWidth <= 0f || pitSamples == null || pitSamples.Count < 2 || track == null) return;
         float pitLen = pitSamples[pitSamples.Count - 1].distance;
         float w = pitSpeedLineWidth;
-        float entry = Mathf.Clamp(PitSpeedLineDistance, 0f, Mathf.Max(0f, pitLen - w));
+        float entryW = Mathf.Max(0.05f, pitEntryLineWidth);
+        float entry = Mathf.Clamp(PitSpeedLineDistance, 0f, Mathf.Max(0f, pitLen - entryW));
         float exit = Mathf.Clamp(track.PitExitLineDistance, w, pitLen);   // unauthored: the end of the lane
 
         var verts = new List<Vector3>(8);
@@ -606,7 +631,7 @@ public class TrackBuilder : MonoBehaviour
             tris.Add(v + 0); tris.Add(v + 2); tris.Add(v + 3);
             tris.Add(v + 0); tris.Add(v + 3); tris.Add(v + 1);
         }
-        Line(entry, entry + w);
+        Line(entry, entry + entryW);
         Line(exit - w, exit);
 
         var mesh = new Mesh { name = $"PitSpeedLines_{track.name}" };

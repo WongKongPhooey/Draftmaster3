@@ -1,11 +1,12 @@
 using UnityEngine;
 
 // A race-time instruction drawn in the career quest box's style (WeekendObjectiveHUD): the kit's dark blue panel
-// and border, centred at the top of the screen, a coloured heading over the instruction in cream, and an
-// optional footer line under it.
+// and border, centred at the top of the screen, a coloured heading over the instruction in cream. An
+// optional status joins the heading on its line.
 //
-// PaceLapAssist draws its caution and pace-lap prompts in it ("Pace lap, stay behind car #41" on one line; "Caution" /
-// "Pit road open"); the footer is FullCourseCaution.StatusLine, which used to be a full-width banner of its own.
+// PaceLapAssist draws its caution and pace-lap prompts in it ("Pace lap, stay behind car #41" on one line; "Caution -
+// Pit Road Closed" over "Hold station behind car #41"); the status is FullCourseCaution.StatusLine, a third line of its
+// own until 2026-12-06 and a full-width banner before that.
 // Out of position keeps its flashing red OutOfPositionBox — an alarm, not an instruction.
 public static class RacePromptBox
 {
@@ -17,11 +18,20 @@ public static class RacePromptBox
     static Color _footerDefault;
     static int _builtAt;
 
-    // Draws the box and returns its rect. Any of the three lines may be null or empty and is then left out.
-    // footerColour tints the footer (pit road open green / closed red); null keeps the kit's footer colour.
-    public static Rect Draw(string title, Color titleColour, string detail, string footer, Color? footerColour = null)
+    // Draws the box and returns its rect. Any of the three texts may be null or empty and is then left out.
+    // `status` is drawn on the heading's line, after " - "; only a heading too long for the screen to carry both (the
+    // penalty ones, upright on a phone) sends it to a footer line. statusColour tints it (pit road open green / closed
+    // red); null keeps the heading's colour.
+    public static Rect Draw(string title, Color titleColour, string detail, string status, Color? statusColour = null)
     {
         EnsureStyles();
+        string footer = status;
+        Color? footerColour = statusColour;
+        if (!string.IsNullOrEmpty(title) && !string.IsNullOrEmpty(status))
+        {
+            string joined = $"{title} - <color=#{ColorUtility.ToHtmlStringRGB(statusColour ?? titleColour)}>{status}</color>";
+            if (Width(_title, joined) <= Screen.width - PixelGUI.Px(16f + 8f + 16f)) { title = joined; footer = null; }
+        }
         _title.normal.textColor = titleColour;
         _footer.normal.textColor = footerColour ?? _footerDefault;
 
@@ -67,7 +77,7 @@ public static class RacePromptBox
         // The quest box's three faces, centred: there is no button beside the text here to left-align against.
         _title = new GUIStyle(PixelGUI.Heading)
         {
-            alignment = TextAnchor.UpperCenter, wordWrap = false, clipping = TextClipping.Overflow, richText = false,
+            alignment = TextAnchor.UpperCenter, wordWrap = false, clipping = TextClipping.Overflow, richText = true,   // the status's colour
         };
         _detail = new GUIStyle(PixelGUI.Data)
         {

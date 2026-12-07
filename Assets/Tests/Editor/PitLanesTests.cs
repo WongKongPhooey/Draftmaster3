@@ -133,6 +133,20 @@ public class PitLanesTests
         Assert.AreEqual(PitLanes.BoxSide, Exit(200f, At(190f, -2.5f, PitLanes.FarSide, 10f)), "inside the 14 m floor");
     }
 
+    // Texas, 2026-12-06: the car for the next box down stops nosed in beside mine because I am in its way, and I wait for
+    // it because it is beside me. After a wait it counts as waiting for me; a car moving, or standing ahead, never does.
+    [Test]
+    public void LeavingTheBox_AStandoffWithACarWaitingBesideMe_IsBroken()
+    {
+        int Go(PitLanes.Car c, bool standoff) => PitLanes.ExitLane(225.6f, new List<PitLanes.Car> { c }, Width, Park,
+                                                                   ExitSecs, ExitMinM, ExitAhead, standoff);
+        var stuck = At(223.6f, 5f, PitLanes.BoxSide, 0f);
+        Assert.AreEqual(-1, Go(stuck, false), "wait for it at first");
+        Assert.AreEqual(PitLanes.FarSide, Go(stuck, true), "then go: it is waiting for me");
+        Assert.AreEqual(-1, Go(At(223.6f, 5f, PitLanes.BoxSide, 20f), true), "moving: never pulled out in front of");
+        Assert.AreEqual(-1, Go(At(230f, 2.5f, PitLanes.BoxSide, 0f), true), "standing ahead, in the way of the pull-out");
+    }
+
     [Test]
     public void LeavingTheBox_OnAOneLaneRoad_IsTheMiddle()
         => Assert.AreEqual(PitLanes.BoxSide,

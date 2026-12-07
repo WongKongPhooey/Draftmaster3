@@ -119,6 +119,12 @@ public class SafetyCar : MonoBehaviour
     [Tooltip("The safety car waits in its parked spot while a car is coming down pit road within this far (m) behind it.")]
     public float pitOutWaitBehindM = 35f;
 
+    [Header("Caution: waiting for the field")]
+    [Tooltip("About to bring the field to the green, with several cars further than this (m) short of their places in the two-wide line-up (or still on pit road), the safety car stays out for another lap.")]
+    public float restartStrungOutM = 400f;
+    [Tooltip("...at most this many times in one caution.")]
+    public int maxExtraCautionLaps = 1;
+
     [Header("Roof light")]
     public Color rooflightColor = new Color(1f, 0.55f, 0f, 1f);
     public float blinkInterval = 0.35f;
@@ -166,6 +172,7 @@ public class SafetyCar : MonoBehaviour
     bool _caution;
     float _cautionPitFloor;   // metres it must cover since the pickup before it may pit
     float _pitsOpenUntil;     // metres since the pickup that pit road stays open for
+    int _extraCautionLaps;    // laps added for a field not together for the green
     float _travelled;
     float _prevDist;
     bool _hasPrev;
@@ -260,6 +267,7 @@ public class SafetyCar : MonoBehaviour
         // Slowing here (the old behaviour) just let the bunched field pile onto it. Guarded by _travelled so the car
         // doesn't bolt off the line if it happens to spawn inside the zone (at most a quarter lap, so a short track
         // whose whole lap is barely longer than the zone still gets one).
+        bool wasClosingUp = ClosingUp;
         ClosingUp = false;
         if (lap > 0f && _travelled > Mathf.Min(closeUpDistanceM, 0.25f * lap))
         {
@@ -274,7 +282,8 @@ public class SafetyCar : MonoBehaviour
             // Under caution the line only counts on the run in to the pit entry it will take (every other lap it
             // is just the line).
             if (_caution && toPit == float.MaxValue) toLine = toPit = float.MaxValue;
-            if (Mathf.Min(toLine, toPit) <= closeUpDistanceM)
+            if (Mathf.Min(toLine, toPit) <= closeUpDistanceM
+                && !(_caution && !wasClosingUp && StaysOutForTheField(lap, toPit)))
             {
                 ClosingUp = true;
                 _spline.aiMaxSpeedMph = Mathf.Max(peelAwayMph, cruiseMph);
@@ -554,6 +563,7 @@ public class SafetyCar : MonoBehaviour
         if (_pitEntryDistance < 0f && _spline.track != null && _spline.track.track != null)
             _pitEntryDistance = _spline.track.track.PitEntryDistanceOnLap;
         _cautionPitFloor = float.MaxValue;   // set at the pickup (PlanFromPickup)
+        _extraCautionLaps = 0;
         _pitsOpenUntil = 0f;
 
         if (_spline.PitLength > 0f && (_spline.IsOnPit || _spline.usePitLane))
@@ -591,6 +601,19 @@ public class SafetyCar : MonoBehaviour
         _pitsOpenUntil = CautionRules.PitsOpenUntil(lap, toEntry);
         _travelled = 0f;
         _hasPrev = false;
+    }
+
+    // Under a caution, the run in to the green is about to start (`toPit` m short of the pit entry it would take). With
+    // the field not together - a late pit stop still on its way round to the tail - it stays out and leads another lap.
+    // True = staying out.
+    bool StaysOutForTheField(float lap, float toPit)
+    {
+        if (_extraCautionLaps >= maxExtraCautionLaps) return false;
+        if (!CautionLineup.StrungOut(restartStrungOutM, 26f, 9f, out string why)) return false;   // FormationController.paceCarGap / targetGap
+        _extraCautionLaps++;
+        _cautionPitFloor = _travelled + toPit + lap * 0.5f;
+        Debug.Log($"[Caution] one more lap behind the safety car: {why}");
+        return true;
     }
 
     // Under a caution, down pit road from the parked spot: wait for a car coming down the lane to go by, pull off the

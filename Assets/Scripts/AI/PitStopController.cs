@@ -197,7 +197,12 @@ public class PitStopController : MonoBehaviour
                   $"usePitLane {_spline.usePitLane}, crew {(_crew != null ? "yes" : "no")}; " +
                   $"ahead {Other(ahead, aheadGap)}; behind {Other(behind, -behindGap)}");
     }
+    // Seconds this car has been ready to leave its box, waiting for a gap; past ExitStandoffSeconds a car standing beside
+    // it is taken to be waiting for IT (PitLanes.ExitBlocked).
+    float _exitWait;
+    const float ExitStandoffSeconds = 3f;
     State _state = State.Racing;
+    public string StateName => _state.ToString();   // for the logs
 
     SplineDriver _spline;
     AIRacingBehaviour _ai;
@@ -476,7 +481,7 @@ public class PitStopController : MonoBehaviour
                                 waiting = yieldToBoxLane = true;
                             else _lane = PitLanes.BoxSide;
                         }
-                        _crossWait = waiting ? _crossWait + Time.fixedDeltaTime : 0f;
+                        if (waiting) _crossWait += Time.fixedDeltaTime;
                         // Slow enough for the cut from the edge when it comes, and for the move out to it.
                         float vEdgeCut = BoxCutSpeedMps(edgeAcross, edgeCutLen);
                         cutCapMph = Mathf.Sqrt(vEdgeCut * vEdgeCut + 2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, edgeBy)) / MphToMps;
@@ -487,7 +492,7 @@ public class PitStopController : MonoBehaviour
                             cutCapMph = Mathf.Min(cutCapMph,
                                 Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, edgeBy - edgeMove - 1f)) / MphToMps);
                     }
-                    else _crossWait = 0f;
+                    bool crossHeld = false;   // pulled up in the far lane at the cut, for the box-side lane to clear
                     if (!_cutting) SteerToLane(myD, dynamic && !shallow ? remaining : float.MaxValue, edgeBy);
                     if (offEdge && _laneMoving && Mathf.Abs(_laneTo - edgeLat) < 0.01f)
                         cutCapMph = Mathf.Min(cutCapMph, BoxCutSpeedMps(_laneTo - _laneFrom, _laneLength) / MphToMps);
@@ -511,9 +516,17 @@ public class PitStopController : MonoBehaviour
                         // side as its cut window opened still crosses that lane from the far one. And not in front of
                         // a car coming up the box-side lane too fast to brake behind me either (BoxLaneCarClosing).
                         bool crossing = twoLanes && (_lane == PitLanes.FarSide || FarOfBoxLane(_spline.lateralOffset));
-                        if (crossing && remaining < len + endMargin && remaining > 3f
-                            && (BoxLaneCarBeside(myD, out _) || BoxLaneCarClosing(myD)))
-                            yieldToBoxLane = true;
+                        // It pulls up short of where the cut has to start and waits there, with the whole cut still to
+                        // make. Crept on at walking pace instead, a car kept out by a full box-side lane got to its box
+                        // still in the far one, and went in over the last couple of metres - sideways across the lane at
+                        // 20 m/s, through whoever was in it (three hits in one caution, Texas, 2026-12-06).
+                        float mps = Mathf.Max(0f, _spline.CurrentMph) * MphToMps;
+                        float dec = Mathf.Max(0.5f, boxApproachDecel);
+                        if (crossing && remaining < len + endMargin + 1f + mps * mps / (2f * dec) && BoxLaneBlocksCut(myD))
+                        {
+                            yieldToBoxLane = waiting = crossHeld = true;
+                            cutCapMph = Mathf.Min(cutCapMph, Mathf.Sqrt(2f * dec * Mathf.Max(0f, remaining - len - endMargin - 1f)) / MphToMps);
+                        }
                         else if (remaining < len + endMargin)
                         {
                             _cutting = true;
@@ -534,7 +547,15 @@ public class PitStopController : MonoBehaviour
                     {
                         _spline.lateralOffset = Draftmaster.Sim.PitBoxPath.Lateral(_pathFrom, PitLane.ParkLateral, myD - _pathStartD, _pathLength);
                         if (dynamic) cutCapMph = BoxCutSpeedMps(PitLane.ParkLateral - _pathFrom, _pathLength) / MphToMps;
+                        // A cut squeezed into the last metres: slow enough not to fly sideways (the S-curve's steepest
+                        // point is 1.5 x across / length), whatever the crawl.
+                        float slideMph = MaxCutSidewaysMps * _pathLength / Mathf.Max(0.1f, 1.5f * Mathf.Abs(PitLane.ParkLateral - _pathFrom)) / MphToMps;
+                        if (slideMph < boxCrawlMph) { waiting = true; cutCapMph = Mathf.Min(cutCapMph, Mathf.Max(0.5f, slideMph)); }
                     }
+                    // The count stands until the cut is under way: zeroed the moment the lane read clear, a car released
+                    // by running out of patience was held again the very next step, for ever.
+                    if (crossHeld) _crossWait += Time.fixedDeltaTime;
+                    else if (_cutting) _crossWait = 0f;
 
                     // Only queue behind traffic between here and this car's own box — a car parked in a box
                     // further down the lane is not an obstacle, it is someone else's stop.
@@ -583,7 +604,12 @@ public class PitStopController : MonoBehaviour
                     && PitFuelMan.FuelDone(transform))
                 {
                     if (_tires != null) _tires.PitReset();
+                    float bent = _bodywork != null ? _bodywork.DamageLevel : 0f;
                     if (repairDamage && _bodywork != null) _bodywork.RepairFull();
+                    if (Debug.isDebugBuild && _bodywork != null)
+                        Debug.Log($"[PitStop] {name} serviced in {_serviceElapsed:0.0} s under {(RaceStart.IsCaution ? "caution" : "green")}: " +
+                                  $"damage {bent:0.00} -> {_bodywork.DamageLevel:0.00}, dents now {_bodywork.DentAmount:0.00}, wheels off {_bodywork.WheelsOff}");
+                    PitRestartLog.Stopped(transform);
                     if (refuel && _fuel != null && !playerFuels && !_playerFuelled) _fuel.FillFull();
                     _playerFuelled = false;
                     if (_crew != null) _crew.EndService();
@@ -626,11 +652,13 @@ public class PitStopController : MonoBehaviour
                     if (TwoLanes && _spline.IsOnPit && _spline.PitLength > 0f)
                     {
                         exitLane = PitLanes.ExitLane(_spline.PitProgress01 * _spline.PitLength, PitCars(), PitWidth,
-                                                     PitLane.ParkLateral, exitYieldSeconds, exitYieldBehindM, laneCheckAheadM);
+                                                     PitLane.ParkLateral, exitYieldSeconds, exitYieldBehindM, laneCheckAheadM,
+                                                     _exitWait >= ExitStandoffSeconds);
                         go = exitLane >= 0;
                     }
                     else go = PitExitClear();
                     if (go && NeighbourPullingIn()) go = false;
+                    _exitWait = go ? 0f : _exitWait + Time.fixedDeltaTime;
                     if (go)
                     {
                         _lane = exitLane;
@@ -995,7 +1023,33 @@ public class PitStopController : MonoBehaviour
             if (!_spline.ProjectOntoPit(p.transform.position, out float pd, out float plat) || Mathf.Abs(plat) > reach) continue;
             s_boxCars.Add(new BoxCar(pd, plat, myHalf));
         }
+
+        // A car retired to its pit box (AIRetirement) is out of RaceField with its driver switched off, but standing there
+        // all the same: the cars in the boxes either side turned in and pulled out as if its box were empty, and hit it
+        // (Texas, 2026-12-06).
+        foreach (var t in AIRetirement.RetiredCars)
+        {
+            if (t == null || t == transform || !t.gameObject.activeInHierarchy) continue;
+            if (!RetiredOnPit(t, out float rd, out float rlat) || Mathf.Abs(rlat) > reach) continue;
+            s_boxCars.Add(new BoxCar(rd, rlat, myHalf));
+        }
         return s_boxCars;
+    }
+
+    // Where a retired car stands on pit road, worked out once for as long as it stays put: BoxCars asks every step.
+    struct RetiredSpot { public Vector3 at; public TrackBuilder track; public bool ok; public float distance, lateral; }
+    static readonly Dictionary<Transform, RetiredSpot> s_retiredSpots = new Dictionary<Transform, RetiredSpot>();
+    bool RetiredOnPit(Transform car, out float distance, out float lateral)
+    {
+        if (!s_retiredSpots.TryGetValue(car, out var spot) || spot.track != _spline.track || spot.at != car.position)
+        {
+            spot = new RetiredSpot { at = car.position, track = _spline.track };
+            spot.ok = _spline.ProjectOntoPit(car.position, out spot.distance, out spot.lateral);
+            s_retiredSpots[car] = spot;
+        }
+        distance = spot.distance;
+        lateral = spot.lateral;
+        return spot.ok;
     }
 
     // A car still turning in to a box just down pit road from mine - moving, not yet stopped in it - and level with
@@ -1133,6 +1187,30 @@ public class PitStopController : MonoBehaviour
         return best < float.MaxValue;
     }
 
+    // Does a car in the box-side lane keep me from cutting across it to my box now? One beside me, or closing on me; after
+    // MaxCrossWaitSeconds of waiting only one right alongside (the cars behind have had their chance to let me in); and
+    // after three times that, nobody. One standing a little behind me is letting me in (WaitingToCross), so it is in
+    // the way only for the first moment: each waiting for the other, neither ever went.
+    bool BoxLaneBlocksCut(float myD)
+    {
+        if (_crossWait > 3f * MaxCrossWaitSeconds) return false;
+        bool patient = _crossWait < MaxCrossWaitSeconds;
+        float near = PitLanes.AlongsideM + 1f;
+        var cars = PitCars();
+        for (int i = 0; i < cars.Count; i++)
+        {
+            var c = cars[i];
+            float g = c.distance - myD;
+            if (g < -near || g > (patient ? 8f : near)) continue;
+            if (PitLanes.LaneOf(c, PitWidth, PitLane.ParkLateral) != PitLanes.BoxSide) continue;
+            if (g < -2f && c.mph < PitLanes.MovingMph && _crossWait > 1.5f) continue;
+            return true;
+        }
+        return patient && BoxLaneCarClosing(myD);
+    }
+
+    // Fastest (m/s) a car goes sideways cutting into its box.
+    const float MaxCutSidewaysMps = 8f;
     // How far (m) short of the strip's edge (BoxApproachEdgeLat) a dynamic car may be and still count as on it, for the cut.
     const float EdgeTolerance = 0.3f;
     // Longest (s) a car in the far lane waits for the box-side lane to clear before crossing it to its box anyway.
@@ -1319,7 +1397,10 @@ public class PitStopController : MonoBehaviour
     // nose's, which an angle out of the box only moves away from it. Already alongside: where my body is now.
     bool PullOutClears(float myBrainD, float gap, float lat, float halfAcross)
     {
-        if (_state != State.Leaving || !_pullingOut || _lane < 0) return false;
+        // Still asked once the pull-out is done (_pulledOut): it is the brain that has finished it, metres ahead of a
+        // dynamic car's body, which can still be swung across the lane - and stood there, held by the queue beside it
+        // (Texas, 2026-12-06), with the far lane clear ahead and filling up behind.
+        if (_state != State.Leaving || !(_pullingOut || _pulledOut) || _lane < 0) return false;
         float myHalfW = HalfExtents.x, halfLen = HalfExtents.y;
         float toTail = gap - 2f * halfLen;   // m my centre rolls before my nose reaches its tail
         float myLat, myReach;
@@ -1461,6 +1542,9 @@ public class PitStopController : MonoBehaviour
             if (caution && damage >= cautionRepairDamage) return true;
             if (!caution && greenRepairDamage > 0f && damage >= greenRepairDamage) return true;
         }
+
+        // A tyre gone (TireModel.BlownTyre): in for a new set.
+        if (_tires != null && _tires.BlownTyre >= 0) return true;
 
         // Strategy: pit when the tyres are worn past this car's threshold - under caution, well before they would be
         // due under green.

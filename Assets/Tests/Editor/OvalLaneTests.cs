@@ -988,6 +988,25 @@ public class OvalLaneTests
         Assert.Greater(c.speedMps, Draftmaster.Sim.TrainFollow.Follow(liftOnly, wanted + 10f, 80f, 75f, 0.75f).speedMps);
     }
 
+    // Backing out of two or three wide is a lift; a car really about to be run into is still braked for.
+    [Test]
+    public void ACarOverlappedWithTheTailAheadBrakesWhenItIsClosing()
+    {
+        Assert.IsFalse(Draftmaster.Sim.TrainFollow.Squeezed(6f, 1.7f, 2f), "a metre off its bumper, half behind it, and closing");
+        Assert.IsTrue(Draftmaster.Sim.TrainFollow.Squeezed(6f, 1.7f, 0.5f), "holding station");
+        Assert.IsTrue(Draftmaster.Sim.TrainFollow.Squeezed(6f, 2.5f, 2f), "clear of it across the road");
+    }
+
+    [Test]
+    public void OnlyACarBesideTheNoseIsASqueeze()
+    {
+        Assert.IsTrue(Draftmaster.Sim.TrainFollow.Squeezed(3f, 2f, 1f), "overlapped, door to door");
+        Assert.IsTrue(Draftmaster.Sim.TrainFollow.Squeezed(8f, -1.8f, 0f), "its tail beside our nose, the lines coming together");
+        Assert.IsFalse(Draftmaster.Sim.TrainFollow.Squeezed(5.5f, 0.3f, 1f), "nose to tail");
+        Assert.IsFalse(Draftmaster.Sim.TrainFollow.Squeezed(8f, 2f, 10f), "closing on it fast");
+        Assert.IsFalse(Draftmaster.Sim.TrainFollow.Squeezed(30f, 2f, 1f), "up the road");
+    }
+
     [Test]
     public void ClosingFastOnAStoppedCarIsAnEmergency()
     {

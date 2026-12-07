@@ -219,6 +219,9 @@ public class SplineInputDriver : MonoBehaviour
     public float trainBrakeMargin = 1f;
     [Tooltip("Oval lane train: brake per m/s past trainBrakeMargin (0.08 = 8% brake, ~0.8 m/s², a metre a second over). Hard braking only in an emergency.")]
     public float trainBrakeGain = 0.08f;
+    [Tooltip("Oval lane train: backing out of a squeeze with a car alongside (SplineDriver.TrainSqueezed), the seconds the throttle takes to come all the way off - a smooth lift, never the brake.")]
+    public float squeezeLiftSeconds = 0.7f;
+    float _squeezeThrottle = 1f;   // the throttle that lift is at; 1 = not lifting for one
     public float Upset => _upset;   // 0..1, see Impact Upset
 
     void Awake()
@@ -563,6 +566,8 @@ public class SplineInputDriver : MonoBehaviour
         // braking for a corner is untouched (throttle is the lower of the two asks, brake the higher).
         LastTrainBinding = false;
         LastTrainBrake = 0f;
+        bool squeezed = _spline.TrainActive && _spline.TrainSqueezed && !_spline.IsOnPit && !_recovering;
+        if (!squeezed) _squeezeThrottle = Mathf.Max(throttle, LastThrottle);
         if (_spline.TrainActive && !_spline.IsOnPit && !_recovering && _spline.TrainCapMps < commandedMps)
         {
             float trainError = _spline.TrainCapMps - speed;
@@ -574,6 +579,14 @@ public class SplineInputDriver : MonoBehaviour
             // the car matches the car ahead's speed at the gap - not left to build trainBrakeMargin of overspeed first.
             if (!_spline.TrainEmergency && trainError < 0f && _spline.TrainBrakeDecelMps2 > 0f)
                 trainBrake = Mathf.Max(trainBrake, Mathf.Clamp01(_spline.TrainBrakeDecelMps2 / Mathf.Max(1f, _car.FullBrakeDecelMps2(speed))));
+            if (squeezed)
+            {
+                // Eased off from wherever the throttle was, and back on the same way.
+                _squeezeThrottle = Mathf.MoveTowards(_squeezeThrottle, trainThrottle,
+                                                     Time.fixedDeltaTime / Mathf.Max(0.05f, squeezeLiftSeconds));
+                trainThrottle = _squeezeThrottle;
+                trainBrake = 0f;
+            }
             trainBrake *= 1f - slideBrakeCut * slideCut01;
             throttle = Mathf.Min(throttle, trainThrottle);
             brake = Mathf.Max(brake, trainBrake);
