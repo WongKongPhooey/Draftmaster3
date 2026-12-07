@@ -1,57 +1,76 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-// The crew chief's headset puts the player at their own pit box: just off the front of the team's pit-box cart
-// (PitBoxStand), on the same line across the lane as the cart, so out of the car's way and right beside the box.
-// It used to stand him where the pit-box chief NPC was, which the paddock boundary could push tens of metres off
-// pit road, and then let the boundary clamp drag the walking body further still — the middle of nowhere.
+// The crew chief's headset puts the player inside their own pit-box cart (PitBoxStand), whose roof fades off to show
+// him among his four consoles and goes back on afterwards. It used to stand him where the pit-box chief NPC was, which
+// the paddock boundary could push tens of metres off pit road - the middle of nowhere.
 //
-// CrewChiefController lives in Assembly-CSharp, which an asmdef can't reference, so it is reached by reflection.
+// PitBoxStand lives in Assembly-CSharp, which an asmdef can't reference, so it is reached by reflection.
 public class CrewChiefStandTests
 {
-    static readonly Type ChiefType = Type.GetType("CrewChiefController, Assembly-CSharp");
     static readonly Type StandType = Type.GetType("PitBoxStand, Assembly-CSharp");
 
-    static Vector3 BesideStand(Vector3 standPos, Vector3 standUp)
-    {
-        Assert.IsNotNull(ChiefType, "CrewChiefController is gone from Assembly-CSharp; this test is out of date.");
-        var method = ChiefType.GetMethod("BesideStand");
-        Assert.IsNotNull(method, "CrewChiefController has no BesideStand rule.");
-        return (Vector3)method.Invoke(null, new object[] { standPos, standUp });
-    }
+    GameObject _root;
 
-    static float CartLength()
+    [SetUp]
+    public void SetUp()
     {
         Assert.IsNotNull(StandType, "PitBoxStand is gone from Assembly-CSharp; this test is out of date.");
-        return (float)StandType.GetField("LengthM").GetValue(null);
+        _root = new GameObject("CrewChiefStandTests");
+    }
+
+    [TearDown] public void TearDown() => UnityEngine.Object.DestroyImmediate(_root);
+
+    Component Build() =>
+        (Component)StandType.GetMethod("Build").Invoke(null, new object[] { _root.transform, 0, 3.4f, -0.02f });
+
+    static void SetRoof(Component stand, float alpha) => StandType.GetMethod("SetRoof").Invoke(stand, new object[] { alpha });
+
+    static SpriteRenderer Part(Component stand, string name) =>
+        stand.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r => r.name == name);
+
+    [Test]
+    public void TheChiefStandsInTheMiddleOfTheCart_InFrontOfItsFloor()
+    {
+        var stand = new Vector3(120f, -45f, -0.12f);
+        var at = (Vector3)StandType.GetMethod("ChiefSpot").Invoke(null, new object[] { stand });
+        Assert.AreEqual(0f, ((Vector2)(at - stand)).magnitude, 1e-4f);
+        Assert.Less(at.z, stand.z, "The cart's opaque floor would hide him.");
     }
 
     [Test]
-    public void Chief_StandsJustOffTheFrontOfTheCart_OnItsLineAcrossTheLane()
+    public void AClosedCartHasNothingBuiltInsideIt()
     {
-        // A box on a lane running 30 degrees off the x axis.
-        Vector3 stand = new Vector3(120f, -45f, -0.12f);
-        Vector3 up = Quaternion.Euler(0f, 0f, 30f) * Vector3.up;
-
-        Vector3 at = BesideStand(stand, up);
-        Vector3 off = at - stand;
-        float along = Vector2.Dot(off, up);
-        float across = Vector2.Dot(off, new Vector2(up.y, -up.x));
-
-        Assert.Greater(along, CartLength() * 0.5f, "The chief is stood inside the cart.");
-        Assert.Less(along, CartLength() * 0.5f + 1.5f, "The chief is not beside the cart any more.");
-        Assert.AreEqual(0f, across, 1e-4f, "The chief has drifted across the lane off the cart's line.");
+        var stand = Build();
+        SetRoof(stand, 1f);
+        Assert.IsNull(stand.transform.Find("Inside"), "forty closed carts should not carry forty interiors");
     }
 
     [Test]
-    public void Chief_IgnoresAnyTiltOutOfThePlane()
+    public void TheRoofFadesOffAndComesBack()
     {
-        Vector3 stand = new Vector3(3f, 4f, 0f);
-        Vector3 flat = BesideStand(stand, Vector3.up);
-        Vector3 tilted = BesideStand(stand, new Vector3(0f, 1f, 0.2f));
+        var stand = Build();
+        var canopy = stand.transform.Find("Canopy").GetComponent<MeshRenderer>();
 
-        Assert.AreEqual(stand.z, flat.z, 1e-5f, "Standing beside the cart moved him towards or away from the camera.");
-        Assert.AreEqual(0f, ((Vector2)(flat - tilted)).magnitude, 1e-4f, "A tilted cart frame put him somewhere else.");
+        SetRoof(stand, 0.4f);
+        Assert.IsFalse(canopy.enabled, "the solid canopy would hide the fade");
+        Assert.AreEqual(0.4f, Part(stand, "RoofCanopy").color.a, 1e-4f);
+        Assert.AreEqual(4, stand.GetComponentsInChildren<SpriteRenderer>().Count(r => r.name == "Console"));
+
+        SetRoof(stand, 1f);
+        Assert.IsTrue(canopy.enabled);
+        Assert.IsFalse(stand.transform.Find("Inside").gameObject.activeSelf);
+    }
+
+    [Test]
+    public void TheChiefIsUnderTheRoofAndOverTheFloor()
+    {
+        var stand = Build();
+        SetRoof(stand, 0.5f);
+        int chief = SortingLayer.GetLayerValueFromName("Vehicles");   // the on-foot rig's layer
+        Assert.Greater(SortingLayer.GetLayerValueFromID(Part(stand, "RoofCanopy").sortingLayerID), chief);
+        Assert.Less(SortingLayer.GetLayerValueFromID(Part(stand, "Console").sortingLayerID), chief);
     }
 }

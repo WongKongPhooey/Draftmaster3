@@ -1,0 +1,74 @@
+using System.Collections.Generic;
+using Draftmaster.Sim;
+using UnityEngine;
+
+// The bodywork half of a pit stop, after the tyres are on: the wheel men go round the panels and the dents come out
+// bit by bit while the car sits there, for as long as the damage takes (PitRepair). A car that leaves early leaves
+// with whatever is still bent. Run by both kinds of stop: the AI's (PitStopController) and the player's
+// (PlayerPitService).
+public class PitBodyRepair
+{
+    // The bodywork is moved this often (s) rather than every step: under a caution half the field is being repaired.
+    const float TickSeconds = 0.1f;
+
+    float _left;   // seconds of work left, as of the last tick
+    float _owed;   // seconds worked since
+
+    Transform _car;
+
+    // Seconds of work left on every car being worked on now.
+    static readonly Dictionary<Transform, float> _onCar = new();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void Forget() => _onCar.Clear();
+
+    // Seconds of bodywork left on this car; 0 for one nobody is working on.
+    public static float SecondsLeftOn(Transform car) => car != null && _onCar.TryGetValue(car, out float s) ? s : 0f;
+
+    public bool Running { get; private set; }
+    public float SecondsLeft => Running ? Mathf.Max(0f, _left - _owed) : 0f;
+
+    // Work on the car for `dt`. True once there is nothing left to put right. Starts itself on the first call.
+    public bool Step(VehicleDamage body, PitCrewBox crew, Transform car, float dt)
+    {
+        if (body == null) return true;
+        if (!Running)
+        {
+            float seconds = PitRepair.Seconds(body.DamageLevel);
+            if (seconds <= 0f)
+            {
+                if (body.DamageLevel > 0f || body.DentAmount > 0f) body.RepairFull();
+                return true;
+            }
+            Running = true;
+            _left = seconds;
+            _owed = 0f;
+            _car = car;
+            if (crew != null) crew.BeginBodywork(car);
+        }
+
+        _owed += dt;
+        if (_owed >= _left)
+        {
+            body.RepairFull();
+            Stop();
+            return true;
+        }
+        if (_owed >= TickSeconds)
+        {
+            body.Repair(PitRepair.Share(_owed, _left));
+            _left -= _owed;
+            _owed = 0f;
+        }
+        if (_car != null) _onCar[_car] = SecondsLeft;
+        return false;
+    }
+
+    // The car has gone, or the stop is off. What has been straightened stays straightened.
+    public void Stop()
+    {
+        Running = false;
+        if (!ReferenceEquals(_car, null)) _onCar.Remove(_car);
+        _car = null;
+    }
+}

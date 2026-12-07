@@ -253,9 +253,12 @@ public class TireModel : MonoBehaviour
 
     public float TyreGrip(int i)
     {
-        float wg = Mathf.LerpUnclamped(1f, minWearGrip, TyrePlan.GripLoss(wear[i]) * TrackConditions.TyreGripLossScale);
-        return wg * TempGrip(tempC[i]) * CompoundGrip;
+        return WearGrip(wear[i]) * TempGrip(tempC[i]) * CompoundGrip;
     }
+
+    // The share of a new tyre's grip left in one worn this much, at this track (1 = new).
+    public float WearGrip(float wear01) =>
+        Mathf.LerpUnclamped(1f, minWearGrip, TyrePlan.GripLoss(wear01) * TrackConditions.TyreGripLossScale);
 
     float TempGrip(float t)
     {

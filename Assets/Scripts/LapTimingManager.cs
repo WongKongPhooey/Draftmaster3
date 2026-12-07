@@ -52,6 +52,7 @@ public class LapTimingManager : MonoBehaviour
 
         public float lastLap = -1f;
         public bool lastValid;
+        public float lastLapAt = -1f; // Time.time the last lap was completed
         public float bestLap = -1f;
         public int lapsCompleted;     // valid laps only
 
@@ -196,6 +197,7 @@ public class LapTimingManager : MonoBehaviour
                     float t = crossTime - c.lapStartTime;
                     c.lastLap = t;
                     c.lastValid = c.valid;
+                    c.lastLapAt = crossTime;
                     if (c.valid && t > 5f)
                     {
                         c.lapsCompleted++;

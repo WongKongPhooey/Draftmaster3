@@ -131,6 +131,39 @@ public class PitCrewRepairCrewTests
     }
 
     [Test]
+    public void Mid_stop_the_wheel_men_take_a_corner_each_and_the_stop_stays_on()
+    {
+        using var rig = new Rig();
+        Invoke(rig.Box, "BeginBodywork", rig.CarGo.transform);
+        Assert.IsFalse(rig.MemberRepairing(0), "No stop running: nothing to straighten.");
+
+        rig.BeginService();
+        Vector3 fueller = rig.Station(4);
+        Invoke(rig.Box, "BeginBodywork", rig.CarGo.transform);
+        rig.Run(12f);
+
+        Near(new Vector3( WheelLateral,  WheelLongitudinal, 0f), rig.Station(0), "Right front.");
+        Near(new Vector3( WheelLateral, -WheelLongitudinal, 0f), rig.Station(1), "Right rear.");
+        Near(new Vector3(-WheelLateral,  WheelLongitudinal, 0f), rig.Station(2), "Left front.");
+        Near(new Vector3(-WheelLateral, -WheelLongitudinal, 0f), rig.Station(3), "Left rear.");
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.IsTrue(rig.MemberRepairing(i), $"Wheel man {i} should be on the bodywork.");
+            Assert.IsFalse(rig.Gear[i].enabled, $"Wheel man {i} is still holding a wheel.");
+        }
+        Near(fueller, rig.Station(4), "The fueller stays on his can.");
+        Assert.IsTrue((bool)Property(rig.Box, "IsServicing"), "The car is still in its stop.");
+        Assert.IsTrue((bool)Property(rig.Box, "TyresDone"), "The tyres are on, whatever the wheel men hold now.");
+
+        Invoke(rig.Box, "EndService");
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.IsFalse(rig.MemberRepairing(i));
+            Assert.IsFalse(rig.Working(i), "Back to the wall.");
+        }
+    }
+
+    [Test]
     public void When_the_repair_ends_they_walk_back_and_pick_their_gear_up()
     {
         using var rig = new Rig();

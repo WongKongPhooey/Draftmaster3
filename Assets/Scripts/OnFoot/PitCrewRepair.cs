@@ -2,8 +2,8 @@ using UnityEngine;
 
 // The crew straightening a wrecked car in its box, over seconds rather than in a frame.
 //
-// A pit stop hands the car back whole the instant the jack drops, because a stop is a stop: four tyres, a
-// fuel can, and the driver never gets out. This is the other thing that happens to a damaged car — it gets
+// A pit stop straightens a car too (PitBodyRepair), but quickly, and the driver never gets out: four tyres, a fuel can
+// and twenty seconds at most with a hammer. This is the other thing that happens to a damaged car — it gets
 // dragged in, the driver climbs out, and the crew stand round it beating the panels back out — five
 // seconds for a scuffed wing, half a minute for a car that has been destroyed. Being able to watch that
 // happen is the point: the dents come out a little every frame (VehicleDamage.Repair), not all at once. A tow that returned a straight car would make putting

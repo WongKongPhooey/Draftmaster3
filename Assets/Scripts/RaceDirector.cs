@@ -328,6 +328,15 @@ public class RaceDirector : MonoBehaviour
         return rt != null && d._lapAtChequer.TryGetValue(tf, out int lap) && rt.LapOf(tf) > lap;
     }
 
+    // Racing laps this car has run, plus its share of the current one (the crew chief's fuel sums). The HUD's lap number
+    // is the whole part plus one.
+    public float LapsRun(RacePositionTracker.Entry e, float lapLength)
+    {
+        if (e == null || e.tf == null) return 0f;
+        float frac = lapLength > 0f ? Mathf.Clamp01((e.progress - e.lap * lapLength) / lapLength) : 0f;
+        return Mathf.Max(0f, RacingLaps(e) + frac);
+    }
+
     int RacingLaps(RacePositionTracker.Entry e) =>
         _lapBaseline.TryGetValue(e.tf, out int baseLap) ? e.lap - baseLap : e.lap;
 

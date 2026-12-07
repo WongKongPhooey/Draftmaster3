@@ -255,6 +255,26 @@ public class CautionOrderTests
     }
 
     [Test]
+    public void ACarInItsBoxForALongRepairDoesNotHoldUpTheLineUp()
+    {
+        var o = new CautionOrder();
+        o.Freeze(new[] { 1, 2, 3 });
+        o.Observe(1, false, 30f, 1000.0);
+        o.Observe(2, true, 0f, 900.0);
+        o.SetStaying(2, true);
+        o.SetStaying(1, true);   // not on pit road: nothing to stay in
+        Assert.AreEqual(0, o.OnPitCount);
+        Assert.IsTrue(o.IsOnPit(2), "still out of the queue");
+        // Nearly done: waited for again, then back in the queue as it leaves.
+        o.SetStaying(2, false);
+        Assert.AreEqual(1, o.OnPitCount);
+        o.SetStaying(2, true);
+        o.Observe(2, false, 20f, 950.0);
+        Assert.AreEqual(0, o.OnPitCount);
+        Assert.IsTrue(o.IsQueued(2));
+    }
+
+    [Test]
     public void ACarStillOnPitRoadHoldsUpTheLineUp()
     {
         var o = new CautionOrder();
@@ -350,6 +370,28 @@ public class CautionOrderTests
         Assert.IsTrue(o.IsLapped(5));
         Assert.IsFalse(o.IsLapped(3), "the free pass is on the lead lap now");
         Assert.IsFalse(o.MustGiveWay(2));
+    }
+
+    [Test]
+    public void CarsSpawnedAtRuntimeGetTheFreePassToo()
+    {
+        // Unity gives anything spawned at runtime a negative instance id: the whole AI field.
+        var o = new CautionOrder();
+        o.Freeze(new[] { -10, -20, -30, 40 }, new double[] { 10000, 9900, 7400, 7200 }, Lap);
+        Assert.AreEqual(-30, o.PickFreePass());
+        Assert.IsTrue(o.HasFreePass);
+        var awards = new List<int>();
+        o.SettleRestart(null, awards);
+        CollectionAssert.AreEqual(new[] { -30 }, awards);
+        Assert.AreEqual(TailReason.FreePass, o.TailReasonOf(-30));
+        Assert.IsTrue(o.IsLapped(40));
+
+        // And the scene's own car (the player's), behind an AI leader.
+        o.Freeze(new[] { -10, 40, -30 }, new double[] { 10000, 7400, 7200 }, Lap);
+        Assert.AreEqual(40, o.PickFreePass());
+        awards.Clear();
+        o.SettleRestart(null, awards);
+        CollectionAssert.AreEqual(new[] { 40 }, awards);
     }
 
     [Test]

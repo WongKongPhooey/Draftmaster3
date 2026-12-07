@@ -23,6 +23,10 @@ using Draftmaster.Sim;
 // As crew chief the player gets the TIMING button beside the headset, which opens the timing screen.
 // Tap the headset again to go back to whoever they were.
 //
+// On the headset the camera comes down into the team's pit box: it zooms in on the chief, and the cart's roof fades
+// away as it does (PitBoxStand.SetRoof), leaving him stood inside among four consoles - fuel, tyres, pace, damage - each
+// of which opens a screen (CrewChiefConsole).
+//
 // The chief can also watch the cars rather than the pit wall: , and . (d-pad left/right on a pad) step the
 // camera through the field in running order and back round to the chief. The chief stands still while the
 // camera is away from them.
@@ -50,11 +54,19 @@ public class CrewChiefController : MonoBehaviour
     public NPCPartLibrary crewLibrary;
     [Tooltip("Fallback single sprite when no library is set.")]
     public Sprite crewChiefSprite;
-    [Tooltip("Where the crew chief stands. If null, he stands just off the front of the player's own pit-box cart " +
+    [Tooltip("Where the crew chief stands. If null, he stands inside the player's own pit-box cart " +
              "(PitBoxStand), or beside the box when the cart is not built yet — never wherever the car happens to be. " +
              "He is planted there: he does not walk.")]
     public Transform spawnPoint;
     public float avatarScale = 1f;
+
+    [Header("Inside the pit box")]
+    [Tooltip("Camera size (half the view's height, m) inside the pit box. The cart is 2.4 m long.")]
+    public float insideZoom = 1.9f;
+    [Tooltip("The roof starts to fade once the camera is in to this size, and is gone by a little over the inside size.")]
+    public float roofFadesFrom = 8f;
+    [Tooltip("Longest (s) the roof takes to fade or come back, for a camera that was already close.")]
+    public float roofFadeSeconds = 0.5f;
 
     [Header("Input")]
     public Key toggleKey = Key.C;
@@ -113,6 +125,13 @@ public class CrewChiefController : MonoBehaviour
     GameObject _parkedBody;  // their walking body, hidden for the duration when they were already on foot
     GameObject _standIn;     // the pit-box chief NPC, stood aside while the player is him
 
+    PitLaneStart _zoom;      // owns the camera's zoom; null in a scene without it, where the zoom is left alone
+    float _zoomBack;         // where the zoom was before the headset went on
+    PitBoxStand _stand;      // the cart the chief is stood in; null when he is not in one
+    PitBoxStand _openStand;  // the cart whose roof is off, or on its way back on
+    float _roof = 1f;
+    CrewChiefConsole _console;
+
     void Start()
     {
         // Crew chief mode stands the player on the pit wall as a walking body. A single race otherwise never
@@ -124,6 +143,8 @@ public class CrewChiefController : MonoBehaviour
         if (driveMode == null) driveMode = FindFirstObjectByType<DriveModeController>();
         if (cameraFollow == null && Camera.main != null) cameraFollow = Camera.main.GetComponent<CameraFollow>();
         _playerCar = GameObject.Find("PlayerCar");
+        _zoom = FindFirstObjectByType<PitLaneStart>();
+        _console = gameObject.AddComponent<CrewChiefConsole>();
         BuildButton();
         UpdateButton();
     }
@@ -134,6 +155,40 @@ public class CrewChiefController : MonoBehaviour
     {
         IsCrewChief = false;
         IsFuelMan = false;
+        if (_openStand != null) _openStand.SetRoof(1f);
+        _openStand = null;
+        _roof = 1f;
+        if (_console != null) _console.Off();
+    }
+
+    // The view from the headset, after everything that moves the zoom has had its say: in on the chief with the roof
+    // off, out at driving distance while a car is being watched, the roof back on whenever nobody is looking in.
+    void LateUpdate()
+    {
+        bool chief = _active && !_fuelMan;
+        bool inside = chief && _watching == null && _stand != null;
+        if (chief && _zoom != null)
+            _zoom.SetZoomTarget(inside ? insideZoom : _watching != null ? _zoom.DrivingZoom : _zoomBack);
+
+        if (inside && _openStand != _stand)
+        {
+            if (_openStand != null) _openStand.SetRoof(1f);
+            _openStand = _stand;
+            _roof = 1f;
+        }
+        var cam = Camera.main;
+        float want = inside && cam != null
+            ? PitWallBoard.RoofAlpha(cam.orthographicSize, insideZoom * 1.25f, roofFadesFrom) : 1f;
+        _roof = Mathf.MoveTowards(_roof, want, Time.unscaledDeltaTime / Mathf.Max(0.05f, roofFadeSeconds));
+        if (_openStand != null)
+        {
+            _openStand.SetRoof(_roof);
+            if (_roof >= 1f && !inside) _openStand = null;
+        }
+
+        if (_console == null) return;
+        if (!chief) _console.Off();
+        else _console.On(inside && _roof < 0.35f ? _stand : null);
     }
 
     void Update()
@@ -284,6 +339,8 @@ public class CrewChiefController : MonoBehaviour
         bool fromBroadcast = BroadcastController.Current != null &&
                              BroadcastController.Current.HandOverToCrewChief(out broadcastWasDriving);
 
+        if (_zoom != null) _zoomBack = _zoom.ZoomTarget;
+
         // Where the player is standing, asked BEFORE the chief's body exists — that body is an
         // OnFootController too, and would answer for them a frame later. No walking body means they are sat
         // in the car; PitLaneStart deactivates it when they climb in and hands it back after a tow.
@@ -338,6 +395,10 @@ public class CrewChiefController : MonoBehaviour
             if (_standIn != null) _standIn.SetActive(true);
             _standIn = null;
 
+            // Back out to the view of the box there was before the headset.
+            _stand = null;
+            if (_zoom != null) _zoom.SetZoomTarget(_zoomBack);
+
             // Free to walk round the car, starting where the crew's own fueller waits on the wall; he stands aside.
             Unplant();
             PlaceAvatar(FuelManStandPoint());
@@ -365,6 +426,9 @@ public class CrewChiefController : MonoBehaviour
             _repinAt = Time.unscaledTime + RepinSeconds;
             _prevHeld = _nextHeld = true;   // a key already down when the headset goes on is not a press
 
+            ControlHints.Show("crewchiefconsole", "1-4", InputGlyphs.Pad(PadBindings.Interact),
+                              "Open the pit box screens: fuel, tyres, pace, damage",
+                              touchText: "Tap a screen in the pit box to open it");
             ControlHints.Show("crewchiefwatch", WatchKeys, WatchPad, "Watch the cars on track",
                               touchText: "PREV CAR / NEXT CAR to watch the cars on track");
         }
@@ -416,7 +480,11 @@ public class CrewChiefController : MonoBehaviour
         if (_standIn != null) _standIn.SetActive(true);
         _standIn = null;
 
-        // They come off the pit wall as whoever they were when they got on it.
+        // They come off the pit wall as whoever they were when they got on it, seen from where they were seen from.
+        _stand = null;
+        if (_zoom != null)
+            _zoom.SetZoomTarget(_parkedBody != null ? _zoomBack
+                              : OnFootController.Current != null ? _zoom.OnFootZoom : _zoom.DrivingZoom);
         if (_parkedBody != null)
         {
             _parkedBody.SetActive(true);
@@ -457,8 +525,8 @@ public class CrewChiefController : MonoBehaviour
 
     // Where the chief stands: at the player's pit box, every time, read off the box itself.
     //
-    // First choice is beside the team's own pit-box cart (PitBoxStand, the one painted in the car's colours),
-    // just off its front end. Failing that (the crews have not been built yet), the spot beside the box the
+    // First choice is inside the team's own pit-box cart (PitBoxStand, the one painted in the car's colours).
+    // Failing that (the crews have not been built yet), the spot beside the box the
     // pit-box chief NPC is anchored to. The NPC's own body is the next-to-last resort, not the first: he is
     // placed where the car was last PARKED (which can be the grid, or the spot a tow dropped it) and is then
     // pushed out to the nearest walkable paddock ground, up to tens of metres off pit road — that is how the
@@ -466,9 +534,9 @@ public class CrewChiefController : MonoBehaviour
     Vector3 PitBoxStandPoint()
     {
         Vector3 pos;
-        PitBoxStand stand;
+        _stand = null;
         if (spawnPoint != null) pos = spawnPoint.position;
-        else if ((stand = PlayerPitBoxStand()) != null) pos = BesideStand(stand.transform.position, stand.transform.up);
+        else if ((_stand = PlayerPitBoxStand()) != null) return PitBoxStand.ChiefSpot(_stand.transform.position);
         else if (PitLaneStart.TryPlayerBoxSide(ChiefAlong, ChiefLateral, out pos)) { }
         else
         {
@@ -484,19 +552,6 @@ public class CrewChiefController : MonoBehaviour
     const float ChiefAlong = -1.5f;
     const float ChiefLateral = -3f;
 
-    // Gap between the front of the cart and the chief, in metres.
-    const float StandGapM = 0.7f;
-
-    // Just off the front of a pit-box cart: same distance across the lane as the cart (so out of the car's
-    // way, on the paddock side of it), a step down the lane from its nose. `standUp` is the cart's +Y, which
-    // runs along the lane in the direction the car faces. Pure, so the rule is testable without a scene.
-    public static Vector3 BesideStand(Vector3 standPos, Vector3 standUp)
-    {
-        Vector3 along = new Vector3(standUp.x, standUp.y, 0f);
-        along = along.sqrMagnitude > 1e-6f ? along.normalized : Vector3.up;
-        return standPos + along * (PitBoxStand.LengthM * 0.5f + StandGapM);
-    }
-
     // The cart over the player's own box, or null when there is none to stand by (no box this session, or
     // the crews are still being built). Never the pit-stop challenge's lone box.
     static PitBoxStand PlayerPitBoxStand()
@@ -509,7 +564,7 @@ public class CrewChiefController : MonoBehaviour
     }
 
     // While on the headset, look again now and then: the box can be fitted, or its cart built, after he was
-    // put down, and he belongs beside it rather than wherever the fallback guessed.
+    // put down, and he belongs in it rather than wherever the fallback guessed.
     const float RepinSeconds = 0.5f;
     float _repinAt;
 

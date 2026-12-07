@@ -12,6 +12,10 @@ using UnityEngine;
 // keyed by whichever car is assigned that box; the car may not exist yet when the stand is built (the grid
 // spawns over several frames, and the field is re-parked into fitted boxes after that), so the stand keeps
 // looking for its car for a few seconds and paints itself the moment it knows.
+//
+// The canopy is also a roof. When the player puts the headset on (CrewChiefController) the camera comes down to their
+// own stand and SetRoof fades it away, showing the chief stood inside among his four consoles - placeholder boxes, one
+// per screen (CrewChiefConsole). The inside is only built the first time a roof comes off.
 public class PitBoxStand : MonoBehaviour
 {
     [Tooltip("Pit box this stand overlooks. Matches the car's grid slot / qualifying position.")]
@@ -94,6 +98,8 @@ public class PitBoxStand : MonoBehaviour
 
     public void Repaint(Color primary, Color secondary, int carNumber)
     {
+        _primary = primary;
+        _secondary = secondary;
         SetColour(_canopyMat, primary);
         SetColour(_stripeMat, secondary);
 
@@ -103,6 +109,141 @@ public class PitBoxStand : MonoBehaviour
             if (_number != null) _number.gameObject.SetActive(false);
             if (_numberSprite != null) _numberSprite.gameObject.SetActive(false);
         }
+        if (_inside != null) ApplyRoof();
+    }
+
+    // ---- the roof, and what is under it ----
+
+    // The four consoles, in CrewChiefConsole's screen order: a corner each, round the chief in the middle.
+    public const int ConsoleCount = 4;
+    static readonly Vector2[] ConsoleAt = { new(0.47f, 0.7f), new(0.47f, -0.7f), new(-0.47f, 0.7f), new(-0.47f, -0.7f) };
+    static readonly Vector2 ConsoleSize = new(0.4f, 0.62f);
+    static readonly Color[] ConsoleScreen =
+    {
+        new(0.91f, 0.69f, 0.24f),   // fuel
+        new(0.77f, 0.77f, 0.80f),   // tyres
+        new(0.35f, 0.60f, 0.84f),   // pace
+        new(0.77f, 0.27f, 0.18f),   // damage
+    };
+
+    // Local z: the inside over the cart, the chief over that, the roof over him. (Sprites sort among themselves on
+    // their layers; the z keeps each of them in front of the cart's opaque mesh.)
+    const float InsideZ = -0.04f, ChiefZ = -0.08f, RoofZ = -0.2f;
+
+    GameObject _inside;
+    SpriteRenderer _roofCanopy, _roofStripe;
+    float _roofAlpha = 1f;
+    Color _primary = Color.white, _secondary = Color.grey;
+
+    // Where the crew chief stands: the middle of the cart. `standPos` is the cart's own position.
+    public static Vector3 ChiefSpot(Vector3 standPos) => new Vector3(standPos.x, standPos.y, standPos.z + ChiefZ);
+
+    // How solid the roof is, 1 = the ordinary closed cart, 0 = gone.
+    public void SetRoof(float alpha)
+    {
+        alpha = Mathf.Clamp01(alpha);
+        if (alpha >= 1f && _inside == null) return;
+        if (_inside == null) BuildInside();
+        if (Mathf.Approximately(alpha, _roofAlpha)) return;
+        _roofAlpha = alpha;
+        ApplyRoof();
+    }
+
+    // Open, the canopy and stripe are sprites (the cart's own are opaque meshes, which cannot fade); closed, the meshes
+    // are back and the inside is switched off.
+    void ApplyRoof()
+    {
+        bool open = _roofAlpha < 1f;
+        _inside.SetActive(open);
+        _canopy.enabled = !open;
+        _stripe.enabled = !open;
+        _roofCanopy.color = Faded(_primary);
+        _roofStripe.color = Faded(_secondary);
+        if (_numberSprite != null)
+        {
+            _numberSprite.color = Faded(Color.white);
+            OverRoof(_numberSprite, open);
+        }
+        if (_number != null)
+        {
+            _number.color = Faded(_number.color);
+            OverRoof(_number.GetComponent<MeshRenderer>(), open);
+        }
+    }
+
+    Color Faded(Color c) => new Color(c.r, c.g, c.b, _roofAlpha);
+
+    // The number is painted on the roof: above it while the roof is sprites, back where it was once it is not.
+    static void OverRoof(Renderer r, bool open)
+    {
+        r.sortingLayerName = open ? RoofLayer : "Default";
+        r.sortingOrder = open ? 2 : 0;
+        var p = r.transform.localPosition;
+        p.z = open ? RoofZ - 0.02f : -0.03f;
+        r.transform.localPosition = p;
+    }
+
+    const string RoofLayer = "Overhead", InsideLayer = "VehicleBase";
+
+    void BuildInside()
+    {
+        _inside = new GameObject("Inside");
+        _inside.transform.SetParent(transform, false);
+
+        Box("Floor", Vector2.zero, new Vector2(WidthM - 0.14f, LengthM - 0.14f), new Color(0.25f, 0.27f, 0.31f), InsideLayer, 0, InsideZ);
+        for (int i = 0; i < ConsoleCount; i++)
+        {
+            Vector2 at = ConsoleAt[i];
+            Box("Console", at, ConsoleSize, new Color(0.08f, 0.09f, 0.12f), InsideLayer, 1, InsideZ);
+            Box("Screen", at + new Vector2(0f, 0.08f), new Vector2(0.32f, 0.38f), ConsoleScreen[i], InsideLayer, 2, InsideZ);
+            for (int b = -1; b <= 1; b++)
+                Box("Button", at + new Vector2(b * 0.11f, -0.22f), new Vector2(0.07f, 0.07f), new Color(0.6f, 0.62f, 0.66f), InsideLayer, 2, InsideZ);
+        }
+
+        _roofCanopy = Box("RoofCanopy", Vector2.zero, new Vector2(WidthM - 0.22f, LengthM - 0.3f), _primary, RoofLayer, 0, RoofZ);
+        _roofStripe = Box("RoofStripe", new Vector2(0f, LengthM * 0.5f - 0.42f), new Vector2(WidthM - 0.22f, 0.34f), _secondary, RoofLayer, 1, RoofZ);
+    }
+
+    SpriteRenderer Box(string name, Vector2 at, Vector2 size, Color colour, string layer, int order, float z)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(_inside.transform, false);
+        go.transform.localPosition = new Vector3(at.x, at.y, z);
+        go.transform.localScale = new Vector3(size.x, size.y, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = WhiteSquare();
+        sr.sharedMaterial = SpriteMaterial();
+        sr.color = colour;
+        sr.sortingLayerName = layer;
+        sr.sortingOrder = order;
+        return sr;
+    }
+
+    static Sprite _white;
+    static Sprite WhiteSquare()   // a metre square, so a box's scale is its size
+    {
+        if (_white != null) return _white;
+        var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+        tex.SetPixel(0, 0, Color.white);
+        tex.Apply();
+        _white = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
+        return _white;
+    }
+
+    // The part of the screen a console covers, in GUI pixels (y down). The cart sits at whatever angle its pit lane
+    // runs, so this is the box round all four of its corners.
+    public Rect ConsoleOnScreen(Camera cam, int index)
+    {
+        Vector2 at = ConsoleAt[index], half = ConsoleSize * 0.5f;
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        for (int c = 0; c < 4; c++)
+        {
+            var local = new Vector3(at.x + (c % 2 == 0 ? -half.x : half.x), at.y + (c < 2 ? -half.y : half.y), InsideZ);
+            Vector3 p = cam.WorldToScreenPoint(transform.TransformPoint(local));
+            x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x);
+            y0 = Mathf.Min(y0, p.y); y1 = Mathf.Max(y1, p.y);
+        }
+        return new Rect(x0, Screen.height - y1, x1 - x0, y1 - y0);
     }
 
     static void SetColour(Material m, Color c)

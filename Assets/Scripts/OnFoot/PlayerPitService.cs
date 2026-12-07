@@ -1,9 +1,12 @@
+using Draftmaster.Sim;
 using UnityEngine;
 
 // Services the human player's car when they stop in their pit box: a glowing rectangle marks the
 // player's reserved box while they're in the pit lane, and the stop only begins once the car has
 // stopped FULLY inside it. Hold still while the crew fit fresh tyres — the right-hand pair, then
-// the left-hand pair after they run round the car — and straighten the bodywork. Re-arms once the car leaves the pit. If the session gave the player no
+// the left-hand pair after they run round the car — and then straighten the bodywork, which takes longer the more of
+// it is bent (PitBodyRepair). The tyres and fuel are the driver's as soon as they are in: driving off part-way through
+// the bodywork takes the car out with the rest of its dents. Re-arms once the car leaves the pit. If the session gave the player no
 // reserved box (PitLane.PlayerBox = -1, e.g. multiplayer), falls back to the old anywhere-in-the-lane
 // behaviour.
 public class PlayerPitService : MonoBehaviour
@@ -33,6 +36,8 @@ public class PlayerPitService : MonoBehaviour
     PitCrewBox _activeCrew;
     float _timer;
     bool _serviced;
+    bool _tyresOn;       // this visit's tyres and fuel are in; the rest of the stop is bodywork
+    readonly PitBodyRepair _repair = new PitBodyRepair();
     bool _crewWorking;
     float _msgTimer;
     bool _showBoxHint;
@@ -59,7 +64,7 @@ public class PlayerPitService : MonoBehaviour
         // runs the stop, so this one stays out of it rather than servicing the car a second time.
         var aiStop = playerCar.GetComponent<PitStopController>();
         bool aiStopping = aiStop != null && aiStop.RunningServiceStop;
-        bool needs = !aiStopping && (wear > 0.05f
+        bool needs = !aiStopping && (_repair.Running || wear > 0.05f
                      || (repairDamage && _bodywork != null && _bodywork.DamageLevel > 0.05f)
                      || (refuel && _fuel != null && _fuel.Fraction < 0.999f));
 
@@ -115,11 +120,14 @@ public class PlayerPitService : MonoBehaviour
             _timer += Time.deltaTime;
             // Done once the floor has passed AND the crew have both sides on — the car waits for the left-hand
             // pair rather than leaving the crew running round to a car that has gone.
-            if (PitCrewBox.StopComplete(_activeCrew, _timer, serviceSeconds, crewWaitSeconds))
+            if (!_tyresOn && PitCrewBox.StopComplete(_activeCrew, _timer, serviceSeconds, crewWaitSeconds))
             {
                 playerCar.PitResetTyres();
-                if (repairDamage && _bodywork != null) _bodywork.RepairFull();
                 if (refuel && _fuel != null) _fuel.FillFull();
+                _tyresOn = true;
+            }
+            if (_tyresOn && (!repairDamage || _repair.Step(_bodywork, _activeCrew, playerCar.transform, Time.deltaTime)))
+            {
                 _serviced = true;
                 _msgTimer = 3f;
                 EndCrew(playerCar.transform.position);
@@ -129,8 +137,9 @@ public class PlayerPitService : MonoBehaviour
         else
         {
             _timer = 0f;
+            _repair.Stop();
             if (_crewWorking) EndCrew(playerCar.transform.position);
-            if (!onPit) _serviced = false; // re-arm after leaving the pit
+            if (!onPit) _serviced = _tyresOn = false; // re-arm after leaving the pit
         }
 
         if (_msgTimer > 0f) _msgTimer -= Time.deltaTime;
@@ -173,10 +182,11 @@ public class PlayerPitService : MonoBehaviour
             Callout("Stop fully inside your pit box", PixelGUI.Gold, 1f);
     }
 
-    // Which side the crew are on while they have tyres to fit; the stop's own countdown once they are done
+    // Which side the crew are on while they have tyres to fit; how long the bodywork still needs after that; the stop's own countdown once they are done
     // (or with no crew to watch).
     string PittingText()
     {
+        if (_repair.Running) return $"PITTING…  Repairs {PitRepair.Clock(_repair.SecondsLeft)}";
         if (_activeCrew != null && _activeCrew.IsServicing && !_activeCrew.TyresDone && _timer < serviceSeconds + crewWaitSeconds)
             return _activeCrew.WorkingLeftSide ? "PITTING…  Left side tyres" : "PITTING…  Right side tyres";
         return $"PITTING…  {Mathf.Max(0f, serviceSeconds - _timer):0.0}s";

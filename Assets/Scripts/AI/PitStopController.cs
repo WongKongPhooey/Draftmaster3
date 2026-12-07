@@ -3,7 +3,7 @@ using Draftmaster.Sim;
 using UnityEngine;
 
 // AI pit strategy: once the tyres are worn past a threshold, the car peels into the pit lane at the entry node,
-// drives to its box, holds for a service stop (fresh tyres + repaired bodywork), then rejoins. The racing brain
+// drives to its box, holds for a service stop (fresh tyres, then as long as the bodywork takes - PitBodyRepair), then rejoins. The racing brain
 // is parked while on pit road so it doesn't try to race down the lane. Under a full-course caution pit road is open
 // for one pass only (FullCourseCaution.PitRoadOpen) - the field's one chance to stop - and a damaged car comes in then
 // for repairs (cautionRepairDamage). Around a caution (Draftmaster.Sim.CautionPitGate): a car stops once under it and
@@ -23,6 +23,8 @@ public class PitStopController : MonoBehaviour
     [Range(0.2f, 0.95f)] public float wearThreshold = 0.6f;
     [Tooltip("Shortest time (s) stationary in the box being serviced. The car also waits for its crew to change all four tyres — the right-hand pair, then the left-hand pair after they run round the car — so a stop runs to whichever is longer.")]
     public float serviceSeconds = 6f;
+    // How long the last car to be serviced was stopped in its box: what the crew chief quotes for a stop. 0 = none yet.
+    public static float LastStopSeconds { get; private set; }
     [Tooltip("Longest (s) past serviceSeconds the car waits for the crew to finish the tyres, so a crew that cannot finish never keeps the car in the box for good.")]
     public float crewWaitSeconds = 6f;
     [Tooltip("Where the service box sits along the pit lane (0..1).")]
@@ -210,6 +212,9 @@ public class PitStopController : MonoBehaviour
     VehicleDamage _bodywork;
     FuelTank _fuel;
     float _serviceElapsed;
+    bool _tyresOn;      // this stop's tyres are done; the rest of it is bodywork
+    float _bentIn;      // how damaged the car was when they were
+    readonly PitBodyRepair _repair = new PitBodyRepair();
     PitCrewBox _crew;   // the crew working this stop; the car waits on their tyres
     float _threshold;
     float _greenTime = -1f;
@@ -582,6 +587,8 @@ public class PitStopController : MonoBehaviour
                             break;
                         }
                         _serviceElapsed = 0f;
+                        _tyresOn = false;
+                        _repair.Stop();
                         _playerFuelled = false;
                         _crew = PitCrewRegistry.ForBox(BoxIndex);
                         if (_crew != null) _crew.BeginService(transform);
@@ -593,22 +600,27 @@ public class PitStopController : MonoBehaviour
 
             case State.Servicing:
                 // Fuel and the stop's floor take serviceSeconds; the tyres take as long as the crew need for
-                // the right side, the run round the car and the left side. Both, before the car goes.
+                // the right side, the run round the car and the left side. Then they straighten the bodywork, for as
+                // long as there is damage to put right. All of it, before the car goes.
                 _serviceElapsed += Time.fixedDeltaTime;
                 // The player has the fuel can (PitFuelMan): the car also waits for them to pull it, and gets what
                 // they put in rather than a brim. A fuel man who never connected and has since gone back to being
                 // somebody else leaves the stop to the crew's own fueller, who brims it as usual.
                 bool playerFuels = PitFuelMan.FuelsCar(transform);
                 if (PitFuelMan.HoseConnectedFor(transform)) _playerFuelled = true;
-                if (PitCrewBox.StopComplete(_crew, _serviceElapsed, serviceSeconds, crewWaitSeconds)
+                if (!_tyresOn && PitCrewBox.StopComplete(_crew, _serviceElapsed, serviceSeconds, crewWaitSeconds))
+                {
+                    _tyresOn = true;
+                    LastStopSeconds = _serviceElapsed;
+                    _bentIn = _bodywork != null ? _bodywork.DamageLevel : 0f;
+                    if (_tires != null) _tires.PitReset();
+                }
+                if (_tyresOn && (!repairDamage || _repair.Step(_bodywork, _crew, transform, Time.fixedDeltaTime))
                     && PitFuelMan.FuelDone(transform))
                 {
-                    if (_tires != null) _tires.PitReset();
-                    float bent = _bodywork != null ? _bodywork.DamageLevel : 0f;
-                    if (repairDamage && _bodywork != null) _bodywork.RepairFull();
                     if (Debug.isDebugBuild && _bodywork != null)
                         Debug.Log($"[PitStop] {name} serviced in {_serviceElapsed:0.0} s under {(RaceStart.IsCaution ? "caution" : "green")}: " +
-                                  $"damage {bent:0.00} -> {_bodywork.DamageLevel:0.00}, dents now {_bodywork.DentAmount:0.00}, wheels off {_bodywork.WheelsOff}");
+                                  $"damage {_bentIn:0.00} -> {_bodywork.DamageLevel:0.00}, dents now {_bodywork.DentAmount:0.00}, wheels off {_bodywork.WheelsOff}");
                     PitRestartLog.Stopped(transform);
                     if (refuel && _fuel != null && !playerFuels && !_playerFuelled) _fuel.FillFull();
                     _playerFuelled = false;
@@ -809,6 +821,7 @@ public class PitStopController : MonoBehaviour
         if (_raceOver || _parking || _state == State.Racing || _state == State.Parked) return;
         if (_state == State.Servicing && _crew != null) _crew.EndService();
         _crew = null;
+        _repair.Stop();
         if (_spline != null)
         {
             _spline.pitStopHold = false;
@@ -830,6 +843,7 @@ public class PitStopController : MonoBehaviour
         if (_spline == null || !PitLane.Configured) return;
         if (_state == State.Servicing && _crew != null) _crew.EndService();
         _crew = null;
+        _repair.Stop();
         if (_ai != null) _ai.enabled = false;
         _raceOver = true;
         _parking = true;

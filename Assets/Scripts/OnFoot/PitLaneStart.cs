@@ -205,6 +205,8 @@ public class PitLaneStart : MonoBehaviour
     public float OnFootZoom => onFootOrthoSize;
     public float IndoorZoom => indoorOrthoSize;
     public void SetZoomTarget(float orthoSize) => _orthoTarget = orthoSize;
+    // Where the zoom is heading, for somebody who borrows it and has to put it back.
+    public float ZoomTarget => _orthoTarget;
 
     // Straight to a zoom, no lerp — for cuts made at black. The lerp runs on scaled time, so a result card
     // that pauses the game (WeekendModal) would otherwise hold the old zoom on screen until it is dismissed.

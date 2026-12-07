@@ -249,6 +249,22 @@ one per box by `PitCrewSpawner` (`spawnStands`, `standLateral`). They appear whe
 when a session is live; `Draftmaster > Debug > Session Live (spawn the field)` puts cars, boxes, crews and
 stands in the scene without walking the weekend to a session.
 
+The player's own cart is where they work as **crew chief** (`C`, or the headset): the camera zooms in on it
+(`CrewChiefController.insideZoom`), the roof fades off as it comes in (`roofFadesFrom`, `PitBoxStand.SetRoof`)
+and the chief is stood inside among four consoles — placeholder boxes, built in `PitBoxStand` — that open his
+screens (`CrewChiefConsole`):
+
+- **Fuel** — litres left, the lap it runs dry on, laps spare or short of the flag, and a guess at everybody else's.
+- **Tyres** — our four corners, seconds a lap lost at 75 / 50 / 25 / 0% life, and a guess at everybody else's.
+- **Pace** — our last lap against the cars ahead and behind, then the field by last lap.
+- **Damage** — bodywork and engine, seconds a lap it costs, and what a stop to repair it costs. A repair
+  comes after the tyres and takes longer the more there is to fix (`PitRepair`: 8 s at 10% damage, 32 s at 25%, two
+  minutes from 60% up - enough to go a lap down, which the free pass can give back);
+  the dents come out as the car sits in its box, and a driver who leaves early takes the rest of them along.
+
+Rivals' tanks and tyres are rounded and deliberately a bit wrong (`PitWallBoard.Rough01`, shown with a `~`). The
+seconds come from `PitWallPace`, which laps the car round the track's ideal line with that much grip and damage.
+
 The colours come from **`Resources/Cars/CarColours`**, matched most specific first: carset + car number →
 team name → carset default → the asset's fallback. You do not type it in:
 **`Draftmaster > Cars > Build Car Colours From Liveries`** reads every `<carset>livery<n>` texture and picks
@@ -682,6 +698,7 @@ and `PadBindingsTests` fails if two shortcuts land on one button in the same con
 | `F11` | X | Live timing for the session you are watching from a grandstand |
 | `E` | Y | Get up out of a grandstand seat |
 | `C` | X | Crew chief mode — same as the headset button in the bottom-right corner of the HUD |
+| `1` – `4` | A (next screen) | Crew chief only: his Fuel / Tyres / Pace / Damage screens — or tap the console in the pit box. The mouse wheel, a drag or the left stick scrolls the field |
 | `F` | — (FUEL MAN on the chief's button stack) | Fuel man — race only, car on Auto. Walk the pit box; when the car stops a gold marker comes up at its left rear: stand on it and fuel flows (watch the HUD fuel bar). `E` / Space / A pulls the can — how long it was in is how much fuel the car gets; the car waits for it (20 s if you never connect, then leaves dry). CALL IN books the stop, CHIEF swaps back to the headset, `F` again goes back the way you came (`PitFuelMan`, `Draftmaster.Sim.FuelHose`) |
 | `,` / `.` | D-pad left / right | Crew chief only: point the camera at the previous / next car in the running order; past either end it comes back to the chief. The chief stands still while the camera is away |
 | `B` | — | Broadcast mode (your race only) — same as the TV button left of the headset: the camera cuts between cars on its own (battles first, the leader often), jumps to any big hit, every fourth cut plants the camera at a fixed spot up the road so the cars fly past it (`tracksideEvery`), and a TV ticker runs along the top (flag-coloured LAP plate, race clock, running order with gaps). A driving player is put on Auto and gets the car back on a pedal tap when it ends. `BroadcastController`, rules in `Draftmaster.Sim.BroadcastShots` |

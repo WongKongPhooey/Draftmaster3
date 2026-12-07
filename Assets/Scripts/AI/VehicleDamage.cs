@@ -499,9 +499,9 @@ public class VehicleDamage : MonoBehaviour, IDamageable
         }
     }
 
-    // Beat a fraction of the damage out of the panels. The crew working on a car between runs is not the
-    // same event as a pit stop: a stop hands the car back whole, and this hands it back a bit better than
-    // it was, so it can be called every frame with a small amount and the body straightens as you watch.
+    // Beat a fraction of the damage out of the panels: the crew working on a car, at a stop (PitBodyRepair) or
+    // after a tow (PitCrewRepair). It hands the car back a bit better than it was, so it can be called over
+    // and over with a small amount and the body straightens as you watch.
     //
     // Every vertex is pulled toward where it started by the same fraction, which is what makes the panel
     // come back in one piece rather than in the order the dents landed. `amount01` of 1 is RepairFull.

@@ -60,6 +60,7 @@ namespace Draftmaster.Sim
         readonly Dictionary<int, double> _distance = new(); // id -> race distance last observed
         readonly HashSet<int> _dropped = new();             // stopped on the track, out of the queue
         readonly HashSet<int> _onPit = new();               // on pit road, out of the queue
+        readonly HashSet<int> _staying = new();             // of those, in its box for a long repair
         readonly HashSet<int> _pitted = new();              // has been on pit road under this caution
         readonly HashSet<int> _caught = new();              // stopped and not since placed by a pit exit
         readonly HashSet<int> _offPitSeen = new();          // seen off pit road under this caution
@@ -69,7 +70,9 @@ namespace Draftmaster.Sim
 
         // Metres in a lap, for counting laps down (Freeze). 0 = unknown: no lap rules.
         public float LapLength { get; private set; }
-        // The car that will get the free pass (the "lucky dog"), chosen at the flag; -1 for none.
+        // The car that will get the free pass (the "lucky dog"), chosen at the flag, if there is one. Ids are Unity instance
+        // ids, and a car spawned at runtime - the whole AI field - has a negative one: "id < 0" is not "no car".
+        public bool HasFreePass { get; private set; }
         public int FreePass { get; private set; } = -1;
         // The first car a lap down brought the caution out itself, so there is no free pass this time.
         public bool FreePassWithheld { get; private set; }
@@ -84,8 +87,16 @@ namespace Draftmaster.Sim
         public bool IsDropped(int id) => _dropped.Contains(id);
         public bool IsOnPit(int id) => _onPit.Contains(id);
         public bool HasPitted(int id) => _pitted.Contains(id);
-        // How many cars are on pit road right now (out of the queue until they leave it).
-        public int OnPitCount => _onPit.Count;
+        // How many cars are on pit road right now (out of the queue until they leave it) and due out shortly: the line-up
+        // for the restart waits for them. Not one staying in its box for a long repair (SetStaying).
+        public int OnPitCount => _onPit.Count - _staying.Count;
+
+        // A car on pit road is in its box for a long repair: the restart does not wait for it. Observe it first.
+        public void SetStaying(int id, bool staying)
+        {
+            if (staying && _onPit.Contains(id)) _staying.Add(id);
+            else _staying.Remove(id);
+        }
 
         // Stopped under this caution and not going again yet. Getting going (or a pit exit) clears it - the car has its
         // place by where it is on the road, so nobody is due to pass it.
@@ -117,12 +128,14 @@ namespace Draftmaster.Sim
             _distance.Clear();
             _dropped.Clear();
             _onPit.Clear();
+            _staying.Clear();
             _pitted.Clear();
             _caught.Clear();
             _offPitSeen.Clear();
             _pastPitLine.Clear();
             _lapped.Clear();
             _awarded.Clear();
+            HasFreePass = false;
             FreePass = -1;
             FreePassWithheld = false;
             Settled = false;
@@ -154,6 +167,7 @@ namespace Draftmaster.Sim
         // time. Call once, after Freeze and the drops.
         public int PickFreePass()
         {
+            HasFreePass = false;
             FreePass = -1;
             FreePassWithheld = false;
             if (LapLength <= 0f || _snapOrder.Count == 0) return -1;
@@ -163,6 +177,7 @@ namespace Draftmaster.Sim
                 int id = _snapOrder[i];
                 if (LapsDown(id, lead) < 1) continue;
                 if (_dropped.Contains(id)) { FreePassWithheld = true; return -1; }
+                HasFreePass = true;
                 FreePass = id;
                 return id;
             }
@@ -174,6 +189,7 @@ namespace Draftmaster.Sim
         {
             _queue.Remove(id);
             _onPit.Remove(id);
+            _staying.Remove(id);
             _dropped.Add(id);
             _caught.Add(id);
             _dirty = true;
@@ -227,6 +243,7 @@ namespace Draftmaster.Sim
 
             if (_onPit.Remove(id))
             {
+                _staying.Remove(id);
                 // Off pit road: into the queue wherever it is on the road.
                 _caught.Remove(id);
                 Insert(id, raceDistance);
@@ -272,13 +289,13 @@ namespace Draftmaster.Sim
         {
             if (Settled) return;
             Settled = true;
-            int head = -1;
-            for (int i = 0; i < _queue.Count; i++) { head = _queue[i]; break; }
-            if (head < 0 || LapLength <= 0f || !_distance.TryGetValue(head, out double lead)) return;
+            if (_queue.Count == 0) return;
+            int head = _queue[0];
+            if (LapLength <= 0f || !_distance.TryGetValue(head, out double lead)) return;
 
             // The free pass, if it is still running: a lap down or more, holding a place (not stopped, not in the pits).
             int fp = FreePass;
-            if (fp >= 0 && fp != head && IsQueued(fp) && LapsDown(fp, lead) >= 1) Award(fp, TailReason.FreePass, lapAwards);
+            if (HasFreePass && fp != head && IsQueued(fp) && LapsDown(fp, lead) >= 1) Award(fp, TailReason.FreePass, lapAwards);
 
             // Wave-arounds: lapped, did not pit, lined up on the road between the safety car and the restart leader.
             if (roadBehindPaceCar != null && roadBehindPaceCar.TryGetValue(head, out float headBehind))

@@ -60,7 +60,7 @@ public static class CautionLineup
         }
         Begin(running, _scratchDist, rt != null ? rt.TrackLength : 0f, stopped, stoppedMph, rejoinMph);
         _order.PickFreePass();
-        if (_order.FreePass >= 0 && _tfOf.TryGetValue(_order.FreePass, out var fp) && fp != null)
+        if (_order.HasFreePass && _tfOf.TryGetValue(_order.FreePass, out var fp) && fp != null)
             Debug.Log($"[Caution] free pass: {fp.name} (first car a lap down) gets its lap back at the restart");
         else if (_order.FreePassWithheld)
             Debug.Log("[Caution] no free pass: the first car a lap down brought the caution out");
@@ -135,6 +135,12 @@ public static class CautionLineup
     // of their places in the line-up (SafetyCar runs another lap for them). A straggler or two is left to catch up: the
     // whole field doesn't wait a lap for one car.
     const int StrungOutCars = 3;
+
+    // A car in its box with more bodywork than this (s) still to be done is not one the restart waits for: a heavy repair
+    // is two minutes (PitRepair), longer than the caution has to run, and waited for it would hold the field under yellow
+    // until it was done.
+    const float LongRepairSeconds = 15f;
+
     public static bool StrungOut(float strungOutM, float paceCarGap, float rowGap, out string why)
     {
         why = null;
@@ -259,6 +265,7 @@ public static class CautionLineup
             _lastPos[id] = e.tf.position;
             var before = _order.TailReasonOf(id);
             _order.Observe(id, onPit, retired ? 0f : SpeedOf(e), e.progress, crossedLine);
+            _order.SetStaying(id, onPit && PitBodyRepair.SecondsLeftOn(e.tf) > LongRepairSeconds);
             CheckPitSpeeding(e.tf, id);
             var after = _order.TailReasonOf(id);
             if (after != before && after != TailReason.None)
@@ -323,7 +330,7 @@ public static class CautionLineup
 
     // Due the free pass at the restart (picked at the flag, not yet given).
     public static bool IsFreePassDue(Transform t) =>
-        Active && t != null && !_order.Settled && _order.FreePass == t.GetInstanceID();
+        Active && t != null && !_order.Settled && _order.HasFreePass && _order.FreePass == t.GetInstanceID();
 
     // Sort key for the restart order, lowest first (CautionOrder.Key).
     public static long Key(Transform t) => t != null ? _order.Key(t.GetInstanceID()) : long.MaxValue;

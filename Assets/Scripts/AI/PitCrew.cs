@@ -375,6 +375,7 @@ public class PitCrewBox : MonoBehaviour
     readonly Vector3[] _rightStations = new Vector3[WheelMen];
     readonly Vector3[] _leftStations = new Vector3[WheelMen];
     bool _repairing;         // the crew are out round a parked car straightening it (PitCrewRepair)
+    bool _onBodywork;        // the tyres are on and the wheel men are straightening the car (PitBodyRepair)
     Vector3 _fuellerLocal;   // this stop's fuel station (box-local): the car's left rear
 
     public bool IsServicing => _servicingCar != null;
@@ -384,7 +385,7 @@ public class PitCrewBox : MonoBehaviour
     public bool WorkingLeftSide => _onLeftSide;
     // A stop is running and all four wheels are on: the right-hand pair, then the left-hand pair after the
     // run round the car (or all four corners at once with the sequence off). The car may leave.
-    public bool TyresDone => _servicing && (!rightSideFirst || _onLeftSide) && AllWheelsFitted;
+    public bool TyresDone => _servicing && (_onBodywork || ((!rightSideFirst || _onLeftSide) && AllWheelsFitted));
     // The crew are out round a parked car working on its bodywork.
     public bool IsRepairing => _repairing;
 
@@ -532,12 +533,9 @@ public class PitCrewBox : MonoBehaviour
             if (m == null) continue;
             Vector3 station = i switch
             {
-                0 => origin + f + r,                                            // right front
-                1 => origin - f + r,                                            // right rear
-                2 => origin + f - r,                                            // left front
-                3 => origin - f - r,                                            // left rear
-                4 => origin + fwd * (wheelLongitudinal + repairNoseStandoff),   // the nose
-                _ => origin - fwd * (wheelLongitudinal + repairNoseStandoff),   // anyone else: the tail
+                < WheelMen => origin + Corner(i, f, r),
+                WheelMen => origin + fwd * (wheelLongitudinal + repairNoseStandoff),   // the nose
+                _ => origin - fwd * (wheelLongitudinal + repairNoseStandoff),          // anyone else: the tail
             };
             m.SetCarRect(carLocal, carHalf);
             m.SetWorkTarget(ToBoxLocal(station));
@@ -545,6 +543,39 @@ public class PitCrewBox : MonoBehaviour
             m.SetWorking(true);
         }
         return true;
+    }
+
+    // Which corner of a car being straightened wheel man `i` takes, off its centre: right front, right rear, left front,
+    // left rear.
+    static Vector3 Corner(int i, Vector3 halfLength, Vector3 side) =>
+        (i % 2 == 0 ? halfLength : -halfLength) + (i < 2 ? side : -side);
+
+    // Mid-stop, with the tyres on: the four wheel men take a corner each and beat the bodywork out, the way they do on a
+    // towed-in car (BeginRepair), until EndService sends the car. The stop is still running - the fueller stays on his
+    // can and the board stays down.
+    public void BeginBodywork(Transform car)
+    {
+        if (!_servicing || _onBodywork || car == null) return;
+        _onBodywork = true;
+
+        CarAxes(car, out Vector3 fwd, out Vector3 side);
+        Vector3 alongLocal = transform.InverseTransformDirection(fwd);
+        for (int i = 0; i < _members.Count && i < WheelMen; i++)
+        {
+            var m = _members[i];
+            if (m == null) continue;
+            m.SetWorkTarget(ToBoxLocal(car.position + Corner(i, fwd * wheelLongitudinal, side * wheelLateral)));
+            m.SetRepairing(true, alongLocal);
+            m.SetWorking(true);
+        }
+    }
+
+    // Back from the panels to being a stop's crew.
+    void EndBodywork()
+    {
+        if (!_onBodywork) return;
+        _onBodywork = false;
+        for (int i = 0; i < _members.Count && i < WheelMen; i++) _members[i]?.SetRepairing(false);
     }
 
     // The repair is done, or the driver has got back in: the crew walk back to the wall and pick their
@@ -569,6 +600,7 @@ public class PitCrewBox : MonoBehaviour
             _repairing = false;
             for (int i = 0; i < _members.Count; i++) _members[i]?.SetRepairing(false);
         }
+        EndBodywork();
 
         _servicingCar = car;
         _approaching = false;
@@ -677,6 +709,7 @@ public class PitCrewBox : MonoBehaviour
         _servicing = false;
         _onLeftSide = false;
         _sideTimer = 0f;
+        EndBodywork();
         for (int i = 0; i < _members.Count; i++) _members[i]?.SetWorking(false);
         _signMan?.Raise();   // board up = GO; he holds it there a beat before following them back
     }
@@ -698,7 +731,7 @@ public class PitCrewBox : MonoBehaviour
     // Takes its own delta so a test can drive it a frame at a time.
     public void StepService(float dt)
     {
-        if (!rightSideFirst || _onLeftSide) return;
+        if (!rightSideFirst || _onLeftSide || _onBodywork) return;
         _sideTimer += dt;
         if (!RightSideDone && _sideTimer < sideChangeTimeout) return;
 
