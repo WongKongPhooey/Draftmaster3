@@ -243,6 +243,68 @@ public class AutoPlayerFlagSimTests
         Assert.Less(worst[player], CautionMaxLateralMps, "The Auto car jumped across the road when the caution came out. " + report);
     }
 
+    // A lane picked as the green falls is gone for then, not once the field is up to speed (Josh, 2026-12-07). The player
+    // lined up in the outside column picks the lane outside it: the car is on its way within a moment, well short of race
+    // speed, and touches nobody. From the inside column (slot 4) the pick is straight across the car beside it: it waits
+    // for room rather than driving through it.
+    [TestCase("FortWorth", 5, true)]
+    [TestCase("FortWorth", 4, true)]
+    [TestCase("Daytona", 5, true)]
+    [TestCase("FortWorth", 5, false, Explicit = true, Reason = "Comparison only: the same green with no pick.")]
+    [TestCase("FortWorth", 4, false, Explicit = true, Reason = "Comparison only: the same green with no pick.")]
+    public void ALanePickedAtTheGreenIsGoneForAtOnce(string trackId, int slot, bool pick)
+    {
+        TrackId = trackId;
+        var sim = Build(true, FieldCars, slot);
+        var sd = Runtime("SplineDriver");
+        var player = sim.cars[sim.playerIndex];
+        int outward = (float)sd.GetProperty("InfieldSide").GetValue(player.spline) > 0f ? -1 : 1;
+        bool outsideColumn = slot % 2 == 1;
+        // As DriveModeController has it on the pace lap: the middle for the outside column, the inside for the inside one.
+        int lined = outsideColumn ? 0 : -outward;
+        Set(player.racing, "playerLane", lined);
+        Set(player.racing, "playerStartLane", lined);
+        RunFormation(sim, 6f);
+        Green(sim);
+        if (pick) Set(player.racing, "playerLane", outward);
+
+        var lat = sd.GetProperty("CarLateral");
+        var untactical = sd.GetProperty("UntacticalLateral");
+        bool laneAI = trackId != "Daytona";
+        float movedAt = -1f, landedAt = -1f, mphAtMove = 0f, fastest = 0f, fastestAt = 0f;
+        float lat0 = (float)lat.GetValue(player.spline), prevLat = lat0;
+        var trace = new StringBuilder();
+        int steps = Mathf.RoundToInt(12f / Time.fixedDeltaTime);
+        for (int s = 0; s < steps; s++)
+        {
+            StepAll(sim, null);
+            float here = (float)lat.GetValue(player.spline);
+            float rate = Mathf.Abs(here - prevLat) / Time.fixedDeltaTime;
+            // Not the green step itself: CarLateral changes source there (the kinematic plan to the dynamic car), pick or no pick.
+            if (s > 0 && rate > fastest) { fastest = rate; fastestAt = sim.t; }
+            prevLat = here;
+            bool moving = laneAI ? sd.GetField("ovalLane").GetValue(player.spline).ToString() == "Outside"
+                                 : (here - lat0) * outward > 1f;
+            bool landed = laneAI ? moving && !(bool)sd.GetProperty("LaneChanging").GetValue(player.spline)
+                                 : (here - lat0) * outward > 2f;
+            if (moving && movedAt < 0f) { movedAt = sim.t; mphAtMove = player.prevMps * 2.237f; }
+            if (landed && landedAt < 0f) landedAt = sim.t;
+            if (s % 25 == 0)
+                trace.Append($"\n    t{sim.t:0.0} {player.prevMps * 2.237f:0} mph lat {here:0.0} line {(float)untactical.GetValue(player.spline):0.0} " +
+                             $"lane {sd.GetField("ovalLane").GetValue(player.spline)} start {sd.GetProperty("StartLaneSide").GetValue(player.spline)}");
+        }
+        var mine = sim.contacts.FindAll(c => c.Contains("Player"));
+        string report = $"[LanePickAtGreen] {trackId} slot {slot}{(pick ? "" : " (no pick)")}: moving at {movedAt:0.00} s ({mphAtMove:0} mph), there at {landedAt:0.00} s, " +
+                        $"fastest across the road {fastest:0.0} m/s at {fastestAt:0.00} s, player's contacts {mine.Count}, all {sim.contacts.Count}: {string.Join("; ", sim.contacts)}" + trace;
+        Debug.Log(report);
+        if (!pick) return;
+        Assert.IsEmpty(mine, "The player's car touched another. " + report);
+        Assert.Less(fastest, CautionMaxLateralMps, "The car was stepped across the road. " + report);
+        if (!outsideColumn) return;
+        Assert.That(movedAt, Is.InRange(0f, laneAI ? 0.5f : 2.5f), "The pick waited. " + report);
+        Assert.That(landedAt, Is.InRange(0f, 6f), "The car took too long to get to the lane picked. " + report);
+    }
+
     // ---- Bump drafting: the straights only ----
 
     // A line nose to tail at full speed through Daytona's turns, each car shoving the one ahead round the banking, was

@@ -220,6 +220,9 @@ public class AIRacingBehaviour : MonoBehaviour
     // and draws up behind whatever is in the chosen lane; it only stops choosing the lane.
     [System.NonSerialized] public int playerLane = NoPlayerLane;
     public bool HasPlayerLane => playerLane != NoPlayerLane;
+    // The lane the line-up for the start or restart put the pick in (DriveModeController), NoPlayerLane when it did not.
+    // In a pack a pick still on it at the green holds the formation; any other is the player's own and goes at once.
+    [System.NonSerialized] public int playerStartLane = NoPlayerLane;
 
     [Header("Lateral Field (NR2003 - Docs/NR2003-Internals.md)")]
     [Tooltip("Choose where across the road to be, and the follow cap, from a lateral field: every slot across the road scored by how far the car could get in the next few seconds there - clean air, the tow of a car ahead, the push of a line behind, never further than the car ahead in it allows - with a car alongside a wall. Replaces the pack's lane rules (PackLanes), its follow cap and the side-by-side push. Superspeedway packs only for now.")]
@@ -352,6 +355,8 @@ public class AIRacingBehaviour : MonoBehaviour
     float _smoothedTactical;
     float _tacticalVelocity;
     bool _alongsidePinned;           // AlongsideWallClamp held the target back from a car alongside this step
+    int _greenPick = NoPlayerLane;   // the lane pick the car came to the green on; holding it is holding the formation
+    bool _pickedSinceGreen;          // the player has picked another lane since: the pick is live, up to speed or not
     bool _playerLaneMove;            // this step the player's lane pick sets the target (player's Auto car only)
     float _alongsidePinnedToward;    // ...and which way it was held back from (+1/-1)
     // The pass under way, in lanes: who is being passed, which lane we are passing in, and for how long.
@@ -555,6 +560,8 @@ public class AIRacingBehaviour : MonoBehaviour
             _wasGreen = true;
             // Joined mid-race: long past the green, so no start hold, restart settle or start brake pad.
             _greenSeconds = _joinedRunning ? 3600f : 0f;
+            _greenPick = playerStartLane;
+            _pickedSinceGreen = false;
             _startSideShare = float.NaN;
             _diagStartTarget = float.NaN; _diagNext = 0f;
             _startSideStage = 0;
@@ -1110,12 +1117,18 @@ public class AIRacingBehaviour : MonoBehaviour
         // The player's lane outranks everything the brain chose across the road - except driving round a stopped car,
         // which it still does on its own. Still never across a car alongside (the clamp below): the move waits until
         // there is room.
-        // Not off a start or restart in a pack, though: the field holds the formation it lined up in until it is up to
-        // speed, and the player's Auto car heading straight for its picked lane at the green (to 5.25 m from 1.73 in
-        // two seconds) was the one car moving across it - Daytona, P31, contact one second after the green (2026-11-21).
+        // Off a start or restart in a pack the field holds the formation it lined up in until it is up to speed, and so does
+        // the player's car while it is on the lane it lined up in: heading for that lane's exact groove at the green (to
+        // 5.25 m from 1.73 in two seconds) it was the one car moving across the field - Daytona, P31, contact one second
+        // after the green (2026-11-21). A lane the player has actually picked goes from the green (Josh, 2026-12-07).
         _playerLaneMove = false;
+        if (HasPlayerLane)
+        {
+            if (_greenPick == NoPlayerLane) _greenPick = playerLane;
+            if (playerLane != _greenPick) _pickedSinceGreen = true;
+        }
         if (HasPlayerLane && !_spline.IsOnPit && !(wantOvertake && _passAroundStopped)
-            && !(Pack && !underYellow && RestartSettling(_greenSeconds))
+            && (_pickedSinceGreen || !(Pack && !underYellow && RestartSettling(_greenSeconds)))
             && TryPlayerLaneLateral(playerLane, out float playerLaneLat))
         {
             desiredTactical = playerLaneLat - _spline.UntacticalLateral;

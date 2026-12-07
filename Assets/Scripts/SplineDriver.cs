@@ -1041,6 +1041,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     float _startWeight;             // 1 holding, easing to 0 on release
     bool _startReleasing;
     float _startReleaseP, _startHeldSeconds;
+    bool _pickLeftStart;            // the player's lane pick took it off its start lane before it was up to speed
     // The start lane this car is in (-1 low, +1 high) on the pace lap and after the green until it has eased off it.
     public int StartLaneSide => _startSide;
     // Still on its start lane after the green (not yet easing off it).
@@ -1216,6 +1217,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         if (!RaceStart.IsGreen)
         {
             _startIsRestart = RaceStart.IsCaution;
+            _pickLeftStart = false;
             _startSide = startLanes && !_onPit ? startLane : 0;
             _startWeight = _startSide != 0 ? 1f : 0f;
             _startReleasing = false;
@@ -1224,6 +1226,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             return;
         }
         startLane = 0;   // consumed: the next pace lap sets it again
+        if (!_launchHold && !_trainLaunching) _pickLeftStart = false;
         if (_startSide == 0) return;
         if (!startLanes || _onPit || usePitLane)
         {
@@ -1250,6 +1253,20 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
                 _startWeight = 0f;
             }
         }
+    }
+
+    // Off the start lane now, for a lane the player has picked (TryStartChosenLane). The start lane is the lane the car
+    // was given at the green, so nothing is left on the line; anything that is goes onto lateralOffset, which the racing
+    // brain eases off, rather than stepping the car sideways.
+    void LeaveStartLaneForPick()
+    {
+        if (_startSide == 0) return;
+        lateralOffset += StartLaneShiftAt(CentreDistanceOnTrack);
+        _startSide = 0;
+        _startWeight = 0f;
+        _startReleasing = false;
+        _startReleaseP = 0f;
+        _pickLeftStart = true;
     }
 
     // A car in the high start lane, still holding it, within startLanePartnerMetres along the track.
@@ -1529,6 +1546,9 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         // The pick is the lane through the turns: down a straight with nobody level the car runs the ideal, as an AI
         // car does (StepPairLanes), and is back in its lane by the next turn-in (Josh, 2026-11-28: Auto - Inside "stays
         // on the inside on the straights rather than using the ideal line").
+        // Off a start or restart the pick is live from the green (Josh, 2026-12-07): the field lines up in the racing
+        // lanes, so there is nothing to wait for. Only the fold onto the ideal - the car's own doing, not a pick - still
+        // waits until it is up to speed, with the field two-wide around it.
         _huntCapMps = float.MaxValue;
         if (forcedOvalLane != Draftmaster.Tracks.OvalLanes.Lane.None)
         {
@@ -1537,10 +1557,17 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             if (forcedOvalLane != _chosenWaitFor) { _chosenWaitFor = forcedOvalLane; _chosenWaitSeconds = 0f; _chosenBlockedSeconds = 0f; }
             bool waiting = false;
             if (LaneFollowing && !_onPit && !usePitLane && _pitApproachBlend <= 0f
-                && !_apronEntryActive && _apronExitBlend <= 0f && RaceStart.IsGreen && _startSide == 0)
+                && !_apronEntryActive && _apronExitBlend <= 0f && RaceStart.IsGreen)
             {
-                bool fold = idealWhenSingleFile && ChosenLaneFoldsToIdeal();
+                bool launching = _startSide != 0 || _pickLeftStart;
+                bool fold = idealWhenSingleFile && !launching && ChosenLaneFoldsToIdeal();
                 var want = fold ? Draftmaster.Tracks.OvalLanes.Lane.Ideal : forcedOvalLane;
+                // The field is two-wide on Inside + Middle here: a pick from the inside column to the Outside goes by way of
+                // the Middle, with its own room check, rather than across in one move through the car beside it.
+                if (launching && _middleLaneLine != null
+                    && (ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Inside && want == Draftmaster.Tracks.OvalLanes.Lane.Outside
+                        || ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Outside && want == Draftmaster.Tracks.OvalLanes.Lane.Inside))
+                    want = Draftmaster.Tracks.OvalLanes.Lane.Middle;
                 // The fold and the way back from it are timed off the turns (CornerMask) already - the way back has to
                 // be made with the turn in reach - so they skip the curvature check a pick's move otherwise waits on.
                 // Not a move the player asked for (a new pick off the ideal mid-turn still waits for the corner).
@@ -1697,6 +1724,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             else _chosenBlockedSeconds = 0f;
             if (!cornerOk || !roomOk) return;
         }
+        LeaveStartLaneForPick();
         BeginLaneMove(target, null, false);
         _laneMoveByPlayer = true;
         _playerMoveRoom = room;

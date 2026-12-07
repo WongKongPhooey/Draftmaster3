@@ -249,14 +249,19 @@ public class DriveModeController : MonoBehaviour
                 lane = startSide < 0 ? inside : highIsIdeal ? 0 : -inside;
             }
             _laneSelect.Reset(lane, steer);
+            _startLanePick = lane;
         }
         // Held through the pace lap or caution (a step out of the columns - making way, settling - is not a new start),
         // and cleared once the start is over, so the next one sets the lane again.
         if (startSide != 0) _restartLaneSide = startSide;
         else if (!RaceStart.IsCaution && !lining) _restartLaneSide = 0;
+        // What the line-up picked, for the brain to tell from the player's own pick at the green.
+        if (RaceStart.IsCaution || lining)
+            brain.playerStartLane = _restartLaneSide != 0 ? _startLanePick : AIRacingBehaviour.NoPlayerLane;
         brain.playerLane = _laneSelect.Lane;
     }
 
+    int _startLanePick;     // ...and the lane that was
     int _restartLaneSide;   // the restart start lane the lane pick was last set from (0 none)
 
     // The lane goes back to the brain to choose.
