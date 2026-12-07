@@ -435,7 +435,7 @@ public class FormationController : MonoBehaviour
             _lateral = _spline.tacticalLateralOffset;
             _weaveEnv = 0f;
             _planner.Reset();
-            _spline.EngageFromCurrentPose(_pvc != null ? _pvc.SpeedMph : _spline.CurrentMph);
+            _spline.EngageKeepingLane(_pvc != null ? _pvc.SpeedMph : _spline.CurrentMph);
         }
 
         // Kinematic behind the safety car; a kinematic car (no dynamic model) also stays kinematic for racing.

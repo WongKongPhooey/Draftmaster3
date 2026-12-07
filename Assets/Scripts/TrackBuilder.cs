@@ -1091,6 +1091,13 @@ public class TrackBuilder : MonoBehaviour
     // True if worldPos sits over the pit lane (ribbon or box lane) and NOT over the main track surface —
     // the main band wins at the entry/exit blends where the two overlap, so a car passing the pit mouth
     // on track is never located by pit distance.
+    // True on the main road itself, edge to edge - including where pit road leaves it and joins it again.
+    public bool IsOnMainRoad(Vector3 worldPos)
+    {
+        if (_surfaceCache == null || _surfaceCache.Count < 2) _surfaceCache = SampleCenterline();
+        return OnMainSurface(transform.InverseTransformPoint(worldPos), out _);
+    }
+
     public bool IsOnPitSurface(Vector3 worldPos)
     {
         if (track == null || !track.hasPitLane) return false;

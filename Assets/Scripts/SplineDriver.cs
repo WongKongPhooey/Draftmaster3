@@ -2174,13 +2174,22 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     void OnEnable() { RaceField.Register(this); FormationOrder.Register(this); }
     void OnDisable() { RaceField.Unregister(this); FormationOrder.Unregister(this); }
 
+    const float PitEngageOverMph = 15f;
     bool _startSeeded; // set by EngageFromCurrentPose so Start() doesn't clobber the seeded distance
 
     // Take over a free-driven car (e.g. the player's) without a teleport: rebuild the spline data, latch onto the
     // nearest point to the car's current world position, and continue at its current speed. Enable the component
     // first, then call this. Used by DriveModeController when handing the player's car to the AI.
-    public void EngageFromCurrentPose(float startMph)
+    public void EngageFromCurrentPose(float startMph) => Engage(startMph, keepLane: false);
+
+    // The same for a car this component is already the brain of (a racing AI car going into the caution's queue): it
+    // knows whether it is on pit road. By where the car was, every car low on the track past the pit entry was on pit
+    // road - out of a pack at 150 mph, down to the pit limit, with the field behind (Texas, 2026-12-07).
+    public void EngageKeepingLane(float startMph) => Engage(startMph, keepLane: true);
+
+    void Engage(float startMph, bool keepLane)
     {
+        bool knownOnPit = _onPit, pitting = usePitLane;
         if (_mainSamples == null || _mainSamples.Count < 2) Rebuild();
         externalMotionController = false; // kinematic: this component owns the transform
 
@@ -2199,7 +2208,11 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             // A car parked on the box lane (outside the pit ribbon) still counts as on the pit.
             float engageMax = track.HasPitBoxLane ? Mathf.Max(pitEngageLateralMax, Mathf.Abs(track.PitBoxLaneOuterLateral) + 0.5f) : pitEngageLateralMax;
             onPit = Vector2.Distance(local, pitPos) < engageMax;
+            // Pit road starts and ends on the main road, where a car at speed is not in the pits.
+            float limitMph = track.track != null && track.track.pitSpeedLimit > 0 ? track.track.pitSpeedLimit : 50f;
+            if (onPit && startMph > limitMph + PitEngageOverMph && track.IsOnMainRoad(transform.position)) onPit = false;
         }
+        if (keepLane) onPit = knownOnPit || (pitting && onPit);
         usePitLane = onPit;
         _onPit = onPit;
         _apronEntryActive = false;
