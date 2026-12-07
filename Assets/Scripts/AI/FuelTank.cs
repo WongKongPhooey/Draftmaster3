@@ -138,7 +138,7 @@ public class FuelTank : MonoBehaviour
     // What this car really burns per metre under green - lifts, drafting and all - since the race began: how far its tank
     // goes, which is how long its tyres have to (TireModel, TyrePlan). Starts from a typical share of flat out and is
     // the car's own after a few laps.
-    const float TypicalBurnShare = 0.75f, TypicalMetres = 4000f;
+    const float TypicalBurnShare = 0.9f, TypicalMetres = 4000f;
     float _greenLitres, _greenMetres;
     public float GreenLitresPerMetre => !Planned ? 0f
         : (_greenLitres + _litresPerMetreFull * TypicalBurnShare * TrackConditions.FuelUseMultiplier * TypicalMetres)

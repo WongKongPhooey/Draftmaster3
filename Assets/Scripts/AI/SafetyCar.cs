@@ -124,6 +124,8 @@ public class SafetyCar : MonoBehaviour
     public float restartStrungOutM = 400f;
     [Tooltip("...at most this many times in one caution.")]
     public int maxExtraCautionLaps = 1;
+    [Tooltip("A big wreck (CautionRules.BigWreckCars or more in long repairs as pit road shuts): up to this many laps are added to the caution there and then so they can rejoin the field, and none later.")]
+    public int maxRepairLaps = 2;
 
     [Header("Roof light")]
     public Color rooflightColor = new Color(1f, 0.55f, 0f, 1f);
@@ -142,6 +144,9 @@ public class SafetyCar : MonoBehaviour
     // Under a caution, pit road is open: from the pickup until the field has been by pit road once
     // (CautionRules.PitsOpenUntil). Closed while it is still out picking up the leader, and on the green-flag lap.
     public bool PitRoadOpen => _caution && _stage == CautionStage.Leading && !_pitting && _travelled < _pitsOpenUntil;
+    // The next time by it pits and the field goes green: pit road has shut and any laps added for repairs are run.
+    public bool OneToGo => _caution && _stage == CautionStage.Leading && _repairLapsSet
+                           && _travelled >= _pitsOpenUntil + _repairLaps * _spline.TrackLength;
     // How much further (m) the safety car runs before pit road shuts; 0 while it is shut.
     public float PitRoadOpenMetresLeft => PitRoadOpen ? _pitsOpenUntil - _travelled : 0f;
 
@@ -173,6 +178,8 @@ public class SafetyCar : MonoBehaviour
     float _cautionPitFloor;   // metres it must cover since the pickup before it may pit
     float _pitsOpenUntil;     // metres since the pickup that pit road stays open for
     int _extraCautionLaps;    // laps added for a field not together for the green
+    bool _repairLapsSet;      // pit road has shut, and the laps to add for repairs are decided
+    int _repairLaps;
     float _travelled;
     float _prevDist;
     bool _hasPrev;
@@ -267,6 +274,7 @@ public class SafetyCar : MonoBehaviour
         // Slowing here (the old behaviour) just let the bunched field pile onto it. Guarded by _travelled so the car
         // doesn't bolt off the line if it happens to spawn inside the zone (at most a quarter lap, so a short track
         // whose whole lap is barely longer than the zone still gets one).
+        if (_caution && !_repairLapsSet && _travelled >= _pitsOpenUntil) SetRepairLaps(lap);
         bool wasClosingUp = ClosingUp;
         ClosingUp = false;
         if (lap > 0f && _travelled > Mathf.Min(closeUpDistanceM, 0.25f * lap))
@@ -599,8 +607,26 @@ public class SafetyCar : MonoBehaviour
         _cautionPitFloor = CautionRules.PitInFloor(lap, toEntry);
         if (_cautionPitFloor < 0f) _cautionPitFloor = float.MaxValue;   // no pit entry: it never pits (as before)
         _pitsOpenUntil = CautionRules.PitsOpenUntil(lap, toEntry);
+        _repairLapsSet = false;
+        _repairLaps = 0;
         _travelled = 0f;
         _hasPrev = false;
+    }
+
+    // Pit road has just shut: how long the caution has left to run. After a big wreck, long enough for the cars in their
+    // boxes to be mended and back with the field - decided now, before anybody is told the green is next time by. With
+    // laps added here none are added later (Texas, 2026-12-07: the restart was put off twice and went without them anyway).
+    void SetRepairLaps(float lap)
+    {
+        _repairLapsSet = true;
+        if (_cautionPitFloor == float.MaxValue) return;
+        int cars = PitBodyRepair.CarsOver(CautionLineup.LongRepairSeconds, out float longest);
+        float toPitIn = _cautionPitFloor - _travelled + lap * 0.5f;
+        _repairLaps = CautionRules.ExtraLapsForRepairs(cars, longest, toPitIn, lap, cruiseMph * PackAvoidance.MphToMps, maxRepairLaps);
+        if (_repairLaps <= 0) return;
+        _cautionPitFloor += _repairLaps * lap;
+        _extraCautionLaps = maxExtraCautionLaps;
+        Debug.Log($"[Caution] {_repairLaps} lap(s) added: {cars} cars in for long repairs, the longest {longest:0} s to go");
     }
 
     // Under a caution, the run in to the green is about to start (`toPit` m short of the pit entry it would take). With

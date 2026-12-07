@@ -1535,7 +1535,8 @@ public class PitStopController : MonoBehaviour
             float lapsLeft = knownRace && progress >= 0f ? director.raceLaps * (1f - progress) : -1f;
             // A lap more in hand than the chief's call: on an apron oval a car that can't get down through the pack
             // waves the stop off and comes round again (SplineDriver.PitEntryWavedOff), and must not run dry doing it.
-            if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(_fuel.fuelLitres, _fuel.LitresPerLapFull, lapsLeft, aiFuelCallLaps))
+            float callAt = Draftmaster.Sim.FuelPlan.AiCallLaps(lapsLeft, _fuel.capacityLitres, _fuel.LitresPerLapFull, aiFuelCallLaps);
+            if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(_fuel.fuelLitres, _fuel.LitresPerLapFull, lapsLeft, callAt))
                 return true;
         }
 

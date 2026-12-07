@@ -264,8 +264,12 @@ public class FormationLapSimTests
     // up, the field forms up behind it on the formation brain, it leads the field round to pit road once with pit road
     // open (the one chance to stop), and the next time by it pits and the green waves near the line - with the field
     // doubled up two-wide for it, as at the start (CautionLineup.Slot), not single file nose to tail.
-    [TestCase("Daytona")]
-    public void ACautionRunsAPitsOpenLapThenGoesGreenTheNextTimeBy(string trackId)
+    // `late` cars come off pit road half a lap up the road from the leader as the safety car goes in (two-minute repairs,
+    // Texas on the phone, 2026-12-07). They were taken for the front of the field: the leader chased them past the line at
+    // 85 mph, and the green waved on the back straight when the clock ran out on it.
+    [TestCase("Daytona", 0)]
+    [TestCase("FortWorth", 6)]
+    public void ACautionRunsAPitsOpenLapThenGoesGreenTheNextTimeBy(string trackId, int late)
     {
         var r = Run(trackId, 20);
         Assert.IsTrue(r.wentGreen, Report($"{trackId}: the formation lap never went green", r, 5));
@@ -374,6 +378,7 @@ public class FormationLapSimTests
                   .Invoke(null, new object[] { running, new List<Transform>(), 3f, 30f });
         var doubleUp = lineupType.GetMethod("UpdateDoubleFile");
         var slotOf = lineupType.GetMethod("Slot");
+        var trackField = Runtime("TrackBuilder").GetField("track");
         var centreProp = splineType.GetProperty("CentreDistanceOnTrack");
         var latProp = splineType.GetProperty("LateralOnTrack");
         scType.GetField("PickupLeader").SetValue(sc, cars[leaderIdx].transform);
@@ -434,6 +439,8 @@ public class FormationLapSimTests
         int pairsAtGreen = 0;
         string pairsTrace = "";
         var slotNow = new int[n];   // each car's restart slot, read every step while the caution runs (-1 none)
+        bool latePlaced = false;
+        float leaderToLine = -1f, leaderMphAtGreen = -1f, lateMph = 0f;   // at the green; the quickest a late car got
         int steps = Mathf.RoundToInt(900f / dt);
         try
         {
@@ -449,6 +456,34 @@ public class FormationLapSimTests
                 foreach (var c in cars) if (c != scSpline || scSpline.gameObject.activeSelf) splineStep.Invoke(c, null);
                 if (scTravelAtPit < 0f && (bool)scType.GetProperty("Pitted").GetValue(sc))
                     scTravelAtPit = (float)scType.GetProperty("Travelled").GetValue(sc);
+                int front = -1;   // the car in the first slot still running
+                for (int i = 1; i < n; i++)
+                    if (doubledAt >= 0f && slotNow[i] >= 0 && (front < 0 || slotNow[i] < slotNow[front])) front = i;
+                if (late > 0 && !latePlaced && scTravelAtPit >= 0f && front > 0)
+                {
+                    latePlaced = true;
+                    var tail = new List<int>();
+                    for (int i = 1; i < n; i++) if (slotNow[i] >= 0) tail.Add(i);
+                    tail.Sort((a, b) => slotNow[b].CompareTo(slotNow[a]));
+                    for (int k = 0; k < late && k < tail.Count; k++)
+                    {
+                        splineType.GetField("startDistance").SetValue(cars[tail[k]],
+                            Mathf.Repeat((float)distProp.GetValue(cars[front]) + 0.4f * lap + 25f * k, lap));
+                        splineType.GetField("spawnInPit").SetValue(cars[tail[k]], false);
+                        splineType.GetField("usePitLane").SetValue(cars[tail[k]], false);
+                        splineType.GetMethod("PlaceAtStartDistance").Invoke(cars[tail[k]], null);
+                    }
+                }
+                if (latePlaced)
+                    for (int i = 1; i < n; i++)
+                        if (slotNow[i] >= n - 1 - late) lateMph = Mathf.Max(lateMph, (float)mphProp.GetValue(cars[i]));
+                if (front > 0)
+                {
+                    var trackInfo = trackField.GetValue(splineType.GetField("track").GetValue(scSpline));
+                    float sf = (float)trackInfo.GetType().GetField("startFinishDistance").GetValue(trackInfo);
+                    leaderToLine = Mathf.Repeat(sf - (float)centreProp.GetValue(cars[front]), lap);
+                    leaderMphAtGreen = (float)mphProp.GetValue(cars[front]);
+                }
                 bool pitsOpen = (bool)pitRoadOpenProp.GetValue(sc);
                 if (pitsOpen && pitsOpenFrom < 0f) pitsOpenFrom = (float)scType.GetProperty("Travelled").GetValue(sc);
                 if (!pitsOpen && pitsOpenFrom >= 0f && pitsShutAt < 0f) pitsShutAt = (float)scType.GetProperty("Travelled").GetValue(sc);
@@ -603,7 +638,18 @@ public class FormationLapSimTests
                          $"mean stagger {meanPairStagger:0.0} m, least across {minPairSide:0.0} m, mean row gap {meanRowGap:0.0} m:{pairsTrace}\n  " +
                          string.Join("\n  ", passes) +
                          "\n  " + string.Join("\n  ", contacts);
+        summary = $"green with the leader {leaderToLine:0} m from the line at {leaderMphAtGreen:0} mph; late cars up to {lateMph:0} mph. " + summary;
         Debug.Log(summary);
+        // At the line, with the leader at the restart pace.
+        Assert.IsTrue(green, summary);
+        Assert.Less(leaderToLine, 60f, summary);
+        Assert.Less(leaderMphAtGreen, 65f, summary);
+        if (late > 0)
+        {
+            Assert.IsTrue(latePlaced, summary);
+            Assert.Greater(lateMph, 95f, summary);   // driving round to the tail, not at the restart pace
+            return;
+        }
         // Out of the pits, not out of thin air: no jump anywhere, and it found the leader rather than giving up.
         Assert.IsTrue(scInPitsAtFlag, summary);
         Assert.IsTrue(scLeftPitRoad, summary);

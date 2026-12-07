@@ -25,6 +25,20 @@ public class PitBodyRepair
     // Seconds of bodywork left on this car; 0 for one nobody is working on.
     public static float SecondsLeftOn(Transform car) => car != null && _onCar.TryGetValue(car, out float s) ? s : 0f;
 
+    // How many cars have more than `seconds` of bodywork to go, and the most any of them has.
+    public static int CarsOver(float seconds, out float longest)
+    {
+        longest = 0f;
+        int cars = 0;
+        foreach (var pair in _onCar)
+        {
+            if (pair.Key == null || pair.Value <= seconds) continue;
+            cars++;
+            longest = Mathf.Max(longest, pair.Value);
+        }
+        return cars;
+    }
+
     public bool Running { get; private set; }
     public float SecondsLeft => Running ? Mathf.Max(0f, _left - _owed) : 0f;
 

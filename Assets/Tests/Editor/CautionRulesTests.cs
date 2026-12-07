@@ -199,6 +199,20 @@ public class CautionRulesTests
         Assert.LessOrEqual((190f / 2.237f) * (190f / 2.237f) - (60f / 2.237f) * (60f / 2.237f), 2f * 6f * gap);
     }
 
+    // Pit road shuts half a lap after the pits-open pass, so the safety car has half a lap to run before it comes in.
+    [TestCase(2367f, 100f, 2)]   // Texas: 44 s left to run, two-minute repairs with 100 s to go
+    [TestCase(4023f, 100f, 1)]   // Daytona: a lap behind the safety car is two and a half minutes
+    [TestCase(4023f, 16f, 1)]
+    [TestCase(8000f, 16f, 1)]
+    public void ABigWreckGetsALongEnoughCautionUpFront(float lap, float longest, int laps)
+    {
+        float cruise = 60f / 2.237f;
+        Assert.AreEqual(laps, CautionRules.ExtraLapsForRepairs(10, longest, lap * 0.5f, lap, cruise, 2));
+        Assert.AreEqual(0, CautionRules.ExtraLapsForRepairs(CautionRules.BigWreckCars - 1, longest, lap * 0.5f, lap, cruise, 2),
+                        "a few cars are not waited for");
+        Assert.AreEqual(0, CautionRules.ExtraLapsForRepairs(10, longest, lap * 0.5f, lap, cruise, 0));
+    }
+
     [Test]
     public void ALeaderAlreadyAtTheSafetyCarsPaceStillGetsTheMinimumGap()
     {

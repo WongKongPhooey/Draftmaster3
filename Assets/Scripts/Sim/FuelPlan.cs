@@ -13,12 +13,22 @@ namespace Draftmaster.Sim
     // does: lift a little, draft a little more.
     public static class FuelPlan
     {
-        // Share of the full-throttle burn a car still uses off the throttle.
-        public const float IdleShare = 0.25f;
+        // Share of the full-throttle burn a car still uses off the throttle. High enough that a required stop really is
+        // one: at 0.25 a car in a tow, or behind the safety car, burnt under half the planned rate and a "half the race"
+        // tank went the whole 25 laps at Texas (Josh, 2026-12-07). With it here, not even the best fuel saver
+        // (MaxDriverRangeGain) off the throttle all race makes a one-stop race on one tank.
+        public const float IdleShare = 0.7f;
+
+        // With a stop required, the spare is at most this share of the race: two laps is a lot of a 9-lap road race.
+        public const float MaxSpareShare = 0.07f;
 
         // Laps one tank has to cover at full throttle.
         public static float StintLaps(int raceLaps, int requiredStops, float spareLaps)
-            => Mathf.Max(1f, raceLaps / (float)(Mathf.Max(0, requiredStops) + 1) + Mathf.Max(0f, spareLaps));
+        {
+            float spare = Mathf.Max(0f, spareLaps);
+            if (requiredStops > 0) spare = Mathf.Min(spare, MaxSpareShare * raceLaps);
+            return Mathf.Max(1f, raceLaps / (float)(Mathf.Max(0, requiredStops) + 1) + spare);
+        }
 
         // Litres per metre at full throttle that makes a full tank last StintLaps.
         public static float LitresPerMetreFull(float capacityLitres, int raceLaps, float lapLengthM, int requiredStops, float spareLaps)
@@ -71,6 +81,16 @@ namespace Draftmaster.Sim
             float lapsOfFuel = Mathf.Max(0f, litres) / litresPerLapFull;
             if (lapsRemaining >= 0f && lapsOfFuel >= lapsRemaining + Mathf.Max(0f, marginLaps)) return false;
             return lapsOfFuel < callAtLaps;
+        }
+
+        // How many laps of fuel the AI is called in with. earlyLaps leaves room for a waved-off entry, but a car that
+        // comes in before a full tank will make the finish only has to come in again, so until then it stays out to
+        // lateLaps.
+        public static float AiCallLaps(float lapsRemaining, float tankLitres, float litresPerLapFull,
+                                       float earlyLaps, float lateLaps = 1.5f)
+        {
+            if (lapsRemaining < 0f || litresPerLapFull <= 0f) return earlyLaps;
+            return lapsRemaining > tankLitres / litresPerLapFull ? Mathf.Min(earlyLaps, lateLaps) : earlyLaps;
         }
     }
 }

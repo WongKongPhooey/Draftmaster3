@@ -84,6 +84,9 @@ public class FormationDirector : MonoBehaviour
     [Range(0.01f, 1f)] public float throttleToStart = 0.1f;
 
     SafetyCar _safetyCar;
+    const float StalledMps = 4f, StalledSeconds = 5f;
+    float _stillFor;
+    float _lastToLine;           // the leader's road to the line, a step ago
     float _heldSincePitIn = -1f; // seconds the field has run on since the safety car pitted; -1 = not pitted yet
     float _greenMsgTimer;
     bool _awaitingThrottle; // player is in the car; the formation lap starts on their first press of the accelerator
@@ -337,17 +340,29 @@ public class FormationDirector : MonoBehaviour
         float lap = sc != null ? sc.TrackLength : 0f;
         float toLine = lap > 0f ? LeaderToLine(sc.track, lap) : -1f;
         float maxHold = Mathf.Min(maxHoldAfterPitInM, lap * 0.8f);
+        // The clock is for a leader that has stopped: one still rolling gets the green at the line, however long it takes.
+        bool still = !first && _lastToLine - toLine < StalledMps * Time.fixedDeltaTime;
+        _stillFor = still ? _stillFor + Time.fixedDeltaTime : 0f;
+        _lastToLine = toLine;
         bool green = toLine < 0f                                   // nobody out on the track to lead
                      || toLine <= greenBeforeLineM
                      || (first && toLine > maxHold)                // a long way off, or already over the line
-                     || _heldSincePitIn >= maxHoldAfterPitInSeconds;
-        if (green) GoGreen();
+                     || (_heldSincePitIn >= maxHoldAfterPitInSeconds && _stillFor >= StalledSeconds)
+                     || _heldSincePitIn >= 3f * maxHoldAfterPitInSeconds;
+        if (!green) return;
+        if (toLine > greenBeforeLineM)
+            Debug.Log($"[Start] green {toLine:0} m short of the line, {_heldSincePitIn:0} s after the safety car pitted");
+        GoGreen();
     }
 
     // Metres from the leader of the field to the painted start/finish line, or -1 with nobody on the track.
+    // Under a caution the leader is the head of the restart order. The front of the train by where the cars are on the
+    // road (the pace lap) could be a car just off pit road after a long repair, half a lap up the road: the real leader
+    // went over the line with no green, and it waved on the back straight when the clock ran out (Texas, 2026-12-07).
     static readonly System.Collections.Generic.List<float> s_field = new System.Collections.Generic.List<float>();
     static float LeaderToLine(TrackBuilder track, float lap)
     {
+        var restartLeader = RaceStart.IsCaution ? CautionLineup.RestartLeader() : null;
         s_field.Clear();
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
@@ -356,6 +371,7 @@ public class FormationDirector : MonoBehaviour
             if (d == null || d.IsOnPit || !d.isActiveAndEnabled) continue;
             if (d.qualifyingPosition == FormationOrder.SafetyCarGrid) continue;
             if (Mathf.Abs(d.TrackLength - lap) > 0.5f) continue;
+            if (restartLeader != null && d.transform == restartLeader) return ToLine(d.CentreDistanceOnTrack);
             s_field.Add(d.CentreDistanceOnTrack);
         }
         var humans = RaceObstacles.All;
@@ -363,11 +379,14 @@ public class FormationDirector : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != track) continue;
+            if (restartLeader != null && p.transform == restartLeader) return ToLine(p.TrackDistance);
             s_field.Add(p.TrackDistance);
         }
         float lead = LeaderDistance(s_field, lap);
-        float sf = track != null && track.track != null ? track.track.startFinishDistance : 0f;
-        return lead < 0f ? -1f : Mathf.Repeat(sf - lead, lap);
+        return lead < 0f ? -1f : ToLine(lead);
+
+        float ToLine(float from) =>
+            Mathf.Repeat((track != null && track.track != null ? track.track.startFinishDistance : 0f) - from, lap);
     }
 
     // The front of a train of cars on a lap of length `lap`: the car with the widest stretch of empty track ahead

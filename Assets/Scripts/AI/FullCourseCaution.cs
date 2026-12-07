@@ -91,7 +91,7 @@ public class FullCourseCaution : MonoBehaviour
             if (!RaceStart.IsCaution) return false;
             var director = FormationDirector.Instance;
             var sc = director != null ? director.SafetyCarInstance : null;
-            return sc != null && !sc.PickingUp && !sc.PitRoadOpen;
+            return sc != null && (sc.OneToGo || sc.Pitted);
         }
     }
 
@@ -338,7 +338,7 @@ public class FullCourseCaution : MonoBehaviour
             var sc = director != null ? director.SafetyCarInstance : null;
             return sc != null && (sc.ClosingUp || sc.Pitted) ? "Green at the Line"
                  : sc == null || sc.PitRoadOpen ? PitRoadOpenText
-                 : sc.PickingUp ? PitRoadClosedText
+                 : sc.PickingUp || !sc.OneToGo ? PitRoadClosedText
                  : "Green Next Time By";
         }
     }

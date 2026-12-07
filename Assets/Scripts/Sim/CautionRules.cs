@@ -97,6 +97,24 @@ namespace Draftmaster.Sim
             return pass < 0f ? -1f : pass + lap * 0.5f;
         }
 
+        // A big wreck: this many cars or more in their boxes for long repairs as pit road shuts, and the caution is made
+        // long enough there and then for them to be back with the field, rather than the green being called off later.
+        public const int BigWreckCars = 5;
+        public const float RepairExitSeconds = 15f;     // out of the box, down pit road and up to speed
+        const float RepairClosingMps = 25f;             // how much faster than the safety car a car closing up on the train is
+
+        // Laps to add to a caution for `cars` cars in long repairs, the longest with `longestSeconds` to go, when the
+        // safety car is `toPitIn` metres from coming in at `cruiseMps`: the fewest that see it finished and half a lap made
+        // up on the train, at most `maxLaps`.
+        public static int ExtraLapsForRepairs(int cars, float longestSeconds, float toPitIn, float lap, float cruiseMps, int maxLaps)
+        {
+            if (cars < BigWreckCars || lap <= 0f || cruiseMps <= 0f) return 0;
+            float need = longestSeconds + RepairExitSeconds + lap * 0.5f / RepairClosingMps;
+            for (int laps = 0; laps < maxLaps; laps++)
+                if ((toPitIn + laps * lap) / cruiseMps >= need) return laps;
+            return System.Math.Max(0, maxLaps);
+        }
+
         // How far (m) a car `behind` the safety car (along the road, 0..lap) is short of its place in the two-wide line-up:
         // `paceCarGap` back to the front row and `rowGap` a row. 0 for a car in its place or ahead of it - including one
         // just in front of the safety car, which measures nearly a whole lap behind it.

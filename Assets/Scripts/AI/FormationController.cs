@@ -518,9 +518,11 @@ public class FormationController : MonoBehaviour
         // the car behind into it.
         bool doubled = caution && MySlot() >= 0;
         // ...unless it is still a long way back from its slot: then it carries on closing up on the train first.
+        // In the close-up too, where the safety car has gone in: short of its row behind the leader.
+        bool fieldClosingUp = FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
         _strungOut = doubled && !_spline.IsOnPit
-                     && !(FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp)
-                     && CautionLineup.MetresShortOfSlot(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength, paceCarGap, targetGap)
+                     && (fieldClosingUp ? MetresShortInCloseUp()
+                         : CautionLineup.MetresShortOfSlot(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength, paceCarGap, targetGap))
                         > (_strungOut ? cautionStrungOutM * 0.5f : cautionStrungOutM);
         if (_strungOut) doubled = false;
         // Under a caution the safety car comes out of the pits and crawls round on the inside until the restart leader is
@@ -567,7 +569,7 @@ public class FormationController : MonoBehaviour
         }
 
         float cruise = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
-        bool closingUp =FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
+        bool closingUp = fieldClosingUp && !_strungOut;   // a straggler is still on its way round to the back of the rows
         _planner.Settings = closingUp && !_spline.usePitLane ? CloseUpPack()
                           : caution && !doubled && !_spline.usePitLane && _cautionCapMph > cruise + cautionSingleFileMph
                               ? CautionApproachPack()   // still driving on round to the train
@@ -717,7 +719,7 @@ public class FormationController : MonoBehaviour
         // it coming up behind, it slows and moves down to the inside, and the cars due ahead go by on the outside of it.
         // Nobody else passes.
         bool yielding = false, makingWay = false;
-        if (caution && !closingUp && !settling)
+        if (caution && !fieldClosingUp && !settling)
         {
             float infield = _spline.InfieldSide;
             yielding = CautionLineup.ShouldYield(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength,
@@ -939,6 +941,44 @@ public class FormationController : MonoBehaviour
         if (_pullOutTravel >= _pullOutLength) _pullingOut = false;
     }
 
+    // Under a caution with the safety car in and the field lined up two-wide: how far (m) short I am of my row behind the
+    // car leading the field to the green, looked for nearly the whole lap round - a car off pit road late comes out up the
+    // road from it, and drives round to the back. 0 for the front row. Off the leader, not the car in front: a string of
+    // late cars all sat behind each other at the restart pace. A car only just ahead of the leader (DueAheadSlackM) is out
+    // of place in the rows, not a lap behind them.
+    const float DueAheadSlackM = 150f;
+    float MetresShortInCloseUp()
+    {
+        int slot = MySlot();
+        float len = _spline.TrackLength;
+        var leader = slot > 1 && len > 0f ? CautionLineup.RestartLeader() : null;
+        if (leader == null || !TryLeaderDistance(leader, len, out float at)) return 0f;
+        float behind = Mathf.Repeat(at - _spline.CentreDistanceOnTrack, len);
+        return behind > len - DueAheadSlackM ? 0f : Mathf.Max(0f, behind - (slot / 2) * targetGap);
+    }
+
+    bool TryLeaderDistance(Transform leader, float len, out float at)
+    {
+        at = 0f;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d.transform != leader || d.IsOnPit || !d.isActiveAndEnabled || Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
+            at = d.CentreDistanceOnTrack;
+            return true;
+        }
+        var humans = RaceObstacles.All;
+        for (int i = 0; i < humans.Count; i++)
+        {
+            var p = humans[i];
+            if (p == null || p.transform != leader || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
+            at = p.TrackDistance;
+            return true;
+        }
+        return false;
+    }
+
     // 0..1: how far away the nearest car ahead on the track is, from catchUpNearGap (0) to catchUpFarGap (1). Looks
     // round the whole lap, not just the planner's scan, because a car that has got away is out of scan range by
     // definition. 0 when the nearest car ahead is the pace car (the leader holds a long gap to it on purpose) or
@@ -960,7 +1000,10 @@ public class FormationController : MonoBehaviour
         // No row partners under caution until the field doubles up for the restart (MySlot is -1 till then).
         int partner = MySlot() >= 0 ? MySlot() ^ 1 : int.MinValue;
         bool scOut = RaceStart.IsCaution && FormationDirector.Instance != null && !FormationDirector.Instance.FieldClosingUp;
-        float reach = scOut ? len : len * 0.5f;
+        float reach = scOut ? len : _strungOut ? len - DueAheadSlackM : len * 0.5f;
+        // Lined up for the restart, a car due behind me is not part of the field in front of me, wherever it is on the
+        // road: one just off pit road half a lap on had the leader chasing it past the line at 85 mph (Texas, 2026-12-07).
+        int mySlot = RaceStart.IsCaution && !scOut && !_strungOut ? MySlot() : -1;
         float best = float.MaxValue, bestOther = float.MaxValue, bestMph = 0f;
         bool bestIsPace = false, bestOtherIsPace = false;
         float front = 0f;
@@ -978,6 +1021,7 @@ public class FormationController : MonoBehaviour
             if (passCaught && LettingMeBy(d.transform)) continue;
             bool pace = d.qualifyingPosition == FormationOrder.SafetyCarGrid;
             if (pace && d == _passSc) continue;   // picking up the leader: driven past, not closed up on
+            if (!pace && DueBehindMe(SlotOf(d), d.CentreDistanceOnTrack)) continue;
             Consider(Mathf.Repeat(d.CentreDistanceOnTrack - myC, len), pace, !pace && SlotOf(d) == partner, d.CurrentMph);
         }
         var humans = RaceObstacles.All;
@@ -987,6 +1031,7 @@ public class FormationController : MonoBehaviour
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
             if (passCaught && LettingMeBy(p.transform)) continue;
             int pSlot = HumanSlot(p);
+            if (DueBehindMe(pSlot, p.TrackDistance)) continue;
             Consider(Mathf.Repeat(p.TrackDistance - myC, len), false, pSlot >= 0 && pSlot == partner, p.SpeedMph);
         }
 
@@ -998,6 +1043,10 @@ public class FormationController : MonoBehaviour
         carsAhead = count;
         if (best == float.MaxValue || bestIsPace) return 0f;
         return Mathf.Clamp01((best - catchUpNearGap) / Mathf.Max(1f, catchUpFarGap - catchUpNearGap));
+
+        // Not one close by: that is a car in the rows with me, a little out of place.
+        bool DueBehindMe(int slot, float at) =>
+            mySlot >= 0 && (slot < 0 || slot > mySlot) && slot != partner && Mathf.Repeat(at - myC, len) > DueAheadSlackM;
 
         void Consider(float gap, bool pace, bool isPartner, float mph)
         {
@@ -1349,7 +1398,8 @@ public class FormationController : MonoBehaviour
         _spline.aiMinDecelMphPerSec = cmd.MinDecelMphPerSec; // brake authority only while the safety law acts
         // Under a caution, until the field is closing up for the restart, the speed plan runs at the eased approach
         // pace (most of the car's racing pace) rather than the formation lap's.
-        _spline.paceMultiplier = RaceStart.IsCaution && _racePace > 0f && !(FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp)
+        _spline.paceMultiplier = RaceStart.IsCaution && _racePace > 0f
+            && (_strungOut || !(FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp))
             ? _cautionPaceNow : formationPace;
         _spline.aiSpeedBoostMph = 0f;
         _lateral = Mathf.MoveTowards(_lateral, cmd.TacticalTarget, cmd.Slew * dt);

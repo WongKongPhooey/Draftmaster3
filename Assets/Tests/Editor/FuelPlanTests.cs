@@ -24,6 +24,42 @@ public class FuelPlanTests
         Assert.Less(FuelPlan.StintLaps(60, 1, 2f), 60f, "a stop must be needed to make the distance");
     }
 
+    // Phone, Texas, 25 laps, 2026-12-07: several cars went the distance without a stop.
+    [TestCase(9)]    // Watkins Glen
+    [TestCase(15)]   // Daytona
+    [TestCase(25)]   // Texas
+    public void NobodyMakesAOneStopRaceOnOneTank(int laps)
+    {
+        float stint = FuelPlan.StintLaps(laps, 1, 2f);
+        // The best fuel saver, off the throttle the whole way.
+        Assert.Less(stint * FuelPlan.DriverRange(20, 20) / FuelPlan.BurnShare(0f), laps);
+        // And the worst, flat out, makes it on two.
+        Assert.Greater(stint * 2f, laps);
+    }
+
+    // Driven the way a race car is (most of the lap on the throttle), the AI's one call gets it to the end.
+    [TestCase(9)]
+    [TestCase(15)]
+    [TestCase(25)]
+    public void OneAiStopMakesTheFinish(int laps)
+    {
+        float perLap = Tank / FuelPlan.StintLaps(laps, 1, 2f);
+        float burn = perLap * FuelPlan.BurnShare(0.7f);
+        float fuel = Tank;
+        int stops = 0;
+        const float step = 0.05f;
+        for (float run = 0f; run < laps; run += step)
+        {
+            float left = laps - run;
+            float callAt = FuelPlan.AiCallLaps(left, Tank, perLap, 2.5f);
+            bool entry = run % 1f > 1f - step;   // once a lap, at the pit entry
+            if (entry && left > 1f && FuelPlan.ChiefCallsStop(fuel, perLap, left, callAt)) { fuel = Tank; stops++; }
+            fuel -= burn * step;
+            Assert.Greater(fuel, 0f, $"dry after {run:0.0} of {laps} laps");
+        }
+        Assert.AreEqual(1, stops);
+    }
+
     [Test]
     public void LiftingBurnsLessButNeverNothing()
     {
@@ -46,7 +82,7 @@ public class FuelPlanTests
         // 18 litres = 9 laps flat out; 10 laps + 0.5 to go.
         float cap = FuelPlan.ThrottleCapToFinish(18f, 10f, perLap, 0.5f);
         Assert.Less(cap, 1f);
-        Assert.Greater(cap, 0.8f);
+        Assert.Greater(cap, 0.5f, "a lift, not the floor");
         // That throttle makes it: burn share at the cap times laps needed = what is in the tank.
         Assert.AreEqual(18f, FuelPlan.BurnShare(cap) * perLap * 10.5f, 1e-3f);
         // Hopelessly short: held at the floor, not crawling.
@@ -103,10 +139,10 @@ public class FuelPlanTests
         float lapsBest = Tank / (perMetre * FuelPlan.DriverBurnScale(20, max) * Lap);
         Assert.AreEqual(62f, lapsWorst, 1e-3f);
         Assert.AreEqual(62f * 1.2f, lapsBest, 1e-3f);
-        // The fuel-save lift reads the driver's own per-lap burn: on the same 55 L with 60 laps to go a 20/20 driver
+        // The fuel-save lift reads the driver's own per-lap burn: on the same 85 L with 60 laps to go a 20/20 driver
         // can push harder than a 1/20 one.
-        float capWorst = FuelPlan.ThrottleCapToFinish(55f, 60f, perMetre * FuelPlan.DriverBurnScale(1, max) * Lap, 0.5f);
-        float capBest = FuelPlan.ThrottleCapToFinish(55f, 60f, perMetre * FuelPlan.DriverBurnScale(20, max) * Lap, 0.5f);
+        float capWorst = FuelPlan.ThrottleCapToFinish(85f, 60f, perMetre * FuelPlan.DriverBurnScale(1, max) * Lap, 0.5f);
+        float capBest = FuelPlan.ThrottleCapToFinish(85f, 60f, perMetre * FuelPlan.DriverBurnScale(20, max) * Lap, 0.5f);
         Assert.Greater(capBest, capWorst);
     }
 }
