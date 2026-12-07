@@ -27,6 +27,17 @@ namespace Draftmaster.Sim
         public static float Share(float dt, float secondsLeft) =>
             secondsLeft <= dt ? 1f : Mathf.Clamp01(1f - Mathf.Pow(1f - dt / secondsLeft, 1f / Curve));
 
+        // How far through putting a car right the crew are, 0-1: the damage it came in with against what is left on it.
+        public static float Repaired01(float startDamage, float damage) =>
+            startDamage <= 0f ? 1f : Mathf.Clamp01(1f - damage / startDamage);
+
+        // The same as a whole percentage. Never 100 until there is nothing left to do.
+        public static int RepairedPercent(float repaired01) => Mathf.FloorToInt(Mathf.Clamp01(repaired01) * 100f + 1e-3f);
+
+        // A car's damage as a whole percentage. Never 0 on a car with any.
+        public static int DamagePercent(float damage01) =>
+            damage01 <= 0f ? 0 : Mathf.Clamp(Mathf.RoundToInt(damage01 * 100f), 1, 100);
+
         // "8.2 s", "1:32".
         public static string Clock(float seconds)
         {

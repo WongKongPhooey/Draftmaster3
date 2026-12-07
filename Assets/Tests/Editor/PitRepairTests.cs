@@ -36,6 +36,26 @@ public class PitRepairTests
     }
 
     [Test]
+    public void HowFarThroughTheRepairIs()
+    {
+        Assert.AreEqual(0f, PitRepair.Repaired01(0.6f, 0.6f));
+        Assert.AreEqual(0.5f, PitRepair.Repaired01(0.6f, 0.3f), 1e-4f);
+        Assert.AreEqual(1f, PitRepair.Repaired01(0.6f, 0f));
+        Assert.AreEqual(0f, PitRepair.Repaired01(0.3f, 0.6f), "hit again while it is being worked on");
+        Assert.AreEqual(1f, PitRepair.Repaired01(0f, 0f), "nothing to do");
+
+        Assert.AreEqual(0, PitRepair.RepairedPercent(0f));
+        Assert.AreEqual(50, PitRepair.RepairedPercent(PitRepair.Repaired01(0.6f, 0.3f)));
+        Assert.AreEqual(99, PitRepair.RepairedPercent(0.9985f), "not 100 until it is done");
+        Assert.AreEqual(100, PitRepair.RepairedPercent(1f));
+
+        Assert.AreEqual(0, PitRepair.DamagePercent(0f));
+        Assert.AreEqual(1, PitRepair.DamagePercent(0.002f));
+        Assert.AreEqual(62, PitRepair.DamagePercent(0.62f));
+        Assert.AreEqual(100, PitRepair.DamagePercent(1f));
+    }
+
+    [Test]
     public void Clock()
     {
         Assert.AreEqual("8.2 s", PitRepair.Clock(8.2f));

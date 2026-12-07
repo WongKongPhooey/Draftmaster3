@@ -841,6 +841,11 @@ public class PitStopController : MonoBehaviour
     // Stopped in the box with the crew at work on it - the part of a stop the fuel man (PitFuelMan) plays in.
     public bool InServiceStop => isActiveAndEnabled && _state == State.Servicing;
 
+    // The crew fitting this car's tyres, for what the player's readout says about the stop (PlayerPitService); false
+    // once they are on and the rest of the stop is bodywork.
+    public bool FittingTyres => InServiceStop && !_tyresOn;
+    public PitCrewBox Crew => _crew;
+
     // The player's fuel can was in this car at some point in the current stop, so it leaves with what they put in.
     bool _playerFuelled;
 

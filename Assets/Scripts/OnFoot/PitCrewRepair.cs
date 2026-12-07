@@ -160,29 +160,32 @@ public class PitCrewRepair : MonoBehaviour
         _bodywork.Repair(Mathf.Clamp01(perSecond * Time.deltaTime / remaining));
     }
 
-    // The hold's countdown, top centre, so the wait reads as a rule rather than a car that will not start.
-    // Then the crew's progress while they work.
+    // Seconds of the crew's work left, at the steady rate they go at (Update).
+    float SecondsLeft => _bodywork != null && _startedAt > 0f ? _jobSeconds * Mathf.Clamp01(_bodywork.DamageLevel / _startedAt) : 0f;
+
+    // The hold's countdown, top centre, so the wait reads as a rule rather than a car that will not start - with how
+    // bad the car is and how long the crew will want after it. Then the crew's progress while they work.
     void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
         if (Active != this || RacePauseMenu.IsPaused || PhoneUI.IsOpen) return;
         if (TowClockNotice.Showing) return;   // the session-clock notice has the strip for its few seconds
 
-        string text;
+        bool damaged = _bodywork != null && _startedAt > doneBelow;
         float left = ImpoundRemaining;
         if (left > 0f)
         {
             int s = Mathf.CeilToInt(left);
-            text = $"Towed in - car held for {s / 60}:{s % 60:00}";
+            string text = $"Towed in - car held for {s / 60}:{s % 60:00}";
+            if (damaged) RepairReadout.ToCome(PixelGUI.Px(40f), text, _bodywork.DamageLevel, SecondsLeft);
+            else DrawStrip(text);
         }
-        else if (_bodywork != null && _startedAt > doneBelow)
-            text = $"Crew repairing - {Mathf.RoundToInt(Progress01 * 100f)}%";
-        else return;
-
-        DrawStrip(text);
+        // Not while the driver is back in it: the work has stopped (Update).
+        else if (damaged && !(pauseWhileDriven && _car != null && _car.enabled && !_handBackWhenDone))
+            RepairReadout.Working(PixelGUI.Px(40f), Progress01, _bodywork.DamageLevel, SecondsLeft);
     }
 
-    // One line top centre on a deep plate: the hold, the repair, the session-clock notice.
+    // One line top centre on a deep plate: the hold on an undamaged car, the session-clock notice.
     static void DrawStrip(string text)
     {
         var style = PixelGUI.Label;

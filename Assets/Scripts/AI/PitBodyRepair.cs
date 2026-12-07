@@ -15,15 +15,20 @@ public class PitBodyRepair
     float _owed;   // seconds worked since
 
     Transform _car;
+    VehicleDamage _body;
+    float _startDamage;   // what the car came in with
 
-    // Seconds of work left on every car being worked on now.
-    static readonly Dictionary<Transform, float> _onCar = new();
+    // The work on every car being worked on now.
+    static readonly Dictionary<Transform, PitBodyRepair> _onCar = new();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Forget() => _onCar.Clear();
 
     // Seconds of bodywork left on this car; 0 for one nobody is working on.
-    public static float SecondsLeftOn(Transform car) => car != null && _onCar.TryGetValue(car, out float s) ? s : 0f;
+    public static float SecondsLeftOn(Transform car) => car != null && _onCar.TryGetValue(car, out var r) ? r.SecondsLeft : 0f;
+
+    // The work under way on this car; null for one nobody is working on.
+    public static PitBodyRepair On(Transform car) => car != null && _onCar.TryGetValue(car, out var r) ? r : null;
 
     // How many cars have more than `seconds` of bodywork to go, and the most any of them has.
     public static int CarsOver(float seconds, out float longest)
@@ -32,15 +37,18 @@ public class PitBodyRepair
         int cars = 0;
         foreach (var pair in _onCar)
         {
-            if (pair.Key == null || pair.Value <= seconds) continue;
+            if (pair.Key == null || pair.Value.SecondsLeft <= seconds) continue;
             cars++;
-            longest = Mathf.Max(longest, pair.Value);
+            longest = Mathf.Max(longest, pair.Value.SecondsLeft);
         }
         return cars;
     }
 
     public bool Running { get; private set; }
     public float SecondsLeft => Running ? Mathf.Max(0f, _left - _owed) : 0f;
+    // The damage still on the car, and how much of what it came in with has been put right (0-1).
+    public float Damage => _body != null ? _body.DamageLevel : 0f;
+    public float Repaired01 => PitRepair.Repaired01(_startDamage, Damage);
 
     // Work on the car for `dt`. True once there is nothing left to put right. Starts itself on the first call.
     public bool Step(VehicleDamage body, PitCrewBox crew, Transform car, float dt)
@@ -58,6 +66,8 @@ public class PitBodyRepair
             _left = seconds;
             _owed = 0f;
             _car = car;
+            _body = body;
+            _startDamage = body.DamageLevel;
             if (crew != null) crew.BeginBodywork(car);
         }
 
@@ -74,7 +84,7 @@ public class PitBodyRepair
             _left -= _owed;
             _owed = 0f;
         }
-        if (_car != null) _onCar[_car] = SecondsLeft;
+        if (_car != null) _onCar[_car] = this;
         return false;
     }
 
@@ -84,5 +94,6 @@ public class PitBodyRepair
         Running = false;
         if (!ReferenceEquals(_car, null)) _onCar.Remove(_car);
         _car = null;
+        _body = null;
     }
 }

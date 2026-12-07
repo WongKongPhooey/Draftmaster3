@@ -42,6 +42,8 @@ public class PlayerPitService : MonoBehaviour
     float _msgTimer;
     bool _showBoxHint;
     bool _beenInBox;     // the car has been fully inside its box since it last came onto pit road
+    PitStopController _autoStop;   // the stop Auto is making in the player's car, or null
+    VehicleDamage _autoBody;
 
     void Start()
     {
@@ -51,6 +53,7 @@ public class PlayerPitService : MonoBehaviour
 
     void Update()
     {
+        FindAutoStop();
         if (playerCar == null) playerCar = FindPlayer();
         if (playerCar == null || track == null) return;
         if (_tires == null) _tires = playerCar.GetComponent<TireModel>();
@@ -145,6 +148,20 @@ public class PlayerPitService : MonoBehaviour
         if (_msgTimer > 0f) _msgTimer -= Time.deltaTime;
     }
 
+    // Auto (or the pit wall) has the car in its box: its own brain runs that stop, and all this does is say how it is
+    // going (OnGUI).
+    void FindAutoStop()
+    {
+        var drive = DriveModeController.Current;
+        var car = drive != null ? drive.PlayerCar : null;
+        if (car == null && playerCar != null) car = playerCar.gameObject;
+        var stop = car != null ? car.GetComponent<PitStopController>() : null;
+        if (stop != null && !stop.InServiceStop) stop = null;
+        if (stop == _autoStop) return;
+        _autoStop = stop;
+        _autoBody = stop != null ? stop.GetComponentInChildren<VehicleDamage>() : null;
+    }
+
     void EndCrew(Vector3 worldPos)
     {
         if (_activeCrew == null) _activeCrew = PitCrewRegistry.Nearest(worldPos);
@@ -174,7 +191,13 @@ public class PlayerPitService : MonoBehaviour
     {
         // Pit-stop callouts, centred over the car: a framed strip rather than floating text, so a message
         // that lands over a light piece of pit lane is still readable.
-        if (_timer > 0f && !_serviced)
+        if (_autoStop != null)
+            DrawAutoStop();
+        else if (_timer > 0f && !_serviced && _repair.Running)
+            RepairReadout.Working(CalloutY, _repair);
+        else if (_timer > 0f && !_serviced && !_tyresOn && repairDamage && RepairReadout.WorthSaying(_bodywork))
+            RepairReadout.ToCome(CalloutY, PittingText(), _bodywork.DamageLevel);
+        else if (_timer > 0f && !_serviced)
             Callout(PittingText(), PixelGUI.Gold, 1f);
         else if (_msgTimer > 0f)
             Callout("Fresh Tyres", PixelGUI.Confirm, Mathf.Clamp01(_msgTimer));
@@ -182,21 +205,42 @@ public class PlayerPitService : MonoBehaviour
             Callout("Stop fully inside your pit box", PixelGUI.Gold, 1f);
     }
 
-    // Which side the crew are on while they have tyres to fit; how long the bodywork still needs after that; the stop's own countdown once they are done
-    // (or with no crew to watch).
+    // A damaged car in its box with Auto at the wheel: what is wrong with it and how long it will be there, the same as
+    // for a driver who brought it in themselves. A stop with nothing to repair is over in seconds and says nothing.
+    void DrawAutoStop()
+    {
+        if (RacePauseMenu.IsPaused || PhoneUI.IsOpen || BroadcastController.IsBroadcasting) return;
+        float y = CalloutY;
+        // The fuel man's own callout has that spot; the chief's consoles are in the middle of the screen.
+        if (PitFuelMan.Current != null) y += PixelGUI.Px(CalloutH + 4f);
+        else if (CrewChiefController.IsCrewChief) y = PixelGUI.Px(40f);
+
+        var job = PitBodyRepair.On(_autoStop.transform);
+        if (job != null)
+            RepairReadout.Working(y, job);
+        else if (_autoStop.FittingTyres && _autoStop.repairDamage && RepairReadout.WorthSaying(_autoBody))
+            RepairReadout.ToCome(y, _autoStop.Crew != null && _autoStop.Crew.WorkingLeftSide ? "PITTING…  Left side tyres"
+                                                                                             : "PITTING…  Right side tyres",
+                                 _autoBody.DamageLevel);
+    }
+
+    // Which side the crew are on while they have tyres to fit; the stop's own countdown once they are done (or with no
+    // crew to watch). The bodywork after that has its own readout (RepairReadout).
     string PittingText()
     {
-        if (_repair.Running) return $"PITTING…  Repairs {PitRepair.Clock(_repair.SecondsLeft)}";
         if (_activeCrew != null && _activeCrew.IsServicing && !_activeCrew.TyresDone && _timer < serviceSeconds + crewWaitSeconds)
             return _activeCrew.WorkingLeftSide ? "PITTING…  Left side tyres" : "PITTING…  Right side tyres";
         return $"PITTING…  {Mathf.Max(0f, serviceSeconds - _timer):0.0}s";
     }
 
+    const float CalloutH = 26f;
+    static float CalloutY => Mathf.Round(Screen.height * 0.28f);
+
     static void Callout(string text, Color colour, float alpha)
     {
-        float w = PixelGUI.Px(240f), h = PixelGUI.Px(26f);
+        float w = PixelGUI.Px(240f), h = PixelGUI.Px(CalloutH);
         float x = Mathf.Round((Screen.width - w) * 0.5f);
-        float y = Mathf.Round(Screen.height * 0.28f);
+        float y = CalloutY;
 
         var prevGui = GUI.color;
         GUI.color = new Color(1f, 1f, 1f, alpha);
