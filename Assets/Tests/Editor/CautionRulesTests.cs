@@ -45,6 +45,15 @@ public class CautionRulesTests
     }
 
     [Test]
+    public void ACrashBringsOutTheCautionWithNothingStopped()
+    {
+        Assert.IsTrue(CautionRules.Declare(true, true, false, 60f, 3f, -1f, 1f, crash: true));
+        Assert.IsFalse(CautionRules.Declare(false, true, false, 60f, 3f, -1f, 1f, crash: true), "road course");
+        Assert.IsFalse(CautionRules.Declare(true, false, false, -1f, 3f, -1f, 1f, crash: true), "already under caution");
+        Assert.IsFalse(CautionRules.Declare(true, true, false, 1f, 3f, -1f, 1f, crash: true), "straight after a green");
+    }
+
+    [Test]
     public void NoCautionOnARoadCourse()
     {
         Assert.IsFalse(CautionRules.Declare(false, true, false, 60f, 5f, 10f, 2f));

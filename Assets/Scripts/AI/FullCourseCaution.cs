@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using Draftmaster.Sim;
 using UnityEngine;
 
-// Full-course cautions on ovals. A yellow flag on an oval — a car stopped on the track (CautionWatch) — brings the
-// safety car back out and puts the race under caution (RaceStart.Phase.Caution):
+// Full-course cautions on ovals. A yellow flag on an oval — a crash (CrashTally), as it happens, or a car stopped on
+// the track (CautionWatch) — brings the safety car back out and puts the race under caution (RaceStart.Phase.Caution):
 //
 //   * the safety car pulls out of where it parked at the top of pit road, drives out of the pit exit and crawls round
 //     on the inside while the field goes by on the outside, until the restart leader comes up behind it - then it
@@ -33,9 +33,9 @@ public class FullCourseCaution : MonoBehaviour
     [Tooltip("Run full-course cautions on ovals. Off = local yellows only, as on a road course.")]
     public bool cautionsOnOvals = true;
     [Tooltip("How long (s) a car must have been flagged as stopped on the track (CautionWatch) before the caution comes out. A spin the driver gets going again from straight away is a local yellow, not a caution.")]
-    public float declareAfterSeconds = 2f;
+    public float declareAfterSeconds = 1f;
     [Tooltip("No caution this soon (s) after a green — the start, or the restart after the last caution.")]
-    public float minSecondsAfterGreen = 5f;
+    public float minSecondsAfterGreen = 3f;
     [Tooltip("The safety car comes out at least this far (m) ahead of the race leader - further at racing speed, so the leader has room to come down to it gently (CautionRules.CautionPickupGap).")]
     public float pickupGapM = 80f;
     [Tooltip("Road (m) the safety car must have to itself, behind and ahead, where it comes out. Pushed on up the road until it has it.")]
@@ -106,6 +106,12 @@ public class FullCourseCaution : MonoBehaviour
     readonly List<Transform> _scratch = new();
     readonly List<Transform> _gone = new();
 
+    [Tooltip("Slower than this (m/s) a car sideways or spun is getting itself going again, not crashing.")]
+    public float crashMinMps = 15f;
+
+    readonly CrashTally _crash = new();
+    readonly Dictionary<Transform, VehicleDamage> _bodyOf = new();
+
     void Awake() => _director = GetComponent<FormationDirector>();
 
     void OnEnable() => RaceStart.PhaseChanged += OnPhaseChanged;
@@ -117,6 +123,7 @@ public class FullCourseCaution : MonoBehaviour
 
     void OnPhaseChanged(RaceStart.Phase phase)
     {
+        _crash.Clear();
         if (phase == RaceStart.Phase.Caution) return;
         // Green (or a new race): the restart order has been run - the field races for position again.
         CautionLineup.End();
@@ -156,9 +163,35 @@ public class FullCourseCaution : MonoBehaviour
         }
 
         bool raceOver = RaceDirector.Progress01 >= 1f || RaceDirector.InResults;
-        if (CautionRules.Declare(cautionsOnOvals && OnOval(), RaceStart.IsGreen, raceOver, RaceStart.SecondsSinceGreen,
-                                 minSecondsAfterGreen, longest, declareAfterSeconds))
-            Declare();
+        bool crash = LookForCrash(now, out int crashed);
+        if (!CautionRules.Declare(cautionsOnOvals && OnOval(), RaceStart.IsGreen, raceOver, RaceStart.SecondsSinceGreen,
+                                  minSecondsAfterGreen, longest, declareAfterSeconds, crash)) return;
+        Debug.Log(crash ? $"[Caution] crash, {crashed} car(s) in it" : $"[Caution] car stopped on the track for {longest:0.0} s");
+        Declare();
+    }
+
+    // Racing cars being knocked about right now, anywhere on the circuit (CrashTally).
+    bool LookForCrash(float now, out int cars)
+    {
+        cars = 0;
+        var rt = RacePositionTracker.Instance;
+        var watch = CautionWatch.Instance;
+        if (!RaceStart.IsGreen || rt == null || watch == null || rt.TrackLength <= 0f) return false;
+        var order = rt.Order;
+        for (int i = 0; i < order.Count; i++)
+        {
+            var e = order[i];
+            if (e == null || e.tf == null) continue;
+            int id = e.tf.GetInstanceID();
+            if (AIRetirement.IsRetired(e.tf) || CautionWatch.InPits(rt, e) || _spent.Contains(e.tf)) { _crash.Forget(id); continue; }
+            if (!_bodyOf.TryGetValue(e.tf, out var body) || body == null) _bodyOf[e.tf] = body = e.tf.GetComponentInChildren<VehicleDamage>();
+            // At speed: a bent car turning itself round at a crawl after the last crash is not another one.
+            bool fast = e.speedMps >= crashMinMps;
+            bool spun = fast && watch.IsSpun(e.tf);
+            bool wrecking = fast && watch.IsSideways(e.tf);
+            _crash.Look(id, body != null ? body.DamageLevel : 0f, wrecking, spun, Mathf.Repeat(e.trackDistance, rt.TrackLength), now);
+        }
+        return _crash.IsCrash(now, rt.TrackLength, out cars);
     }
 
     // Seconds the longest-stopped car on the track (not one that has already had its caution) has been stopped;

@@ -40,6 +40,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CautionPitGate.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CautionOrder.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CautionRules.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CrashTally.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WreckEscape.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PitLanes.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WheelHubs.cs" />
@@ -87,6 +88,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\FuelPlanTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\TyrePlanTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\CautionOrderTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\CrashTallyTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\CautionPitGateTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckEscapeTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PitLanesTests.cs" />

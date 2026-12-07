@@ -412,6 +412,12 @@ public class FormationController : MonoBehaviour
         if (_input == null) _input = GetComponent<SplineInputDriver>();
         if (_pit == null) _pit = GetComponent<PitStopController>();
 
+        // The yellow comes out with the crash still going on: a car in it spins and slides to the end of it on its own
+        // model, then joins the queue. Taken over now it would straighten up and drive off.
+        bool crashing = phase == RaceStart.Phase.Caution && _wreckUntil == 0f && StillCrashing();
+        _wreckUntil = crashing ? Time.time + wreckSettleSeconds : 0f;
+        if (crashing) return;
+
         // The collider can be sized after this component was added, so read it again now.
         ResolveExtents(gameObject, out _halfLength, out _halfWidth, refresh: true);
 
@@ -504,12 +510,31 @@ public class FormationController : MonoBehaviour
         }
     }
 
+    [Tooltip("The caution coming out with this car in the crash: it stays on its own dynamic model until it is out of it, or stopped, or this long (s).")]
+    public float wreckSettleSeconds = 8f;
+    const float WreckStoppedMps = 4f;
+    float _wreckUntil;   // Time.time a crashing car is taken into the queue whatever it is doing; 0 = not crashing
+
+    bool StillCrashing() =>
+        _pvc != null && _pvc.enabled && _input != null && _input.enabled && _pvc.SpeedMps > WreckStoppedMps
+        && CautionWatch.Instance != null && CautionWatch.Instance.IsWrecking(transform);
+
     void FixedUpdate()
     {
         ColumnSide = 0;   // set again below while the car is on its column line
         if (_spline == null || _spline.TrackLength <= 0f) return;
         if (!RaceStart.UnderSafetyCar) return;
         bool caution = RaceStart.IsCaution;
+        if (_wreckUntil > 0f)
+        {
+            if (Time.time < _wreckUntil && StillCrashing())
+            {
+                _spline.aiMaxSpeedMph = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
+                HasPlan = false;
+                return;
+            }
+            OnPhaseChanged(RaceStart.Current);   // it has come to the end of it: into the queue
+        }
         if (!caution || _spline.usePitLane) { ClearWreckEscape(); _spline.allowGrass = false; }
         // Under a caution, lining up two-wide for the restart: this car has a slot in the restart line-up, which stands in
         // for its grid slot from here on (MySlot), and it runs the formation lap's rules rather than the caution's single

@@ -7,17 +7,17 @@ namespace Draftmaster.Sim
     // leader reaches the line.
     public static class CautionRules
     {
-        // Whether a car stopped on the track brings out a full-course caution now.
+        // Whether a crash (CrashTally), or a car stopped on the track, brings out a full-course caution now.
         // `oval`: only ovals run cautions (a road course keeps its local yellows). `racing`: the race is green — not
         // the pace lap, not already under caution. `secondsSinceGreen`: since the last green (start or restart).
         // `stoppedSeconds`: how long the longest-standing stopped car (that has not already had its caution) has been
-        // there; negative = none. `raceOver`: the chequer is out.
+        // there; negative = none. `raceOver`: the chequer is out. `crash`: there is a crash happening.
         public static bool Declare(bool oval, bool racing, bool raceOver, float secondsSinceGreen, float minSecondsAfterGreen,
-                                   float stoppedSeconds, float declareAfterSeconds)
+                                   float stoppedSeconds, float declareAfterSeconds, bool crash = false)
         {
             if (!oval || !racing || raceOver) return false;
             if (secondsSinceGreen < minSecondsAfterGreen) return false;
-            return stoppedSeconds >= 0f && stoppedSeconds >= declareAfterSeconds;
+            return crash || (stoppedSeconds >= 0f && stoppedSeconds >= declareAfterSeconds);
         }
 
         // How far (m) up the road from the race leader the safety car comes out: at least `minGap`, and far enough for a

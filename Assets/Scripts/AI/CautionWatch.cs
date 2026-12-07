@@ -41,6 +41,8 @@ public class CautionWatch : MonoBehaviour
     [Header("Wrecks")]
     [Tooltip("A car pointing this far (deg) off the road while it is moving is wrecking - spun, sideways, going round. The field steers clear of it the way it does a stopped car, only with more room (AIRacingBehaviour.wreckPassClearance).")]
     public float wreckYawDeg = 30f;
+    [Tooltip("...and this far (deg) off it, it has spun right round.")]
+    public float spunYawDeg = 100f;
     [Tooltip("Slower than this (m/s) a car's heading says nothing - it may be pointing anywhere as it gets going again.")]
     public float wreckMinSpeedMps = 4f;
     [Tooltip("A car that hit a barrier at least wallHitMinClosingMps hard counts as wrecking for this long (s) after the hit.")]
@@ -67,6 +69,12 @@ public class CautionWatch : MonoBehaviour
     // Whether `car` is wrecking right now (see Wrecks).
     public bool IsWrecking(Transform car) => car != null && _wrecking.Contains(car);
 
+    // Whether `car` is moving pointing well off the road (wreckYawDeg).
+    public bool IsSideways(Transform car) => car != null && _sideways.Contains(car);
+
+    // Whether `car` has spun right round (spunYawDeg), still moving.
+    public bool IsSpun(Transform car) => car != null && _spun.Contains(car);
+
     // Seconds since `car` was last seen wrecking; +infinity if it never has been (this race).
     public float SecondsSinceWreck(Transform car) =>
         car != null && _lastWreckAt.TryGetValue(car, out float at) ? _now - at : float.PositiveInfinity;
@@ -83,6 +91,8 @@ public class CautionWatch : MonoBehaviour
     readonly List<Incident> _wallHits = new();
     readonly List<Incident> _wrecks = new();
     readonly HashSet<Transform> _wrecking = new();
+    readonly HashSet<Transform> _sideways = new();
+    readonly HashSet<Transform> _spun = new();
     readonly Dictionary<Transform, float> _lastWreckAt = new();
     readonly Dictionary<Transform, PlayerVehicleController> _pvcOf = new();
     readonly Dictionary<Transform, SplineInputDriver> _inputOf = new();
@@ -163,6 +173,8 @@ public class CautionWatch : MonoBehaviour
         _incidents.Clear();
         _wallHits.Clear();
         _wrecks.Clear();
+        _sideways.Clear();
+        _spun.Clear();
         _now = now;
         var tracker = RacePositionTracker.Instance;
         if (tracker != null && tracker.TrackLength > 0f) ScanTracker(tracker, now);
@@ -225,16 +237,24 @@ public class CautionWatch : MonoBehaviour
     bool Wrecking(Transform tf, SplineDriver spline, float trackDistance, bool stopped, bool hitHard)
     {
         if (!RaceStart.IsRunning || AIRetirement.IsRetired(tf)) return false;
-        if (hitHard || stopped) return true;
+        bool sideways = Sideways(tf, spline, trackDistance);
+        if (hitHard || stopped || sideways) return true;
         if (!_inputOf.TryGetValue(tf, out var input)) _inputOf[tf] = input = tf.GetComponent<SplineInputDriver>();
-        if (input != null && input.isActiveAndEnabled && input.IsRecovering) return true;
+        return input != null && input.isActiveAndEnabled && input.IsRecovering;
+    }
+
+    bool Sideways(Transform tf, SplineDriver spline, float trackDistance)
+    {
         if (!_pvcOf.TryGetValue(tf, out var pvc)) _pvcOf[tf] = pvc = tf.GetComponent<PlayerVehicleController>();
         // The dynamic model's heading: a kinematic car (PVC off) sits wherever its spline puts it, on the road.
         if (pvc == null || !pvc.enabled || pvc.SpeedMps < wreckMinSpeedMps) return false;
         var road = RoadReference(spline);
         if (road == null) return false;
-        float yaw = Mathf.DeltaAngle(road.MainTangentWorldDeg(trackDistance), pvc.HeadingDeg);
-        return Mathf.Abs(yaw) > wreckYawDeg;
+        float yaw = Mathf.Abs(Mathf.DeltaAngle(road.MainTangentWorldDeg(trackDistance), pvc.HeadingDeg));
+        if (yaw > spunYawDeg) _spun.Add(tf);
+        if (yaw <= wreckYawDeg) return false;
+        _sideways.Add(tf);
+        return true;
     }
 
     // Any spline on the track to read the road direction off: the car's own, else the first in the field.
@@ -337,7 +357,7 @@ public class CautionWatch : MonoBehaviour
         return tracker.track != null && !tracker.track.IsOnSurface(e.tf.position, out _);
     }
 
-    static bool InPits(RacePositionTracker tracker, RacePositionTracker.Entry e)
+    public static bool InPits(RacePositionTracker tracker, RacePositionTracker.Entry e)
     {
         if (e.spline != null && e.spline.enabled) return e.spline.IsOnPit;
         return tracker.track != null && tracker.track.IsOnPitSurface(e.tf.position);
