@@ -131,4 +131,54 @@ public class CautionPitGateTests
         Assert.IsFalse(gate.StopMadeThisCaution);
         Assert.IsTrue(gate.MayPit(true, true, 300f, 1500f), "called off before pit road: it may still come in");
     }
+
+    // ---- A damaged car never takes the restart ----
+
+    [Test]
+    public void ADamagedCar_HitAgainAfterItsStop_ComesInAgain()
+    {
+        // Texas, 2026-12-07: twelve cars hit again after their stop restarted bent, kept out by their one stop.
+        var gate = new CautionPitGate();
+        Run(gate, 0f, 500f, caution: true, signalled: false);
+        gate.CommittedToStop(true);
+        Assert.IsFalse(gate.MayPit(true, true, 300f, 2000f, damaged: false, leaderPickedUp: true));
+        Assert.IsTrue(gate.MayPit(true, true, 300f, 2000f, damaged: true, leaderPickedUp: true));
+    }
+
+    [Test]
+    public void ADamagedCar_ComesInWithPitRoadShut_ButNotBeforeTheSafetyCarHasTheLeader()
+    {
+        var gate = new CautionPitGate();
+        Run(gate, 0f, 500f, caution: true, signalled: false);
+        Assert.IsFalse(gate.MayPit(true, false, 300f, 0f, damaged: true, leaderPickedUp: false), "waits for pit road to open");
+        Assert.IsTrue(gate.MayPit(true, true, 300f, 200f, damaged: true, leaderPickedUp: true), "shuts before it gets there");
+        Assert.IsTrue(gate.MayPit(true, false, 300f, 0f, damaged: true, leaderPickedUp: true), "shut");
+    }
+
+    [Test]
+    public void ADamagedCar_PitsOnTheGreenFlagLap_AndIsNotTurnedBackOnItsWayIn()
+    {
+        var gate = new CautionPitGate();
+        Run(gate, 1000f, 2000f, caution: true, signalled: true);
+        Assert.IsTrue(gate.RestartLapHold);
+        Assert.IsTrue(gate.MayPit(true, false, 300f, 0f, damaged: true, leaderPickedUp: true));
+        Assert.IsFalse(gate.AbortsRunIn(damaged: true));
+        Assert.IsTrue(gate.AbortsRunIn(damaged: false), "everybody else turns it down");
+        // The green waves at the front with this car still short of the pit entry: it pits, it does not take the restart.
+        Run(gate, 2000f, 3500f, caution: false, signalled: false);
+        Assert.IsTrue(gate.MayPit(false, true, 300f, Open, damaged: true));
+        Assert.IsFalse(gate.MayPit(false, true, 300f, Open));
+    }
+
+    [Test]
+    public void EntryBeforeLine_UntilTheEntryIsPassed()
+    {
+        // Entry 3700, line at the seam.
+        Assert.IsTrue(CautionPitGate.EntryBeforeLine(1000f, 3700f, 0f, Lap));
+        Assert.IsFalse(CautionPitGate.EntryBeforeLine(3800f, 3700f, 0f, Lap), "past the entry, the line comes first");
+        // Line part-way round the lap (Daytona): entry 1970, line 2350.
+        Assert.IsTrue(CautionPitGate.EntryBeforeLine(3900f, 1970f, 2350f, Lap));
+        Assert.IsFalse(CautionPitGate.EntryBeforeLine(2100f, 1970f, 2350f, Lap));
+        Assert.IsFalse(CautionPitGate.EntryBeforeLine(0f, 100f, 200f, 0f), "no lap");
+    }
 }

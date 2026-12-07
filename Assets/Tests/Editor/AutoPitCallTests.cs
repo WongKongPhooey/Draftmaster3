@@ -92,6 +92,30 @@ public class AutoPitCallTests
         Assert.IsTrue(WantsPitUnderGreen(0f, AutoCar, litres: 0f), "Completely dry: Auto brings it in.");
     }
 
+    // A damaged car pits before it takes a caution's restart - any AI car, but never the player's on Auto.
+    [TestCase(0f, false, false)]
+    [TestCase(0.01f, false, false)]
+    [TestCase(0.05f, false, true)]
+    [TestCase(1f, false, true)]
+    [TestCase(1f, true, false)]
+    public void ADamagedCar_MustPitBeforeTheRestart(float damage, bool playerCalls, bool must)
+    {
+        var pitType = Runtime("PitStopController");
+        var damageType = Runtime("VehicleDamage");
+        var go = new GameObject("Car");
+        try
+        {
+            go.AddComponent(Runtime("SplineDriver"));
+            var pit = go.AddComponent(pitType);
+            if (playerCalls) AutoCar(pitType, pit);
+            var body = go.AddComponent(damageType);
+            damageType.GetProperty("DamageLevel").GetSetMethod(true).Invoke(body, new object[] { damage });
+            pitType.GetField("_bodywork", Inst).SetValue(pit, body);
+            Assert.AreEqual(must, (bool)pitType.GetProperty("MustPitBeforeRestart").GetValue(pit));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(go); }
+    }
+
     [Test]
     public void AutoCar_ComesIn_WhenThePlayerBooksIt()
     {

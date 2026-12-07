@@ -556,4 +556,34 @@ public class CautionOrderTests
         o.Observe(1, false, Racing, 1500);
         CollectionAssert.AreEqual(new[] { 2, 3, 1 }, o.Queue);
     }
+
+    [Test]
+    public void ADamagedCarStillOut_GoesToTheTail_AndLosesItsSlotIfTheFieldHasDoubledUp()
+    {
+        var order = new CautionOrder();
+        order.Freeze(new[] { -11, -12, -13, -14 });
+        var slots = new RestartSlots();
+        slots.Latch(order.Queue);
+        Assert.AreEqual(1, slots.SlotOf(-12));
+
+        order.SendToTail(-12, TailReason.Damaged);
+        slots.ToTail(-12);
+        slots.Update(order.Queue);
+        CollectionAssert.AreEqual(new[] { -11, -13, -14, -12 }, order.Queue);
+        Assert.IsTrue(order.MustGiveWay(-12), "it lets the field by");
+        Assert.AreEqual(4, slots.SlotOf(-12), "the last slot");
+        Assert.AreEqual(2, slots.SlotOf(-13), "nobody else is moved");
+
+        // A lap back after that does not move it up among the cars that are sound.
+        order.SendToTail(-12, TailReason.WaveAround);
+        Assert.AreEqual(TailReason.Damaged, order.TailReasonOf(-12));
+    }
+
+    [Test]
+    public void ToTail_BeforeTheFieldDoublesUp_GivesNoSlot()
+    {
+        var slots = new RestartSlots();
+        slots.ToTail(5);
+        Assert.AreEqual(-1, slots.SlotOf(5));
+    }
 }

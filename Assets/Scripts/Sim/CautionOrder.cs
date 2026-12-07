@@ -11,6 +11,7 @@ namespace Draftmaster.Sim
         WaveAround = 2,     // a lapped car lined up ahead of the restart leader that did not pit: waved round, lap back
         PitRoadClosed = 3,  // came onto pit road while it was closed
         PitSpeeding = 4,    // over the pit-road speed limit under the caution
+        Damaged = 5,        // pit road has shut and it is still bent: out of the pack's way until it pits (CautionPitGate)
     }
 
     // The restart order under a full-course caution: a queue, taken from the running order the moment the caution comes
@@ -409,6 +410,12 @@ namespace Draftmaster.Sim
             if (queue == null) return;
             for (int i = 0; i < queue.Count; i++)
                 if (!_slot.ContainsKey(queue[i])) _slot[queue[i]] = _next++;
+        }
+
+        // A car sent to the tail after the line-up was set gives up its slot for the last one.
+        public void ToTail(int id)
+        {
+            if (Latched && _slot.ContainsKey(id)) _slot[id] = _next++;
         }
 
         // This car's slot in the two-wide line-up; -1 before the line-up is set, or for a car without one.

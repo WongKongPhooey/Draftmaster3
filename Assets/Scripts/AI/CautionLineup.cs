@@ -12,7 +12,8 @@ using UnityEngine;
 //     from the tail; and as the field is told the green is coming (UpdateDoubleFile) the free pass - the first car a lap
 //     down at the flag, unless it brought the caution out - and the wave-arounds - lapped cars lined up ahead of the
 //     restart leader that did not pit - get a lap back (RacePositionTracker.AwardLap) and go to the tail too. Lapped
-//     cars line up behind the lead lap.
+//     cars line up behind the lead lap;
+//   * an AI car still damaged once pit road has shut goes to the tail, and pits from there (PitStopController).
 //
 // The order is what the position readout and the classification show for as long as the caution lasts
 // (RacePositionTracker sorts by it), and the field drives into it: a car that stopped and rejoined at the back, with
@@ -33,6 +34,7 @@ public static class CautionLineup
     static readonly Dictionary<Transform, PlayerVehicleController> _pvcOf = new();
     static readonly Dictionary<int, Transform> _tfOf = new();
     static readonly Dictionary<Transform, PitLimiter> _limiterOf = new();
+    static readonly Dictionary<Transform, PitStopController> _pitOf = new();
     static readonly Dictionary<Transform, int> _violations = new();
     static readonly Dictionary<int, Vector3> _lastPos = new();   // where each car was last step
     static readonly Dictionary<int, float> _behindPaceCar = new();
@@ -104,6 +106,7 @@ public static class CautionLineup
         Active = false;
         _yielding.Clear();
         _pvcOf.Clear();
+        _pitOf.Clear();
         _order.Freeze(null);
         _slots.Clear();
         _tfOf.Clear();
@@ -254,8 +257,9 @@ public static class CautionLineup
     // Once a step under the caution: every car's speed, pit road and race distance into the queue (CautionOrder.Observe)
     // - stopped cars out, cars back up to speed onto the back, cars off pit road in where they are.
     // `pitEntryPenalised`: a car coming onto pit road now goes to the tail (pit road is closed, and the flag is not so
-    // fresh that a car already committed to the pits was caught out by it).
-    public static void Step(RacePositionTracker rt, bool pitEntryPenalised = false)
+    // fresh that a car already committed to the pits was caught out by it). `damagedToTail`: an AI car that needs repairs
+    // goes to the tail now (pit road has shut, and there is still time for it to drop back).
+    public static void Step(RacePositionTracker rt, bool pitEntryPenalised = false, bool damagedToTail = false)
     {
         if (!Active || rt == null) return;
         _order.PitRoadClosed = pitEntryPenalised;
@@ -284,6 +288,7 @@ public static class CautionLineup
             _order.Observe(id, onPit, retired ? 0f : SpeedOf(e), e.progress, crossedLine);
             _order.SetStaying(id, onPit && PitBodyRepair.SecondsLeftOn(e.tf) > LongRepairSeconds);
             CheckPitSpeeding(e.tf, id);
+            if (damagedToTail && !e.isPlayer && !onPit) CheckDamaged(e.tf, id);
             var after = _order.TailReasonOf(id);
             if (after != before && after != TailReason.None)
             {
@@ -311,6 +316,19 @@ public static class CautionLineup
         if (human) _order.SendToTail(id, TailReason.PitSpeeding);
     }
 
+    // Still damaged with pit road shut: to the tail (and the last slot, if the field has already doubled up), where it is in
+    // nobody's way and on the inside for the pit entry. Not one already penalised to it.
+    static void CheckDamaged(Transform tf, int id)
+    {
+        if (!_order.IsQueued(id)) return;
+        var had = _order.TailReasonOf(id);
+        if (had != TailReason.None && had != TailReason.FreePass && had != TailReason.WaveAround) return;
+        if (!_pitOf.TryGetValue(tf, out var pit) || pit == null) _pitOf[tf] = pit = tf.GetComponent<PitStopController>();
+        if (pit == null || !pit.MustPitBeforeRestart) return;
+        _order.SendToTail(id, TailReason.Damaged);
+        _slots.ToTail(id);
+    }
+
     // What sent a car to the tail, in a few words.
     public static string Describe(TailReason reason) => reason switch
     {
@@ -318,6 +336,7 @@ public static class CautionLineup
         TailReason.WaveAround => "wave-around, lap back",
         TailReason.PitRoadClosed => "pitted with pit road closed",
         TailReason.PitSpeeding => "speeding on pit road",
+        TailReason.Damaged => "damaged, to pit before the restart",
         _ => "",
     };
 

@@ -191,6 +191,7 @@ public class AIRetirementRuleTests
         Assert.IsFalse(AIRetirementRule.TooBentToRestart(true, false), "pit road may still open: it can be repaired");
         Assert.IsTrue(AIRetirementRule.TooBentToRestart(true, true), "pit road shut for the restart: finished");
         Assert.IsFalse(AIRetirementRule.TooBentToRestart(false, true), "a straight car restarts");
+        Assert.IsFalse(AIRetirementRule.TooBentToRestart(true, true, canStillPit: true), "the pit entry is still ahead of it: it pits");
     }
 
     [Test]

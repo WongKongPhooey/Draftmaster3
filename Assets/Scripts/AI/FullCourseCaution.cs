@@ -14,6 +14,8 @@ using UnityEngine;
 //   * pit road is closed until the safety car has the leader; then it leads the field round to pit road once with pit
 //     road open (PitRoadOpen) - the one chance under the caution to stop, for tyres or repairs
 //     (PitStopController.cautionRepairDamage, PlayerPitService);
+//   * no AI car takes the restart damaged: one still bent once pit road has shut (hit again after its stop, or it missed
+//     the open pass) goes to the tail, out of the pack's way, and pits at its next pass of the entry (CautionPitGate);
 //   * NASCAR's caution rules decide who restarts where (CautionLineup / Draftmaster.Sim.CautionOrder): a car that comes
 //     onto pit road while it is closed, or speeds on it, restarts from the tail; as the green is signalled the free pass
 //     (first car a lap down at the flag, unless it brought the caution out) and the wave-arounds (lapped cars lined up
@@ -65,6 +67,19 @@ public class FullCourseCaution : MonoBehaviour
             var director = FormationDirector.Instance;
             var sc = director != null ? director.SafetyCarInstance : null;
             return sc == null || sc.PitRoadOpen;
+        }
+    }
+
+    // Under a caution, the safety car has the leader: pit road has opened, and from here a damaged car may come in whether
+    // it is still open or not (Draftmaster.Sim.CautionPitGate).
+    public static bool LeaderPickedUp
+    {
+        get
+        {
+            if (!RaceStart.IsCaution) return false;
+            var director = FormationDirector.Instance;
+            var sc = director != null ? director.SafetyCarInstance : null;
+            return sc == null || !sc.PickingUp;
         }
     }
 
@@ -276,7 +291,10 @@ public class FullCourseCaution : MonoBehaviour
     void StepCaution(float dt)
     {
         CautionSeconds += dt;
-        CautionLineup.Step(RacePositionTracker.Instance, !PitRoadOpen && CautionSeconds >= closedPitGraceSeconds);
+        // Pit road has shut: cars still damaged drop to the tail, and pit from there. Not once the field is closing up for
+        // the green - too late to drop back through it.
+        bool damagedToTail = LeaderPickedUp && !PitRoadOpen && !_director.FieldClosingUp;
+        CautionLineup.Step(RacePositionTracker.Instance, !PitRoadOpen && CautionSeconds >= closedPitGraceSeconds, damagedToTail);
         CautionLineup.UpdateDoubleFile();   // two-wide for the restart once the order is settled
         var sc = _director.SafetyCarInstance;
         if (sc == null) return;

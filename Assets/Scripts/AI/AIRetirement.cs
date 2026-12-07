@@ -13,8 +13,8 @@ using UnityEngine;
 // Where a stretch has no infield wall it is parked well out in the infield instead, clear of every part of the road.
 // A car that stops close to the pit lane (pitBoxNearMetres) or anywhere on the stretch between the pit entry and exit
 // (the front stretch, however far the tri-oval bows out from pit road) is put in its own pit box instead, and left
-// there as it is - out of the race, not repaired. A car still limping when the green is signalled (pit road shut,
-// so unrepaired) is finished too, not restarted at limping pace in the middle of the pack.
+// there as it is - out of the race, not repaired. A car still limping with the green signalled, and past its last pit
+// entry before the line, is finished too, not restarted at limping pace in the middle of the pack.
 //
 // The move is never seen. Once the car is due to go its spot is picked and held for it, but the car stays where it
 // stopped (still on the circuit, still raising its yellow) until neither it nor the spot is inside any camera's
@@ -295,11 +295,17 @@ public class AIRetirement : MonoBehaviour
         && AIRetirementRule.BrokenDown(_bodywork.DamageLevel, breakdownDamage, _bodywork.WheelsOff, breakdownOnWheelOff,
                                        FrontCrush(), breakdownFrontCrush, _bodywork.DentAmount, breakdownDent);
 
-    // Bent enough to limp, and pit road has shut for this caution, so nobody will fix it before the restart.
+    // Bent enough to limp, with the green signalled and no pit entry left before the line to be fixed at.
     bool TooBentToRestart() =>
         _bodywork != null
         && AIRetirementRule.TooBentToRestart(AIRetirementRule.Limping(_bodywork.DentAmount, limpDent, breakdownDent),
-                                             FullCourseCaution.GreenSignalled);
+                                             FullCourseCaution.GreenSignalled, CanStillPit());
+
+    bool CanStillPit()
+    {
+        if (_pits == null) _pits = GetComponent<PitStopController>();
+        return _pits != null && _pits.CanPitBeforeRestart;
+    }
 
     float FrontCrush()
     {

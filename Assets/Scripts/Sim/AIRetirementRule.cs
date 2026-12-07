@@ -134,7 +134,10 @@ namespace Draftmaster.Sim
         // handed back its own model at the green and limped at limpMph in the middle of a pack going flat out - the
         // car behind ran into it (Daytona, 2026-11-27: three cars dented 0.08-0.12 in a 5-lap race too short to
         // pit, 45 mph at the restart, Larson lost a wheel on them 3 s after the green).
-        public static bool TooBentToRestart(bool limping, bool greenSignalled) => limping && greenSignalled;
+        // Not while it can still get to the pit entry first (`canStillPit`, PitStopController.CanPitBeforeRestart): a
+        // damaged car pits before the restart, pit road shut or not.
+        public static bool TooBentToRestart(bool limping, bool greenSignalled, bool canStillPit = false) =>
+            limping && greenSignalled && !canStillPit;
 
         // Whether lap distance `d` lies on the stretch beside pit road, from the pit entry round to the pit exit
         // (either may sit past the start/finish seam). A car stopped there is retired to its pit box: an oval's
