@@ -97,7 +97,11 @@ public class DriveModeController : MonoBehaviour
     // The scene's one auto-drive switch, for the touch controls' AUTO button (a phone has no V).
     public static DriveModeController Current { get; private set; }
     void OnEnable() => Current = this;
-    void OnDisable() { if (Current == this) Current = null; }
+    void OnDisable()
+    {
+        KeepScreenOn(false);
+        if (Current == this) Current = null;
+    }
 
     void Start()
     {
@@ -142,6 +146,21 @@ public class DriveModeController : MonoBehaviour
         UpdatePitHandBack();
         UpdateLanes();
         UpdateButton();
+        KeepScreenOn(!_driving && !RaceDirector.InResults && Time.timeScale > 0f);
+    }
+
+    // ---- Phone screen ----
+
+    // On Auto nobody has to touch the screen, so a phone would dim and lock itself mid-race. The screen is held on
+    // while the AI has the car; the phone's own timeout is back once the player drives, pauses, reaches the results or
+    // leaves the scene, so a phone put down on one of those still goes to sleep. The power button always works.
+    bool _screenHeldOn;
+
+    void KeepScreenOn(bool on)
+    {
+        if (on == _screenHeldOn) return;
+        _screenHeldOn = on;
+        Screen.sleepTimeout = on ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
     }
 
     // ---- The tow ----
