@@ -275,6 +275,11 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     // The speed (mph) the brain is asking for this step after every cap - tactics, formation, pit approach - but
     // before its own accel-curve ramp. A flat-out car (TrackConditions.AiFlatOut) drives to this, not to the ramp.
     public float TargetMph { get; private set; }
+    // The speed (mph) worth the brake: the corners ahead and the caps on the car. Never under TargetMph, and over it
+    // wherever that is low for some other reason - the pull the plan reckons on, a straight's own speed, a tow just
+    // lost - which a lift is enough for. SplineInputDriver brakes to this and lifts to TargetMph.
+    public float BrakeMph => Mathf.Max(TargetMph, _brakeMph);
+    float _brakeMph;
     public float DistanceOnTrack => _mainLength > 0f ? ((_distance % _mainLength) + _mainLength) % _mainLength : _distance;
     public float LateralOnTrack => _prevLateral;
     // Where the car itself is across the road (m, + right), driven by an external motion controller: projected each
@@ -548,6 +553,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
         if (vehicleInfo != null)
         {
             float targetMph;
+            float brakeMph = 0f;   // TargetMph
             if (_onPit)
             {
                 float pitLimit = track != null && track.track != null ? track.track.pitSpeedLimit : 50f;
@@ -578,12 +584,13 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
                 // capped at the grip ceiling here too, or a pace change between rebuilds (or a tow into a
                 // corner) would put the car back over it.
                 targetMph = Mathf.Min(ProfileAt(_distance) * ratio + aiSpeedBoostMph, GripLimitAt(_distance));
-                if (offLineCornerSpeed) targetMph = Mathf.Min(targetMph, OffLineCornerCapMph(ratio));
-                targetMph = Mathf.Min(targetMph, ApronFlatCapMph());
+                float capMph = ApronFlatCapMph();
+                if (offLineCornerSpeed) capMph = Mathf.Min(capMph, OffLineCornerCapMph(ratio));
+                targetMph = Mathf.Min(targetMph, capMph);
                 DesiredMph = targetMph;
-                float limitMph = SpeedLimitMph;
-                if (limitMph < targetMph) targetMph = limitMph;
-                if (_pitApproachCapMph < targetMph) targetMph = _pitApproachCapMph;
+                capMph = Mathf.Min(capMph, Mathf.Min(SpeedLimitMph, _pitApproachCapMph));
+                targetMph = Mathf.Min(targetMph, capMph);
+                brakeMph = Mathf.Min(CornerCapMphAt(_distance, ratio), capMph);
                 // An oval lane train: the dynamic model's input driver holds the gap itself (lift first, so it is
                 // kept out of TargetMph, which it brakes to); a kinematic car just takes the cap.
                 StepTrain();
@@ -596,6 +603,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
                 DesiredMph = 0f;
             }
             TargetMph = targetMph;
+            _brakeMph = brakeMph;
             UpdateSpeedToward(targetMph);
             // Driven to TargetMph (driveToTarget, and flat out on the plate tracks), not along this ramp - so the
             // brain's speed IS the car's. Left to ramp on its own it ran 25 mph ahead of the car, and every closing

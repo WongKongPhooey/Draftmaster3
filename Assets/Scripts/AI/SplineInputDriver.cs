@@ -16,6 +16,16 @@ public class SplineInputDriver : MonoBehaviour
     public float speedGain = 2f;
     // Share of the asked-for brake that is applied: below 1 during a brake-fade mistake (AIRacingBehaviour).
     [System.NonSerialized] public float brakeScale = 1f;
+    // A moment's lapse (AIRacingBehaviour.mistakeIsALift): the share of its speed the driver lifts down to while it lasts,
+    // never the brake. 1 = none. A car still getting up to speed off a green is under it already and drives on.
+    [System.NonSerialized] public float mistakeLiftShare = 1f;
+    [Tooltip("Racing under green, the brake is for the corners ahead and the caps on the car (SplineDriver.BrakeMph). Over its plan for any other reason - a lane change or a lost tow took the plan down, the engine pulled harder than it reckoned - the car only lifts. Off: it brakes to the plan whatever set it, full on 1 mph over.")]
+    public bool liftToThePlan = true;
+    [Tooltip("With liftToThePlan: how far over a speed cap the car runs on a lift before it touches the brake, as a share of its speed (0.015 = 1 m/s at 150 mph). None in a braking zone, where the corner wants more than a lift sheds.")]
+    [Range(0f, 0.05f)] public float brakeMarginShare = 0.015f;
+    [Tooltip("With liftToThePlan, outside a braking zone: brake per m/s past that margin, for the first brakeEaseMps of it. Past them, speedGain as ever.")]
+    public float brakeEaseGain = 0.3f;
+    public float brakeEaseMps = 2f;
     [Tooltip("Below this speed (m/s) steering authority ramps down to avoid low-speed wobble / spin.")]
     public float lowSpeedCutoff = 6f;
     [Tooltip("Least steering authority (0..1) while the car makes its S-curve into a pit box (SplineDriver.PitLateralPathActive), whatever its speed: the low-speed ramp left it a third of its lock at a crawl, and the car stopped short of its box.")]
@@ -243,6 +253,7 @@ public class SplineInputDriver : MonoBehaviour
         // standstill - the whole field stopped dead on top of itself at the green.
         if (_spline != null) _spline.externalActualSpeedMps = _spline.CommandedSpeedMps;
         _recovering = false;
+        mistakeLiftShare = 1f;
         _hasPrevError = false;
         _kickYawDeg = _kickLatMps = _upset = 0f;
         _laneFfGain = laneFeedForwardInitial;
@@ -511,6 +522,8 @@ public class SplineInputDriver : MonoBehaviour
         // chasing the ramp held the throttle at 30-70% all lap and the car never once ran wide open.
         if (_spline.DrivesToTarget)
             commandedMps = _spline.TargetMph / 2.237f;
+        bool lifts = liftToThePlan && _spline.DrivesToTarget && !TrackConditions.AiFlatOut;   // flat out has its own rule, below
+        float brakeToMps = lifts ? Mathf.Max(commandedMps, _spline.BrakeMph / 2.237f) : commandedMps;
         LastProfileMps = commandedMps;
         LastGripCapMps = float.MaxValue;
 
@@ -532,10 +545,16 @@ public class SplineInputDriver : MonoBehaviour
                 float vGrip = AIGrip.BankedCornerSpeed(gripRadius, aLatMax, bankNow, gripUtilization);
                 LastGripCapMps = vGrip;
                 if (commandedMps > vGrip) commandedMps = vGrip;
+                if (brakeToMps > vGrip) brakeToMps = vGrip;
             }
         }
 
-        if (_recovering) commandedMps = Mathf.Min(commandedMps, recoverySpeedMps);
+        float lapseMps = commandedMps * mistakeLiftShare;
+        if (_recovering)
+        {
+            commandedMps = Mathf.Min(commandedMps, recoverySpeedMps);
+            brakeToMps = Mathf.Min(brakeToMps, recoverySpeedMps);
+        }
 
         float speedError = commandedMps - speed;
         // A slide cuts throttle (power past saturated rears just rotates the car further) and softens the brake
@@ -543,7 +562,16 @@ public class SplineInputDriver : MonoBehaviour
         // An upset driver is slow to come off the power and the brake as well as to catch the steering.
         float slideCut01 = slide01 * catchScale;
         float throttle = Mathf.Clamp01(speedError * speedGain) * (1f - slideCut01) * (1f - wideLift01);
-        float brake = Mathf.Clamp01(-speedError * speedGain) * (1f - slideBrakeCut * slideCut01);
+        // A lift sheds coastDecel: up to there it can follow the corners' speed on its own, past twice that it can't.
+        // None coming down to the pit speed limit either.
+        float ease = lifts && !_recovering && !_spline.SlowingForPit
+            ? 1f - Mathf.InverseLerp(_car.coastDecel, 2f * _car.coastDecel, _spline.CornerBrakingMps2(speed))
+            : 0f;
+        float tooFast = speed - brakeToMps - speed * brakeMarginShare * ease;
+        float brake = Mathf.Clamp01(tooFast * speedGain);
+        if (ease > 0f)
+            brake = Mathf.Lerp(brake, Mathf.Clamp01(Mathf.Max(tooFast * brakeEaseGain, (tooFast - brakeEaseMps) * speedGain)), ease);
+        brake *= 1f - slideBrakeCut * slideCut01;
         if (TrackConditions.AiFlatOut && !PitRoad.IsDrivingDown(_spline) && !_recovering)
         {
             // Flat out in a pack the car ahead is a bumper away: ease the throttle off over the last few tenths of a
@@ -607,6 +635,8 @@ public class SplineInputDriver : MonoBehaviour
         // Saving fuel: if what is in the tank wouldn't make the finish flat out, lift to the throttle that does
         // (FuelPlan.ThrottleCapToFinish, half a lap in hand). A car with a stop to come refuels there instead.
         throttle = Mathf.Min(throttle, FuelThrottleCap());
+
+        if (mistakeLiftShare < 1f && speed > lapseMps && !PitRoad.IsDrivingDown(_spline)) throttle = 0f;
 
         // Spun loose by a hit (PlayerVehicleController.IsSpinSliding): the tyres have let go and no steering
         // catches it. "When in doubt, both feet in" - off the throttle, on the brakes, until it bites again.

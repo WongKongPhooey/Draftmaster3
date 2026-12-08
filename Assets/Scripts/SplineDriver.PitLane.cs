@@ -283,6 +283,8 @@ public partial class SplineDriver
     // it is on the lane. Kept apart from the speed limits / tacticalLateralOffset because the racing brain rewrites
     // both every tick until the car is on the lane — which is exactly the stretch this has to cover.
     float _pitApproachCapMph = float.MaxValue;
+    // Slowing for pit road, still on the track.
+    public bool SlowingForPit => _pitApproachCapMph < float.MaxValue;
     float _pitApproachBlend;
     float _pitApproachLateral;
     float _pitSide;   // +1 / -1: which side of the track the pit lane peels off to. 0 = not measured yet.

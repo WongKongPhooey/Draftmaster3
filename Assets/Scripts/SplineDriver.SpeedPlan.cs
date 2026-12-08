@@ -23,6 +23,9 @@ public partial class SplineDriver
     // cornerSpeedScale margin and no pace. Pace may bring a driver up to it, never past it. Straights hold
     // MaxValue. See BuildSpeedProfile.
     float[] _gripLimitProfile;
+    // The speed plan's corners alone (mph): each bend's planned speed and the braking for it, without what else holds
+    // the plan down - the engine's pull, a straight's own speed. MaxValue where no bend has a say. See BrakeMph.
+    float[] _cornerProfile;
     float[] _curvatureProfile;  // |curvature| (1/m) of the DRIVEN line (centerline + smoothed lateral), per main sample
     float[] _insideSideProfile; // which way the inside of the bend is, per main sample: +1 right, -1 left
     float _bakedALatMaxMps2;    // lateral-accel ceiling (m/s²) the profile was baked against
@@ -155,6 +158,7 @@ public partial class SplineDriver
         int n = _mainSamples.Count;
         _speedProfile = new float[n];
         _gripLimitProfile = new float[n];
+        _cornerProfile = new float[n];
         // A dynamic car's physics is pushed along the lap by the road's slope (TrackBuilder.BankAt): down off the top of
         // the banking on a turn's exit, up it on the way in. The plan accelerates and brakes with it, or a car high on
         // the banking ran faster than its plan off the turn and lifted to match it - the outside lane gave away the
@@ -171,6 +175,7 @@ public partial class SplineDriver
             // (BankedGrip.BankAcross), and the physics banks the car at its real lane, so the plan must too - an
             // outside-lane car plans the extra the high line holds, an inside one no more than the bottom holds.
             float lat = hasLateral ? _lateralProfile[i] : 0f;
+            _cornerProfile[i] = float.MaxValue;
             float across = Mathf.Clamp01((lapTurnsLeft ? lat : -lat) / Mathf.Max(_mainSamples[i].width, 0.1f) + 0.5f);
             if (_slopeAlongProfile != null && track != null && track.track != null)
             {
@@ -203,9 +208,12 @@ public partial class SplineDriver
                 // the corners (it is capped at the grip limit, and a track's calibrated AI pace puts everyone
                 // well above it), so without this every car took every corner at the identical speed and the
                 // field only differed on the straights — it spread out and never passed.
-                float limit = ComputeTargetSpeedForCurvature(kappa, segIdx, atLimit: true, acrossFrac: across) * Mathf.Clamp(cornerCommitment, 0.5f, 1f);
+                float held = ComputeTargetSpeedForCurvature(kappa, segIdx, atLimit: true, acrossFrac: across);
+                float limit = held * Mathf.Clamp(cornerCommitment, 0.5f, 1f);
                 _gripLimitProfile[i] = limit;
                 _speedProfile[i] = Mathf.Min(ComputeTargetSpeedForCurvature(kappa, segIdx, acrossFrac: across) * _profilePace, limit);
+                // Held flat out, it is no corner to brake for.
+                if (held < TopMph - 0.01f) _cornerProfile[i] = _speedProfile[i];
             }
             else
             {
@@ -238,6 +246,44 @@ public partial class SplineDriver
             for (int i = n - 2; i >= 0; i--) ApplyGripLimitBraking(i, i + 1);
             if (loop) ApplyGripLimitBraking(n - 1, 0);
         }
+
+        for (int p = 0; p < passes; p++)
+        {
+            for (int i = n - 2; i >= 0; i--) ApplyCornerBraking(i, i + 1);
+            if (loop) ApplyCornerBraking(n - 1, 0);
+        }
+    }
+
+    // The braking for the corners ahead, as ApplyBrakeLimit plans it.
+    void ApplyCornerBraking(int i, int next)
+    {
+        float vNextMph = _cornerProfile[next];
+        if (vNextMph >= float.MaxValue) return;
+        float d = _mainSamples[next].distance - _mainSamples[i].distance;
+        if (d < 0f) d += _mainLength;
+        if (d <= 0f) return;
+        float vNext = vNextMph * MphToMps;
+        float vHere = Mathf.Min(_cornerProfile[i], Mathf.Max(_speedProfile[i], vNextMph));
+        float decel = SampleDecel(vHere / ProfileStretch) * ProfileStretch;
+        decel *= FrictionCircleHeadroom(i, vHere * MphToMps);
+        if (_slopeAlongProfile != null) decel = Mathf.Max(0.5f, decel - _slopeAlongProfile[i]);
+        float vMaxMph = Mathf.Sqrt(vNext * vNext + 2f * decel * d) * MpsToMph;
+        if (vMaxMph < _cornerProfile[i]) _cornerProfile[i] = vMaxMph;
+    }
+
+    // The speed (mph) the corners ahead allow at `distance`, at this pace against the plan's (MaxValue: any).
+    float CornerCapMphAt(float distance, float paceRatio)
+    {
+        float corner = SampleAlongLine(_cornerProfile, distance, 0f);
+        return corner >= float.MaxValue ? corner : Mathf.Min(corner * paceRatio + aiSpeedBoostMph, GripLimitAt(distance));
+    }
+
+    // The braking (m/s²) the corners ask of a car doing this speed (m/s) over the next second.
+    public float CornerBrakingMps2(float speedMps)
+    {
+        if (_onPit) return 0f;
+        float ahead = CornerCapMphAt(_distance + speedMps, Mathf.Max(0.1f, paceMultiplier) / _profilePace);
+        return Mathf.Max(0f, speedMps - ahead * MphToMps);
     }
 
     void ApplyGripLimitBraking(int i, int next)

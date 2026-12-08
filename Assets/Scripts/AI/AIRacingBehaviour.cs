@@ -20,7 +20,7 @@ public class AIRacingBehaviour : MonoBehaviour
     public float mistakeProbabilityPerSecond = 0.06f;
     [Tooltip("Length of a single mistake event (sec).")]
     public float mistakeDurationSeconds = 0.7f;
-    [Tooltip("Pace multiplier applied during a mistake (e.g. 0.85 = 15% slower).")]
+    [Tooltip("Pace multiplier applied during a mistake (e.g. 0.85 = 15% slower). Cars on the dynamic model lift instead (mistakeIsALift).")]
     public float mistakePaceFactor = 0.85f;
     [Tooltip("Extra lateral wobble (m) during a mistake.")]
     public float mistakeWobble = 1.2f;
@@ -29,6 +29,8 @@ public class AIRacingBehaviour : MonoBehaviour
     [Range(0f, 1f)] public float mistakeBrakeScale = 0.75f;
     [Tooltip("Planned braking (m/s²) that counts as a braking zone for an armed brake-fade mistake.")]
     public float mistakeBrakeZoneDecel = 3f;
+    [Tooltip("A mistake's pace dip is a lift off the throttle, not the brake. Off: mistakePaceFactor off the target speed at a stroke - 25 mph at Texas, which the car stood on its brakes for half a second to shed, on an empty straight as often as not.")]
+    public bool mistakeIsALift = true;
     bool _mistakeArmed;
     SplineInputDriver _input;
 
@@ -657,6 +659,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // Under a caution FormationController drives the car, and its own way round a wreck on the grass with it.
         if (!RaceStart.IsCaution) _spline.allowGrass = false;
         _grassHold = 0f; _escapeGrass = false; _recoveryAroundStopped = false; _prevUntactical = float.NaN;
+        if (_input != null) _input.mistakeLiftShare = 1f;
     }
 
     // This car's own clock since the green (a start or a restart), counted in physics steps so it runs the same
@@ -1613,14 +1616,17 @@ public class AIRacingBehaviour : MonoBehaviour
         // out of the draft and never came back, and the pack strung out. Keep only platePaceSpread of the difference.
         float basePace = TrackConditions.AiParity ? 1f + (_basePaceMultiplier - 1f) * platePaceSpread : _basePaceMultiplier;
         float effectivePace = basePace * TrackConditions.AiPaceMultiplier * grip * step.blueFlagLiftFactor;
-        if (_mistakeTimer > 0f && !MistakeFadesBrakes) effectivePace *= mistakePaceFactor;
+        if (_input == null) _input = GetComponent<SplineInputDriver>();
+        bool lapse = _mistakeTimer > 0f && !MistakeFadesBrakes;
+        bool lift = lapse && mistakeIsALift && _input != null && _input.enabled;
+        if (_input != null) _input.mistakeLiftShare = lift ? mistakePaceFactor : 1f;
+        if (lapse && !lift) effectivePace *= mistakePaceFactor;
         // Finding the pace at a new track: practice and qualifying only, over the first minutes on track.
         if (!PitRoad.IsDrivingDown(_spline)) _trackSeconds += step.dt;
         if (RaceWeekend.IsPracticeLike) effectivePace *= AIRatings.AdaptationPace(adaptability01, _trackSeconds);
         // Tyre management: the dynamic model's tyres are added by PlayerVehicleController's Start, so found late.
         if (_tyres == null) _tyres = GetComponent<TireModel>();
         if (_tyres != null) _tyres.driverWearScale = tyreWearScale;
-        if (_input == null) _input = GetComponent<SplineInputDriver>();
         if (_input != null) _input.brakeScale = _mistakeTimer > 0f && MistakeFadesBrakes ? mistakeBrakeScale : 1f;
         _spline.paceMultiplier = effectivePace;
     }
