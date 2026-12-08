@@ -521,104 +521,209 @@ public class FormationController : MonoBehaviour
         _pvc != null && _pvc.enabled && _input != null && _input.enabled && _pvc.SpeedMps > WreckStoppedMps
         && CautionWatch.Instance != null && CautionWatch.Instance.IsWrecking(transform);
 
+    // What the parts of FixedUpdate hand on to each other: made afresh every step and passed by reference, so it costs no
+    // garbage.
+    struct Step
+    {
+        public float dt;
+
+        // What the field is doing, and what this car is doing in it.
+        public bool caution;           // a full-course caution, not the formation lap
+        public bool doubled;           // lining up two-wide for the caution's restart
+        public bool fieldClosingUp;    // the safety car is off: the rows stack up for the green
+        public bool closingUp;         // ...and this car with them, not still on its way round to them
+        public bool cautionApproach;   // under the caution, driving on round to the train
+        public bool settling;          // just off pit road
+        public bool corner;            // in a turn, or near one
+
+        // The road ahead (FarCatchUp).
+        public float far;              // 0-1: how far the car ahead has got away
+        public bool leading;           // on the front row
+        public float aheadGap;         // m to the next car...
+        public bool aheadIsPace;       // ...the safety car
+        public float aheadMph;
+        public float frontGap;         // m to the front of the field...
+        public int carsAhead;          // ...and the cars from here to there
+
+        // How fast.
+        public float cruise;           // mph: the train's pace
+        public float farBonus;         // mph over it: closing on a car that has got away
+        public float anchor;           // mph over it: closing on its slot
+        public float cautionBonus;     // mph over it: driving on round to the train
+        public float baseCap;          // mph: the answer, for the planner to follow the car ahead under
+
+        // Where across the road.
+        public int slot;
+        public float column;           // m off its line
+        public float boundLo, boundHi; // the road's limits
+        public bool yielding;          // letting by the cars due ahead of it
+        public bool makingWay;         // that, or going by one
+        public float fitted;           // the column, kept on the road
+        public bool squeezed;          // ...which moved it
+        public bool onLines;           // on a racing line of its own (TryColumnLines)
+        public float lineRate;         // m/s its line is moving across the road
+        public float weave;            // m
+        public float merge;            // m still to ease out after pit road
+        public PackSelf self;
+    }
+
+    // One physics step behind the safety car. The order matters: each part builds on what the ones before it left in step,
+    // and a later one can overrule them.
     void FixedUpdate()
     {
-        ColumnSide = 0;   // set again below while the car is on its column line
+        ColumnSide = 0;   // set again (LineUpOnLines) while the car is on its column line
         if (_spline == null || _spline.TrackLength <= 0f) return;
         if (!RaceStart.UnderSafetyCar) return;
-        bool caution = RaceStart.IsCaution;
-        if (_wreckUntil > 0f)
+        var step = new Step { caution = RaceStart.IsCaution, dt = Time.fixedDeltaTime };
+
+        // Is the car ours to drive?
+        if (WaitOutCrash()) return;
+        if (!step.caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; }
+        FindRestartPlace(ref step);
+        LookForSafetyCarToPass(in step);
+        if (LeaveToPitBrain(in step)) return;
+        if (CoastOutOfFuel(in step)) return;
+
+        // Pit road.
+        SetSpacing(ref step);
+        if (FileDownPitRoad(in step)) return;
+        SettleOffPitRoad(ref step);
+
+        // How fast.
+        LookForCorner(ref step);
+        LookUpTheRoad(ref step);
+        EaseToCautionPace(ref step);
+        CapCautionApproach(ref step);
+        SetBaseCap(ref step);
+
+        // Where across the road.
+        PickColumn(ref step);
+        FindRoadLimits(ref step);
+        MakeWay(ref step);
+        KeepColumnOnRoad(ref step);
+        LineUpOnLines(ref step);
+        FollowLine(ref step);
+
+        // The cars around: the planner has the last word on both.
+        LookAround(ref step);
+        FallInSingleFile(ref step);
+        var cmd = _planner.Step(step.self, Intent(in step), _cars, step.dt);
+        if (step.caution && escapeWrecks) StepWreckEscape(step.self, ref cmd, step.dt);
+        else ClearWreckEscape();
+        Apply(cmd, step.dt);
+        SayWhereHeading(in step);
+    }
+
+    // Caught in the crash the caution came out for, and still spinning or sliding: true while it is left to its own model.
+    bool WaitOutCrash()
+    {
+        if (_wreckUntil <= 0f) return false;
+        if (Time.time < _wreckUntil && StillCrashing())
         {
-            if (Time.time < _wreckUntil && StillCrashing())
-            {
-                _spline.SetSpeedLimit(AISystem.Formation, FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph);
-                HasPlan = false;
-                return;
-            }
-            OnPhaseChanged(RaceStart.Current);   // it has come to the end of it: into the queue
+            _spline.SetSpeedLimit(AISystem.Formation, FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph);
+            HasPlan = false;
+            return true;
         }
-        if (!caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; }
+        OnPhaseChanged(RaceStart.Current);   // it has come to the end of it: into the queue
+        return false;
+    }
+
+    void FindRestartPlace(ref Step step)
+    {
         // Under a caution, lining up two-wide for the restart: this car has a slot in the restart line-up, which stands in
         // for its grid slot from here on (MySlot), and it runs the formation lap's rules rather than the caution's single
         // file. Single file nose to tail, the cars went green 6 m apart in one lane: inside the racing brain's
         // hardFollowGap, which caps a car to 60% of the speed of the one in front - a car slowing hard on the green and
         // the car behind into it.
-        bool doubled = caution && MySlot() >= 0;
+        step.doubled = step.caution && MySlot() >= 0;
         // ...unless it is still a long way back from its slot: then it carries on closing up on the train first.
         // In the close-up too, where the safety car has gone in: short of its row behind the leader.
-        bool fieldClosingUp = FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
-        _strungOut = doubled && !PitRoad.IsDrivingDown(_spline)
-                     && (fieldClosingUp ? MetresShortInCloseUp()
+        step.fieldClosingUp = FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
+        _strungOut = step.doubled && !PitRoad.IsDrivingDown(_spline)
+                     && (step.fieldClosingUp ? MetresShortInCloseUp()
                          : CautionLineup.MetresShortOfSlot(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength, paceCarGap, targetGap))
                         > (_strungOut ? cautionStrungOutM * 0.5f : cautionStrungOutM);
-        if (_strungOut) doubled = false;
-        // Under a caution the safety car comes out of the pits and crawls round on the inside until the restart leader is
-        // up behind it (SafetyCar.PickingUp). Till then it is not the car to keep station off: every car but the leader
-        // drives past it on the outside.
-        var scNow = caution && FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
+        if (_strungOut) step.doubled = false;
+    }
+
+    // Under a caution the safety car comes out of the pits and crawls round on the inside until the restart leader is
+    // up behind it (SafetyCar.PickingUp). Till then it is not the car to keep station off: every car but the leader
+    // drives past it on the outside.
+    void LookForSafetyCarToPass(in Step step)
+    {
+        var scNow = step.caution && FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
         _passSc = scNow != null && scNow.PassableBy(transform) ? scNow.Driver : null;
+    }
 
-        float dt = Time.fixedDeltaTime;
+    // In for a stop under the caution: on pit road the PitStopController owns the car — its box approach, the
+    // cut across to the box strip and its own lane ACC. Taking the lane over from it here would ease the car
+    // back off the strip and lift its braking for the box. Out on the track it is still part of the train.
+    bool LeaveToPitBrain(in Step step)
+    {
+        if (!step.caution || !PitRoad.HasTurnedIn(_spline) || _pit == null || !_pit.isActiveAndEnabled || !_pit.IsPitting) return false;
+        _wasPit = true;
+        _hasPrevLine = false;
+        DbgOnPit = true;
+        HasPlan = false;
+        _spline.LetGo(AISystem.Formation);
+        _lateral = _spline.TacticalOffset;
+        return true;
+    }
 
-        // In for a stop under the caution: on pit road the PitStopController owns the car — its box approach, the
-        // cut across to the box strip and its own lane ACC. Taking the lane over from it here would ease the car
-        // back off the strip and lift its braking for the box. Out on the track it is still part of the train.
-        if (caution && PitRoad.HasTurnedIn(_spline) && _pit != null && _pit.isActiveAndEnabled && _pit.IsPitting)
+    // Run dry: no engine, so nobody drives it round behind the safety car. The queue drove a dry car kinematically
+    // at the pace like any other (the player's Auto car, Daytona, 2026-11-21: round and round on an empty tank).
+    // It goes back to its own model, where the engine is cut (PlayerVehicleController.FuelDry), and coasts to a
+    // stop: the restart order drops it (CautionLineup), the player is offered the tow (StrandedTow), an AI car
+    // breaks down and is retired (AIRetirement).
+    bool CoastOutOfFuel(in Step step)
+    {
+        if (!step.caution || _pvc == null || !_pvc.FuelDry || PitRoad.IsDrivingDown(_spline)) return false;
+        if (!_pvc.enabled)
         {
-            _wasPit = true;
-            _hasPrevLine = false;
-            DbgOnPit = true;
-            HasPlan = false;
-            _spline.LetGo(AISystem.Formation);
-            _lateral = _spline.TacticalOffset;
-            return;
+            Vector3 seed = _spline.track != null
+                ? _spline.track.transform.TransformPoint(new Vector3(_spline.CommandedLocalPos.x, _spline.CommandedLocalPos.y, 0f))
+                : transform.position;
+            _pvc.SeedPose(new Vector2(seed.x, seed.y), _spline.CommandedHeadingDeg, _spline.CommandedSpeedMps);
+            _pvc.enabled = true;
+            if (_input != null) _input.enabled = true;
+            else _spline.HandToModel();
+            Debug.Log($"[Fuel] {name} ran dry under the caution at {_spline.DistanceOnTrack:0} m - coasting to a stop");
         }
+        HasPlan = false;
+        return true;
+    }
 
-        // Run dry: no engine, so nobody drives it round behind the safety car. The queue drove a dry car kinematically
-        // at the pace like any other (the player's Auto car, Daytona, 2026-11-21: round and round on an empty tank).
-        // It goes back to its own model, where the engine is cut (PlayerVehicleController.FuelDry), and coasts to a
-        // stop: the restart order drops it (CautionLineup), the player is offered the tow (StrandedTow), an AI car
-        // breaks down and is retired (AIRetirement).
-        if (caution && _pvc != null && _pvc.FuelDry && !PitRoad.IsDrivingDown(_spline))
-        {
-            if (!_pvc.enabled)
-            {
-                Vector3 seed = _spline.track != null
-                    ? _spline.track.transform.TransformPoint(new Vector3(_spline.CommandedLocalPos.x, _spline.CommandedLocalPos.y, 0f))
-                    : transform.position;
-                _pvc.SeedPose(new Vector2(seed.x, seed.y), _spline.CommandedHeadingDeg, _spline.CommandedSpeedMps);
-                _pvc.enabled = true;
-                if (_input != null) _input.enabled = true;
-                else _spline.HandToModel();
-                Debug.Log($"[Fuel] {name} ran dry under the caution at {_spline.DistanceOnTrack:0} m - coasting to a stop");
-            }
-            HasPlan = false;
-            return;
-        }
-
-        float cruise = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
-        bool closingUp = fieldClosingUp && !_strungOut;   // a straggler is still on its way round to the back of the rows
-        _planner.Settings = closingUp && !PitRoad.HasTurnedIn(_spline) ? CloseUpPack()
-                          : caution && !doubled && !PitRoad.HasTurnedIn(_spline) && _cautionCapMph > cruise + cautionSingleFileMph
+    // The train's pace, and how close this car keeps to the one ahead.
+    void SetSpacing(ref Step step)
+    {
+        step.cruise = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
+        step.closingUp = step.fieldClosingUp && !_strungOut;   // a straggler is still on its way round to the back of the rows
+        _planner.Settings = step.closingUp && !PitRoad.HasTurnedIn(_spline) ? CloseUpPack()
+                          : step.caution && !step.doubled && !PitRoad.HasTurnedIn(_spline) && _cautionCapMph > step.cruise + cautionSingleFileMph
                               ? CautionApproachPack()   // still driving on round to the train
                               : pack;                   // in the train: room between cars to fall in single file
+    }
 
-        // Filing out of the pit lane: pull off the parked box strip onto the pit centreline once rolling, and keep
-        // station off whatever is in front down the lane — including the cars that have already rejoined the
-        // track just past the exit, which is exactly where the queue behind them used to pile in. Only the
-        // formation pull-out eases the box lateral here: practice stints manage their own box-lane lateral in
-        // both directions (PracticeAIStint).
-        if (PitRoad.HasTurnedIn(_spline))
-        {
-            _wasPit = true;
-            _hasPrevLine = false;
-            DbgOnPit = true;
-            DbgSettling = false;
-            HasPlan = false;
-            StepPullOut(dt);
-            if (PitRoad.IsDrivingDown(_spline)) PitLaneStep(dt, cruise);
-            return;
-        }
+    // Filing out of the pit lane: pull off the parked box strip onto the pit centreline once rolling, and keep
+    // station off whatever is in front down the lane — including the cars that have already rejoined the
+    // track just past the exit, which is exactly where the queue behind them used to pile in. Only the
+    // formation pull-out eases the box lateral here: practice stints manage their own box-lane lateral in
+    // both directions (PracticeAIStint).
+    bool FileDownPitRoad(in Step step)
+    {
+        if (!PitRoad.HasTurnedIn(_spline)) return false;
+        _wasPit = true;
+        _hasPrevLine = false;
+        DbgOnPit = true;
+        DbgSettling = false;
+        HasPlan = false;
+        StepPullOut(step.dt);
+        if (PitRoad.IsDrivingDown(_spline)) PitLaneStep(step.dt, step.cruise);
+        return true;
+    }
+
+    void SettleOffPitRoad(ref Step step)
+    {
         DbgOnPit = false;
         _pullingOut = false;
         // Just rejoined the main track — start the pit-out settle so the merge doesn't snap the car off line.
@@ -630,146 +735,172 @@ public class FormationController : MonoBehaviour
             // From the pit brain, after a stop under a caution: it lets go on its own step, which may be after this one.
             _spline.HandTacticalOffset(AISystem.Formation);
         }
-        bool settling = _pitOutTimer > 0f;
-        if (settling) _pitOutTimer -= dt;
+        step.settling = _pitOutTimer > 0f;
+        if (step.settling) _pitOutTimer -= step.dt;
+    }
 
-        // Corner awareness: in or approaching a turn, hold the racing line — no catch-up overspeed, no weave.
+    // Corner awareness: in or approaching a turn, hold the racing line — no catch-up overspeed, no weave.
+    void LookForCorner(ref Step step)
+    {
         var phase = _spline.CurrentPhase;
         bool inTurn = phase == SplineDriver.CornerPhase.Entry || phase == SplineDriver.CornerPhase.Apex ||
                       phase == SplineDriver.CornerPhase.Exit || phase == SplineDriver.CornerPhase.Approach;
-        bool corner = inTurn || _spline.NextTurnSign(cornerLookahead) != 0;
+        step.corner = inTurn || _spline.NextTurnSign(cornerLookahead) != 0;
+    }
 
-        // Base pace: gentle while settling after the pit merge (a ceiling — the planner still follows underneath
-        // it), otherwise free to close the train up on an open straight and held to cruise in a corner.
-        // A car the train ahead has got away from (the human on pole, typically) may run harder to close back up:
-        // eased in by how far ahead the next car is, so a car already in the train is unaffected.
-        // In the close-up the front row eases down to the director's close-up pace and everything behind it runs a
-        // little faster, so the field concertinas up into rows behind it; each car also draws level with its row
-        // partner (PairAlign).
-        float far = FarCatchUp(out bool leading, out float aheadGap, out bool aheadIsPace,
-                               out float frontGap, out int carsAhead, out float aheadMph);
-        float farBonus = farCatchUpBonusMph * far;
+    void LookUpTheRoad(ref Step step)
+    {
+        step.far = FarCatchUp(out step.leading, out step.aheadGap, out step.aheadIsPace,
+                              out step.frontGap, out step.carsAhead, out step.aheadMph);
+        step.farBonus = farCatchUpBonusMph * step.far;
         // Under caution the field is in running order, not grid order - until it has its restart slots.
-        float anchor = caution && !doubled ? 0f : SlotAnchorMph();
-        // Under caution: drive on round at most of racing pace (Apply runs the speed plan at _cautionPaceNow), and come
-        // down onto the car in front (or the safety car) only as the road to it runs out - off that car's own speed, so a
-        // car still running the approach pace up the road holds nobody back. In the close-up its rules take over.
-        bool cautionApproach = caution && !doubled && !closingUp && !settling;
-        if (caution)
+        step.anchor = step.caution && !step.doubled ? 0f : SlotAnchorMph();
+    }
+
+    // Under caution: drive on round at most of racing pace (Apply runs the speed plan at _cautionPaceNow), and come
+    // down onto the car in front (or the safety car) only as the road to it runs out - off that car's own speed, so a
+    // car still running the approach pace up the road holds nobody back. In the close-up its rules take over.
+    void EaseToCautionPace(ref Step step)
+    {
+        step.cautionApproach = step.caution && !step.doubled && !step.closingUp && !step.settling;
+        if (!step.caution) return;
+        if (_racePace < 0f)
         {
-            if (_racePace < 0f)
-            {
-                _racePace = Mathf.Max(0.1f, _spline.paceMultiplier);
-                _cautionPaceNow = _racePace;
-                _cautionCapMph = float.PositiveInfinity;
-                // Carry on from the lane the car is racing in (a kinematic field car's racing brain moved it; this
-                // controller's own lateral is whatever the last formation left), or Apply snaps it onto the line.
-                _lateral = _spline.HandTacticalOffset(AISystem.Formation);
-                // Nor carry the planner's last formation-lap cap into racing speed: its comfort braking would start
-                // from that and stamp the car down to it.
-                _planner.Reset(_spline.CurrentMph);
-            }
-            // Ease the pace down: the speed falls ~ cautionEaseDecelMps2 (speed scales with pace).
-            float v = Mathf.Max(_spline.CurrentMph * PackAvoidance.MphToMps, 10f);
-            _cautionPaceNow = Mathf.MoveTowards(_cautionPaceNow, _racePace * cautionApproachPace,
-                                                cautionEaseDecelMps2 * _cautionPaceNow / v * dt);
+            _racePace = Mathf.Max(0.1f, _spline.paceMultiplier);
+            _cautionPaceNow = _racePace;
+            _cautionCapMph = float.PositiveInfinity;
+            // Carry on from the lane the car is racing in (a kinematic field car's racing brain moved it; this
+            // controller's own lateral is whatever the last formation left), or Apply snaps it onto the line.
+            _lateral = _spline.HandTacticalOffset(AISystem.Formation);
+            // Nor carry the planner's last formation-lap cap into racing speed: its comfort braking would start
+            // from that and stamp the car down to it.
+            _planner.Reset(_spline.CurrentMph);
         }
-        float cautionBonus = 0f;
-        if (cautionApproach)
+        // Ease the pace down: the speed falls ~ cautionEaseDecelMps2 (speed scales with pace).
+        float v = Mathf.Max(_spline.CurrentMph * PackAvoidance.MphToMps, 10f);
+        _cautionPaceNow = Mathf.MoveTowards(_cautionPaceNow, _racePace * cautionApproachPace,
+                                            cautionEaseDecelMps2 * _cautionPaceNow / v * step.dt);
+    }
+
+    void CapCautionApproach(ref Step step)
+    {
+        if (step.cautionApproach)
         {
-            float capMph = aheadGap < float.MaxValue
-                ? CautionRules.ApproachCapMps(aheadGap, (aheadIsPace ? paceCarGap : targetGap) + cautionArriveMarginM,
-                                              aheadMph * PackAvoidance.MphToMps, cautionCloseDecelMps2) * PackAvoidance.MpsToMph
+            float capMph = step.aheadGap < float.MaxValue
+                ? CautionRules.ApproachCapMps(step.aheadGap, (step.aheadIsPace ? paceCarGap : targetGap) + cautionArriveMarginM,
+                                              step.aheadMph * PackAvoidance.MphToMps, cautionCloseDecelMps2) * PackAvoidance.MpsToMph
                 : 999f;
-            capMph = Mathf.Max(cruise, capMph);
+            capMph = Mathf.Max(step.cruise, capMph);
             // Never a stamp on the brakes from the caution itself: the cap falls no faster than the ease, starting
             // from the car's own speed.
             if (float.IsPositiveInfinity(_cautionCapMph)) _cautionCapMph = Mathf.Max(capMph, _spline.CurrentMph);
             _cautionCapMph = CautionRules.EaseDown(_cautionCapMph * PackAvoidance.MphToMps, capMph * PackAvoidance.MphToMps,
-                                                   cautionEaseDecelMps2, dt) * PackAvoidance.MpsToMph;
-            cautionBonus = Mathf.Max(0f, _cautionCapMph - cruise);
+                                                   cautionEaseDecelMps2, step.dt) * PackAvoidance.MpsToMph;
+            step.cautionBonus = Mathf.Max(0f, _cautionCapMph - step.cruise);
         }
-        else if (!caution) _cautionCapMph = float.PositiveInfinity;
-        float baseCap;
-        if (settling) baseCap = pitOutMph;
-        else if (cautionApproach)
+        else if (!step.caution) _cautionCapMph = float.PositiveInfinity;
+    }
+
+    // Base pace: gentle while settling after the pit merge (a ceiling — the planner still follows underneath
+    // it), otherwise free to close the train up on an open straight and held to cruise in a corner.
+    // A car the train ahead has got away from (the human on pole, typically) may run harder to close back up:
+    // eased in by how far ahead the next car is, so a car already in the train is unaffected.
+    // In the close-up the front row eases down to the director's close-up pace and everything behind it runs a
+    // little faster, so the field concertinas up into rows behind it; each car also draws level with its row
+    // partner (PairAlign).
+    void SetBaseCap(ref Step step)
+    {
+        if (step.settling) step.baseCap = pitOutMph;
+        else if (step.cautionApproach)
             // Kinematic behind the safety car, so the speed plan (at the approach pace) is the corner limit.
-            baseCap = cruise + cautionBonus;
-        else if (closingUp)
-        {
-            float frontRow = FormationDirector.Instance.CloseUpLeaderMph;
-            float align = caution && !doubled ? 0f : PairAlign();
-            float bonus = leading ? 0f : closeUpBonusMph * (corner ? cornerCatchUpScale : 1f);
-            // Short of my place in the stacked-up field (rows ahead x a settled row's gap, behind the front): close
-            // on it, every car at once rather than row after row. By the road's own curvature, as the slot anchor.
-            if (!leading && closeUpCatchUpMaxMph > 0f)
-            {
-                var ps = CloseUpPack();
-                float spacing = FormationLanes.CloseUpSpacingM(frontRow, rowGap, ps.HeadwaySec, ps.MinGap,
-                    2f * DefaultHalfLength, ps.StandstillClearM, ps.StationBufferM, ps.ReactionSec);
-                float catchUp = FormationLanes.CloseUpCatchUpMph(frontGap, carsAhead, caution && !doubled ? 1 : 2, spacing,
-                    closeUpArriveMarginM, closeUpCatchUpMphPerMetre, closeUpCatchUpMaxMph);
-                // On an oval the field is kinematic and its corner speed profile caps it, so a sweeping banked turn
-                // takes the whole of it — Darlington's close-up runs through Turns 3 and 4.
-                float r = _spline.CurvatureRadiusAhead(50f);
-                float share = OnOval() ? (r > 150f ? 1f : 0.5f)
-                                       : (r > 400f ? 1f : r > 150f ? 0.5f : 0f);
-                bonus = Mathf.Max(bonus, catchUp * share);
-            }
-            baseCap = frontRow + bonus + (corner ? Mathf.Min(0f, align) : align);
-        }
-        else
-        {
-            baseCap = corner ? cruise + farBonus * cornerCatchUpScale
-                             : cruise + Mathf.Lerp(catchUpBonusMph, Mathf.Max(catchUpBonusMph, farCatchUpBonusMph), far);
-            // Short of my slot behind the safety car: close on it (harder on a straight). Past it: ease off a touch.
-            if (anchor > 0f)
-            {
-                // By the road's own curvature, not the corner phase (judged at race speed it calls almost the whole
-                // of a formation lap a corner): full on the straights, half through the turns.
-                float r = _spline.CurvatureRadiusAhead(50f);
-                float share = r > 400f ? 1f : r > 150f ? 0.5f : 0f;
-                baseCap = Mathf.Max(baseCap, cruise + anchor * share);
-            }
-            else if (anchor < 0f) baseCap = Mathf.Min(baseCap, cruise + anchor);
-        }
+            step.baseCap = step.cruise + step.cautionBonus;
+        else if (step.closingUp) step.baseCap = CloseUpCap(in step);
+        else step.baseCap = TrainCap(in step);
+    }
 
-        // Lateral intent: the two-wide column the WHOLE lap (double file), with a gentle tyre-warming weave on early
-        // straights that fades out near the line so the rows sit steady for the start. Through turns the column
-        // eases toward centre (cornerColumnScale) but never collapses to single file.
-        // Under caution: single file on the line, no weave - two-wide on the columns once lined up for the restart.
-        bool weaveOk = !caution && !settling && !corner && !closingUp && !_planner.Swerving;
-        _weaveEnv = FormationLanes.StepEnvelope(_weaveEnv, weaveOk, dt, weaveRampSeconds, weaveFadeOutSeconds);
-        int slot = MySlot();
-        float column = caution && !doubled ? 0f : FormationLanes.Column(slot, columnHalfOffset, corner, cornerColumnScale);
+    float CloseUpCap(in Step step)
+    {
+        float frontRow = FormationDirector.Instance.CloseUpLeaderMph;
+        float align = step.caution && !step.doubled ? 0f : PairAlign();
+        float bonus = step.leading ? 0f : closeUpBonusMph * (step.corner ? cornerCatchUpScale : 1f);
+        // Short of my place in the stacked-up field (rows ahead x a settled row's gap, behind the front): close
+        // on it, every car at once rather than row after row. By the road's own curvature, as the slot anchor.
+        if (!step.leading && closeUpCatchUpMaxMph > 0f)
+        {
+            var ps = CloseUpPack();
+            float spacing = FormationLanes.CloseUpSpacingM(frontRow, rowGap, ps.HeadwaySec, ps.MinGap,
+                2f * DefaultHalfLength, ps.StandstillClearM, ps.StationBufferM, ps.ReactionSec);
+            float catchUp = FormationLanes.CloseUpCatchUpMph(step.frontGap, step.carsAhead, step.caution && !step.doubled ? 1 : 2, spacing,
+                closeUpArriveMarginM, closeUpCatchUpMphPerMetre, closeUpCatchUpMaxMph);
+            // On an oval the field is kinematic and its corner speed profile caps it, so a sweeping banked turn
+            // takes the whole of it — Darlington's close-up runs through Turns 3 and 4.
+            float r = _spline.CurvatureRadiusAhead(50f);
+            float share = OnOval() ? (r > 150f ? 1f : 0.5f)
+                                   : (r > 400f ? 1f : r > 150f ? 0.5f : 0f);
+            bonus = Mathf.Max(bonus, catchUp * share);
+        }
+        return frontRow + bonus + (step.corner ? Mathf.Min(0f, align) : align);
+    }
 
+    float TrainCap(in Step step)
+    {
+        float cap = step.corner ? step.cruise + step.farBonus * cornerCatchUpScale
+                                : step.cruise + Mathf.Lerp(catchUpBonusMph, Mathf.Max(catchUpBonusMph, farCatchUpBonusMph), step.far);
+        // Short of my slot behind the safety car: close on it (harder on a straight). Past it: ease off a touch.
+        if (step.anchor > 0f)
+        {
+            // By the road's own curvature, not the corner phase (judged at race speed it calls almost the whole
+            // of a formation lap a corner): full on the straights, half through the turns.
+            float r = _spline.CurvatureRadiusAhead(50f);
+            float share = r > 400f ? 1f : r > 150f ? 0.5f : 0f;
+            cap = Mathf.Max(cap, step.cruise + step.anchor * share);
+        }
+        else if (step.anchor < 0f) cap = Mathf.Min(cap, step.cruise + step.anchor);
+        return cap;
+    }
+
+    // Lateral intent: the two-wide column the WHOLE lap (double file), with a gentle tyre-warming weave on early
+    // straights that fades out near the line so the rows sit steady for the start. Through turns the column
+    // eases toward centre (cornerColumnScale) but never collapses to single file.
+    // Under caution: single file on the line, no weave - two-wide on the columns once lined up for the restart.
+    void PickColumn(ref Step step)
+    {
+        bool weaveOk = !step.caution && !step.settling && !step.corner && !step.closingUp && !_planner.Swerving;
+        _weaveEnv = FormationLanes.StepEnvelope(_weaveEnv, weaveOk, step.dt, weaveRampSeconds, weaveFadeOutSeconds);
+        step.slot = MySlot();
+        step.column = step.caution && !step.doubled ? 0f : FormationLanes.Column(step.slot, columnHalfOffset, step.corner, cornerColumnScale);
+    }
+
+    void FindRoadLimits(ref Step step)
+    {
         // Round a wreck on the grass (escapeWrecks): the bounds take the grass in while going round and until back on
         // the road.
-        _spline.allowGrass = caution && escapeWrecks && (_escapeSide != 0 || OutOnTheGrass());
-        float boundLo = float.NegativeInfinity, boundHi = float.PositiveInfinity;
-        _spline.GetLateralBounds(out boundLo, out boundHi);
+        _spline.allowGrass = step.caution && escapeWrecks && (_escapeSide != 0 || OutOnTheGrass());
+        _spline.GetLateralBounds(out step.boundLo, out step.boundHi);
+    }
 
-        // Under a caution, a car caught up in the crash drops to the tail - as does one sent there (free pass, wave-around,
-        // penalty) and, once the restart order is set, a lapped car (CautionLineup.MustGiveWay): with a car due ahead of
-        // it coming up behind, it slows and moves down to the inside, and the cars due ahead go by on the outside of it.
-        // Nobody else passes.
-        bool yielding = false, makingWay = false;
-        if (caution && !fieldClosingUp && !settling)
+    // Under a caution, a car caught up in the crash drops to the tail - as does one sent there (free pass, wave-around,
+    // penalty) and, once the restart order is set, a lapped car (CautionLineup.MustGiveWay): with a car due ahead of
+    // it coming up behind, it slows and moves down to the inside, and the cars due ahead go by on the outside of it.
+    // Nobody else passes.
+    void MakeWay(ref Step step)
+    {
+        if (step.caution && !step.fieldClosingUp && !step.settling)
         {
             float infield = _spline.InfieldSide;
-            yielding = CautionLineup.ShouldYield(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength,
-                                                 _spline.track, cautionYieldLookBehindM);
-            if (yielding)
+            step.yielding = CautionLineup.ShouldYield(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength,
+                                                      _spline.track, cautionYieldLookBehindM);
+            if (step.yielding)
             {
                 // Down to the let-by pace at the caution's gentle lift, not all at once from racing speed.
-                float yieldCap = Mathf.Max(minCapMph, cruise - cautionYieldSlowMph);
-                yieldCap = Mathf.Max(yieldCap, _spline.CurrentMph - cautionEaseDecelMps2 * PackAvoidance.MpsToMph * dt);
-                baseCap = Mathf.Min(baseCap, yieldCap);
-                if (infield != 0f && !float.IsInfinity(boundLo) && !float.IsInfinity(boundHi))
+                float yieldCap = Mathf.Max(minCapMph, step.cruise - cautionYieldSlowMph);
+                yieldCap = Mathf.Max(yieldCap, _spline.CurrentMph - cautionEaseDecelMps2 * PackAvoidance.MpsToMph * step.dt);
+                step.baseCap = Mathf.Min(step.baseCap, yieldCap);
+                if (infield != 0f && !float.IsInfinity(step.boundLo) && !float.IsInfinity(step.boundHi))
                 {
-                    float yieldLat = infield > 0f ? boundHi - cautionYieldEdgeInsetM : boundLo + cautionYieldEdgeInsetM;
-                    column = yieldLat - _spline.UntacticalLateral;
-                    makingWay = true;
+                    float yieldLat = infield > 0f ? step.boundHi - cautionYieldEdgeInsetM : step.boundLo + cautionYieldEdgeInsetM;
+                    step.column = yieldLat - _spline.UntacticalLateral;
+                    step.makingWay = true;
                 }
             }
             else if (infield != 0f)
@@ -785,12 +916,16 @@ public class FormationController : MonoBehaviour
                     float lineNow = _spline.UntacticalLateral;
                     float passLat = yLat - infield * cautionPassClearM;
                     float want = infield > 0f ? Mathf.Min(lineNow, passLat) : Mathf.Max(lineNow, passLat);
-                    column = want - lineNow;
-                    makingWay = true;
+                    step.column = want - lineNow;
+                    step.makingWay = true;
                 }
             }
         }
-        CautionLineup.SetYielding(transform, yielding);
+        CautionLineup.SetYielding(transform, step.yielding);
+    }
+
+    void KeepColumnOnRoad(ref Step step)
+    {
         if (_ovalTrack < 0)
         {
             var trackInfo = _spline.track != null ? _spline.track.track : null;
@@ -799,31 +934,34 @@ public class FormationController : MonoBehaviour
         // Not while still merging off pit road (outside the limits altogether): there the margin only moves the
         // target under cars still nosing out of their boxes (Darlington's pit exit).
         float carLat = _spline.LateralOnTrack;
-        bool onTheRoad = carLat >= boundLo && carLat <= boundHi;
+        bool onTheRoad = carLat >= step.boundLo && carLat <= step.boundHi;
         float edgeMargin = _ovalTrack == 1 && onTheRoad ? columnEdgeMarginM : 0f;
         // Making way under a caution is one car moving over to a spot, not half of a two-wide pair: fitted as a pair it
         // was slid across with its imaginary partner, and a car going by the safety car on the outside ran to the wall.
-        float fitted = makingWay
-            ? FormationLanes.FitOffset(column, _spline.UntacticalLateral, boundLo, boundHi, edgeMargin)
-            : FormationLanes.FitColumn(column, _spline.UntacticalLateral, boundLo, boundHi, edgeMargin);
+        step.fitted = step.makingWay
+            ? FormationLanes.FitOffset(step.column, _spline.UntacticalLateral, step.boundLo, step.boundHi, edgeMargin)
+            : FormationLanes.FitColumn(step.column, _spline.UntacticalLateral, step.boundLo, step.boundHi, edgeMargin);
         // Squeezed against the road edge, the column offset (relative to the racing line) has to keep up with the line
         // swinging across a corner — at the gentle weave slew the inside car lagged into its partner alongside. Only
         // in the close-up, where the rows are drawn level side by side; the staggered train before it never needed it.
-        bool squeezed = Mathf.Abs(fitted - column) > 0.05f;
-        // The two columns run two of the lines the field races on, not offsets either side of the racing line:
-        //   * lane-AI ovals: the Inside lane, and the ideal (the Middle) or the Outside lane (SplineDriver.startLanes) -
-        //     kept to after the green until up to speed, and given as the car's lane;
-        //   * pack ovals (Daytona, Talladega): the inside groove and the one beside it (the middle), or the outside
-        //     groove where those two are too close - the groove each car takes at the green (AIRacingBehaviour.FirstLane);
-        //   * road courses: the authored leftmost line and the rightmost (the Outside line).
-        // The column toward the infield takes the inside line (on a road course, the left column the leftmost).
+        step.squeezed = Mathf.Abs(step.fitted - step.column) > 0.05f;
+    }
+
+    // The two columns run two of the lines the field races on, not offsets either side of the racing line:
+    //   * lane-AI ovals: the Inside lane, and the ideal (the Middle) or the Outside lane (SplineDriver.startLanes) -
+    //     kept to after the green until up to speed, and given as the car's lane;
+    //   * pack ovals (Daytona, Talladega): the inside groove and the one beside it (the middle), or the outside
+    //     groove where those two are too close - the groove each car takes at the green (AIRacingBehaviour.FirstLane);
+    //   * road courses: the authored leftmost line and the rightmost (the Outside line).
+    // The column toward the infield takes the inside line (on a road course, the left column the leftmost).
+    void LineUpOnLines(ref Step step)
+    {
         int startSide = 0, columnSide = 0;
-        bool onLines = false;
-        if ((!caution || doubled) && !settling && !makingWay && !PitRoad.HasTurnedIn(_spline) && column != 0f
-            && TryColumnLines(column, out int side, out float lowLat, out float highLat, out bool laneStart))
+        if ((!step.caution || step.doubled) && !step.settling && !step.makingWay && !PitRoad.HasTurnedIn(_spline) && step.column != 0f
+            && TryColumnLines(step.column, out int side, out float lowLat, out float highLat, out bool laneStart))
         {
             if (laneStart) startSide = side;
-            onLines = true;
+            step.onLines = true;
             columnSide = side;
             // The pair fitted inside the car-centre limits as the columns are (FitColumn): the limits pinch in
             // under the road's width in places (Daytona's pit exit), and clamped there the low car was pushed up
@@ -831,84 +969,94 @@ public class FormationController : MonoBehaviour
             float mid = 0.5f * (lowLat + highLat), half = 0.5f * Mathf.Abs(highLat - lowLat);
             float mine = (side < 0 ? lowLat : highLat) - mid;
             // No columnEdgeMarginM: the lines keep their own room from the edges.
-            float fit = FormationLanes.FitColumn(mine >= 0f ? half : -half, mid, boundLo, boundHi);
-            fitted = mid + fit - _spline.UntacticalLateral;
+            float fit = FormationLanes.FitColumn(mine >= 0f ? half : -half, mid, step.boundLo, step.boundHi);
+            step.fitted = mid + fit - _spline.UntacticalLateral;
         }
         _spline.SetStartLane(startSide);
         ColumnSide = columnSide;
         ColumnOnOval = _ovalTrack == 1;
-        column = fitted;
+        step.column = step.fitted;
+    }
+
+    // Where its line is going, and the weave on top of it.
+    void FollowLine(ref Step step)
+    {
         float line = _spline.UntacticalLateral;
-        float lineRate = _hasPrevLine ? Mathf.Min(Mathf.Abs(line - _prevLine) / Mathf.Max(dt, 1e-4f), MaxLineRate) : 0f;
+        step.lineRate = _hasPrevLine ? Mathf.Min(Mathf.Abs(line - _prevLine) / Mathf.Max(step.dt, 1e-4f), MaxLineRate) : 0f;
         _prevLine = line;
         _hasPrevLine = true;
-        float weave = FormationLanes.Weave(Time.time, slot, weaveAmplitude, weaveHz, weavePhasePerSlot, _weaveEnv);
+        step.weave = FormationLanes.Weave(Time.time, step.slot, weaveAmplitude, weaveHz, weavePhasePerSlot, _weaveEnv);
+    }
 
+    void LookAround(ref Step step)
+    {
         float len = _spline.TrackLength;
         float scanAhead = _planner.ScanAheadM(_spline.CurrentMph, Mathf.Max(avoidScanRange, paceCarGap + 12f));
         GatherTrack(len, scanAhead, _planner.ScanBehindM);
 
-        float merge = _spline.MergeLateralBias;
-        var self = SelfState(merge);
-        self.TrackLo = boundLo;
-        self.TrackHi = boundHi;
+        step.merge = _spline.MergeLateralBias;
+        step.self = SelfState(step.merge);
+        step.self.TrackLo = step.boundLo;
+        step.self.TrackHi = step.boundHi;
+    }
 
-        // Falling in single file under the caution: a car in another lane, level or a little ahead, keeps its place
-        // and I drop back behind it - a few mph slower, at the caution's lift - so a hole opens in its lane for me to
-        // move into. The planner only waits for the lane to clear, and two cars that both waited ran on side by side
-        // the whole caution, the lanes drifting past each other. (All at once at the flag, a two- and three-wide pack
-        // collapsing onto one line stood on the brakes; this sorts it out a car at a time at a gentle lift.)
-        // Not a car going by one caught up in the crash, which is moving over to let it past.
-        bool singleFiling = caution && !doubled && !settling && !yielding && !makingWay;
-        if (singleFiling)
+    // Falling in single file under the caution: a car in another lane, level or a little ahead, keeps its place
+    // and I drop back behind it - a few mph slower, at the caution's lift - so a hole opens in its lane for me to
+    // move into. The planner only waits for the lane to clear, and two cars that both waited ran on side by side
+    // the whole caution, the lanes drifting past each other. (All at once at the flag, a two- and three-wide pack
+    // collapsing onto one line stood on the brakes; this sorts it out a car at a time at a gentle lift.)
+    // Not a car going by one caught up in the crash, which is moving over to let it past.
+    void FallInSingleFile(ref Step step)
+    {
+        bool singleFiling = step.caution && !step.doubled && !step.settling && !step.yielding && !step.makingWay;
+        if (!singleFiling) return;
+        for (int i = 0; i < _cars.Count; i++)
         {
-            for (int i = 0; i < _cars.Count; i++)
-            {
-                var c = _cars[i];
-                if (c.IsPaceCar || c.Gap <= 0f || c.Gap > self.HalfLength + c.HalfLength + cautionFallInClearM) continue;
-                if (_passSc != null && c.Id == _passSc.GetInstanceID()) continue;   // going by it, not in behind it
-                if (Mathf.Abs(c.Lateral - self.Lateral) < self.HalfWidth + c.HalfWidth) continue; // in my lane: followed
-                float behind = Mathf.Max(minCapMph, c.SpeedMph - cautionFallInMph);
-                behind = Mathf.Max(behind, _spline.CurrentMph - cautionEaseDecelMps2 * PackAvoidance.MpsToMph * dt);
-                baseCap = Mathf.Min(baseCap, behind);
-            }
+            var c = _cars[i];
+            if (c.IsPaceCar || c.Gap <= 0f || c.Gap > step.self.HalfLength + c.HalfLength + cautionFallInClearM) continue;
+            if (_passSc != null && c.Id == _passSc.GetInstanceID()) continue;   // going by it, not in behind it
+            if (Mathf.Abs(c.Lateral - step.self.Lateral) < step.self.HalfWidth + c.HalfWidth) continue; // in my lane: followed
+            float behind = Mathf.Max(minCapMph, c.SpeedMph - cautionFallInMph);
+            behind = Mathf.Max(behind, _spline.CurrentMph - cautionEaseDecelMps2 * PackAvoidance.MpsToMph * step.dt);
+            step.baseCap = Mathf.Min(step.baseCap, behind);
         }
-        var intent = new PackIntent
-        {
-            BaseCapMph = baseCap,
-            MaxCapMph = yielding || cautionApproach ? baseCap
-                      : Mathf.Max(baseCap, cruise + Mathf.Max(catchUpBonusMph, Mathf.Max(farBonus, Mathf.Max(anchor, cautionBonus)))),
-            FloorMph = minCapMph,
-            WantGap = closingUp ? rowGap : targetGap,
-            PaceCarGap = paceCarGap,
-            // Keeping station off the pace car is held to cruise so nobody chases its peel-away — but a car with
-            // the human out of its lane up ahead follows the pace car too, and held to cruise it could never close
-            // on a human already running cruise behind it. The far catch-up lifts that ceiling for that car only.
-            // Under caution the safety car can be a long way up the road from the car now leading the train (the
-            // leader pitted): the caution catch-up lifts it the same way.
-            CruiseMph = yielding || cautionApproach ? baseCap : cruise + Mathf.Max(farBonus, cautionBonus),
-            ColumnTactical = column + weave,
-            // On a line of its own the column is the gap from the racing line to that line: it must keep up with the
-            // racing line swinging across the road as the squeezed pair's does.
-            ColumnSlew = (squeezed && closingUp) || onLines ? Mathf.Max(weaveSlewPerSec, pack.SwerveSlewPerSec) + lineRate
-                       : makingWay ? Mathf.Max(weaveSlewPerSec, cautionYieldSlewPerSec) : weaveSlewPerSec,
-            // Never slip sideways mid-merge — that lateral snap is exactly what the settle exists to prevent.
-            AllowSwerve = !settling,
-            // In the close-up too: the rows are stacked tight on purpose, and a car closing on a moving one brakes
-            // into its row rather than pulling out alongside it into the other column.
-            // Under caution too: nobody passes a moving car behind the safety car — a car that comes out of the pits
-            // behind another stays behind it. A stopped or crawling car (a blockage) is still driven round.
-            NoUrgentSwerve = corner || closingUp || caution,
-        };
-        var cmd = _planner.Step(self, intent, _cars, dt);
-        if (caution && escapeWrecks) StepWreckEscape(self, ref cmd, dt);
-        else ClearWreckEscape();
-        Apply(cmd, dt);
+    }
 
+    // What this car wants of the planner.
+    PackIntent Intent(in Step step) => new PackIntent
+    {
+        BaseCapMph = step.baseCap,
+        MaxCapMph = step.yielding || step.cautionApproach ? step.baseCap
+                  : Mathf.Max(step.baseCap, step.cruise + Mathf.Max(catchUpBonusMph, Mathf.Max(step.farBonus, Mathf.Max(step.anchor, step.cautionBonus)))),
+        FloorMph = minCapMph,
+        WantGap = step.closingUp ? rowGap : targetGap,
+        PaceCarGap = paceCarGap,
+        // Keeping station off the pace car is held to cruise so nobody chases its peel-away — but a car with
+        // the human out of its lane up ahead follows the pace car too, and held to cruise it could never close
+        // on a human already running cruise behind it. The far catch-up lifts that ceiling for that car only.
+        // Under caution the safety car can be a long way up the road from the car now leading the train (the
+        // leader pitted): the caution catch-up lifts it the same way.
+        CruiseMph = step.yielding || step.cautionApproach ? step.baseCap : step.cruise + Mathf.Max(step.farBonus, step.cautionBonus),
+        ColumnTactical = step.column + step.weave,
+        // On a line of its own the column is the gap from the racing line to that line: it must keep up with the
+        // racing line swinging across the road as the squeezed pair's does.
+        ColumnSlew = (step.squeezed && step.closingUp) || step.onLines ? Mathf.Max(weaveSlewPerSec, pack.SwerveSlewPerSec) + step.lineRate
+                   : step.makingWay ? Mathf.Max(weaveSlewPerSec, cautionYieldSlewPerSec) : weaveSlewPerSec,
+        // Never slip sideways mid-merge — that lateral snap is exactly what the settle exists to prevent.
+        AllowSwerve = !step.settling,
+        // In the close-up too: the rows are stacked tight on purpose, and a car closing on a moving one brakes
+        // into its row rather than pulling out alongside it into the other column.
+        // Under caution too: nobody passes a moving car behind the safety car — a car that comes out of the pits
+        // behind another stays behind it. A stopped or crawling car (a blockage) is still driven round.
+        NoUrgentSwerve = step.corner || step.closingUp || step.caution,
+    };
+
+    void SayWhereHeading(in Step step)
+    {
         // Where I'm heading across the track, for the cars around me — without the merge bias, which is easing out.
-        PlannedTrackLateral = _planner.PlannedLateral(self.Lateral - self.Tactical, self.Lateral) - merge;
+        PlannedTrackLateral = _planner.PlannedLateral(step.self.Lateral - step.self.Tactical, step.self.Lateral) - step.merge;
         HasPlan = true;
-        DbgSettling = settling;
+        DbgSettling = step.settling;
     }
 
     [Tooltip("Pack ovals: the two columns line up in the inside groove and the one beside it (the middle) when the grooves are at " +
@@ -916,7 +1064,7 @@ public class FormationController : MonoBehaviour
              "the inside and the outside groove.")]
     public float packColumnMinGapM = 3.2f;
 
-    // The two lines the columns line up on here (see the lateral intent in FixedUpdate): `side` -1 for the inside (on a
+    // The two lines the columns line up on here (see LineUpOnLines): `side` -1 for the inside (on a
     // road course, the left) column and +1 for the other, both lines as laterals at the car's place on the lap.
     // `laneStart`: the lane-AI start lanes, which the car is also put on (SplineDriver.SetStartLane). False where the
     // columns stay offsets either side of the racing line.

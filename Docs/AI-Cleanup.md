@@ -356,6 +356,30 @@ follow it in the same order.
 
 Nothing changed: the code was moved as it was.
 
+# What the formation brain does each step
+
+`FormationController.FixedUpdate` is set out the same way, with its own `Step`. First whether the car is its to drive (one still
+crashing, in for a stop or out of fuel is not), then pit road, how fast, where across the road, and last the planner, which
+keeps it off the cars around.
+
+Nothing changed: the code was moved as it was.
+
+# What the pit brain does each step
+
+`PitStopController.FixedUpdate` picks one method for where the car is in its stop:
+
+| State | Method |
+|---|---|
+| `Racing` | `DecideToPit` |
+| `HeadingToPit` | `RunInToPitRoad` on the track, `DriveToBox` on pit road |
+| `Servicing` | `WaitForService` |
+| `Leaving` | `WaitForGap` in the box, `PullOut` on pit road, `RejoinTrack` back on the track |
+| `Parked` | `StayParked` |
+
+`DriveToBox` is the long one: a list of parts in the order they run, handing on a `BoxRun` as the racing brain's do a `Step`.
+
+Nothing changed: the code was moved as it was.
+
 # Where to find things in `SplineDriver`
 
 It is one class in ten files. `SplineDriver.cs` has the step (`FixedUpdate`), what the parts share, and a list of the other nine
