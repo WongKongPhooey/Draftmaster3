@@ -365,6 +365,7 @@ public class PitStopController : MonoBehaviour
         if (_ai == null) _ai = GetComponent<AIRacingBehaviour>();
     }
 
+    // One physics step of the race, under green or a caution: keep the books, then do what this part of the stop does.
     void FixedUpdate()
     {
         if (_spline == null) return;
@@ -384,416 +385,532 @@ public class PitStopController : MonoBehaviour
         switch (_state)
         {
             case State.Racing:
-                if (_raceOver)
-                {
-                    // The cool-down lap is the run to the pit entry; only a box to park in makes it worth taking.
-                    if (PitLane.Configured && _coolDownMetres >= coolDownLapFrac * _spline.TrackLength)
-                    {
-                        _parking = true;
-                        _state = State.HeadingToPit;
-                    }
-                }
-                else if (WantsPit())
-                {
-                    StopRequested = false;
-                    _state = State.HeadingToPit;
-                    _forcedDone = true;
-                    if (MustPitBeforeRestart && (_cautionGate.RestartLapHold || !FullCourseCaution.PitRoadOpen || _cautionGate.StopMadeThisCaution))
-                        Debug.Log($"[Caution] {name} in for repairs before the restart: damage {(_bodywork != null ? _bodywork.DamageLevel : 0f):0.00}, " +
-                                  $"pit road {(FullCourseCaution.PitRoadOpen ? "open" : "shut")}{(_cautionGate.StopMadeThisCaution ? ", already stopped once" : "")}");
-                    _cautionGate.CommittedToStop(RaceStart.IsCaution);
-                }
+                DecideToPit();
                 break;
-
             case State.HeadingToPit:
-                if (!PitRoad.IsDrivingDown(_spline))
-                {
-                    _spline.LetGo(AISystem.Pit);
-                    // The green has been signalled before this car reached pit road: nobody pits on this lap, bar a
-                    // damaged car, which does not take the restart.
-                    if (!_parking && !PitRoad.HasTurnedIn(_spline) && _cautionGate.AbortsRunIn(MustPitBeforeRestart))
-                    {
-                        _spline.ClearPitApproach();
-                        _state = State.Racing;
-                        break;
-                    }
-                    _cutting = false;
-                    _lane = -1;
-                    _laneMoving = false;
-                    _noShallowCut = false;
-                    // Commit to the lane as we reach the entry node so the merge stays continuous.
-                    float d = _spline.DistanceOnTrack;
-                    float gap = tb.track.PitEntryDistanceOnLap - d;
-                    if (gap < 0f) gap += _spline.TrackLength;
-                    if (gap < pitEntryWindow && !_spline.PitEntryWavedOff) _spline.usePitLane = true;
-                    _spline.ApproachPitEntry(pitApproachDecel, pitApproachLeadM);
-                    PitEntryFollowCap(gap > _spline.TrackLength * 0.5f ? 0f : gap);
-                }
-                else
-                {
-                    if (_ai != null) _ai.enabled = false;     // park the racing brain on pit road
-                    // The racing brain's offset becomes the car's pit-road lateral rather than vanishing: zeroed, a
-                    // car coming in beside another jumped onto the middle of pit road, on top of it.
-                    if (_spline.HandTacticalOffsetToPitRoad(AISystem.Pit)) _laneMoving = false;
-                    // Stop in this car's ASSIGNED box (= its grid position), not a generic fraction of the lane,
-                    // so every car services in its own marked box. Falls back to serviceFrac if unconfigured.
-                    float targetFrac = serviceFrac;
-                    float boxDist = _spline.PitLength * serviceFrac;
-                    // How far the brain's pit-road distance has run ahead of where a dynamic car actually is (m): see
-                    // CarLagOnPit. The stop line moves on by as much, so the CAR stops on its box, not the brain.
-                    float lag = CarLagOnPit();
-                    if (PitLane.Configured && _spline.PitLength > 0f)
-                    {
-                        boxDist = Mathf.Min(_spline.PitLength,
-                                            _spline.PitParkDistanceFor(PitLane.BoxDistance(BoxIndex, _spline.PitLength)) + lag);
-                        targetFrac = boxDist / _spline.PitLength;
-                    }
-                    float remaining = boxDist - _spline.PitProgress01 * _spline.PitLength;
-
-                    // Call the box before arriving: the sign man walks out and puts the board down over
-                    // where the nose will stop, which he cannot do if he only hears about it on arrival.
-                    // Not when coming in to park: there is no stop to board, and he'd stand there until it timed out.
-                    if (remaining < signCallM && !_parking)
-                        PitCrewRegistry.ForBox(BoxIndex)?.SignalApproach(transform);
-
-                    // Drive a pit-road lane (the middle on a one-lane road), clear of cars being serviced on the strip,
-                    // and cut across to the wall-side box lane only inside the last stretch before this car's own box —
-                    // same flow as PracticeAIStint. Servicing ON the centerline blocked the whole lane and the
-                    // cars behind (which have no racing brain down here) drove straight into the stop.
-                    // The cut is an S-curve over the distance rolled (PitBoxPath), finished on the strip just short
-                    // of the stop line, so the car arrives square in its box. A fixed lateral rate in time — what
-                    // this used to do — was most of the move in the last few metres at a crawl under the braking
-                    // ramp, and swung the body across the box and back.
-                    float myD = _spline.PitProgress01 * _spline.PitLength;
-
-                    // Two lanes: come in on the box side unless a car is already there beside me, and move across
-                    // to it from the far lane as soon as there is room - it is the lane the box is turned into from.
-                    bool twoLanes = TwoLanes;
-                    bool yieldToBoxLane = false;
-                    if (_lane < 0)
-                    {
-                        _laneEntryD = myD;
-                        _lane = twoLanes ? PitLanes.EntryLane(myD, _spline.lateralOffset, PitCars(), PitWidth, PitLane.ParkLateral,
-                                                              laneCheckBehindM, laneCheckAheadM)
-                                         : PitLanes.BoxSide;
-                    }
-                    if (twoLanes && _lane == PitLanes.FarSide && !_cutting
-                        && PitLanes.BoxSideOpen(myD, myD - _laneEntryD, PitCars(), PitWidth, PitLane.ParkLateral, laneCheckBehindM, laneCheckAheadM, laneSettleM,
-                                                _spline.CurrentMph, laneMergeSeconds))
-                        _lane = PitLanes.BoxSide;
-                    // A dynamic car (the field in a race, the player's car on Auto) is a car: it gets across into
-                    // its box by steering, so it comes up the strip's edge first and makes the cut long enough to
-                    // steer round (DynamicBoxPathLength) and slowly enough to hold it (cutCapMph below).
-                    bool dynamic = _spline.MovedByModel;
-                    float cutCapMph = float.MaxValue;
-                    float endMargin = dynamic ? boxCutEndMargin : BoxPathEndMargin;
-
-                    // The box before mine empty: no car there to keep off the strip for, so the car turns in on the
-                    // gentle curve straight from its lane (ShallowCutLength) - no run up the strip's edge, no squeeze
-                    // in at a crawl - started once it is clear past any car standing further back. Re-judged every
-                    // step until the cut starts; once it fails where the ladder-fitted approach has begun (the run
-                    // up the edge, or the fitted cut's own window), the car keeps to that approach.
-                    float shallowLen = 0f;
-                    if (!_cutting && !_noShallowCut)
-                    {
-                        float acrossNow = PitLane.ParkLateral - _spline.lateralOffset;
-                        shallowLen = ShallowCutLength(acrossNow, endMargin, remaining, dynamic);
-                        float committedAt = dynamic ? boxApproachEdgeM : BoxPathLength(acrossNow, endMargin) + endMargin;
-                        if (shallowLen <= 0f && remaining < committedAt) _noShallowCut = true;
-                    }
-                    bool shallow = shallowLen > 0f;
-
-                    // ...and it is ON the strip's edge before the cut starts. Cut from further out - a car still on
-                    // its way over from the far lane, held up behind traffic - the long S-curve put it alongside the
-                    // car parked in the box before its own while still swinging across, and it hit it (the field
-                    // parking after the race, Josh 2026-11-29). So a car not at the edge yet goes there first, over a
-                    // move fitted to finish before the cut from the edge must start, and only then turns in.
-                    float edgeLat = BoxApproachEdgeLat();
-                    bool offEdge = dynamic && !_cutting && !shallow && Mathf.Abs(edgeLat) > 0.01f
-                                   && (edgeLat - _spline.lateralOffset) * Mathf.Sign(PitLane.ParkLateral) > EdgeTolerance;
-                    float edgeCutLen = 0f, edgeBy = float.MaxValue;
-                    bool waiting = false;
-                    if (offEdge)
-                    {
-                        float edgeAcross = PitLane.ParkLateral - edgeLat;
-                        edgeCutLen = Mathf.Max(BoxPathLength(edgeAcross, endMargin), DynamicBoxPathLength(edgeAcross));
-                        edgeBy = remaining - edgeCutLen - endMargin;   // m left to be on the edge in
-                        float edgeMove = DynamicBoxPathLength(edgeLat - _spline.lateralOffset);
-                        // Still in the far lane with the edge move due: across now, unless that is in front of a car
-                        // in the box-side lane (then held, as the cut is, below).
-                        if (twoLanes && _lane == PitLanes.FarSide && edgeBy < edgeMove)
-                        {
-                            if (_crossWait < MaxCrossWaitSeconds && (BoxLaneCarBeside(myD, out _) || BoxLaneCarClosing(myD)))
-                                waiting = yieldToBoxLane = true;
-                            else _lane = PitLanes.BoxSide;
-                        }
-                        if (waiting) _crossWait += Time.fixedDeltaTime;
-                        // Slow enough for the cut from the edge when it comes, and for the move out to it.
-                        float vEdgeCut = BoxCutSpeedMps(edgeAcross, edgeCutLen);
-                        cutCapMph = Mathf.Sqrt(vEdgeCut * vEdgeCut + 2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, edgeBy)) / MphToMps;
-                        // Waiting for the box-side lane to clear: pull up in the far lane short of where the move across
-                        // has to start, and go from there with the whole move still to make. Held to the last few metres
-                        // instead, the car threw itself across the lane at its box and stopped half out of it.
-                        if (waiting)
-                            cutCapMph = Mathf.Min(cutCapMph,
-                                Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, edgeBy - edgeMove - 1f)) / MphToMps);
-                    }
-                    bool crossHeld = false;   // pulled up in the far lane at the cut, for the box-side lane to clear
-                    if (!_cutting) SteerToLane(myD, dynamic && !shallow ? remaining : float.MaxValue, edgeBy);
-                    if (offEdge && _laneMoving && Mathf.Abs(_laneTo - edgeLat) < 0.01f)
-                        cutCapMph = Mathf.Min(cutCapMph, BoxCutSpeedMps(_laneTo - _laneFrom, _laneLength) / MphToMps);
-
-                    if (offEdge && remaining > 3f) { }   // on its way to the edge: the cut waits for it
-                    else if (!_cutting && Mathf.Abs(PitLane.ParkLateral - _spline.lateralOffset) > 0.01f)
-                    {
-                        float len = shallow ? shallowLen : BoxPathLength(PitLane.ParkLateral - _spline.lateralOffset, endMargin);
-                        if (dynamic)
-                        {
-                            float across = PitLane.ParkLateral - _spline.lateralOffset;
-                            if (!shallow) len = Mathf.Max(len, DynamicBoxPathLength(across));
-                            // Down to the cut's speed by the time it starts.
-                            float vCut = BoxCutSpeedMps(across, len);
-                            float toCut = Mathf.Max(0f, remaining - len - endMargin);
-                            cutCapMph = Mathf.Sqrt(vCut * vCut + 2f * Mathf.Max(0.5f, boxApproachDecel) * toCut) / MphToMps;
-                        }
-                        // From the far lane the cut crosses the box-side lane: not across a car in it beside me. Drop
-                        // back behind it first (below) - unless the box is right here, when the car has to go in.
-                        // Judged by where the car is, not the lane it has just picked: a car that was handed the box
-                        // side as its cut window opened still crosses that lane from the far one. And not in front of
-                        // a car coming up the box-side lane too fast to brake behind me either (BoxLaneCarClosing).
-                        bool crossing = twoLanes && (_lane == PitLanes.FarSide || FarOfBoxLane(_spline.lateralOffset));
-                        // It pulls up short of where the cut has to start and waits there, with the whole cut still to
-                        // make. Crept on at walking pace instead, a car kept out by a full box-side lane got to its box
-                        // still in the far one, and went in over the last couple of metres - sideways across the lane at
-                        // 20 m/s, through whoever was in it (three hits in one caution, Texas, 2026-12-06).
-                        float mps = Mathf.Max(0f, _spline.CurrentMph) * MphToMps;
-                        float dec = Mathf.Max(0.5f, boxApproachDecel);
-                        if (crossing && remaining < len + endMargin + 1f + mps * mps / (2f * dec) && BoxLaneBlocksCut(myD))
-                        {
-                            yieldToBoxLane = waiting = crossHeld = true;
-                            cutCapMph = Mathf.Min(cutCapMph, Mathf.Sqrt(2f * dec * Mathf.Max(0f, remaining - len - endMargin - 1f)) / MphToMps);
-                        }
-                        else if (remaining < len + endMargin)
-                        {
-                            _cutting = true;
-                            _laneMoving = false;
-                            _edgePath = false;   // the cut's own path replaces the move out to the edge
-                            _pathFrom = _spline.lateralOffset;
-                            _pathStartD = myD;
-                            // Came onto the lane already inside the window (a box right by the entry): fit it in.
-                            _pathLength = Mathf.Max(0.5f, Mathf.Min(len, remaining - endMargin));
-                            // The same curve, laid down the lane where the car's CENTRE runs it (the brain's point
-                            // is PathPointAheadOfCentre in front of the centre, and `lag` further on), so a dynamic
-                            // car steers for where the curve is going rather than where it is.
-                            _spline.SetPitLateralPath(_pathFrom, PitLane.ParkLateral,
-                                                      _pathStartD - SplineDriver.PathPointAheadOfCentre - lag, _pathLength);
-                        }
-                    }
-                    if (_cutting)
-                    {
-                        _spline.lateralOffset = Draftmaster.Sim.PitBoxPath.Lateral(_pathFrom, PitLane.ParkLateral, myD - _pathStartD, _pathLength);
-                        if (dynamic) cutCapMph = BoxCutSpeedMps(PitLane.ParkLateral - _pathFrom, _pathLength) / MphToMps;
-                        // A cut squeezed into the last metres: slow enough not to fly sideways (the S-curve's steepest
-                        // point is 1.5 x across / length), whatever the crawl.
-                        float slideMph = MaxCutSidewaysMps * _pathLength / Mathf.Max(0.1f, 1.5f * Mathf.Abs(PitLane.ParkLateral - _pathFrom)) / MphToMps;
-                        if (slideMph < boxCrawlMph) { waiting = true; cutCapMph = Mathf.Min(cutCapMph, Mathf.Max(0.5f, slideMph)); }
-                    }
-                    // The count stands until the cut is under way: zeroed the moment the lane read clear, a car released
-                    // by running out of patience was held again the very next step, for ever.
-                    if (crossHeld) _crossWait += Time.fixedDeltaTime;
-                    else if (_cutting) _crossWait = 0f;
-
-                    // Only queue behind traffic between here and this car's own box — a car parked in a box
-                    // further down the lane is not an obstacle, it is someone else's stop.
-                    PitLaneFollowCap(remaining + 2f);
-                    // Brake FOR the box. Without this the stop was triggered on arrival at full pit speed and
-                    // the car needed another ~30 m to halt — landing it two or three boxes down, on top of
-                    // whoever owned them (including the player's).
-                    float approachMph = Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, remaining - 1f)) / MphToMps;
-                    SpeedLimitMph = Mathf.Min(SpeedLimitMph, Mathf.Max(waiting ? 0f : boxCrawlMph, Mathf.Min(approachMph, cutCapMph)));
-                    if (yieldToBoxLane && BoxLaneCarBeside(myD, out float besideMph))
-                        SpeedLimitMph = Mathf.Min(SpeedLimitMph, Mathf.Max(boxCrawlMph, besideMph - laneYieldMph));
-                    // Hard stop line at the box: SplineDriver pins the car the instant it arrives, so a late
-                    // frame can't carry it past. Cleared again on the way out.
-                    _spline.pitParkDistance = boxDist;
-
-                    if (_spline.HeldOnPitRoad || remaining <= 0.5f || _spline.PitProgress01 >= targetFrac)
-                    {
-                        _spline.HoldOnPitRoad();
-                        _cutting = false;
-                        _spline.ClearPitLateralPath();
-                        if (_parking)
-                        {
-                            _state = State.Parked;
-                            break;
-                        }
-                        _serviceElapsed = 0f;
-                        _tyresOn = false;
-                        _repair.Stop();
-                        _playerFuelled = false;
-                        _crew = PitCrewRegistry.ForBox(BoxIndex);
-                        if (_crew != null) _crew.BeginService(transform);
-                        RecordPit();
-                        _state = State.Servicing;
-                    }
-                }
+                if (!PitRoad.IsDrivingDown(_spline)) RunInToPitRoad(tb);
+                else DriveToBox();
                 break;
-
             case State.Servicing:
-                // Fuel and the stop's floor take serviceSeconds; the tyres take as long as the crew need for
-                // the right side, the run round the car and the left side. Then they straighten the bodywork, for as
-                // long as there is damage to put right. All of it, before the car goes.
-                _serviceElapsed += Time.fixedDeltaTime;
-                // The player has the fuel can (PitFuelMan): the car also waits for them to pull it, and gets what
-                // they put in rather than a brim. A fuel man who never connected and has since gone back to being
-                // somebody else leaves the stop to the crew's own fueller, who brims it as usual.
-                bool playerFuels = PitFuelMan.FuelsCar(transform);
-                if (PitFuelMan.HoseConnectedFor(transform)) _playerFuelled = true;
-                if (!_tyresOn && PitCrewBox.StopComplete(_crew, _serviceElapsed, serviceSeconds, crewWaitSeconds))
-                {
-                    _tyresOn = true;
-                    LastStopSeconds = _serviceElapsed;
-                    _bentIn = _bodywork != null ? _bodywork.DamageLevel : 0f;
-                    if (_tires != null) _tires.PitReset();
-                }
-                if (_tyresOn && (!repairDamage || _repair.Step(_bodywork, _crew, transform, Time.fixedDeltaTime))
-                    && PitFuelMan.FuelDone(transform))
-                {
-                    if (Debug.isDebugBuild && _bodywork != null)
-                        Debug.Log($"[PitStop] {name} serviced in {_serviceElapsed:0.0} s under {(RaceStart.IsCaution ? "caution" : "green")}: " +
-                                  $"damage {_bentIn:0.00} -> {_bodywork.DamageLevel:0.00}, dents now {_bodywork.DentAmount:0.00}, wheels off {_bodywork.WheelsOff}");
-                    PitRestartLog.Stopped(transform);
-                    if (refuel && _fuel != null && !playerFuels && !_playerFuelled) _fuel.FillFull();
-                    _playerFuelled = false;
-                    if (_crew != null) _crew.EndService();
-                    _crew = null;
-                    // The race ended while the car was in its box: it stays there.
-                    _state = _raceOver ? State.Parked : State.Leaving; // held until the lane behind is clear
-                }
+                WaitForService();
                 break;
-
             case State.Parked:
-                // Pinned on the stop line in the box. Once it has actually stopped, hard-park it as the practice
-                // field parks, so a dynamic-AI car's motion model is re-seeded and doesn't creep out of the box.
-                // The hold eases the car onto the box itself (HoldInPitBox), not onto the brain's stop line - for a
-                // dynamic car that is CarLagOnPit past the box, and every car parked after the race slid 2-3 m out
-                // of its box towards the next one.
-                _spline.HoldOnPitRoad();
-                float stoppedMps = _spline.MovedByModel ? _spline.externalActualSpeedMps : _spline.speed;
-                if (!_spline.parkedHold && stoppedMps < 0.3f)
-                {
-                    if (PitLane.Configured && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
-                        _spline.HoldInPitBox(PitLane.BoxDistance(BoxIndex, _spline.PitLength), PitLane.ParkLateral);
-                    else _spline.parkedHold = true;
-                }
+                StayParked();
                 break;
-
             case State.Leaving:
-                if (_spline.HeldOnPitRoad)
-                {
-                    // Yield: stay in the box until no moving pit-lane car is bearing down from behind,
-                    // so the pull-out merges into a gap instead of across someone's nose.
-                    // The stop line has to be released first or SplineDriver re-pins the car every frame.
-                    // Two-lane pit road: out into the far lane if nobody is in it, the box-side lane if the far one
-                    // is taken, and stay put while both are (PitLanes.ExitLane). The lane is picked here, as the
-                    // car goes, and kept to the exit.
-                    _pullingOut = false;
-                    _pulledOut = false;
-                    _lane = -1;
-                    int exitLane = PitLanes.BoxSide;
-                    bool go;
-                    if (TwoLanes && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
-                    {
-                        exitLane = PitLanes.ExitLane(_spline.PitProgress01 * _spline.PitLength, PitCars(), PitWidth,
-                                                     PitLane.ParkLateral, exitYieldSeconds, exitYieldBehindM, laneCheckAheadM,
-                                                     _exitWait >= ExitStandoffSeconds);
-                        go = exitLane >= 0;
-                    }
-                    else go = PitExitClear();
-                    if (go && NeighbourPullingIn()) go = false;
-                    _exitWait = go ? 0f : _exitWait + Time.fixedDeltaTime;
-                    if (go)
-                    {
-                        _lane = exitLane;
-                        SpeedLimitMph = 200f;
-                        _spline.ReleaseOnPitRoad();
-                    }
-                }
-                else if (PitRoad.IsDrivingDown(_spline))
-                {
-                    // Off the box strip back onto the centerline for the run to the exit — the same S-curve over
-                    // distance rolled as the formation pull-out, fitted to clear the car in the next box down the
-                    // lane and to be on the line before the exit. A fixed lateral rate in time swung the car
-                    // through 50 degrees and more as it crawled out of the box.
-                    float myD = _spline.PitProgress01 * _spline.PitLength;
-                    // Into the lane picked on the way out of the box: the far lane (two-lane pit road), across the
-                    // box-side lane the cars coming in are braking down for their boxes, or the box-side lane when the
-                    // far one was taken; the middle of a one-lane road.
-                    if (_lane < 0) _lane = TwoLanes ? PitLanes.FarSide : PitLanes.BoxSide;
-                    float outLat = LaneLat(_lane);
-                    if (!_pullingOut && !_pulledOut && Mathf.Abs(_spline.lateralOffset - outLat) > 0.01f)
-                    {
-                        _pullingOut = true;
-                        _pathFrom = _spline.lateralOffset;
-                        _pathStartD = myD;
-                        // SplineDriver zeroes lateralOffset at the exit and eases what is left as a merge bias,
-                        // which is a sideways slide of its own, so the curve is done before then.
-                        // Fitted to the box ladder, and tighter still past a car actually stopped ahead of this one
-                        // (ExitFitPastParked) - the player parks wherever they stop, often short of the box and out
-                        // towards the lane, and a curve that meets their tail before it is across stalls there.
-                        // With the next box down empty there is no car there to turn out round: the gentle curve
-                        // (boxPathAngleDeg), still fitted past any car standing further down. Fitted to the ladder
-                        // regardless, every car crawled out of its box at 40 degrees and more into the lane.
-                        float room = (_spline.PitLength * _spline.pitExitThreshold - myD) * 0.8f;
-                        float maxLen = Mathf.Max(room, exitPathMinLength);
-                        var boxCars = BoxCars();
-                        float myBodyD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
-                        _pathLength = NeighbourBoxTaken(myBodyD, +1, boxCars)
-                            ? BoxPathLength(outLat - _pathFrom, exitClearAheadM, maxLen, exitPathMinLength)
-                            : PitBoxPath.GentleLength(outLat - _pathFrom, boxPathAngleDeg, exitPathMinLength, maxLen);
-                        _pathLength = Mathf.Max(exitPathMinLength,
-                                                Mathf.Min(_pathLength, ExitFitPastParked(myBodyD, _pathFrom, outLat, boxCars, _pathLength)));
-                        // And on the paving all the way: the strip ends a few metres past the last boxes (with a short
-                        // taper), and the gentle curve from one of those - nobody parked further down to fit it to -
-                        // ran the car out across the grass.
-                        if (_spline.track != null)
-                        {
-                            Vector2 half = HalfExtents;
-                            _pathLength = _spline.track.FitPullOutToPaving(myBodyD, _spline.PitLength, _pathFrom, outLat,
-                                                                           half.x, half.y, pullOutPavingMargin, exitPathMinLength, _pathLength);
-                        }
-                        // As on the way in: a dynamic car steers for where the curve is going, from where it is. Aimed
-                        // off the brain's point it rolled straight on for metres and into the car in the next box.
-                        _pullOutLag = CarLagOnPit();
-                        if (_spline.MovedByModel)
-                            _spline.SetPitLateralPath(_pathFrom, outLat, _pathStartD - SplineDriver.PathPointAheadOfCentre - _pullOutLag, _pathLength);
-                    }
-                    if (_pullingOut)
-                    {
-                        _spline.lateralOffset = PitBoxPath.Lateral(_pathFrom, outLat, myD - _pathStartD, _pathLength);
-                        if (myD - _pathStartD >= _pathLength) { _pullingOut = false; _pulledOut = true; _spline.ClearPitLateralPath(); }
-                    }
-                    PitLaneFollowCap();
-                    // ...and slowly enough to make the turn out, not at full throttle from the box.
-                    if (_pullingOut && _spline.MovedByModel)
-                        SpeedLimitMph = Mathf.Min(SpeedLimitMph,
-                                                  Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
-                }
-                else // SplineDriver auto-exits the pit; we're back on track
-                {
-                    _spline.pitParkDistance = -1f;   // never carry a stop line back onto the track
-                    _spline.LetGo(AISystem.Pit);
-                    _spline.ClearPitLateralPath();
-                    _pullingOut = false;
-                    _pulledOut = false;
-                    _lane = -1;
-                    _laneMoving = false;
-                    if (_ai != null) _ai.enabled = true;
-                    _state = State.Racing;
-                    if (pullOutOnly) Destroy(this);
-                }
+                if (_spline.HeldOnPitRoad) WaitForGap();
+                else if (PitRoad.IsDrivingDown(_spline)) PullOut();
+                else RejoinTrack();   // SplineDriver auto-exits the pit; we're back on track
                 break;
         }
+    }
+
+    // ---- State.Racing -----------------------------------------------------------------------------------------
+
+    // Out on the track: in for a stop, or after the race to park?
+    void DecideToPit()
+    {
+        if (_raceOver)
+        {
+            // The cool-down lap is the run to the pit entry; only a box to park in makes it worth taking.
+            if (PitLane.Configured && _coolDownMetres >= coolDownLapFrac * _spline.TrackLength)
+            {
+                _parking = true;
+                _state = State.HeadingToPit;
+            }
+        }
+        else if (WantsPit())
+        {
+            StopRequested = false;
+            _state = State.HeadingToPit;
+            _forcedDone = true;
+            if (MustPitBeforeRestart && (_cautionGate.RestartLapHold || !FullCourseCaution.PitRoadOpen || _cautionGate.StopMadeThisCaution))
+                Debug.Log($"[Caution] {name} in for repairs before the restart: damage {(_bodywork != null ? _bodywork.DamageLevel : 0f):0.00}, " +
+                          $"pit road {(FullCourseCaution.PitRoadOpen ? "open" : "shut")}{(_cautionGate.StopMadeThisCaution ? ", already stopped once" : "")}");
+            _cautionGate.CommittedToStop(RaceStart.IsCaution);
+        }
+    }
+
+    // ---- State.HeadingToPit -----------------------------------------------------------------------------------
+
+    // Still on the track, on the way round to the pit entry.
+    void RunInToPitRoad(TrackBuilder tb)
+    {
+        _spline.LetGo(AISystem.Pit);
+        // The green has been signalled before this car reached pit road: nobody pits on this lap, bar a
+        // damaged car, which does not take the restart.
+        if (!_parking && !PitRoad.HasTurnedIn(_spline) && _cautionGate.AbortsRunIn(MustPitBeforeRestart))
+        {
+            _spline.ClearPitApproach();
+            _state = State.Racing;
+            return;
+        }
+        _cutting = false;
+        _lane = -1;
+        _laneMoving = false;
+        _noShallowCut = false;
+        // Commit to the lane as we reach the entry node so the merge stays continuous.
+        float d = _spline.DistanceOnTrack;
+        float gap = tb.track.PitEntryDistanceOnLap - d;
+        if (gap < 0f) gap += _spline.TrackLength;
+        if (gap < pitEntryWindow && !_spline.PitEntryWavedOff) _spline.usePitLane = true;
+        _spline.ApproachPitEntry(pitApproachDecel, pitApproachLeadM);
+        PitEntryFollowCap(gap > _spline.TrackLength * 0.5f ? 0f : gap);
+    }
+
+    // What the parts of DriveToBox hand on to each other: made afresh every step and passed by reference, so it costs no
+    // garbage.
+    struct BoxRun
+    {
+        // Where the car is, and its box.
+        public float myD;              // m down pit road
+        public float boxDist;          // m down pit road to stop at...
+        public float targetFrac;       // ...as a share of it
+        public float remaining;        // m left to there
+        public float lag;              // m the brain is ahead of the car (CarLagOnPit)
+        public bool twoLanes;
+        public bool dynamic;           // it steers, rather than being placed on its path
+        public float endMargin;        // m short of the stop line the cut is finished
+
+        // The way in: a gentle cut from the lane, or up the strip's edge first.
+        public bool shallow;
+        public float shallowLen;       // m
+        public float edgeLat;          // the strip's edge
+        public bool offEdge;           // it has to get there before it can cut in
+        public float edgeBy;           // m left to be there in
+
+        // How fast.
+        public float cutCapMph;        // slow enough for the cut
+        public bool waiting;           // it may come to a stop short of the box
+        public bool crossHeld;         // pulled up in the far lane at the cut, for the box-side lane to clear
+        public bool yieldToBoxLane;    // drop back behind a car in the box-side lane
+    }
+
+    // Down pit road to the box. The order matters: each part builds on what the ones before it left in run.
+    //
+    // Drive a pit-road lane (the middle on a one-lane road), clear of cars being serviced on the strip,
+    // and cut across to the wall-side box lane only inside the last stretch before this car's own box —
+    // same flow as PracticeAIStint. Servicing ON the centerline blocked the whole lane and the
+    // cars behind (which have no racing brain down here) drove straight into the stop.
+    // The cut is an S-curve over the distance rolled (PitBoxPath), finished on the strip just short
+    // of the stop line, so the car arrives square in its box. A fixed lateral rate in time — what
+    // this used to do — was most of the move in the last few metres at a crawl under the braking
+    // ramp, and swung the body across the box and back.
+    void DriveToBox()
+    {
+        var run = new BoxRun { cutCapMph = float.MaxValue, edgeBy = float.MaxValue };
+
+        TakeOverFromRacing();
+        FindBox(ref run);
+        CallBox(in run);
+
+        // Across pit road.
+        PickLane(ref run);
+        LookForGentleCut(ref run);
+        GetToStripEdge(ref run);
+        MoveAcross(ref run);
+        StartCut(ref run);
+        FollowCut(ref run);
+        CountCrossWait(in run);
+
+        // How fast, and stopping.
+        SetSpeedToBox(in run);
+        StopInBox(in run);
+    }
+
+    void TakeOverFromRacing()
+    {
+        if (_ai != null) _ai.enabled = false;     // park the racing brain on pit road
+        // The racing brain's offset becomes the car's pit-road lateral rather than vanishing: zeroed, a
+        // car coming in beside another jumped onto the middle of pit road, on top of it.
+        if (_spline.HandTacticalOffsetToPitRoad(AISystem.Pit)) _laneMoving = false;
+    }
+
+    void FindBox(ref BoxRun run)
+    {
+        // Stop in this car's ASSIGNED box (= its grid position), not a generic fraction of the lane,
+        // so every car services in its own marked box. Falls back to serviceFrac if unconfigured.
+        run.targetFrac = serviceFrac;
+        run.boxDist = _spline.PitLength * serviceFrac;
+        // How far the brain's pit-road distance has run ahead of where a dynamic car actually is (m): see
+        // CarLagOnPit. The stop line moves on by as much, so the CAR stops on its box, not the brain.
+        run.lag = CarLagOnPit();
+        if (PitLane.Configured && _spline.PitLength > 0f)
+        {
+            run.boxDist = Mathf.Min(_spline.PitLength,
+                                    _spline.PitParkDistanceFor(PitLane.BoxDistance(BoxIndex, _spline.PitLength)) + run.lag);
+            run.targetFrac = run.boxDist / _spline.PitLength;
+        }
+        run.myD = _spline.PitProgress01 * _spline.PitLength;
+        run.remaining = run.boxDist - _spline.PitProgress01 * _spline.PitLength;
+        run.twoLanes = TwoLanes;
+        // A dynamic car (the field in a race, the player's car on Auto) is a car: it gets across into
+        // its box by steering, so it comes up the strip's edge first and makes the cut long enough to
+        // steer round (DynamicBoxPathLength) and slowly enough to hold it (BoxRun.cutCapMph).
+        run.dynamic = _spline.MovedByModel;
+        run.endMargin = run.dynamic ? boxCutEndMargin : BoxPathEndMargin;
+    }
+
+    void CallBox(in BoxRun run)
+    {
+        // Call the box before arriving: the sign man walks out and puts the board down over
+        // where the nose will stop, which he cannot do if he only hears about it on arrival.
+        // Not when coming in to park: there is no stop to board, and he'd stand there until it timed out.
+        if (run.remaining < signCallM && !_parking)
+            PitCrewRegistry.ForBox(BoxIndex)?.SignalApproach(transform);
+    }
+
+    // Two lanes: come in on the box side unless a car is already there beside me, and move across
+    // to it from the far lane as soon as there is room - it is the lane the box is turned into from.
+    void PickLane(ref BoxRun run)
+    {
+        if (_lane < 0)
+        {
+            _laneEntryD = run.myD;
+            _lane = run.twoLanes ? PitLanes.EntryLane(run.myD, _spline.lateralOffset, PitCars(), PitWidth, PitLane.ParkLateral,
+                                                      laneCheckBehindM, laneCheckAheadM)
+                                 : PitLanes.BoxSide;
+        }
+        if (run.twoLanes && _lane == PitLanes.FarSide && !_cutting
+            && PitLanes.BoxSideOpen(run.myD, run.myD - _laneEntryD, PitCars(), PitWidth, PitLane.ParkLateral, laneCheckBehindM, laneCheckAheadM, laneSettleM,
+                                    _spline.CurrentMph, laneMergeSeconds))
+            _lane = PitLanes.BoxSide;
+    }
+
+    // The box before mine empty: no car there to keep off the strip for, so the car turns in on the
+    // gentle curve straight from its lane (ShallowCutLength) - no run up the strip's edge, no squeeze
+    // in at a crawl - started once it is clear past any car standing further back. Re-judged every
+    // step until the cut starts; once it fails where the ladder-fitted approach has begun (the run
+    // up the edge, or the fitted cut's own window), the car keeps to that approach.
+    void LookForGentleCut(ref BoxRun run)
+    {
+        if (!_cutting && !_noShallowCut)
+        {
+            float acrossNow = PitLane.ParkLateral - _spline.lateralOffset;
+            run.shallowLen = ShallowCutLength(acrossNow, run.endMargin, run.remaining, run.dynamic);
+            float committedAt = run.dynamic ? boxApproachEdgeM : BoxPathLength(acrossNow, run.endMargin) + run.endMargin;
+            if (run.shallowLen <= 0f && run.remaining < committedAt) _noShallowCut = true;
+        }
+        run.shallow = run.shallowLen > 0f;
+    }
+
+    // A dynamic car not cutting in gently is ON the strip's edge before the cut starts. Cut from further out - a car still on
+    // its way over from the far lane, held up behind traffic - the long S-curve put it alongside the
+    // car parked in the box before its own while still swinging across, and it hit it (the field
+    // parking after the race, Josh 2026-11-29). So a car not at the edge yet goes there first, over a
+    // move fitted to finish before the cut from the edge must start, and only then turns in.
+    void GetToStripEdge(ref BoxRun run)
+    {
+        run.edgeLat = BoxApproachEdgeLat();
+        run.offEdge = run.dynamic && !_cutting && !run.shallow && Mathf.Abs(run.edgeLat) > 0.01f
+                       && (run.edgeLat - _spline.lateralOffset) * Mathf.Sign(PitLane.ParkLateral) > EdgeTolerance;
+        if (!run.offEdge) return;
+
+        float edgeAcross = PitLane.ParkLateral - run.edgeLat;
+        float edgeCutLen = Mathf.Max(BoxPathLength(edgeAcross, run.endMargin), DynamicBoxPathLength(edgeAcross));
+        run.edgeBy = run.remaining - edgeCutLen - run.endMargin;   // m left to be on the edge in
+        float edgeMove = DynamicBoxPathLength(run.edgeLat - _spline.lateralOffset);
+        // Still in the far lane with the edge move due: across now, unless that is in front of a car
+        // in the box-side lane (then held, as the cut is: StartCut).
+        if (run.twoLanes && _lane == PitLanes.FarSide && run.edgeBy < edgeMove)
+        {
+            if (_crossWait < MaxCrossWaitSeconds && (BoxLaneCarBeside(run.myD, out _) || BoxLaneCarClosing(run.myD)))
+                run.waiting = run.yieldToBoxLane = true;
+            else _lane = PitLanes.BoxSide;
+        }
+        if (run.waiting) _crossWait += Time.fixedDeltaTime;
+        // Slow enough for the cut from the edge when it comes, and for the move out to it.
+        float vEdgeCut = BoxCutSpeedMps(edgeAcross, edgeCutLen);
+        run.cutCapMph = Mathf.Sqrt(vEdgeCut * vEdgeCut + 2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, run.edgeBy)) / MphToMps;
+        // Waiting for the box-side lane to clear: pull up in the far lane short of where the move across
+        // has to start, and go from there with the whole move still to make. Held to the last few metres
+        // instead, the car threw itself across the lane at its box and stopped half out of it.
+        if (run.waiting)
+            run.cutCapMph = Mathf.Min(run.cutCapMph,
+                Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, run.edgeBy - edgeMove - 1f)) / MphToMps);
+    }
+
+    void MoveAcross(ref BoxRun run)
+    {
+        if (!_cutting) SteerToLane(run.myD, run.dynamic && !run.shallow ? run.remaining : float.MaxValue, run.edgeBy);
+        if (run.offEdge && _laneMoving && Mathf.Abs(_laneTo - run.edgeLat) < 0.01f)
+            run.cutCapMph = Mathf.Min(run.cutCapMph, BoxCutSpeedMps(_laneTo - _laneFrom, _laneLength) / MphToMps);
+    }
+
+    void StartCut(ref BoxRun run)
+    {
+        if (run.offEdge && run.remaining > 3f) return;   // on its way to the edge: the cut waits for it
+        if (_cutting || Mathf.Abs(PitLane.ParkLateral - _spline.lateralOffset) <= 0.01f) return;
+
+        float len = run.shallow ? run.shallowLen : BoxPathLength(PitLane.ParkLateral - _spline.lateralOffset, run.endMargin);
+        if (run.dynamic)
+        {
+            float across = PitLane.ParkLateral - _spline.lateralOffset;
+            if (!run.shallow) len = Mathf.Max(len, DynamicBoxPathLength(across));
+            // Down to the cut's speed by the time it starts.
+            float vCut = BoxCutSpeedMps(across, len);
+            float toCut = Mathf.Max(0f, run.remaining - len - run.endMargin);
+            run.cutCapMph = Mathf.Sqrt(vCut * vCut + 2f * Mathf.Max(0.5f, boxApproachDecel) * toCut) / MphToMps;
+        }
+        // From the far lane the cut crosses the box-side lane: not across a car in it beside me. Drop
+        // back behind it first (SetSpeedToBox) - unless the box is right here, when the car has to go in.
+        // Judged by where the car is, not the lane it has just picked: a car that was handed the box
+        // side as its cut window opened still crosses that lane from the far one. And not in front of
+        // a car coming up the box-side lane too fast to brake behind me either (BoxLaneCarClosing).
+        bool crossing = run.twoLanes && (_lane == PitLanes.FarSide || FarOfBoxLane(_spline.lateralOffset));
+        // It pulls up short of where the cut has to start and waits there, with the whole cut still to
+        // make. Crept on at walking pace instead, a car kept out by a full box-side lane got to its box
+        // still in the far one, and went in over the last couple of metres - sideways across the lane at
+        // 20 m/s, through whoever was in it (three hits in one caution, Texas, 2026-12-06).
+        float mps = Mathf.Max(0f, _spline.CurrentMph) * MphToMps;
+        float dec = Mathf.Max(0.5f, boxApproachDecel);
+        if (crossing && run.remaining < len + run.endMargin + 1f + mps * mps / (2f * dec) && BoxLaneBlocksCut(run.myD))
+        {
+            run.yieldToBoxLane = run.waiting = run.crossHeld = true;
+            run.cutCapMph = Mathf.Min(run.cutCapMph, Mathf.Sqrt(2f * dec * Mathf.Max(0f, run.remaining - len - run.endMargin - 1f)) / MphToMps);
+        }
+        else if (run.remaining < len + run.endMargin) LayDownCut(in run, len);
+    }
+
+    // Turn in now, over `len` m.
+    void LayDownCut(in BoxRun run, float len)
+    {
+        _cutting = true;
+        _laneMoving = false;
+        _edgePath = false;   // the cut's own path replaces the move out to the edge
+        _pathFrom = _spline.lateralOffset;
+        _pathStartD = run.myD;
+        // Came onto the lane already inside the window (a box right by the entry): fit it in.
+        _pathLength = Mathf.Max(0.5f, Mathf.Min(len, run.remaining - run.endMargin));
+        // The same curve, laid down the lane where the car's CENTRE runs it (the brain's point
+        // is PathPointAheadOfCentre in front of the centre, and `lag` further on), so a dynamic
+        // car steers for where the curve is going rather than where it is.
+        _spline.SetPitLateralPath(_pathFrom, PitLane.ParkLateral,
+                                  _pathStartD - SplineDriver.PathPointAheadOfCentre - run.lag, _pathLength);
+    }
+
+    void FollowCut(ref BoxRun run)
+    {
+        if (!_cutting) return;
+        _spline.lateralOffset = Draftmaster.Sim.PitBoxPath.Lateral(_pathFrom, PitLane.ParkLateral, run.myD - _pathStartD, _pathLength);
+        if (run.dynamic) run.cutCapMph = BoxCutSpeedMps(PitLane.ParkLateral - _pathFrom, _pathLength) / MphToMps;
+        // A cut squeezed into the last metres: slow enough not to fly sideways (the S-curve's steepest
+        // point is 1.5 x across / length), whatever the crawl.
+        float slideMph = MaxCutSidewaysMps * _pathLength / Mathf.Max(0.1f, 1.5f * Mathf.Abs(PitLane.ParkLateral - _pathFrom)) / MphToMps;
+        if (slideMph < boxCrawlMph) { run.waiting = true; run.cutCapMph = Mathf.Min(run.cutCapMph, Mathf.Max(0.5f, slideMph)); }
+    }
+
+    void CountCrossWait(in BoxRun run)
+    {
+        // The count stands until the cut is under way: zeroed the moment the lane read clear, a car released
+        // by running out of patience was held again the very next step, for ever.
+        if (run.crossHeld) _crossWait += Time.fixedDeltaTime;
+        else if (_cutting) _crossWait = 0f;
+    }
+
+    void SetSpeedToBox(in BoxRun run)
+    {
+        // Only queue behind traffic between here and this car's own box — a car parked in a box
+        // further down the lane is not an obstacle, it is someone else's stop.
+        PitLaneFollowCap(run.remaining + 2f);
+        // Brake FOR the box. Without this the stop was triggered on arrival at full pit speed and
+        // the car needed another ~30 m to halt — landing it two or three boxes down, on top of
+        // whoever owned them (including the player's).
+        float approachMph = Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, run.remaining - 1f)) / MphToMps;
+        SpeedLimitMph = Mathf.Min(SpeedLimitMph, Mathf.Max(run.waiting ? 0f : boxCrawlMph, Mathf.Min(approachMph, run.cutCapMph)));
+        if (run.yieldToBoxLane && BoxLaneCarBeside(run.myD, out float besideMph))
+            SpeedLimitMph = Mathf.Min(SpeedLimitMph, Mathf.Max(boxCrawlMph, besideMph - laneYieldMph));
+    }
+
+    // Lays the stop line, and once the car is on it, parks it there or starts the stop.
+    void StopInBox(in BoxRun run)
+    {
+        // Hard stop line at the box: SplineDriver pins the car the instant it arrives, so a late
+        // frame can't carry it past. Cleared again on the way out.
+        _spline.pitParkDistance = run.boxDist;
+        if (!_spline.HeldOnPitRoad && run.remaining > 0.5f && _spline.PitProgress01 < run.targetFrac) return;
+
+        _spline.HoldOnPitRoad();
+        _cutting = false;
+        _spline.ClearPitLateralPath();
+        if (_parking)
+        {
+            _state = State.Parked;
+            return;
+        }
+        _serviceElapsed = 0f;
+        _tyresOn = false;
+        _repair.Stop();
+        _playerFuelled = false;
+        _crew = PitCrewRegistry.ForBox(BoxIndex);
+        if (_crew != null) _crew.BeginService(transform);
+        RecordPit();
+        _state = State.Servicing;
+    }
+
+    // ---- State.Servicing --------------------------------------------------------------------------------------
+
+    // Fuel and the stop's floor take serviceSeconds; the tyres take as long as the crew need for
+    // the right side, the run round the car and the left side. Then they straighten the bodywork, for as
+    // long as there is damage to put right. All of it, before the car goes.
+    void WaitForService()
+    {
+        _serviceElapsed += Time.fixedDeltaTime;
+        // The player has the fuel can (PitFuelMan): the car also waits for them to pull it, and gets what
+        // they put in rather than a brim. A fuel man who never connected and has since gone back to being
+        // somebody else leaves the stop to the crew's own fueller, who brims it as usual.
+        bool playerFuels = PitFuelMan.FuelsCar(transform);
+        if (PitFuelMan.HoseConnectedFor(transform)) _playerFuelled = true;
+        if (!_tyresOn && PitCrewBox.StopComplete(_crew, _serviceElapsed, serviceSeconds, crewWaitSeconds))
+        {
+            _tyresOn = true;
+            LastStopSeconds = _serviceElapsed;
+            _bentIn = _bodywork != null ? _bodywork.DamageLevel : 0f;
+            if (_tires != null) _tires.PitReset();
+        }
+        if (_tyresOn && (!repairDamage || _repair.Step(_bodywork, _crew, transform, Time.fixedDeltaTime))
+            && PitFuelMan.FuelDone(transform))
+        {
+            if (Debug.isDebugBuild && _bodywork != null)
+                Debug.Log($"[PitStop] {name} serviced in {_serviceElapsed:0.0} s under {(RaceStart.IsCaution ? "caution" : "green")}: " +
+                          $"damage {_bentIn:0.00} -> {_bodywork.DamageLevel:0.00}, dents now {_bodywork.DentAmount:0.00}, wheels off {_bodywork.WheelsOff}");
+            PitRestartLog.Stopped(transform);
+            if (refuel && _fuel != null && !playerFuels && !_playerFuelled) _fuel.FillFull();
+            _playerFuelled = false;
+            if (_crew != null) _crew.EndService();
+            _crew = null;
+            // The race ended while the car was in its box: it stays there.
+            _state = _raceOver ? State.Parked : State.Leaving; // held until the lane behind is clear
+        }
+    }
+
+    // ---- State.Parked -----------------------------------------------------------------------------------------
+
+    // Pinned on the stop line in the box. Once it has actually stopped, hard-park it as the practice
+    // field parks, so a dynamic-AI car's motion model is re-seeded and doesn't creep out of the box.
+    // The hold eases the car onto the box itself (HoldInPitBox), not onto the brain's stop line - for a
+    // dynamic car that is CarLagOnPit past the box, and every car parked after the race slid 2-3 m out
+    // of its box towards the next one.
+    void StayParked()
+    {
+        _spline.HoldOnPitRoad();
+        float stoppedMps = _spline.MovedByModel ? _spline.externalActualSpeedMps : _spline.speed;
+        if (!_spline.parkedHold && stoppedMps < 0.3f)
+        {
+            if (PitLane.Configured && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
+                _spline.HoldInPitBox(PitLane.BoxDistance(BoxIndex, _spline.PitLength), PitLane.ParkLateral);
+            else _spline.parkedHold = true;
+        }
+    }
+
+    // ---- State.Leaving ----------------------------------------------------------------------------------------
+
+    // Yield: stay in the box until no moving pit-lane car is bearing down from behind,
+    // so the pull-out merges into a gap instead of across someone's nose.
+    // The stop line has to be released first or SplineDriver re-pins the car every frame.
+    // Two-lane pit road: out into the far lane if nobody is in it, the box-side lane if the far one
+    // is taken, and stay put while both are (PitLanes.ExitLane). The lane is picked here, as the
+    // car goes, and kept to the exit.
+    void WaitForGap()
+    {
+        _pullingOut = false;
+        _pulledOut = false;
+        _lane = -1;
+        int exitLane = PitLanes.BoxSide;
+        bool go;
+        if (TwoLanes && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
+        {
+            exitLane = PitLanes.ExitLane(_spline.PitProgress01 * _spline.PitLength, PitCars(), PitWidth,
+                                         PitLane.ParkLateral, exitYieldSeconds, exitYieldBehindM, laneCheckAheadM,
+                                         _exitWait >= ExitStandoffSeconds);
+            go = exitLane >= 0;
+        }
+        else go = PitExitClear();
+        if (go && NeighbourPullingIn()) go = false;
+        _exitWait = go ? 0f : _exitWait + Time.fixedDeltaTime;
+        if (go)
+        {
+            _lane = exitLane;
+            SpeedLimitMph = 200f;
+            _spline.ReleaseOnPitRoad();
+        }
+    }
+
+    // Off the box strip back onto the centerline for the run to the exit — the same S-curve over
+    // distance rolled as the formation pull-out, fitted to clear the car in the next box down the
+    // lane and to be on the line before the exit. A fixed lateral rate in time swung the car
+    // through 50 degrees and more as it crawled out of the box.
+    void PullOut()
+    {
+        float myD = _spline.PitProgress01 * _spline.PitLength;
+        // Into the lane picked on the way out of the box: the far lane (two-lane pit road), across the
+        // box-side lane the cars coming in are braking down for their boxes, or the box-side lane when the
+        // far one was taken; the middle of a one-lane road.
+        if (_lane < 0) _lane = TwoLanes ? PitLanes.FarSide : PitLanes.BoxSide;
+        float outLat = LaneLat(_lane);
+        if (!_pullingOut && !_pulledOut && Mathf.Abs(_spline.lateralOffset - outLat) > 0.01f) LayDownPullOut(myD, outLat);
+        if (_pullingOut)
+        {
+            _spline.lateralOffset = PitBoxPath.Lateral(_pathFrom, outLat, myD - _pathStartD, _pathLength);
+            if (myD - _pathStartD >= _pathLength) { _pullingOut = false; _pulledOut = true; _spline.ClearPitLateralPath(); }
+        }
+        PitLaneFollowCap();
+        // ...and slowly enough to make the turn out, not at full throttle from the box.
+        if (_pullingOut && _spline.MovedByModel)
+            SpeedLimitMph = Mathf.Min(SpeedLimitMph,
+                                      Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
+    }
+
+    void LayDownPullOut(float myD, float outLat)
+    {
+        _pullingOut = true;
+        _pathFrom = _spline.lateralOffset;
+        _pathStartD = myD;
+        // SplineDriver zeroes lateralOffset at the exit and eases what is left as a merge bias,
+        // which is a sideways slide of its own, so the curve is done before then.
+        // Fitted to the box ladder, and tighter still past a car actually stopped ahead of this one
+        // (ExitFitPastParked) - the player parks wherever they stop, often short of the box and out
+        // towards the lane, and a curve that meets their tail before it is across stalls there.
+        // With the next box down empty there is no car there to turn out round: the gentle curve
+        // (boxPathAngleDeg), still fitted past any car standing further down. Fitted to the ladder
+        // regardless, every car crawled out of its box at 40 degrees and more into the lane.
+        float room = (_spline.PitLength * _spline.pitExitThreshold - myD) * 0.8f;
+        float maxLen = Mathf.Max(room, exitPathMinLength);
+        var boxCars = BoxCars();
+        float myBodyD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
+        _pathLength = NeighbourBoxTaken(myBodyD, +1, boxCars)
+            ? BoxPathLength(outLat - _pathFrom, exitClearAheadM, maxLen, exitPathMinLength)
+            : PitBoxPath.GentleLength(outLat - _pathFrom, boxPathAngleDeg, exitPathMinLength, maxLen);
+        _pathLength = Mathf.Max(exitPathMinLength,
+                                Mathf.Min(_pathLength, ExitFitPastParked(myBodyD, _pathFrom, outLat, boxCars, _pathLength)));
+        // And on the paving all the way: the strip ends a few metres past the last boxes (with a short
+        // taper), and the gentle curve from one of those - nobody parked further down to fit it to -
+        // ran the car out across the grass.
+        if (_spline.track != null)
+        {
+            Vector2 half = HalfExtents;
+            _pathLength = _spline.track.FitPullOutToPaving(myBodyD, _spline.PitLength, _pathFrom, outLat,
+                                                           half.x, half.y, pullOutPavingMargin, exitPathMinLength, _pathLength);
+        }
+        // As on the way in: a dynamic car steers for where the curve is going, from where it is. Aimed
+        // off the brain's point it rolled straight on for metres and into the car in the next box.
+        _pullOutLag = CarLagOnPit();
+        if (_spline.MovedByModel)
+            _spline.SetPitLateralPath(_pathFrom, outLat, _pathStartD - SplineDriver.PathPointAheadOfCentre - _pullOutLag, _pathLength);
+    }
+
+    void RejoinTrack()
+    {
+        _spline.pitParkDistance = -1f;   // never carry a stop line back onto the track
+        _spline.LetGo(AISystem.Pit);
+        _spline.ClearPitLateralPath();
+        _pullingOut = false;
+        _pulledOut = false;
+        _lane = -1;
+        _laneMoving = false;
+        if (_ai != null) _ai.enabled = true;
+        _state = State.Racing;
+        if (pullOutOnly) Destroy(this);
     }
 
     // Watch for this car taking the chequer, then count the metres it runs on the main track after it — the
