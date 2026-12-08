@@ -150,6 +150,21 @@ public class SafetyCar : MonoBehaviour
     // How much further (m) the safety car runs before pit road shuts; 0 while it is shut.
     public float PitRoadOpenMetresLeft => PitRoadOpen ? _pitsOpenUntil - _travelled : 0f;
 
+    // How far (m) it has to run to the pass of the pit entry it will take, counting any laps still to go round first: 0
+    // once it is in, -1 when that is not known (no pit entry, or still picking up the leader).
+    public float MetresToPitIn
+    {
+        get
+        {
+            if (_pitting) return 0f;
+            float lap = _spline != null ? _spline.TrackLength : 0f;
+            if (lap <= 0f || _pitEntryDistance < 0f || !_hasPrev || PickingUp) return -1f;
+            float floor = PitFloor(lap);
+            if (floor == float.MaxValue) return -1f;
+            return CautionRules.MetresToPitIn(lap, _travelled, Mathf.Repeat(_pitEntryDistance - _spline.DistanceOnTrack, lap), floor);
+        }
+    }
+
     // The car this caution's safety car is out to pick up: the head of the restart order on the track (set by
     // FullCourseCaution). Until it has it (PickingUp), every other car drives past the safety car on the outside.
     [NonSerialized] public Transform PickupLeader;

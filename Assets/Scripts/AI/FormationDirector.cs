@@ -211,7 +211,7 @@ public class FormationDirector : MonoBehaviour
         // Full-course cautions on ovals: same safety car, same restart.
         if (GetComponent<FullCourseCaution>() == null) gameObject.AddComponent<FullCourseCaution>();
 
-        // On Auto, the offer to fast-forward the pace lap to the close-up.
+        // On Auto, the offer to fast-forward the pace lap to just before the green.
         if (GetComponent<FormationSkip>() == null) gameObject.AddComponent<FormationSkip>();
     }
 
@@ -353,6 +353,23 @@ public class FormationDirector : MonoBehaviour
         if (toLine > greenBeforeLineM)
             Debug.Log($"[Start] green {toLine:0} m short of the line, {_heldSincePitIn:0} s after the safety car pitted");
         GoGreen();
+    }
+
+    // About how long (s) until the green waves, at the end of the pace lap or a caution (CautionRules.SecondsToGreen).
+    // Meant for the close-up (FieldClosingUp): it takes the leader to be at close-up pace. 0 when there is no telling.
+    public float SecondsToGreen()
+    {
+        if (_safetyCar == null || !RaceStart.UnderSafetyCar) return 0f;
+        var sc = _safetyCar.Driver;
+        float lap = sc != null ? sc.TrackLength : 0f;
+        if (lap <= 0f) return 0f;
+        float seconds = Draftmaster.Sim.CautionRules.SecondsToGreen(
+            LeaderToLine(sc.track, lap), CloseUpLeaderMph / 2.237f,
+            _safetyCar.MetresToPitIn, Mathf.Max(CloseUpLeaderMph, sc.CurrentMph) / 2.237f,
+            greenBeforeLineM, Mathf.Min(maxHoldAfterPitInM, lap * 0.8f));
+        // A leader that has stopped: the backstop clock waves it.
+        if (_heldSincePitIn >= 0f && _stillFor > 0f) seconds = Mathf.Min(seconds, Mathf.Max(0f, maxHoldAfterPitInSeconds - _heldSincePitIn));
+        return seconds;
     }
 
     // Metres from the leader of the field to the painted start/finish line, or -1 with nobody on the track.

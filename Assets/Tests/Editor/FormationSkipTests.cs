@@ -11,11 +11,11 @@ public class FormationSkipTests
 
     static object Phase(string name) => System.Enum.Parse(T("RaceStart+Phase") ?? T("RaceStart").GetNestedType("Phase"), name);
 
-    static bool Offered(bool multiplayer = false, string phase = "Formation", bool closingUp = false, bool auto = true,
+    static bool Offered(bool multiplayer = false, string phase = "Formation", bool greenNear = false, bool auto = true,
                         bool onFoot = false, bool leaderCaught = false, bool crossedLine = false,
                         bool finished = false, bool onPitRoad = false) =>
         (bool)T("FormationSkip").GetMethod("Offered")
-            .Invoke(null, new object[] { multiplayer, Phase(phase), closingUp, auto, onFoot, leaderCaught, crossedLine,
+            .Invoke(null, new object[] { multiplayer, Phase(phase), greenNear, auto, onFoot, leaderCaught, crossedLine,
                                          finished, onPitRoad });
 
     [Test]
@@ -31,9 +31,9 @@ public class FormationSkipTests
     }
 
     [Test]
-    public void EndsOnceTheFieldClosesUp()
+    public void EndsOnceTheGreenIsNear()
     {
-        Assert.IsFalse(Offered(closingUp: true), "skipping ran on past the close-up into the run to the green");
+        Assert.IsFalse(Offered(greenNear: true), "skipping ran on into the green");
     }
 
     [Test]
@@ -75,10 +75,10 @@ public class FormationSkipTests
     }
 
     [Test]
-    public void CautionSkipEndsAtTheRestartCloseUpOrWhenThePlayerDrives()
+    public void CautionSkipEndsNearTheRestartOrWhenThePlayerDrives()
     {
-        Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, closingUp: true),
-            "skipping ran on past the restart close-up");
+        Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, greenNear: true),
+            "skipping ran on into the restart");
         Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, auto: false),
             "the caution skip is an Auto-only option");
         Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, multiplayer: true),

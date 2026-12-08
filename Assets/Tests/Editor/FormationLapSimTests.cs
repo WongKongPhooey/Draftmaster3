@@ -71,6 +71,7 @@ public class FormationLapSimTests
         public readonly List<Contact> contacts = new List<Contact>();
         public float seconds;
         public bool wentGreen;
+        public float closeUpAt = -1f, skipEndsAt = -1f;   // the field starting to close up; FormationSkip dropping out
         public int carsOnTrackAtGreen;
         public float minClearance = float.MaxValue;
         public string setup = "";
@@ -226,6 +227,8 @@ public class FormationLapSimTests
         finally { s_runOnAfterGreen = 0f; }
     }
 
+    const float SkipStopsBeforeGreen = 15f;   // FormationSkip.stopBeforeGreenSeconds
+
     [TestCase("WatkinsGlen")]
     [TestCase("Daytona")]
     [TestCase("Darlington")]
@@ -242,6 +245,10 @@ public class FormationLapSimTests
         // (FormationLanes.CloseUpCatchUpMph); the 8 m rowGap and the 1 m standstill clearance then held Daytona at
         // 8.3 m. Watkins Glen's back rows are still closing up through its last corners at the green.
         Assert.Less(r.meanRowGapAtGreen, 13f, Report($"{trackId}: the field is strung out at the green", r, 5));
+        // The pace-lap skip (FormationSkip) runs into the close-up and stops just before the green, not a lap of trundling.
+        string skip = $"{trackId}: the skip stops {r.seconds - r.skipEndsAt:0.0} s before the green; the close-up began {r.seconds - r.closeUpAt:0.0} s before it";
+        Debug.Log("[SkipSim] " + skip);
+        Assert.That(r.seconds - r.skipEndsAt, Is.InRange(8f, 20f), skip);
         if (trackId != "WatkinsGlen")
             Assert.Less(r.meanRowGapAtGreen, 8f, Report($"{trackId}: the rows are not nose to tail at the green", r, 5));
     }
@@ -439,6 +446,7 @@ public class FormationLapSimTests
         int pairsAtGreen = 0;
         string pairsTrace = "";
         var slotNow = new int[n];   // each car's restart slot, read every step while the caution runs (-1 none)
+        float closeUpAt = -1f, skipEndsAt = -1f;   // with pit road shut: the field closing up, FormationSkip dropping out
         bool latePlaced = false;
         float leaderToLine = -1f, leaderMphAtGreen = -1f, lateMph = 0f;   // at the green; the quickest a late car got
         int steps = Mathf.RoundToInt(900f / dt);
@@ -485,6 +493,11 @@ public class FormationLapSimTests
                     leaderMphAtGreen = (float)mphProp.GetValue(cars[front]);
                 }
                 bool pitsOpen = (bool)pitRoadOpenProp.GetValue(sc);
+                if (!pitsOpen && pitsOpenFrom >= 0f && skipEndsAt < 0f && (bool)directorType.GetProperty("FieldClosingUp").GetValue(director))
+                {
+                    if (closeUpAt < 0f) closeUpAt = t;
+                    if ((float)directorType.GetMethod("SecondsToGreen").Invoke(director, null) <= SkipStopsBeforeGreen) skipEndsAt = t;
+                }
                 if (pitsOpen && pitsOpenFrom < 0f) pitsOpenFrom = (float)scType.GetProperty("Travelled").GetValue(sc);
                 if (!pitsOpen && pitsOpenFrom >= 0f && pitsShutAt < 0f) pitsShutAt = (float)scType.GetProperty("Travelled").GetValue(sc);
                 green = Equals(currentProp.GetValue(null), greenPhase);
@@ -639,7 +652,9 @@ public class FormationLapSimTests
                          string.Join("\n  ", passes) +
                          "\n  " + string.Join("\n  ", contacts);
         summary = $"green with the leader {leaderToLine:0} m from the line at {leaderMphAtGreen:0} mph; late cars up to {lateMph:0} mph. " + summary;
+        summary = $"the skip stops {t - skipEndsAt:0.0} s before the green, the close-up began {t - closeUpAt:0.0} s before it; " + summary;
         Debug.Log(summary);
+        Assert.That(t - skipEndsAt, Is.InRange(8f, 20f), summary);
         // At the line, with the leader at the restart pace.
         Assert.IsTrue(green, summary);
         Assert.Less(leaderToLine, 60f, summary);
@@ -1714,6 +1729,11 @@ public class FormationLapSimTests
             directorStep?.Invoke(director, null);
             foreach (var c in cars) splineStep.Invoke(c, null);
             result.seconds = (step + 1) * dt;
+            if (result.skipEndsAt < 0f && (bool)directorType.GetProperty("FieldClosingUp").GetValue(director))
+            {
+                if (result.closeUpAt < 0f) result.closeUpAt = result.seconds;
+                if ((float)directorType.GetMethod("SecondsToGreen").Invoke(director, null) <= SkipStopsBeforeGreen) result.skipEndsAt = result.seconds;
+            }
 
             if (playerAhead != null) MeasurePlayerLead();
             if (result.paceCarLeadAtFirstOut < 0f) MeasureFirstOut();

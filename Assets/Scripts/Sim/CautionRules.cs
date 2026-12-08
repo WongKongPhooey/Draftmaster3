@@ -97,6 +97,31 @@ namespace Draftmaster.Sim
             return pass < 0f ? -1f : pass + lap * 0.5f;
         }
 
+        // Seconds until the green waves at the end of a pace lap or a caution (FormationDirector.FixedUpdate): as the leader
+        // reaches `greenBeforeLine` metres short of the line, once the safety car is in - or as the safety car goes in, if
+        // the leader is over the line by then or still further than `maxHold` from it. `leaderToLine` is the leader's road
+        // to its next pass of the line, `toPitIn` the safety car's to the pass of the pit entry it will take (0 = it is in).
+        // With an extra lap to run `toPitIn` is most of a lap, so the leader coming up to the line before then is not the
+        // green. Either unknown (negative): 0, the green may be about to wave.
+        public static float SecondsToGreen(float leaderToLine, float leaderMps, float toPitIn, float safetyCarMps,
+                                           float greenBeforeLine, float maxHold)
+        {
+            if (leaderToLine < 0f || toPitIn < 0f) return 0f;
+            float v = UnityEngine.Mathf.Max(1f, leaderMps);
+            float pitIn = toPitIn / UnityEngine.Mathf.Max(1f, safetyCarMps);
+            float left = leaderToLine - v * pitIn;   // the leader's road to the line as the safety car goes in
+            if (toPitIn > 0f && (left <= greenBeforeLine || left > maxHold)) return pitIn;
+            return UnityEngine.Mathf.Max(0f, (leaderToLine - greenBeforeLine) / v);
+        }
+
+        // The safety car's road (m) to the pass of the pit entry it will take: its next one (`toPitEntry` on), or a later one
+        // when it will not have covered `pitFloor` metres by then (`travelled` so far).
+        public static float MetresToPitIn(float lap, float travelled, float toPitEntry, float pitFloor)
+        {
+            float shortBy = pitFloor - (travelled + toPitEntry);
+            return shortBy > 0f && lap > 0f ? toPitEntry + UnityEngine.Mathf.Ceil(shortBy / lap) * lap : toPitEntry;
+        }
+
         // A big wreck: this many cars or more in their boxes for long repairs as pit road shuts, and the caution is made
         // long enough there and then for them to be back with the field, rather than the green being called off later.
         public const int BigWreckCars = 5;

@@ -6,18 +6,20 @@ using UnityEngine.InputSystem;
 // Skip the pace lap. A formation lap at Daytona or Pocono is two-plus minutes of following the safety car, and with
 // the AI driving the player's car (Auto) there is nothing for the player to do in it. While Auto is on, a prompt
 // along the bottom of the screen offers to skip it: pressing it fast-forwards the game (Time.timeScale) until the
-// safety car starts to peel off and the field closes up into rows for the start (FormationDirector.FieldClosingUp),
-// then drops back to normal speed for the run to the green.
+// field is closing up into rows for the start (FormationDirector.FieldClosingUp) and the green is stopBeforeGreenSeconds
+// away, then drops back to normal speed for the run to it. (It used to stop as the close-up began - the safety car 500 m
+// short of pit road, at Texas 42 s of trundling before the green.)
 //
 // Fast-forward rather than a teleport on purpose: the whole field is driven by the dynamic car model, part of it is
 // still filing out of the pit lane, and every pace-lap system (safety car lead-off, the train, the close-up rows)
-// carries state built up over the lap. Running the same simulation faster arrives at the close-up exactly as
+// carries state built up over the lap. Running the same simulation faster arrives at the start exactly as
 // watching it would have; moving forty cars round the track by hand would not.
 //
 // The same skip covers the laps behind the safety car under a full-course caution (FullCourseCaution), offered once
 // the safety car has picked up the leader (SafetyCar.PickingUp off) and the player has crossed the start/finish line
 // since the caution came out. It fast-forwards through the pits-open lap (on Auto the AI makes the pit call) and
-// stops in the same place: the field closing up for the restart, pit road shut. If the race ends under that caution
+// stops in the same place: the field closing up for the restart, the green that close. A close-up with a lap still to
+// run (SafetyCar.ClosingUp reads true from pit road to the line on a lap added to the caution) doesn't stop it. If the race ends under that caution
 // there is no restart to stop at, so it stops as the player takes the chequered flag (RaceDirector.TookChequer).
 //
 // Press again to stop skipping. Taking the wheel back (Auto off) stops it too. Single player only: a co-op guest
@@ -28,6 +30,8 @@ public class FormationSkip : MonoBehaviour
              "rendered frame's worth of time; a machine that can't keep up just skips more slowly (Time.maximumDeltaTime " +
              "caps the steps per frame).")]
     public float skipTimeScale = 8f;
+    [Tooltip("How long (s) before the green the skip drops back to normal speed, the field closing up for it.")]
+    public float stopBeforeGreenSeconds = 15f;
     [Tooltip("Keyboard shortcut. The pad button is PadBindings.SkipPaceLap.")]
     public Key skipKey = Key.N;
 
@@ -45,17 +49,17 @@ public class FormationSkip : MonoBehaviour
     int _cautionStartLap = -1;
     bool _inCaution;
 
-    // Is the skip on offer? On the formation lap, before the field starts closing up; or under a caution once the
-    // safety car has the leader and the player has crossed the line since it came out, until the field closes up
-    // for the restart. Either way only with the AI driving the player's car and the player sat in it rather than
+    // Is the skip on offer? On the formation lap, until the green is near (the field closing up for it); or under a
+    // caution once the safety car has the leader and the player has crossed the line since it came out, until the
+    // restart is near. Either way only with the AI driving the player's car and the player sat in it rather than
     // out on foot, and never once the player has taken the chequered flag (a race that ends under caution). Not
     // while the player's car is on pit road under a caution: the stop is the player's to watch, so a skip running
     // when the car turns in stops there, and is on offer again once it is back out on the track.
-    public static bool Offered(bool multiplayer, RaceStart.Phase phase, bool fieldClosingUp, bool auto, bool onFoot,
+    public static bool Offered(bool multiplayer, RaceStart.Phase phase, bool greenNear, bool auto, bool onFoot,
                                bool leaderCaught, bool playerCrossedLine, bool playerFinished = false,
                                bool onPitRoad = false)
     {
-        if (multiplayer || fieldClosingUp || !auto || onFoot || playerFinished) return false;
+        if (multiplayer || greenNear || !auto || onFoot || playerFinished) return false;
         if (phase == RaceStart.Phase.Formation) return true;
         return phase == RaceStart.Phase.Caution && leaderCaught && playerCrossedLine && !onPitRoad;
     }
@@ -65,7 +69,7 @@ public class FormationSkip : MonoBehaviour
         var drive = DriveModeController.Current;
         bool auto = drive != null && !drive.IsDriving && !drive.HandBackPending;
         var director = FormationDirector.Instance;
-        bool closingUp = director != null && director.FieldClosingUp;
+        bool greenNear = director != null && director.FieldClosingUp && director.SecondsToGreen() <= stopBeforeGreenSeconds;
         var phase = RaceStart.Current;
         bool leaderCaught = false, crossed = false, finished = false, onPitRoad = false;
         if (phase == RaceStart.Phase.Caution)
@@ -82,14 +86,14 @@ public class FormationSkip : MonoBehaviour
             leaderCaught = sc != null && sc.CautionLap && !sc.PickingUp;
             // The restart close-up is the one with pit road shut (the safety car only closes up on the pass it pits
             // on, but a stray close-up blip with pit road still open must not cut the skip short).
-            closingUp = closingUp && !FullCourseCaution.PitRoadOpen;
+            greenNear = greenNear && !FullCourseCaution.PitRoadOpen;
             var rt = RacePositionTracker.Instance;
             int lap = rt != null ? rt.PlayerLap : -1;
             crossed = _cautionStartLap >= 0 && lap > _cautionStartLap;
             // The race ended under this caution: no restart close-up is coming, so the line is where it stops.
             finished = rt != null && RaceDirector.TookChequer(rt.PlayerTransform);
         }
-        return Offered(GameSession.IsMultiplayer, phase, closingUp, auto, PadInput.OnFoot, leaderCaught, crossed,
+        return Offered(GameSession.IsMultiplayer, phase, greenNear, auto, PadInput.OnFoot, leaderCaught, crossed,
                        finished, onPitRoad);
     }
 
@@ -124,7 +128,7 @@ public class FormationSkip : MonoBehaviour
             if (PadInput.PressedDriving(PadBindings.SkipPaceLap)) asked = true;
         }
         if (asked && offered) SetSkipping(!_skipping);
-        if (_skipping && !offered) SetSkipping(false);   // closing up, green, or the player took the wheel
+        if (_skipping && !offered) SetSkipping(false);   // nearly green, green, or the player took the wheel
 
         // Paused (timeScale 0): leave the clock alone. The pause menu puts back whatever it found.
         if (Time.timeScale > 0f)

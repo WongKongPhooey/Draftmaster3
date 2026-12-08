@@ -222,6 +222,40 @@ public class CautionRulesTests
         Assert.AreEqual(0, CautionRules.ExtraLapsForRepairs(10, longest, lap * 0.5f, lap, cruise, 0));
     }
 
+    // Texas: a 2367 m lap, pit entry 419 m before the line, green 40 m short of it, the leader at 50 mph.
+    const float Leader = 50f / 2.237f, TexasLap = 2367f;
+
+    [Test]
+    public void TheGreenIsAsTheLeaderReachesTheLine()
+    {
+        // As the close-up begins: the safety car 500 m from pit road, the leader 30 m behind it.
+        Assert.AreEqual(40.7f, CautionRules.SecondsToGreen(949f, Leader, 500f, 80f / 2.237f, 40f, 1000f), 0.1f);
+        // Safety car in, the leader on its way.
+        Assert.AreEqual(10f, CautionRules.SecondsToGreen(40f + 10f * Leader, Leader, 0f, 1f, 40f, 1000f), 0.01f);
+        Assert.AreEqual(0f, CautionRules.SecondsToGreen(30f, Leader, 0f, 1f, 40f, 1000f));
+        // No telling: it may be now.
+        Assert.AreEqual(0f, CautionRules.SecondsToGreen(-1f, Leader, 0f, 1f, 40f, 1000f));
+        Assert.AreEqual(0f, CautionRules.SecondsToGreen(900f, Leader, -1f, 1f, 40f, 1000f));
+    }
+
+    [Test]
+    public void TheGreenIsAsTheSafetyCarPitsIfTheLeaderIsOverTheLineOrALongWayOff()
+    {
+        Assert.AreEqual(10f, CautionRules.SecondsToGreen(100f, Leader, 300f, 30f, 40f, 1000f), 0.01f);
+        Assert.AreEqual(10f, CautionRules.SecondsToGreen(1800f, Leader, 300f, 30f, 40f, 1000f), 0.01f);
+    }
+
+    [Test]
+    public void ALapStillToRunIsNotNearlyGreen()
+    {
+        // On a lap added to a caution the safety car has just gone by the pit entry, short of its floor: in next time.
+        float toPitIn = CautionRules.MetresToPitIn(TexasLap, 1000f, 50f, 1000f + 50f + TexasLap * 0.5f);
+        Assert.AreEqual(50f + TexasLap, toPitIn, 0.01f);
+        Assert.AreEqual(50f, CautionRules.MetresToPitIn(TexasLap, 1000f, 50f, 1050f), 0.01f);
+        // The leader is coming to the line, but that is not the one it goes green at.
+        Assert.Greater(CautionRules.SecondsToGreen(300f, Leader, toPitIn, 60f / 2.237f, 40f, 1000f), 60f);
+    }
+
     [Test]
     public void ALeaderAlreadyAtTheSafetyCarsPaceStillGetsTheMinimumGap()
     {
