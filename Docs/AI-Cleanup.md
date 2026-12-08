@@ -343,3 +343,15 @@ Now:
   as a car released on its stop line is stopped by it again on the next step.
 
 Nothing found to change. `pitParkDistance` and `parkedHold` are still written directly, to lay a stop line and to park.
+
+# What the racing brain does each step
+
+`AIRacingBehaviour.FixedUpdate` is a list of parts, each its own method, in the order they run. Read it there. The methods
+follow it in the same order.
+
+- **The order is the priority.** Each part changes what the ones before it left, so a later one has the last word: the player's
+  lane beats a blue flag, and recovering from a stall beats both.
+- **`Step` is what they hand on**: where to be across the road, the speed cap, the pass. It is made afresh every step and passed
+  by reference, so it costs no garbage. Anything that has to last longer is a field.
+
+Nothing changed: the code was moved as it was.

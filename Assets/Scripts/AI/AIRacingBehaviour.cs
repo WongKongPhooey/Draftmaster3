@@ -536,27 +536,133 @@ public class AIRacingBehaviour : MonoBehaviour
         if (_spline != null) _spline.HandTacticalOffset(AISystem.Racing, tactical);
     }
 
+    // What one physics step has worked out so far, handed from each part of FixedUpdate to the next. Made afresh every step:
+    // whatever has to last longer is a field above. A struct passed by reference, so no garbage.
+    struct Step
+    {
+        public float dt;
+
+        // The answer so far: where the car should be and how fast.
+        public float desiredTactical;      // m off its line, + right
+        public float speedCap;             // mph
+        public float speedBoost;           // mph on top of its own pace
+        public float stopShortCap;         // mph: the last-resort stop short of a stopped car still in our way
+        public float incidentStopCap;      // mph: the same for the car a local yellow is for
+        public float blueFlagLiftFactor;   // pace kept while letting a lapper by
+
+        // The pass under way, or wanted.
+        public bool wantOvertake;
+        public float overtakeDir;          // +1 right, -1 left
+        public bool lanePass;              // into a lane (_passLane), held until it is done
+
+        // What else has the car's line.
+        public bool fieldOn;               // the lateral field (FieldSolve)...
+        public float fieldLat;             // ...and where it wants the car
+        public bool holdingStartSide;      // keeping its side of the road off the green
+
+        // Following.
+        public float myMpsNow;
+        public float headway;              // s
+        public float followMargin;         // how wide the gaps are at this stage of the race
+        public float launchCapBlend;       // 0-1: how much of the follow cap applies, off the green
+        public float scanDist;             // m ahead to look for cars
+
+        // A stopped car up ahead (CautionWatch).
+        public bool incidentAhead;
+        public float incidentGap;
+        public Transform incidentCar;
+        public bool keepSpeed;             // an oval: race on past it
+        public float lineUpMetres;         // how far short of it to line up to go round
+    }
+
+    // One physics step under green. The order matters: each part builds on what the ones before it left in step, and a later
+    // one can overrule them.
     void FixedUpdate()
     {
         if (_spline == null || _spline.TrackLength <= 0f) return;
         // The player's lane, as the oval lane AI names it (SplineDriver moves the car into it when it holds lanes).
         _spline.forcedOvalLane = PlayerOvalLane();
-        // Racing tactics stay off until the green flag. During PreGrid/Formation, FormationController
-        // owns the AI's speed cap and line so the field forms up behind the safety car.
         if (!RaceStart.IsGreen)
         {
-            _spline.LetGo(AISystem.Racing);
-            _wasGreen = false; _joinedRunning = false; _spline.allowRunOff = false; _runOffHold = 0f; _spline.avoidingStopped = false;
-            // Under a caution FormationController drives the car, and its own way round a wreck on the grass with it.
-            if (!RaceStart.IsCaution) _spline.allowGrass = false;
-            _grassHold = 0f; _escapeGrass = false; _recoveryAroundStopped = false; _prevUntactical = float.NaN;
+            StandDown();
             return;
         }
         _lastEscapeGrass = false;
 
-        float dt = Time.fixedDeltaTime;
-        // This car's own clock since the green (a start or a restart), counted in physics steps so it runs the same
-        // in the headless sims as in the game.
+        var step = new Step
+        {
+            dt = Time.fixedDeltaTime,
+            speedCap = float.MaxValue,
+            stopShortCap = float.MaxValue,
+            incidentStopCap = float.MaxValue,
+            blueFlagLiftFactor = 1f,
+        };
+
+        // How the race stands.
+        CountFromGreen(step.dt);
+        SetRacePhase(ref step);
+        EaseOffGridStagger(step.dt);
+        EaseInFollowCaps(ref step);
+        LookForYellow(ref step);
+        RunPayback(step.dt);
+
+        // The cars ahead: how fast they let us go, and which to pass.
+        SetFollowingDistance(ref step);
+        LookToPassCarAhead(ref step);
+        FollowCarsAhead(ref step);
+        AvoidHumanCars(ref step);
+        TakeTow(ref step);
+        LineUpRoundWreck(ref step);
+
+        // Where to be across the road.
+        HoldPass(ref step);
+        DropPassShortOfCorner(ref step);
+        AimForPass(ref step);
+        AimForPackLane(ref step);
+        HoldLaneBesideCar(ref step);
+        HoldStartSide(ref step);
+        DefendInside(ref step);
+        YieldToLapper(ref step);
+        AimForPlayerLane(ref step);
+        KeepOffCarAlongside(ref step);
+        PushOffCarsAlongside(ref step);
+        RecoverFromStall(ref step);
+        LungeAtRival(ref step);
+
+        // Going there.
+        OpenRunOffAndGrass(in step);
+        MoveAcross(in step);
+        SwerveInOvalLane(in step);
+        RunManoeuvreCooldown(in step);
+
+        // How fast.
+        // Tyre grip decides two things - the pace the car can carry and how likely its driver is to drop
+        // it - so it is looked up once and used for both.
+        float grip = CurrentGrip();
+        RollForMistake(step.dt, grip);
+        SetPace(in step, grip);
+        ApplyFinalSpeedCaps(ref step);
+
+        _spline.SetTacticalOffset(AISystem.Racing, _smoothedTactical);
+        _spline.SetSpeedLimit(AISystem.Racing, step.speedCap);
+        _spline.aiSpeedBoostMph = step.speedBoost;
+    }
+
+    // Racing tactics stay off until the green flag. During PreGrid/Formation, FormationController
+    // owns the AI's speed cap and line so the field forms up behind the safety car.
+    void StandDown()
+    {
+        _spline.LetGo(AISystem.Racing);
+        _wasGreen = false; _joinedRunning = false; _spline.allowRunOff = false; _runOffHold = 0f; _spline.avoidingStopped = false;
+        // Under a caution FormationController drives the car, and its own way round a wreck on the grass with it.
+        if (!RaceStart.IsCaution) _spline.allowGrass = false;
+        _grassHold = 0f; _escapeGrass = false; _recoveryAroundStopped = false; _prevUntactical = float.NaN;
+    }
+
+    // This car's own clock since the green (a start or a restart), counted in physics steps so it runs the same
+    // in the headless sims as in the game.
+    void CountFromGreen(float dt)
+    {
         if (!_wasGreen)
         {
             _wasGreen = true;
@@ -574,61 +680,72 @@ public class AIRacingBehaviour : MonoBehaviour
         }
         else _greenSeconds += dt;
         _joinedRunning = false;
+    }
 
-        // Race phase. A field that races lap 1 exactly the way it races the last lap reads as a machine, so
-        // the drivers settle in over the opening laps - wider gaps, fewer lunges - and throw everything at
-        // it over the closing ones. RaceDirector reports -1 wherever the race distance isn't known
-        // (practice, qualifying, multiplayer); RaceCraft turns that into the neutral mid-race envelope
-        // rather than an eternal opening lap. Everything downstream reads _phaseAggression, not the
-        // driver's flat aggression stat.
+    // Race phase. A field that races lap 1 exactly the way it races the last lap reads as a machine, so
+    // the drivers settle in over the opening laps - wider gaps, fewer lunges - and throw everything at
+    // it over the closing ones. RaceDirector reports -1 wherever the race distance isn't known
+    // (practice, qualifying, multiplayer); RaceCraft turns that into the neutral mid-race envelope
+    // rather than an eternal opening lap. Everything downstream reads _phaseAggression, not the
+    // driver's flat aggression stat.
+    void SetRacePhase(ref Step step)
+    {
         float raceProgress = phaseAwareRacecraft
             ? RaceCraft.NormaliseProgress(RaceDirector.Progress01)
             : RaceCraft.NeutralProgress;
         _phaseAggression = RaceCraft.PhaseAggression(aggression01, raceProgress);
         // How keen the driver is to force a lane change it has been waiting on (SplineDriver, Draftmaster.Sim.LaneCommit).
         _spline.laneAggression01 = _phaseAggression;
-        float followMargin = RaceCraft.PhaseFollowMargin(raceProgress);
+        step.followMargin = RaceCraft.PhaseFollowMargin(raceProgress);
+    }
 
-        // The grid-row stagger (lateralOffset) is only a parked-field look. Once racing, ease it off so cars
-        // settle onto their real racing line instead of holding a permanent ±2 m offset for the whole race.
-        // Not while on the pit lane (box-lane parking uses it) and not in practice (the stint controller owns it).
+    // The grid-row stagger (lateralOffset) is only a parked-field look. Once racing, ease it off so cars
+    // settle onto their real racing line instead of holding a permanent ±2 m offset for the whole race.
+    // Not while on the pit lane (box-lane parking uses it) and not in practice (the stint controller owns it).
+    void EaseOffGridStagger(float dt)
+    {
         if (_stint == null && !PitRoad.IsDrivingDown(_spline) && Mathf.Abs(_spline.lateralOffset) > 0.001f)
             _spline.lateralOffset = Mathf.MoveTowards(_spline.lateralOffset, 0f, maxLateralSpeed * dt);
+    }
 
-        // Rolling start: for launchWindowSeconds after green, ease the follow-distance cap in from 0→1 so the
-        // field accelerates together off the line (like the released player) instead of the cap pinning each
-        // follower to the car ahead and the green crawling back through the pack from the leader. 1 = full cap.
+    // Rolling start: for launchWindowSeconds after green, ease the follow-distance cap in from 0→1 so the
+    // field accelerates together off the line (like the released player) instead of the cap pinning each
+    // follower to the car ahead and the green crawling back through the pack from the leader. 1 = full cap.
+    void EaseInFollowCaps(ref Step step)
+    {
         float sinceGreen = RaceStart.SecondsSinceGreen;
-        float launchCapBlend = (launchWindowSeconds > 0f && sinceGreen >= 0f && sinceGreen < launchWindowSeconds)
+        step.launchCapBlend = (launchWindowSeconds > 0f && sinceGreen >= 0f && sinceGreen < launchWindowSeconds)
             ? Mathf.Clamp01(sinceGreen / launchWindowSeconds) : 1f;
+    }
 
-        // Local yellow: a car stopped on the road up ahead (CautionWatch). Through its zone we lift well off the
-        // pace, take no tow and pass nobody — except the stopped car itself, which still has to be driven round.
-        //
-        // Not on an oval (keepSpeed): there the field keeps racing at speed past a wreck and swerves round it, and slows
-        // once the full-course caution is out. A 40% lift 200 m short of the scene at oval speed was a lift nobody
-        // behind was expecting - it caused the pile-ups it was meant to avoid. The incident itself is still seen, so
-        // the car lines up round it early (below).
+    // Local yellow: a car stopped on the road up ahead (CautionWatch). Through its zone we lift well off the
+    // pace, take no tow and pass nobody — except the stopped car itself, which still has to be driven round.
+    //
+    // Not on an oval (keepSpeed): there the field keeps racing at speed past a wreck and swerves round it, and slows
+    // once the full-course caution is out. A 40% lift 200 m short of the scene at oval speed was a lift nobody
+    // behind was expecting - it caused the pile-ups it was meant to avoid. The incident itself is still seen, so
+    // the car lines up round it early (below).
+    void LookForYellow(ref Step step)
+    {
         var caution = CautionWatch.Instance;
-        float incidentGap = 0f;
-        Transform incidentCar = null;
-        bool keepSpeed = ovalKeepSpeedPastIncidents && Lanes;
-        float lineUpMetres = keepSpeed
+        step.keepSpeed = ovalKeepSpeedPastIncidents && Lanes;
+        step.lineUpMetres = step.keepSpeed
             ? Mathf.Max(stoppedLineUpMetres, _spline.CurrentMph * MphToMps * ovalLineUpSeconds)
             : stoppedLineUpMetres;
-        bool incidentAhead = respectYellows && !PitRoad.IsDrivingDown(_spline) && caution != null
+        step.incidentAhead = respectYellows && !PitRoad.IsDrivingDown(_spline) && caution != null
             && caution.YellowFor(transform, _spline.DistanceOnTrack, _spline.TrackLength,
-                                 Mathf.Max(yellowZoneBeforeMetres, lineUpMetres + 10f), yellowZoneAfterMetres,
-                                 out incidentGap, out incidentCar);
-        bool underYellow = incidentAhead && !keepSpeed;
-        UnderYellow = underYellow;
-        float stopShortCap = float.MaxValue;   // oval: the last-resort stop short of a stopped car still in our way
+                                 Mathf.Max(yellowZoneBeforeMetres, step.lineUpMetres + 10f), yellowZoneAfterMetres,
+                                 out step.incidentGap, out step.incidentCar);
+        UnderYellow = step.incidentAhead && !step.keepSpeed;
+    }
 
-        // Rivalry: run down an active payback move; otherwise scan for a nearby hated rival on an interval.
-        // Never off a start or restart: a grudge settled while the field is still two wide and getting up to speed walked
-        // a car across into its neighbour at Daytona's green, every race, near whoever it hated (2026-11-21). Clear of
-        // the green - up to speed and paybackGraceSeconds gone - the field is strung out enough to pick a moment.
-        bool paybackAllowed = _greenSeconds >= paybackGraceSeconds && !RestartSettling(_greenSeconds) && !underYellow;
+    // Rivalry: run down an active payback move; otherwise scan for a nearby hated rival on an interval.
+    // Never off a start or restart: a grudge settled while the field is still two wide and getting up to speed walked
+    // a car across into its neighbour at Daytona's green, every race, near whoever it hated (2026-11-21). Clear of
+    // the green - up to speed and paybackGraceSeconds gone - the field is strung out enough to pick a moment.
+    void RunPayback(float dt)
+    {
+        bool paybackAllowed = _greenSeconds >= paybackGraceSeconds && !RestartSettling(_greenSeconds) && !UnderYellow;
         if (!paybackAllowed && _paybackTimer > 0f) { _paybackTimer = 0f; _paybackRivalSpline = null; _paybackRivalObstacle = null; }
         if (enablePayback && paybackAllowed && !PitRoad.IsDrivingDown(_spline))
         {
@@ -647,19 +764,17 @@ public class AIRacingBehaviour : MonoBehaviour
                 }
             }
         }
+    }
 
-        float desiredTactical = 0f;
-        float speedCap = float.MaxValue;
-        float speedBoost = 0f;
-        bool wantOvertake = false;
-        float overtakeDir = 0f;
-
+    // The gap kept to a car ahead, and how far ahead to look for one.
+    void SetFollowingDistance(ref Step step)
+    {
         // Detection range must cover the distance we need to brake from our CURRENT speed, otherwise a stopped
         // car is spotted too late to avoid — a fixed brakeScanRange is far too short at racing speed (that's
         // what let the field plough into stationary cars).
-        float myMpsNow = _spline.CurrentMph * MphToMps;
+        step.myMpsNow = _spline.CurrentMph * MphToMps;
         // How close this track's racing runs (TrackTuning.draftFollowScale): nose to tail on a superspeedway.
-        float headway = followHeadwaySeconds * TrackConditions.AiFollowScale;
+        step.headway = followHeadwaySeconds * TrackConditions.AiFollowScale;
         // NR2003's ai_dlongpad: the gap held to the car ahead grows with the braking coming up, so a line of cars
         // arriving at a corner has the room to brake in that it has no need of down the straight. Only while the
         // field is still bunched off a green (the start, a restart): there it took a 24-car Watkins Glen start from
@@ -669,12 +784,16 @@ public class AIRacingBehaviour : MonoBehaviour
         // in pace order (WG, four rosters, passes over laps 2-4: none 22, 20 s 13, 45 s 8) - and 12 s let hard
         // contacts back into the start (2/1/0).
         if (followBrakePad > 0f && !Pack && _greenSeconds < followBrakePadSeconds)
-            headway *= 1f + followBrakePad * Mathf.Clamp01(_spline.PlannedDecelMps2() / 9.81f);
-        float dynStopDist = minFollowDistance + myMpsNow * headway
-                            + (myMpsNow * myMpsNow) / (2f * Mathf.Max(followDecelMps2, 1f)) + 20f;
-        float scanDist = Mathf.Max(lookAheadRange, brakeScanRange, dynStopDist);
+            step.headway *= 1f + followBrakePad * Mathf.Clamp01(_spline.PlannedDecelMps2() / 9.81f);
+        float dynStopDist = minFollowDistance + step.myMpsNow * step.headway
+                            + (step.myMpsNow * step.myMpsNow) / (2f * Mathf.Max(followDecelMps2, 1f)) + 20f;
+        step.scanDist = Mathf.Max(lookAheadRange, brakeScanRange, dynStopDist);
+    }
 
-        if (RaceField.TryGetAhead(_spline, scanDist, out var ahead, out float aheadGap))
+    // Catching the nearest car ahead: whether to pass it, and on which side.
+    void LookToPassCarAhead(ref Step step)
+    {
+        if (RaceField.TryGetAhead(_spline, step.scanDist, out var ahead, out float aheadGap))
         {
             float aheadSpeed = ahead.CurrentMph;
             float mySpeed = _spline.CurrentMph;
@@ -690,7 +809,8 @@ public class AIRacingBehaviour : MonoBehaviour
             // Never shorter than the gap the follow cap below holds us at. It used to be: the cap parked a
             // quicker car ~40 m back (a 0.7 s headway at Watkins Glen speeds) while a pass only started inside
             // ~25 m, so it sat there all race — the pack sim counted zero passes in six laps.
-            initiateRange = Mathf.Max(initiateRange, (minFollowDistance + myMpsNow * headway) * 1.2f + 6f);            // Quicker than them means quicker than what THEY could do here too. Down a straight both cars want
+            initiateRange = Mathf.Max(initiateRange, (minFollowDistance + step.myMpsNow * step.headway) * 1.2f + 6f);
+            // Quicker than them means quicker than what THEY could do here too. Down a straight both cars want
             // far more than either can reach, so "my target beats their speed" was true for every follower on
             // every straight. Target against target is the fair comparison (the draft boost is part of ours, so a
             // tow is what makes the difference on a straight) — plus a car crawling along, spun or wrecked, which
@@ -705,10 +825,10 @@ public class AIRacingBehaviour : MonoBehaviour
             bool quicker = _spline.DesiredMph > ahead.DesiredMph + 1.5f || crawling;
             // Under yellow everyone ahead is lifting too, so "crawling" alone would pass the whole queue. Only
             // the car that is actually stopped, or nearly, gets driven round.
-            if (underYellow) quicker = aheadSpeed < yellowPassBelowMph || aheadWrecking;
+            if (UnderYellow) quicker = aheadSpeed < yellowPassBelowMph || aheadWrecking;
             // In a pack, passing is lane flow (PackLanes below); this is only for driving round a crawling car.
-            if (aheadGap < initiateRange && quicker && _cooldownTimer <= 0f && (!Pack || crawling || underYellow)
-                && (!UseField || underYellow))
+            if (aheadGap < initiateRange && quicker && _cooldownTimer <= 0f && (!Pack || crawling || UnderYellow)
+                && (!UseField || UnderYellow))
             {
                 bool stoppedCar = aheadSpeed < yellowPassBelowMph || aheadWrecking;
                 // A stopped car is driven round on the wide side of the road — the side away from where it sits —
@@ -719,45 +839,48 @@ public class AIRacingBehaviour : MonoBehaviour
                 float stoppedLat = stoppedCar ? ahead.CarLateral : aheadLat;
                 float aroundAt = stoppedLat;
                 float aroundClear = ClearanceFor(ahead.transform, aheadSpeed);
-                overtakeDir = stoppedCar ? AroundSide(stoppedLat, aheadGap, ref aroundAt, ref aroundClear) : ChooseOvertakeSide(aheadLat);
+                step.overtakeDir = stoppedCar ? AroundSide(stoppedLat, aheadGap, ref aroundAt, ref aroundClear) : ChooseOvertakeSide(aheadLat);
                 if (roadPassKeepSide && !stoppedCar && !Lanes && _commitTimer > 0f && ahead == _roadPassCar
                     && _commitDir != 0f && !SideOccupied(_commitDir))
-                    overtakeDir = _commitDir;
+                    step.overtakeDir = _commitDir;
                 // In lanes, a pass goes into the lane beside the car ahead - on the chosen side if it is clear,
                 // the other if not - and not at all if neither is: tuck in behind and take the tow instead.
                 if (!stoppedCar && Lanes && LaneGeometry(out _, out _, out _))
                 {
-                    int lane = ChoosePassLane(aheadLat, overtakeDir != 0f ? overtakeDir : (aheadLat >= _spline.LateralOnTrack ? -1f : 1f));
-                    overtakeDir = lane < 0 ? 0f : Mathf.Sign(LaneLateral(lane) - _spline.LateralOnTrack + 1e-3f);
+                    int lane = ChoosePassLane(aheadLat, step.overtakeDir != 0f ? step.overtakeDir : (aheadLat >= _spline.LateralOnTrack ? -1f : 1f));
+                    step.overtakeDir = lane < 0 ? 0f : Mathf.Sign(LaneLateral(lane) - _spline.LateralOnTrack + 1e-3f);
                     if (lane >= 0) { _passCar = ahead; _passLane = lane; _passTimer = 0f; _passAlongside = false; }
                 }
-                wantOvertake = overtakeDir != 0f; // 0 = both sides blocked → don't dive into traffic, just tuck in
-                if (wantOvertake) SetPassTarget(stoppedCar, aroundAt, aroundClear);
-                if (wantOvertake && stoppedCar && (keepSpeed || aheadWrecking))
-                    stopShortCap = Mathf.Min(stopShortCap, StopShortCap(aheadGap, stoppedLat, keepSpeed ? ovalIncidentBrakeShare : 0.6f,
+                step.wantOvertake = step.overtakeDir != 0f; // 0 = both sides blocked → don't dive into traffic, just tuck in
+                if (step.wantOvertake) SetPassTarget(stoppedCar, aroundAt, aroundClear);
+                if (step.wantOvertake && stoppedCar && (step.keepSpeed || aheadWrecking))
+                    step.stopShortCap = Mathf.Min(step.stopShortCap, StopShortCap(aheadGap, stoppedLat, step.keepSpeed ? ovalIncidentBrakeShare : 0.6f,
                                                                         ClearanceFor(ahead.transform, aheadSpeed)));
-                if (wantOvertake) _passPaceDelta = _spline.DesiredMph - ahead.DesiredMph;
-                if (wantOvertake && !Lanes) _roadPassCar = stoppedCar ? null : ahead;
+                if (step.wantOvertake) _passPaceDelta = _spline.DesiredMph - ahead.DesiredMph;
+                if (step.wantOvertake && !Lanes) _roadPassCar = stoppedCar ? null : ahead;
             }
         }
+    }
 
-        // Rear-end avoidance: keep a speed-scaled gap and shed our closing speed EARLY so we never plough
-        // into a slower / stopped car. reqGap = fixed buffer + time-headway + the distance to bleed our
-        // closing speed at followDecelMps2. (The old fixed 6–14 m gap was far too short at racing speeds —
-        // that's what caused the start-line pileups.) Aggressive drivers tuck in a touch tighter.
-        // The cap keys off cars IN OUR LATERAL CORRIDOR and fades with lateral separation —
-        // capping off the nearest-ahead regardless of lateral froze the whole field behind any slow or
-        // wrecked car (a committed overtake could never build the speed to actually drive past it).
-        // Every car in our corridor counts, not only the nearest one. Keyed off the nearest, a car diagonally ahead
-        // that just clipped the corridor (a few per cent of overlap, so almost no cap) hid the car square in front of
-        // us behind it, and a start queue drove into the back of each other at full throttle. In a superspeedway pack
-        // the line ahead is followed as before - bump drafting off the nearest car in it.
-        float fieldLat = 0f, fieldCapMph = float.MaxValue;
-        bool fieldOn = UseField && !underYellow && !PitRoad.IsDrivingDown(_spline) && FieldSolve(out fieldLat, out fieldCapMph);
-        if (fieldOn)
+    // Rear-end avoidance: keep a speed-scaled gap and shed our closing speed EARLY so we never plough
+    // into a slower / stopped car. reqGap = fixed buffer + time-headway + the distance to bleed our
+    // closing speed at followDecelMps2. (The old fixed 6–14 m gap was far too short at racing speeds —
+    // that's what caused the start-line pileups.) Aggressive drivers tuck in a touch tighter.
+    // The cap keys off cars IN OUR LATERAL CORRIDOR and fades with lateral separation —
+    // capping off the nearest-ahead regardless of lateral froze the whole field behind any slow or
+    // wrecked car (a committed overtake could never build the speed to actually drive past it).
+    // Every car in our corridor counts, not only the nearest one. Keyed off the nearest, a car diagonally ahead
+    // that just clipped the corridor (a few per cent of overlap, so almost no cap) hid the car square in front of
+    // us behind it, and a start queue drove into the back of each other at full throttle. In a superspeedway pack
+    // the line ahead is followed as before - bump drafting off the nearest car in it.
+    void FollowCarsAhead(ref Step step)
+    {
+        float fieldCapMph = float.MaxValue;
+        step.fieldOn = UseField && !UnderYellow && !PitRoad.IsDrivingDown(_spline) && FieldSolve(out step.fieldLat, out fieldCapMph);
+        if (step.fieldOn)
         {
             if (fieldCapMph < float.MaxValue)
-                speedCap = Mathf.Min(speedCap, Mathf.Lerp(_spline.DesiredMph, fieldCapMph, launchCapBlend));
+                step.speedCap = Mathf.Min(step.speedCap, Mathf.Lerp(_spline.DesiredMph, fieldCapMph, step.launchCapBlend));
         }
         else if (Pack)
         {
@@ -771,11 +894,11 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
                 if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
                 float lg = LongitudinalGap(_spline, other);
-                if (lg <= 0f || lg > scanDist) continue;
+                if (lg <= 0f || lg > step.scanDist) continue;
                 float ov = PackCorridorOverlap01(other);
                 if (ov <= 0f) continue;
-                speedCap = Mathf.Min(speedCap, FollowCap(other.CurrentMph, lg, ov, headway, followMargin,
-                                                         launchCapBlend, underYellow));
+                step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway, step.followMargin,
+                                                         step.launchCapBlend, UnderYellow));
             }
         }
         else
@@ -788,20 +911,23 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
                 if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
                 float lg = LongitudinalGap(_spline, other);
-                if (lg <= 0f || lg > scanDist) continue;
+                if (lg <= 0f || lg > step.scanDist) continue;
                 float sep = Mathf.Abs(other.LateralOnTrack - myLat);
                 if (roadFollowUsesCarPosition && !Lanes) sep = Mathf.Min(sep, Mathf.Abs(other.CarLateral - _spline.CarLateral));
                 sep = StoppedBodySeparation(other, sep);
                 float ov = CorridorOverlap01(sep);
                 if (ov <= 0f) continue;
-                speedCap = Mathf.Min(speedCap, FollowCap(other.CurrentMph, lg, ov, headway * ChaseHeadwayShare(other),
-                                                         followMargin, launchCapBlend, underYellow));
+                step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway * ChaseHeadwayShare(other),
+                                                         step.followMargin, step.launchCapBlend, UnderYellow));
             }
         }
+    }
 
-        // Human player car(s) — driven free with SplineDriver off, so absent from RaceField and invisible to the
-        // checks above. Treat the nearest one ahead exactly like a slow/stopped car: shed closing speed early and,
-        // if it's much slower, commit to a side to go around instead of rear-ending it.
+    // Human player car(s) — driven free with SplineDriver off, so absent from RaceField and invisible to the
+    // checks above. Treat the nearest one ahead exactly like a slow/stopped car: shed closing speed early and,
+    // if it's much slower, commit to a side to go around instead of rear-ending it.
+    void AvoidHumanCars(ref Step step)
+    {
         var obstacles = RaceObstacles.All;
         for (int oi = 0; oi < obstacles.Count; oi++)
         {
@@ -811,56 +937,59 @@ public class AIRacingBehaviour : MonoBehaviour
             if (len <= 0f) continue;
             float pg = p.TrackDistance - _spline.DistanceOnTrack;
             if (pg <= 0f) pg += len;
-            if (pg <= 0f || pg > scanDist) continue;
+            if (pg <= 0f || pg > step.scanDist) continue;
 
             float pSpeedMph = p.SpeedMph;
             // Same lateral-corridor fade as the AI-vs-AI cap: a player car we're already clear of
             // shouldn't pin our speed while we drive past it.
             float pOverlap = CorridorOverlap01(Mathf.Abs(p.TrackLateral - _spline.LateralOnTrack));
-            float pClosingMps = Mathf.Max(0f, myMpsNow - pSpeedMph * MphToMps);
+            float pClosingMps = Mathf.Max(0f, step.myMpsNow - pSpeedMph * MphToMps);
             float pBrakeDist = (pClosingMps * pClosingMps) / (2f * Mathf.Max(followDecelMps2, 1f));
-            float pReqGap = (minFollowDistance + myMpsNow * headway + pBrakeDist)
-                            * Mathf.Lerp(1.15f, 0.85f, _phaseAggression) * followMargin;
-            bool pPack = Pack && !underYellow && pSpeedMph > _spline.CurrentMph * 0.75f;
+            float pReqGap = (minFollowDistance + step.myMpsNow * step.headway + pBrakeDist)
+                            * Mathf.Lerp(1.15f, 0.85f, _phaseAggression) * step.followMargin;
+            bool pPack = Pack && !UnderYellow && pSpeedMph > _spline.CurrentMph * 0.75f;
             if (pPack)
             {
                 if (pOverlap > 0f)
                 {
-                    float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg), launchCapBlend);
-                    speedCap = Mathf.Min(speedCap, Mathf.Lerp(_spline.DesiredMph, pCap, pOverlap));
+                    float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg), step.launchCapBlend);
+                    step.speedCap = Mathf.Min(step.speedCap, Mathf.Lerp(_spline.DesiredMph, pCap, pOverlap));
                 }
             }
             else if (pg < pReqGap && pOverlap > 0f)
             {
                 float close01 = Mathf.InverseLerp(pReqGap, hardFollowGap, pg);
                 float pCap = Mathf.Lerp(pSpeedMph, Mathf.Max(0f, pSpeedMph - 6f), close01);
-                pCap = Mathf.Lerp(_spline.DesiredMph, pCap, launchCapBlend); // rolling-start ease-in
+                pCap = Mathf.Lerp(_spline.DesiredMph, pCap, step.launchCapBlend); // rolling-start ease-in
                 pCap = Mathf.Lerp(_spline.DesiredMph, pCap, pOverlap);
-                speedCap = Mathf.Min(speedCap, pCap);
+                step.speedCap = Mathf.Min(step.speedCap, pCap);
             }
             if (pg < hardFollowGap && pOverlap > 0f && !pPack)
-                speedCap = Mathf.Min(speedCap, Mathf.Lerp(_spline.DesiredMph, pSpeedMph * 0.6f, pOverlap));
+                step.speedCap = Mathf.Min(step.speedCap, Mathf.Lerp(_spline.DesiredMph, pSpeedMph * 0.6f, pOverlap));
 
             // Go around a much-slower / stopped player when a side is clear of other cars.
             float myPotential = Mathf.Max(_spline.CurrentMph, _spline.DesiredMph);
-            if (!wantOvertake && pSpeedMph < myPotential - 2f && _cooldownTimer <= 0f
-                && (!underYellow || pSpeedMph < yellowPassBelowMph))
+            if (!step.wantOvertake && pSpeedMph < myPotential - 2f && _cooldownTimer <= 0f
+                && (!UnderYellow || pSpeedMph < yellowPassBelowMph))
             {
                 bool stoppedCar = pSpeedMph < yellowPassBelowMph || Wrecking(p.transform);
                 float aroundAt = p.TrackLateral;
                 float aroundClear = ClearanceFor(p.transform, pSpeedMph);
                 float side = stoppedCar ? AroundSide(p.TrackLateral, pg, ref aroundAt, ref aroundClear)
                                         : (p.TrackLateral >= _spline.LateralOnTrack ? -1f : 1f);
-                if (side != 0f && !SideOccupied(side)) { overtakeDir = side; wantOvertake = true; }
-                else if (!stoppedCar && !SideOccupied(-side)) { overtakeDir = -side; wantOvertake = true; }
-                if (wantOvertake) SetPassTarget(stoppedCar, aroundAt, aroundClear);
+                if (side != 0f && !SideOccupied(side)) { step.overtakeDir = side; step.wantOvertake = true; }
+                else if (!stoppedCar && !SideOccupied(-side)) { step.overtakeDir = -side; step.wantOvertake = true; }
+                if (step.wantOvertake) SetPassTarget(stoppedCar, aroundAt, aroundClear);
             }
         }
+    }
 
-        // Slipstream: shared DraftAero geometry — the exact field the physics reads. The boost raises the brain's
-        // TARGET speed; the dynamic model separately gains real drag reduction (raised ceiling + accel), so the
-        // ask and the capability stay matched. Covers AI and human tow sources alike, and ticks the draft bond
-        // with whoever is punching the hole in the air.
+    // Slipstream: shared DraftAero geometry — the exact field the physics reads. The boost raises the brain's
+    // TARGET speed; the dynamic model separately gains real drag reduction (raised ceiling + accel), so the
+    // ask and the capability stay matched. Covers AI and human tow sources alike, and ticks the draft bond
+    // with whoever is punching the hole in the air.
+    void TakeTow(ref Step step)
+    {
         var vinfo = _spline.vehicleInfo;
         if (vinfo != null && !PitRoad.IsDrivingDown(_spline))
         {
@@ -868,30 +997,33 @@ public class AIRacingBehaviour : MonoBehaviour
                 _spline.CurrentMph, gameObject, vinfo, out float towFactor, out var towSource, out _);
             if (towFactor > 0f)
             {
-                speedBoost = Mathf.Max(speedBoost, vinfo.draftingMaxBonus * towFactor * TrackConditions.DraftScale
+                step.speedBoost = Mathf.Max(step.speedBoost, vinfo.draftingMaxBonus * towFactor * TrackConditions.DraftScale
                                                    * DraftAero.SpeedShare(_spline.CurrentMph * MphToMps));
-                if (towSource != null) AccumulateDraftBond(DriverRelationships.NameOf(towSource), dt);
+                if (towSource != null) AccumulateDraftBond(DriverRelationships.NameOf(towSource), step.dt);
             }
         }
+    }
 
-        // Under yellow we know exactly where the stopped car is, so we don't wait to see it. The avoidance above
-        // only ever looks at the nearest car ahead, and with another car between us and the wreck it was only
-        // spotted when that car swerved out of the way — at 80-100 mph, 15 m short of it: the pack sim had cars
-        // driving straight through it. So every car in the zone lines up early on the wide side of it, and if it
-        // still isn't clear of it in time, brakes to a stop short of it.
-        //
-        // The same for a car still in the middle of its crash - spinning, sideways, off the wall (CautionWatch.Wrecks):
-        // the field sees it coming and spreads out round it across the whole road, each car to the side it is nearer,
-        // rather than queueing behind the one car that happened to be closest.
-        float incidentStopCap = float.MaxValue;
+    // Under yellow we know exactly where the stopped car is, so we don't wait to see it. The avoidance above
+    // only ever looks at the nearest car ahead, and with another car between us and the wreck it was only
+    // spotted when that car swerved out of the way — at 80-100 mph, 15 m short of it: the pack sim had cars
+    // driving straight through it. So every car in the zone lines up early on the wide side of it, and if it
+    // still isn't clear of it in time, brakes to a stop short of it.
+    //
+    // The same for a car still in the middle of its crash - spinning, sideways, off the wall (CautionWatch.Wrecks):
+    // the field sees it coming and spreads out round it across the whole road, each car to the side it is nearer,
+    // rather than queueing behind the one car that happened to be closest.
+    void LineUpRoundWreck(ref Step step)
+    {
         float wreckGap = 0f;
         Transform wreckCar = null;
+        var caution = CautionWatch.Instance;
         bool wreckAhead = respectYellows && !PitRoad.IsDrivingDown(_spline) && caution != null
             && caution.WreckFor(transform, _spline.DistanceOnTrack, _spline.TrackLength,
-                                Mathf.Max(yellowZoneBeforeMetres, lineUpMetres + 10f), yellowZoneAfterMetres,
+                                Mathf.Max(yellowZoneBeforeMetres, step.lineUpMetres + 10f), yellowZoneAfterMetres,
                                 out wreckGap, out wreckCar);
-        if (!wreckAhead && incidentAhead) { wreckAhead = true; wreckGap = incidentGap; wreckCar = incidentCar; }
-        if (wreckAhead && wreckCar != null && wreckGap > 0f && wreckGap <= lineUpMetres
+        if (!wreckAhead && step.incidentAhead) { wreckAhead = true; wreckGap = step.incidentGap; wreckCar = step.incidentCar; }
+        if (wreckAhead && wreckCar != null && wreckGap > 0f && wreckGap <= step.lineUpMetres
             && TryIncidentLateral(wreckCar, out float incidentLat))
         {
             float clearance = ClearanceFor(wreckCar, SpeedOfCar(wreckCar));
@@ -907,140 +1039,159 @@ public class AIRacingBehaviour : MonoBehaviour
             }
             if (!waitForWay)
             {
-                wantOvertake = true;
-                overtakeDir = side;
+                step.wantOvertake = true;
+                step.overtakeDir = side;
                 SetPassTarget(true, aroundAt, clearance);
             }
 
             // Not out of its way yet: never arrive faster than we could stop short of it. On an oval that is planned
             // on the latest braking that stops, so the swerve has every metre first.
-            float stopCap = StopShortCap(wreckGap, incidentLat, keepSpeed ? ovalIncidentBrakeShare : 0.6f,
+            float stopCap = StopShortCap(wreckGap, incidentLat, step.keepSpeed ? ovalIncidentBrakeShare : 0.6f,
                                          ClearanceFor(wreckCar, SpeedOfCar(wreckCar)));
-            if (underYellow && wreckCar == incidentCar) incidentStopCap = stopCap;
-            else stopShortCap = Mathf.Min(stopShortCap, stopCap);
+            if (UnderYellow && wreckCar == step.incidentCar) step.incidentStopCap = stopCap;
+            else step.stopShortCap = Mathf.Min(step.stopShortCap, stopCap);
         }
+    }
 
+    // A pass under way: keep to it, or give it up.
+    void HoldPass(ref Step step)
+    {
         // A pass already under way when the yellow comes out is abandoned: tuck back in behind. Not the way round
         // the stopped car itself — once alongside it, it is no longer "ahead", and dropping the commitment there
         // would swing us straight back into it.
-        if (underYellow && !wantOvertake && !_passAroundStopped) _commitTimer = 0f;
+        if (UnderYellow && !step.wantOvertake && !_passAroundStopped) _commitTimer = 0f;
 
         // A pass in lanes is held for as long as the pass takes - until the car is behind us by a length, or has
         // pulled away, or it has gone on too long - rather than for a fixed second and a half that could run out
         // with the two cars door to door.
-        bool lanePass = false;
-        if (_passCar != null && _passLane >= 0 && !underYellow)
+        if (_passCar != null && _passLane >= 0 && !UnderYellow)
         {
-            _passTimer += dt;
+            _passTimer += step.dt;
             float g = LongitudinalGap(_spline, _passCar);   // + = they are still ahead
             if (g < alongsideLength) _passAlongside = true;
             bool done = g < -(alongsideLength + passClearMargin) || g > passAbandonGap || _passTimer > passMaxSeconds
                         || !_passCar.isActiveAndEnabled || PitRoad.IsDrivingDown(_passCar)
                         || passSetupSeconds > 0f && !_passAlongside && _passTimer > passSetupSeconds;
             if (done) { _passCar = null; _passLane = -1; _commitTimer = 0f; }   // no fixed-offset tail after it
-            else lanePass = true;
+            else step.lanePass = true;
         }
         else { _passCar = null; _passLane = -1; }
 
         // Commitment: once we pick a passing side, hold it. Prevents weave.
-        if (lanePass)
+        if (step.lanePass)
         {
-            wantOvertake = true;
-            overtakeDir = Mathf.Sign(LaneLateral(_passLane) - _spline.LateralOnTrack + 1e-3f);
+            step.wantOvertake = true;
+            step.overtakeDir = Mathf.Sign(LaneLateral(_passLane) - _spline.LateralOnTrack + 1e-3f);
             _commitTimer = commitHoldSeconds;
-            _commitDir = overtakeDir;
+            _commitDir = step.overtakeDir;
         }
-        else if (wantOvertake)
+        else if (step.wantOvertake)
         {
             _commitTimer = commitHoldSeconds;
-            _commitDir = overtakeDir;
+            _commitDir = step.overtakeDir;
         }
         else if (_commitTimer > 0f)
         {
-            _commitTimer -= dt;
+            _commitTimer -= step.dt;
             if (_commitTimer > 0f)
             {
-                wantOvertake = true;
-                overtakeDir = _commitDir;
+                step.wantOvertake = true;
+                step.overtakeDir = _commitDir;
             }
         }
+    }
 
-        // Not alongside by the braking zone, no corner: a road-course pass still a length or more behind the car it is on
-        // drops in behind it and takes the line, rather than going round the whole corner on its pass offset off the
-        // apex. Checked every step through the corner, so a move re-picked there is dropped again; one already
-        // alongside keeps its side. Stopped cars and the human (no _roadPassCar) are still driven round.
-        if (cornerPassNeedsOverlap && wantOvertake && !lanePass && !Lanes && !underYellow && !_passAroundStopped
+    // Not alongside by the braking zone, no corner: a road-course pass still a length or more behind the car it is on
+    // drops in behind it and takes the line, rather than going round the whole corner on its pass offset off the
+    // apex. Checked every step through the corner, so a move re-picked there is dropped again; one already
+    // alongside keeps its side. Stopped cars and the human (no _roadPassCar) are still driven round.
+    void DropPassShortOfCorner(ref Step step)
+    {
+        if (cornerPassNeedsOverlap && step.wantOvertake && !step.lanePass && !Lanes && !UnderYellow && !_passAroundStopped
             && _roadPassCar != null && LongitudinalGap(_spline, _roadPassCar) > alongsideLength
-            && _spline.CurvatureRadiusAhead(cornerPassScan + myMpsNow * cornerPassLeadSeconds) < cornerPassRadius)
+            && _spline.CurvatureRadiusAhead(cornerPassScan + step.myMpsNow * cornerPassLeadSeconds) < cornerPassRadius)
         {
-            wantOvertake = false;
-            overtakeDir = 0f;
+            step.wantOvertake = false;
+            step.overtakeDir = 0f;
             _commitTimer = 0f;
         }
+    }
 
-        if (!wantOvertake) _passAroundStopped = false;
-        if (wantOvertake && lanePass && !_passAroundStopped)
+    // Where across the road the pass goes.
+    void AimForPass(ref Step step)
+    {
+        if (!step.wantOvertake) _passAroundStopped = false;
+        if (step.wantOvertake && step.lanePass && !_passAroundStopped)
         {
             // Into the passing lane, wherever it is across the road here.
-            desiredTactical = LaneLateral(_passLane) - _spline.UntacticalLateral;
+            step.desiredTactical = LaneLateral(_passLane) - _spline.UntacticalLateral;
         }
-        else if (wantOvertake)
+        else if (step.wantOvertake)
         {
             float offset = overtakeLineOffset;
             if (fastPassOffset > overtakeLineOffset && !Lanes)
                 offset = Mathf.Lerp(overtakeLineOffset, fastPassOffset, Mathf.Clamp01(_passPaceDelta / Mathf.Max(passOffsetFullDeltaMph, 0.1f)));
-            desiredTactical = overtakeDir * offset;
+            step.desiredTactical = step.overtakeDir * offset;
             // Round a stopped car, a fixed step off our own line isn't enough: our line often runs along the same
             // edge it has stopped on, and 3 m off it left barely a car's width between the two — the pack sim had
             // the field scraping past it. Aim for a lateral clear of the car itself.
             if (_passAroundStopped)
             {
-                float needed = _passTargetLat + overtakeDir * _passClearance - _spline.UntacticalLateral;
-                if (needed * overtakeDir > overtakeLineOffset) desiredTactical = needed;
+                float needed = _passTargetLat + step.overtakeDir * _passClearance - _spline.UntacticalLateral;
+                if (needed * step.overtakeDir > overtakeLineOffset) step.desiredTactical = needed;
             }
         }
-        if (!wantOvertake) _roadPassCar = null;
+        if (!step.wantOvertake) _roadPassCar = null;
+    }
 
-        // Pack racing: the lane is everything. Which lane to be in is decided by how the lanes are flowing (PackLanes);
-        // once a car moves it goes all the way - nobody backs out of a lane change in a pack.
-        if (fieldOn && !wantOvertake)
-            desiredTactical = fieldLat - _spline.UntacticalLateral;
-        else if (Pack && !underYellow && !PitRoad.IsDrivingDown(_spline) && !(wantOvertake && _passAroundStopped) && RestartSettling(_greenSeconds))
+    // Pack racing: the lane is everything. Which lane to be in is decided by how the lanes are flowing (PackLanes);
+    // once a car moves it goes all the way - nobody backs out of a lane change in a pack.
+    void AimForPackLane(ref Step step)
+    {
+        if (step.fieldOn && !step.wantOvertake)
+            step.desiredTactical = step.fieldLat - _spline.UntacticalLateral;
+        else if (Pack && !UnderYellow && !PitRoad.IsDrivingDown(_spline) && !(step.wantOvertake && _passAroundStopped) && RestartSettling(_greenSeconds))
         {
             // Up to speed in the formation it lined up in; lanes are picked once there. Never past a stopped car, though:
             // a car braking for one is "not up to speed yet" by definition, and holding its lateral there meant it slowed
             // right down behind the wreck and never steered round it (AutoStoppedCarSimTests).
-            desiredTactical = _smoothedTactical;
+            step.desiredTactical = _smoothedTactical;
             _packLane = -1;
             _packMoving = false;
             _newLaneRival = null;
         }
-        else if (Pack && !wantOvertake && !underYellow && !PitRoad.IsDrivingDown(_spline) && !HasPlayerLane && PackLanes(dt, out float packLat))
-            desiredTactical = packLat - _spline.UntacticalLateral;
+        else if (Pack && !step.wantOvertake && !UnderYellow && !PitRoad.IsDrivingDown(_spline) && !HasPlayerLane && PackLanes(step.dt, out float packLat))
+            step.desiredTactical = packLat - _spline.UntacticalLateral;
         else if (Pack) { _packLane = -1; _packMoving = false; }
+    }
 
+    // Not passing: no drifting back onto the line across a car alongside.
+    void HoldLaneBesideCar(ref Step step)
+    {
         // Holding a lane. A car with another alongside stays in the lane it is in - it does not drift back to the
         // ideal line across the other car - and a car only drops back to the ideal line once that lane is clear.
-        if (!fieldOn && !Pack && !wantOvertake && Lanes && !PitRoad.IsDrivingDown(_spline) && LaneGeometry(out _, out _, out _))
+        if (!step.fieldOn && !Pack && !step.wantOvertake && Lanes && !PitRoad.IsDrivingDown(_spline) && LaneGeometry(out _, out _, out _))
         {
             float here = _spline.LateralOnTrack;
             float ideal = _spline.UntacticalLateral;
             bool alongside = AnyAlongside();
             if (alongside || (Mathf.Abs(ideal - here) > laneSpacing * 0.5f && !LaneClear(ideal)))
-                desiredTactical = LaneLateral(NearestLane(here)) - ideal;
+                step.desiredTactical = LaneLateral(NearestLane(here)) - ideal;
         }
 
         // The same on a road course, which has no lanes: a car off the racing line does not merge back onto it across
         // a car alongside - it holds its side of the road until it is clear.
-        if (!fieldOn && !Lanes && !wantOvertake && !PitRoad.IsDrivingDown(_spline) && Mathf.Abs(_smoothedTactical) > tacticalDeadzone
+        if (!step.fieldOn && !Lanes && !step.wantOvertake && !PitRoad.IsDrivingDown(_spline) && Mathf.Abs(_smoothedTactical) > tacticalDeadzone
             && MergeBlockedAlongside())
-            desiredTactical = _smoothedTactical;
+            step.desiredTactical = _smoothedTactical;
+    }
 
-        // Off the green two-wide: each car keeps its side of the road up to the first corner's braking zone (or through
-        // the corner, startSideHoldThroughCorner). Held as a share of the road's width, so the inside car stays on the
-        // inside as the racing line swings across - an offset from the line would carry it off the road and back into
-        // its neighbour.
-        bool holdingStartSide = false;
+    // Off the green two-wide: each car keeps its side of the road up to the first corner's braking zone (or through
+    // the corner, startSideHoldThroughCorner). Held as a share of the road's width, so the inside car stays on the
+    // inside as the racing line swings across - an offset from the line would carry it off the road and back into
+    // its neighbour.
+    void HoldStartSide(ref Step step)
+    {
         if (!float.IsNaN(_startSideShare))
         {
             var ph = _spline.CurrentPhase;
@@ -1054,7 +1205,7 @@ public class AIRacingBehaviour : MonoBehaviour
             _startSidePrevPhase = ph;
             bool through = _startSideStage == 2 && (!startSideHoldThroughCorner
                            || (!inCorner && ph != SplineDriver.CornerPhase.Exit));
-            if (through || underYellow || PitRoad.IsDrivingDown(_spline) || _greenSeconds >= startSideHoldMaxSeconds
+            if (through || UnderYellow || PitRoad.IsDrivingDown(_spline) || _greenSeconds >= startSideHoldMaxSeconds
                 || !_spline.GetLateralBounds(out float hLo, out float hHi))
                 _startSideShare = float.NaN;
             else
@@ -1062,24 +1213,27 @@ public class AIRacingBehaviour : MonoBehaviour
                 float holdLat = Mathf.Lerp(hLo, hHi, _startSideShare);
                 // Held up by the car ahead: out into clear road beside the column, and that is the side held from
                 // here. Only across empty road - never across the other column - and only a real step, not a nudge.
-                if (startSideStepOut && wantOvertake && !_passAroundStopped && _roadPassCar != null && overtakeDir != 0f)
+                if (startSideStepOut && step.wantOvertake && !_passAroundStopped && _roadPassCar != null && step.overtakeDir != 0f)
                 {
-                    float to = _roadPassCar.LateralOnTrack + overtakeDir * (corridorClearWidthNoLanes + 0.3f);
-                    if ((to - holdLat) * overtakeDir > 1f && to >= hLo && to <= hHi && StartLaneClear(holdLat, to))
+                    float to = _roadPassCar.LateralOnTrack + step.overtakeDir * (corridorClearWidthNoLanes + 0.3f);
+                    if ((to - holdLat) * step.overtakeDir > 1f && to >= hLo && to <= hHi && StartLaneClear(holdLat, to))
                     {
                         _startSideShare = Mathf.InverseLerp(hLo, hHi, to);
                         holdLat = to;
                     }
                 }
-                desiredTactical = holdLat - _spline.UntacticalLateral;
-                holdingStartSide = true;
+                step.desiredTactical = holdLat - _spline.UntacticalLateral;
+                step.holdingStartSide = true;
                 _commitTimer = 0f;
                 _passCar = null; _passLane = -1;
             }
         }
+    }
 
-        // Defending: if a faster pursuer is close behind during the approach to a turn, shift to the inside.
-        if (!fieldOn && !Pack && !holdingStartSide && (_spline.CurrentPhase == SplineDriver.CornerPhase.Approach || _spline.CurrentPhase == SplineDriver.CornerPhase.Entry))
+    // Defending: if a faster pursuer is close behind during the approach to a turn, shift to the inside.
+    void DefendInside(ref Step step)
+    {
+        if (!step.fieldOn && !Pack && !step.holdingStartSide && (_spline.CurrentPhase == SplineDriver.CornerPhase.Approach || _spline.CurrentPhase == SplineDriver.CornerPhase.Entry))
         {
             if (RaceField.TryGetBehind(_spline, defendDetectRange, out var pursuer, out float behindGap))
             {
@@ -1093,56 +1247,68 @@ public class AIRacingBehaviour : MonoBehaviour
                         float strength = Mathf.Clamp01((defendDetectRange - behindGap) / defendDetectRange);
                         float block = insideDir * defendLineOffset * strength;
                         // In lanes, only a block into a lane that's free - never across a car alongside.
-                        if (!Lanes || LaneClear(_spline.LateralOnTrack + block)) desiredTactical += block;
+                        if (!Lanes || LaneClear(_spline.LateralOnTrack + block)) step.desiredTactical += block;
                     }
                 }
             }
         }
+    }
 
-        // Blue flags. A car a lap down that races the leaders is the single most immersion-breaking thing
-        // an AI field does, so lapped traffic gets out of the way instead: ease off the line the lapper is
-        // already using and lift just enough that the pass actually completes. This outranks whatever
-        // overtake or defence we were about to make - you don't defend against a car that isn't racing you
-        // - while stuck recovery and a payback lunge below still override it, and the side-by-side
-        // repulsion beneath still applies, so yielding never steers into somebody.
-        float blueFlagLiftFactor = 1f;
+    // Blue flags. A car a lap down that races the leaders is the single most immersion-breaking thing
+    // an AI field does, so lapped traffic gets out of the way instead: ease off the line the lapper is
+    // already using and lift just enough that the pass actually completes. This outranks whatever
+    // overtake or defence we were about to make - you don't defend against a car that isn't racing you
+    // - while stuck recovery and a payback lunge below still override it, and the side-by-side
+    // repulsion beneath still applies, so yielding never steers into somebody.
+    void YieldToLapper(ref Step step)
+    {
         if (respectBlueFlags && !PitRoad.IsDrivingDown(_spline)
             && TryGetLapperBehind(out float lapperLat, out float lapperGap))
         {
             float yieldStrength = RaceCraft.YieldStrength01(lapperGap, blueFlagRange);
-            desiredTactical = RaceCraft.YieldDirection(_spline.LateralOnTrack, lapperLat)
+            step.desiredTactical = RaceCraft.YieldDirection(_spline.LateralOnTrack, lapperLat)
                               * blueFlagOffset * yieldStrength;
-            blueFlagLiftFactor = RaceCraft.YieldSpeedFactor(yieldStrength, blueFlagLift);
+            step.blueFlagLiftFactor = RaceCraft.YieldSpeedFactor(yieldStrength, blueFlagLift);
             _commitTimer = 0f;   // don't let an overtake commitment resume the moment we're past
         }
+    }
 
-        // The player's lane outranks everything the brain chose across the road - except driving round a stopped car,
-        // which it still does on its own. Still never across a car alongside (the clamp below): the move waits until
-        // there is room.
-        // Off a start or restart in a pack the field holds the formation it lined up in until it is up to speed, and so does
-        // the player's car while it is on the lane it lined up in: heading for that lane's exact groove at the green (to
-        // 5.25 m from 1.73 in two seconds) it was the one car moving across the field - Daytona, P31, contact one second
-        // after the green (2026-11-21). A lane the player has actually picked goes from the green (Josh, 2026-12-07).
+    // The player's lane outranks everything the brain chose across the road - except driving round a stopped car,
+    // which it still does on its own. Still never across a car alongside (the clamp below): the move waits until
+    // there is room.
+    // Off a start or restart in a pack the field holds the formation it lined up in until it is up to speed, and so does
+    // the player's car while it is on the lane it lined up in: heading for that lane's exact groove at the green (to
+    // 5.25 m from 1.73 in two seconds) it was the one car moving across the field - Daytona, P31, contact one second
+    // after the green (2026-11-21). A lane the player has actually picked goes from the green (Josh, 2026-12-07).
+    void AimForPlayerLane(ref Step step)
+    {
         _playerLaneMove = false;
         if (HasPlayerLane)
         {
             if (_greenPick == NoPlayerLane) _greenPick = playerLane;
             if (playerLane != _greenPick) _pickedSinceGreen = true;
         }
-        if (HasPlayerLane && !PitRoad.IsDrivingDown(_spline) && !(wantOvertake && _passAroundStopped)
-            && (_pickedSinceGreen || !(Pack && !underYellow && RestartSettling(_greenSeconds)))
+        if (HasPlayerLane && !PitRoad.IsDrivingDown(_spline) && !(step.wantOvertake && _passAroundStopped)
+            && (_pickedSinceGreen || !(Pack && !UnderYellow && RestartSettling(_greenSeconds)))
             && TryPlayerLaneLateral(playerLane, out float playerLaneLat))
         {
-            desiredTactical = playerLaneLat - _spline.UntacticalLateral;
+            step.desiredTactical = playerLaneLat - _spline.UntacticalLateral;
             _commitTimer = 0f;
             _playerLaneMove = true;
         }
+    }
 
+    // Never across a car alongside (AlongsideWallClamp).
+    void KeepOffCarAlongside(ref Step step)
+    {
         _alongsidePinned = false;
         if (alongsideIsWall && !PaybackActive && !PitRoad.IsDrivingDown(_spline))
-            desiredTactical = AlongsideWallClamp(desiredTactical);
+            step.desiredTactical = AlongsideWallClamp(step.desiredTactical);
+    }
 
-        // Side-by-side repulsion + contact response.
+    // Side-by-side repulsion + contact response.
+    void PushOffCarsAlongside(ref Step step)
+    {
         float repulse = 0f;
         float contactScrub = 0f;
         // How much this track's racing shies away from a car alongside (TrackTuning.sideAwareness): fully on a road
@@ -1181,7 +1347,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 repulse += dir * (sidewaysMaxPush + contactPush) * overlap * contactShy;
                 contactScrub += contactSpeedScrub * overlap * contactShy;
             }
-            else if (!fieldOn)
+            else if (!step.fieldOn)
             {
                 float threshold = sidewaysWidth * 0.6f;
                 if (absLat >= threshold) continue;
@@ -1189,20 +1355,23 @@ public class AIRacingBehaviour : MonoBehaviour
                 repulse += dir * push * sidewaysMaxPush * sideShy;
             }
         }
-        desiredTactical += Mathf.Clamp(repulse, -(sidewaysMaxPush + contactPush), sidewaysMaxPush + contactPush);
+        step.desiredTactical += Mathf.Clamp(repulse, -(sidewaysMaxPush + contactPush), sidewaysMaxPush + contactPush);
 
-        if (startDiag && Pack) StartDiag(desiredTactical, fieldOn, fieldLat, wantOvertake, repulse);
+        if (startDiag && Pack) StartDiag(step.desiredTactical, step.fieldOn, step.fieldLat, step.wantOvertake, repulse);
 
         if (contactScrub > 0f)
         {
-            float scrubMph = contactScrub * dt;
+            float scrubMph = contactScrub * step.dt;
             // Floor stops the ratchet: without it two cars in sustained contact cap each other to zero.
-            speedCap = Mathf.Min(speedCap, Mathf.Max(_spline.CurrentMph - scrubMph, contactScrubFloorMph));
+            step.speedCap = Mathf.Min(step.speedCap, Mathf.Max(_spline.CurrentMph - scrubMph, contactScrubFloorMph));
         }
+    }
 
-        // Stuck recovery: stalled well below profile pace → ignore follow-caps and commit around the blockage.
+    // Stuck recovery: stalled well below profile pace → ignore follow-caps and commit around the blockage.
+    void RecoverFromStall(ref Step step)
+    {
         bool stalled = !PitRoad.HasTurnedIn(_spline) && _spline.CurrentMph < stallSpeedMph && _spline.DesiredMph > stallSpeedMph + 10f;
-        _stallTimer = stalled ? _stallTimer + dt : 0f;
+        _stallTimer = stalled ? _stallTimer + step.dt : 0f;
         if (_stallTimer >= stallTriggerSeconds && _recoveryTimer <= 0f)
         {
             _recoveryTimer = stallRecoverySeconds;
@@ -1242,31 +1411,34 @@ public class AIRacingBehaviour : MonoBehaviour
         }
         if (_recoveryTimer > 0f)
         {
-            _recoveryTimer -= dt;
-            speedCap = float.MaxValue;
-            desiredTactical = _recoveryDir * overtakeLineOffset;
+            _recoveryTimer -= step.dt;
+            step.speedCap = float.MaxValue;
+            step.desiredTactical = _recoveryDir * overtakeLineOffset;
             // Round a stopped car for the whole recovery, not only the step it began on (_passAroundStopped is dropped
             // the next step, when no pass is wanted): out to clear of it - onto the grass if that is the way round.
             if (_passAroundStopped || _recoveryAroundStopped)
             {
                 float needed = _passTargetLat + _recoveryDir * _passClearance - _spline.UntacticalLateral;
-                if (needed * _recoveryDir > overtakeLineOffset) desiredTactical = needed;
+                if (needed * _recoveryDir > overtakeLineOffset) step.desiredTactical = needed;
             }
             _commitTimer = Mathf.Max(_commitTimer, commitHoldSeconds);
             _commitDir = _recoveryDir;
         }
+    }
 
-        // Payback: steer INTO the rival and drop self-preservation for the duration. Repulsion against
-        // the target is skipped above, follow caps are discarded, and a small boost is requested when the
-        // rival is ahead so the hit lands. VehicleCollision does the actual damage; the resulting contact
-        // sours the relationship further via DriverRelationships.ReportContact.
+    // Payback: steer INTO the rival and drop self-preservation for the duration. Repulsion against
+    // the target is skipped above, follow caps are discarded, and a small boost is requested when the
+    // rival is ahead so the hit lands. VehicleCollision does the actual damage; the resulting contact
+    // sours the relationship further via DriverRelationships.ReportContact.
+    void LungeAtRival(ref Step step)
+    {
         if (PaybackActive && _recoveryTimer <= 0f)
         {
             if (TryGetRivalTrackPose(out float rivalLat, out float rivalGap) && Mathf.Abs(rivalGap) <= paybackRange)
             {
-                desiredTactical = _smoothedTactical + (rivalLat - _spline.LateralOnTrack);
-                speedCap = float.MaxValue;
-                if (rivalGap > 0.5f) speedBoost = Mathf.Max(speedBoost, paybackSpeedBoost);
+                step.desiredTactical = _smoothedTactical + (rivalLat - _spline.LateralOnTrack);
+                step.speedCap = float.MaxValue;
+                if (rivalGap > 0.5f) step.speedBoost = Mathf.Max(step.speedBoost, paybackSpeedBoost);
                 _commitTimer = 0f; // a lunge overrides any overtake commitment
             }
             else
@@ -1276,13 +1448,17 @@ public class AIRacingBehaviour : MonoBehaviour
                 _paybackRivalObstacle = null;
             }
         }
+    }
 
+    // How far off the road SplineDriver lets the car go.
+    void OpenRunOffAndGrass(in Step step)
+    {
         // The run-off is open while driving round a stopped car, a moment after, and for as long as the car is still out
         // on it - so it drives back onto the road rather than having the road edge snap in under it.
-        bool avoiding = (_passAroundStopped && (wantOvertake || _recoveryTimer > 0f))
+        bool avoiding = (_passAroundStopped && (step.wantOvertake || _recoveryTimer > 0f))
                         || (_recoveryAroundStopped && _recoveryTimer > 0f);
         if (avoiding) _runOffHold = runOffHoldSeconds;
-        else if (_runOffHold > 0f) _runOffHold -= dt;
+        else if (_runOffHold > 0f) _runOffHold -= step.dt;
         bool offRoad = _spline.allowRunOff && _spline.GetRoadBounds(out float roadLo, out float roadHi)
                        && (_spline.LateralOnTrack < roadLo - 0.2f || _spline.LateralOnTrack > roadHi + 0.2f);
         _spline.allowRunOff = runOffToAvoid && !PitRoad.IsDrivingDown(_spline) && (avoiding || _runOffHold > 0f || offRoad);
@@ -1292,7 +1468,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (!avoiding) _escapeGrass = false;
         bool grassAvoid = avoiding && _escapeGrass;
         if (grassAvoid) _grassHold = runOffHoldSeconds;
-        else if (_grassHold > 0f) _grassHold -= dt;
+        else if (_grassHold > 0f) _grassHold -= step.dt;
         // The apron run in or out of the pits sits outside the road's bounds too, and is not grass: counted as grass, a
         // car that once had the grass open was held at grassEscapeMaxMph the whole way round the apron - and the rest
         // of the field out of the pits queued behind it at 30 mph (Daytona practice, 2026-11-25).
@@ -1301,26 +1477,29 @@ public class AIRacingBehaviour : MonoBehaviour
                        && (_spline.LateralOnTrack < paveLo - 0.2f || _spline.LateralOnTrack > paveHi + 0.2f);
         _spline.allowGrass = grassToAvoid && !PitRoad.IsDrivingDown(_spline) && (grassAvoid || _grassHold > 0f || onGrass);
         _offPavement = onGrass;
+    }
 
-        // Converge on the desired offset like a driver turning the wheel: accelerate into the move, carry no more
-        // than maxLateralSpeed, and slow so as to arrive on the target rather than at full rate. Dead-zone
-        // prevents twitching near target. Driving round a stopped car is an avoidance move - quicker throughout.
-        //
-        // The way round a stopped car is a place across the ROAD (clear of the car), but the offset is laid on the racing
-        // line, and where that line moves across the road (setting up the next corner) a slew-limited offset trailed it
-        // and the car drifted back in toward the wreck: at Watkins Glen 1.2 m in over the last 45 m, a wheel in the last
-        // stopped car (WreckEscapeGreenSimTests). So while going round one, the line's own movement is taken off the
-        // offset at once - the car holds its place on the road and only the move itself is slewed.
+    // Converge on the desired offset like a driver turning the wheel: accelerate into the move, carry no more
+    // than maxLateralSpeed, and slow so as to arrive on the target rather than at full rate. Dead-zone
+    // prevents twitching near target. Driving round a stopped car is an avoidance move - quicker throughout.
+    //
+    // The way round a stopped car is a place across the ROAD (clear of the car), but the offset is laid on the racing
+    // line, and where that line moves across the road (setting up the next corner) a slew-limited offset trailed it
+    // and the car drifted back in toward the wreck: at Watkins Glen 1.2 m in over the last 45 m, a wheel in the last
+    // stopped car (WreckEscapeGreenSimTests). So while going round one, the line's own movement is taken off the
+    // offset at once - the car holds its place on the road and only the move itself is slewed.
+    void MoveAcross(in Step step)
+    {
         float untactical = _spline.UntacticalLateral;
         bool holdRoadLateral = !_spline.LaneFollowing && !PitRoad.IsDrivingDown(_spline)
-                               && ((_passAroundStopped && wantOvertake) || (_recoveryAroundStopped && _recoveryTimer > 0f));
+                               && ((_passAroundStopped && step.wantOvertake) || (_recoveryAroundStopped && _recoveryTimer > 0f));
         if (holdRoadLateral && !float.IsNaN(_prevUntactical))
         {
             float lineMoved = untactical - _prevUntactical;
             if (Mathf.Abs(lineMoved) < 0.5f) _smoothedTactical -= lineMoved;   // larger is a seam (pit merge), not the line
         }
         _prevUntactical = untactical;
-        float diff = desiredTactical - _smoothedTactical;
+        float diff = step.desiredTactical - _smoothedTactical;
         if (Mathf.Abs(diff) < tacticalDeadzone) diff = 0f;
         float lateralSpeed = _passAroundStopped ? Mathf.Max(maxLateralSpeed, stoppedPassLateralSpeed) : maxLateralSpeed;
         float lateralAccel = Mathf.Max(0.1f, _passAroundStopped ? maxLateralAccel * 3f : maxLateralAccel);
@@ -1329,7 +1508,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float heavy = Mathf.Clamp01((_spline.CurrentMph - _spline.TargetMph) / Mathf.Max(1f, heavyBrakingOverMph));
             lateralSpeed *= Mathf.Lerp(1f, brakingLateralShare, heavy);
         }
-        if (Pack && (_packMoving || fieldOn))
+        if (Pack && (_packMoving || step.fieldOn))
         {
             lateralSpeed = Mathf.Max(lateralSpeed, packLateralSpeed);
             lateralAccel = Mathf.Max(lateralAccel, packLateralAccel);
@@ -1340,8 +1519,8 @@ public class AIRacingBehaviour : MonoBehaviour
             lateralAccel *= playerLaneSpeedScale;
         }
         float wantVelocity = Mathf.Sign(diff) * Mathf.Min(lateralSpeed, Mathf.Sqrt(2f * lateralAccel * Mathf.Abs(diff)));
-        _tacticalVelocity = Mathf.MoveTowards(_tacticalVelocity, wantVelocity, lateralAccel * dt);
-        float move = _tacticalVelocity * dt;
+        _tacticalVelocity = Mathf.MoveTowards(_tacticalVelocity, wantVelocity, lateralAccel * step.dt);
+        float move = _tacticalVelocity * step.dt;
         // Never step past the target: arrive and stop.
         if (diff != 0f && Mathf.Sign(move) == Mathf.Sign(diff) && Mathf.Abs(move) > Mathf.Abs(diff))
         {
@@ -1358,39 +1537,46 @@ public class AIRacingBehaviour : MonoBehaviour
             _tacticalVelocity = 0f;
         }
         _smoothedTactical += move;
+    }
 
-        // A car holding an oval lane ignores the tactical offset - the lane owns its line - so the way round a stopped
-        // car goes to SplineDriver as its own offset on top of the lane, out at the avoidance rate and back onto the
-        // lane at the ordinary one once the move is done. Without it, all a lane car could do about a wreck in its
-        // lane was brake for it.
-        bool avoidingStopped = _passAroundStopped && wantOvertake && !PitRoad.IsDrivingDown(_spline);
+    // A car holding an oval lane ignores the tactical offset - the lane owns its line - so the way round a stopped
+    // car goes to SplineDriver as its own offset on top of the lane, out at the avoidance rate and back onto the
+    // lane at the ordinary one once the move is done. Without it, all a lane car could do about a wreck in its
+    // lane was brake for it.
+    void SwerveInOvalLane(in Step step)
+    {
+        bool avoidingStopped = _passAroundStopped && step.wantOvertake && !PitRoad.IsDrivingDown(_spline);
         _spline.avoidingStopped = avoidingStopped;
         if (_spline.LaneFollowing && !PitRoad.IsDrivingDown(_spline))
         {
-            float avoidTarget = avoidingStopped ? desiredTactical : 0f;
+            float avoidTarget = avoidingStopped ? step.desiredTactical : 0f;
             float avoidRate = avoidingStopped ? Mathf.Max(maxLateralSpeed, stoppedPassLateralSpeed) : maxLateralSpeed;
-            _spline.laneAvoidLateral = Mathf.MoveTowards(_spline.laneAvoidLateral, avoidTarget, avoidRate * dt);
+            _spline.laneAvoidLateral = Mathf.MoveTowards(_spline.laneAvoidLateral, avoidTarget, avoidRate * step.dt);
         }
         else _spline.laneAvoidLateral = 0f;
+    }
 
-        // Manoeuvre cooldown, started once as we settle back to neutral after a move. It used to be re-armed on
-        // every neutral frame, so it sat at manoeuvreCooldown forever and no overtake could ever begin — the
-        // whole field ran nose to tail and nobody passed.
-        bool settled = Mathf.Abs(_smoothedTactical) < tacticalDeadzone && Mathf.Abs(desiredTactical) < tacticalDeadzone;
+    // Manoeuvre cooldown, started once as we settle back to neutral after a move. It used to be re-armed on
+    // every neutral frame, so it sat at manoeuvreCooldown forever and no overtake could ever begin — the
+    // whole field ran nose to tail and nobody passed.
+    void RunManoeuvreCooldown(in Step step)
+    {
+        bool settled = Mathf.Abs(_smoothedTactical) < tacticalDeadzone && Mathf.Abs(step.desiredTactical) < tacticalDeadzone;
         if (settled && _wasManoeuvring) _cooldownTimer = manoeuvreCooldown;
         _wasManoeuvring = !settled;
-        if (_cooldownTimer > 0f) _cooldownTimer -= dt;
+        if (_cooldownTimer > 0f) _cooldownTimer -= step.dt;
+    }
 
-        // Tyre grip decides two things - the pace the car can carry and how likely its driver is to drop
-        // it - so it is looked up once and used for both.
-        float grip = CurrentGrip();
+    // A slip is late, weak brakes into a corner rather than a wander off line. Not in a pack.
+    bool MistakeFadesBrakes => mistakeAsBrakeFade && !Pack;
 
-        // Mistake roll. No longer a flat per-second dice throw: a driver with a rival filling the mirrors on
-        // worn tyres is far likelier to make an error than the same driver alone on fresh rubber, and even a
-        // metronome cracks eventually. The weighting lives in RaceCraft so it can be unit-tested in EditMode.
-        // An active mistake adds wobble + a pace dip, as before.
-        bool fade = mistakeAsBrakeFade && !Pack;
-        if (fade && _mistakeArmed && _mistakeTimer <= 0f && _spline.PlannedDecelMps2() >= mistakeBrakeZoneDecel)
+    // Mistake roll. No longer a flat per-second dice throw: a driver with a rival filling the mirrors on
+    // worn tyres is far likelier to make an error than the same driver alone on fresh rubber, and even a
+    // metronome cracks eventually. The weighting lives in RaceCraft so it can be unit-tested in EditMode.
+    // An active mistake adds wobble + a pace dip, as before.
+    void RollForMistake(float dt, float grip)
+    {
+        if (MistakeFadesBrakes && _mistakeArmed && _mistakeTimer <= 0f && _spline.PlannedDecelMps2() >= mistakeBrakeZoneDecel)
         {
             _mistakeArmed = false;
             _mistakeTimer = Random.Range(0.25f, 1f);
@@ -1399,7 +1585,7 @@ public class AIRacingBehaviour : MonoBehaviour
         {
             _mistakeTimer -= dt;
             // In a pack a slip is a twitch, not a lurch: three wide, a metre's wander is the wall or the car beside.
-            if (!fade) _smoothedTactical += _mistakeWobbleDir * mistakeWobble * (Pack ? 0.25f : 1f) * dt;
+            if (!MistakeFadesBrakes) _smoothedTactical += _mistakeWobbleDir * mistakeWobble * (Pack ? 0.25f : 1f) * dt;
         }
         else if (mistakeProbabilityPerSecond > 0f && !_mistakeArmed)
         {
@@ -1410,7 +1596,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 consistency01, PressureFromBehind(), 1f - grip);
             if (Random.value < perSecond * dt)
             {
-                if (fade) _mistakeArmed = true;   // goes off in the next braking zone
+                if (MistakeFadesBrakes) _mistakeArmed = true;   // goes off in the next braking zone
                 else
                 {
                     _mistakeTimer = mistakeDurationSeconds;
@@ -1418,50 +1604,54 @@ public class AIRacingBehaviour : MonoBehaviour
                 }
             }
         }
+    }
 
+    // The pace to carry, as a share of the car's own.
+    void SetPace(in Step step, float grip)
+    {
         // On a plated superspeedway every car has the same plate: a weaker driver asking for less everywhere just fell
         // out of the draft and never came back, and the pack strung out. Keep only platePaceSpread of the difference.
         float basePace = TrackConditions.AiParity ? 1f + (_basePaceMultiplier - 1f) * platePaceSpread : _basePaceMultiplier;
-        float effectivePace = basePace * TrackConditions.AiPaceMultiplier * grip * blueFlagLiftFactor;
-        if (_mistakeTimer > 0f && !fade) effectivePace *= mistakePaceFactor;
+        float effectivePace = basePace * TrackConditions.AiPaceMultiplier * grip * step.blueFlagLiftFactor;
+        if (_mistakeTimer > 0f && !MistakeFadesBrakes) effectivePace *= mistakePaceFactor;
         // Finding the pace at a new track: practice and qualifying only, over the first minutes on track.
-        if (!PitRoad.IsDrivingDown(_spline)) _trackSeconds += dt;
+        if (!PitRoad.IsDrivingDown(_spline)) _trackSeconds += step.dt;
         if (RaceWeekend.IsPracticeLike) effectivePace *= AIRatings.AdaptationPace(adaptability01, _trackSeconds);
         // Tyre management: the dynamic model's tyres are added by PlayerVehicleController's Start, so found late.
         if (_tyres == null) _tyres = GetComponent<TireModel>();
         if (_tyres != null) _tyres.driverWearScale = tyreWearScale;
         if (_input == null) _input = GetComponent<SplineInputDriver>();
-        if (_input != null) _input.brakeScale = _mistakeTimer > 0f && fade ? mistakeBrakeScale : 1f;
+        if (_input != null) _input.brakeScale = _mistakeTimer > 0f && MistakeFadesBrakes ? mistakeBrakeScale : 1f;
         _spline.paceMultiplier = effectivePace;
+    }
 
+    // The speed caps with the last word.
+    void ApplyFinalSpeedCaps(ref Step step)
+    {
         // Yellow zone: a clear lift off the pace we'd carry here, applied last so nothing above (a recovery, a
         // payback lunge, a tow) can race through the scene. DesiredMph is the profile speed before any cap, so
         // this never ratchets itself down; last step's tow is taken back out of it.
-        if (underYellow)
+        if (UnderYellow)
         {
             float cleanPace = Mathf.Max(0f, _spline.DesiredMph - _spline.aiSpeedBoostMph);
-            speedCap = Mathf.Min(speedCap, RaceCraft.YellowSpeedCap(cleanPace, yellowPaceFactor, yellowFloorMph));
-            speedCap = Mathf.Min(speedCap, incidentStopCap);
-            speedBoost = 0f;
+            step.speedCap = Mathf.Min(step.speedCap, RaceCraft.YellowSpeedCap(cleanPace, yellowPaceFactor, yellowFloorMph));
+            step.speedCap = Mathf.Min(step.speedCap, step.incidentStopCap);
+            step.speedBoost = 0f;
         }
 
         // Holding an oval lane under green (Docs/Oval-Lanes.md): the lane train owns the gap to the car ahead
         // (SplineDriver.trainFollowing) and the lane owns the line, so the follow caps above stand aside - they are
         // built for passing and would brake the train in steps. The tow boost stays (it keeps a slower car hanging
         // on in the draft) and so does everything under a yellow.
-        if (_spline.LaneFollowing && _spline.trainFollowing && !PitRoad.IsDrivingDown(_spline) && !underYellow)
-            speedCap = float.MaxValue;
+        if (_spline.LaneFollowing && _spline.trainFollowing && !PitRoad.IsDrivingDown(_spline) && !UnderYellow)
+            step.speedCap = float.MaxValue;
         // ...but never past a stopped car we have not yet got out from behind. The train leaves stopped cars to this
         // while the car is steering round one (SplineDriver.avoidingStopped), so it is the only brake for it then.
-        speedCap = Mathf.Min(speedCap, stopShortCap);
+        step.speedCap = Mathf.Min(step.speedCap, step.stopShortCap);
         // The grass speed is for the grass. While the car is still on the road heading for it, the wreck itself is the
         // brake (stopShortCap): capping it the moment the grass opened stood a car on its brakes from 197 mph in the
         // middle of the Daytona pack, a hundred metres short of the wreck, and the cars behind ran into it (2026-11-21).
-        if (_spline.allowGrass && _offPavement) speedCap = Mathf.Min(speedCap, grassEscapeMaxMph);
-
-        _spline.SetTacticalOffset(AISystem.Racing, _smoothedTactical);
-        _spline.SetSpeedLimit(AISystem.Racing, speedCap);
-        _spline.aiSpeedBoostMph = speedBoost;
+        if (_spline.allowGrass && _offPavement) step.speedCap = Mathf.Min(step.speedCap, grassEscapeMaxMph);
     }
 
     // Share of the follow headway kept behind this car: less behind a slower driver on a road course (roadChaseHeadwayShare),
