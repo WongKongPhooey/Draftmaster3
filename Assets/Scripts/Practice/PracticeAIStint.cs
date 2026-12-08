@@ -84,9 +84,7 @@ public class PracticeAIStint : MonoBehaviour
     public void DriveIn()
     {
         _lapsToRun = 0;
-        _spline.parkedHold = false;
-        _spline.pitStopHold = false;
-        _spline.pitParkDistance = -1f;
+        _spline.Unpark();
         _state = PitRoad.IsDrivingDown(_spline) ? State.PittingIn : State.HeadingToPit;
     }
 
@@ -125,10 +123,8 @@ public class PracticeAIStint : MonoBehaviour
         _lapsDone = 0;
         RunsStarted++;
         _hasPrev = false;
-        _spline.parkedHold = false;
-        _spline.pitParkDistance = -1f;   // release the box stop line, else SplineDriver re-pins the car
         _spline.SetSpeedLimit(Draftmaster.Sim.AISystem.Practice, 200f);    // drop the approach cap so the car can run the lane out
-        _spline.pitStopHold = false;
+        _spline.Unpark();
         _state = State.Leaving;
     }
 
@@ -223,9 +219,8 @@ public class PracticeAIStint : MonoBehaviour
                 float approachMph = Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, remaining - 1f)) * 2.237f;
                 _spline.SetSpeedLimit(Draftmaster.Sim.AISystem.Practice, Mathf.Max(boxCrawlMph, approachMph));
                 _spline.pitParkDistance = boxDist;
-                if (!_spline.pitStopHold && (remaining <= 0.5f || _spline.PitProgress01 >= targetFrac))
-                    _spline.pitStopHold = true;
-                if (_spline.pitStopHold && ActualSpeedMps < 0.3f)
+                if (remaining <= 0.5f || _spline.PitProgress01 >= targetFrac) _spline.HoldOnPitRoad();
+                if (_spline.HeldOnPitRoad && ActualSpeedMps < 0.3f)
                 {
                     _spline.parkedHold = true;
                     _state = State.Parked;

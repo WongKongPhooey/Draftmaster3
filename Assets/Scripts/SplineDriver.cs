@@ -152,8 +152,23 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     [Header("Formation Start")]
     [Tooltip("Hold this car perfectly still (parked in its box / at pit exit) while RaceStart.Current is PreGrid. Released automatically once the phase advances to Formation.")]
     public bool freezeUntilFormation = false;
-    [Tooltip("While on the pit lane, hold the car stopped (a service stop). Set by PitStopController at the pit box.")]
-    public bool pitStopHold = false;
+    [Tooltip("While on the pit lane, hold the car stopped: a service stop, or the stop line below reached.")]
+    [SerializeField] bool pitStopHold = false;
+    public bool HeldOnPitRoad => pitStopHold;
+    // Stopped on pit road, by the system that has the car there (Docs/AI-Cleanup.md), until it is released.
+    public void HoldOnPitRoad() => pitStopHold = true;
+    // Released to drive on. The stop line goes with the hold: left down, it would stop the car again on its next step.
+    public void ReleaseOnPitRoad()
+    {
+        pitStopHold = false;
+        pitParkDistance = -1f;
+    }
+    // ...and unparked, for a car that may have been parked there for good.
+    public void Unpark()
+    {
+        parkedHold = false;
+        ReleaseOnPitRoad();
+    }
     [Tooltip("Distance (m) along the pit lane to hard-park at (e.g. the safety car parking near the entrance). -1 = no park; the car drives the pit normally. Once reached the car is pinned here and stopped, regardless of decel/vehicleInfo.")]
     public float pitParkDistance = -1f;
 
@@ -2433,7 +2448,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _lineLatSmoothed = 0f;
         speed = 0f;
         _currentMph = 0f;
-        pitStopHold = true;
+        HoldOnPitRoad();
         parkedHold = true;
         _wasHeld = true;          // already held: SettleIntoHold must not ease it in from the old pose
         _settling = false;
@@ -2472,7 +2487,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _hasPrevLateral = false;   // square to the lane: no turn-in yaw read off the step to the box's lateral
         speed = 0f;
         _currentMph = 0f;
-        pitStopHold = true;
+        HoldOnPitRoad();
         parkedHold = true;
         // A dynamic car is re-seeded at the commanded pose from the first held step (SplineInputDriver), which may
         // come before this driver's own next step lays the settle down. Left at the brain's last point - CarLag
@@ -3837,7 +3852,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             _distance = pitParkDistance;
             _currentMph = 0f;
             speed = 0f;
-            pitStopHold = true;
+            HoldOnPitRoad();
             Place();
             return;
         }

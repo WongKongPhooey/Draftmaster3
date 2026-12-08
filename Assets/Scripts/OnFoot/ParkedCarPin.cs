@@ -66,7 +66,7 @@ public class ParkedCarPin : MonoBehaviour
         // them (a towed player car handed to the AI by a team switch, 2026-11-25).
         if (_spline == null) _spline = GetComponent<SplineDriver>();
         if (_spline != null && _spline.isActiveAndEnabled && !_spline.MovedByModel
-            && !_spline.IsHeldStill && !_spline.pitStopHold)
+            && !_spline.IsHeldStill && !_spline.HeldOnPitRoad)
         { Retire(); return; }
 
         if (_car.transform.position != _pos || _car.transform.rotation != _rot)

@@ -314,3 +314,32 @@ Now:
 
 Nothing found to change: only `FormationController` and `AIRetirement` change it during a race, and `AIRetirement` switches
 `FormationController` off first.
+
+## Whether it is held on pit road
+
+A held car (`pitStopHold`) stops on pit road and stays. `SplineDriver` holds one itself as it reaches its stop line
+(`pitParkDistance`), which keeps a car that arrives late from rolling on into the next box. A car there for good is parked
+as well (`parkedHold`).
+
+| When | Held by | Released by |
+|---|---|---|
+| A stop, green or caution | `PitStopController`, at its box | `PitStopController`, once it is serviced and the way out is clear |
+| Auto takes a car standing on pit road | `PitStopController` (`PullOutOfBox`) | The same |
+| The player takes the car back during a stop | | `PitStopController` (`ReleaseForHuman`) |
+| After the race | `PitStopController`, and parked | Not released. The player's car: `PitStopController` as the AI brings it in (`ParkNow`), `PitLaneStart` as it is put in its box or out on the line |
+| Retired to its box, or the race skipped to the end | `SplineDriver` (`SnapToPitBox`), and parked | Not released |
+| Practice, qualifying: a run is over, or the car is towed in | `PracticeAIStint`, and parked | `PracticeAIStint`, for its next run. The player's car: `SessionEndPitIn` |
+| The safety car has gone in | `SplineDriver`, at its stop line | `SafetyCar`, for the next caution |
+| On the grid (PreGrid) | Not held: `freezeUntilFormation` keeps it still | The pace lap |
+
+`FormationController`, `AIRacingBehaviour` and `OvalLaneDirector` never hold or release a car, so a held one stays with the
+system in the table through any change of phase.
+
+Now:
+
+- **Read** it with `SplineDriver.HeldOnPitRoad`.
+- **Hold** the car with `HoldOnPitRoad`.
+- **Release** it with `ReleaseOnPitRoad`, or `Unpark` if it may be parked. Both lift the stop line too: every release did,
+  as a car released on its stop line is stopped by it again on the next step.
+
+Nothing found to change. `pitParkDistance` and `parkedHold` are still written directly, to lay a stop line and to park.

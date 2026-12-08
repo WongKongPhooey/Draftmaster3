@@ -590,9 +590,7 @@ public class SafetyCar : MonoBehaviour
         PickupTimedOut = false;
         _awaitTuckIn = false;
 
-        _spline.pitParkDistance = -1f;
-        _spline.pitStopHold = false;
-        _spline.parkedHold = false;
+        _spline.Unpark();
         TacticalOffset = 0f;
         _spline.ClearPitApproach();
         _spline.aiMinDecelMphPerSec = 0f;
@@ -903,7 +901,7 @@ public class SafetyCar : MonoBehaviour
         _despawnTimer -= dt;
         _spline.aiMinDecelMphPerSec = 0f;
         SpeedLimitMph = cruiseMph;
-        bool parked = PitRoad.IsDrivingDown(_spline) && _spline.pitStopHold;
+        bool parked = PitRoad.IsDrivingDown(_spline) && _spline.HeldOnPitRoad;
         if (PitRoad.IsDrivingDown(_spline) && !parked)
         {
             SpeedLimitMph = Mathf.Min(cruiseMph, PitLaneTrafficCap(_spline.CentreDistanceOnPit));

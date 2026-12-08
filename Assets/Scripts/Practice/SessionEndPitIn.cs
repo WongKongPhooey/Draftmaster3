@@ -204,9 +204,7 @@ public class SessionEndPitIn : MonoBehaviour
         AIDriving = false;
         if (_spline != null)
         {
-            _spline.parkedHold = false;
-            _spline.pitStopHold = false;
-            _spline.pitParkDistance = -1f;
+            _spline.Unpark();
             _spline.ResetSpeedLimits(_savedMaxMph);
             _spline.usePitLane = false;
             _spline.lateralOffset = 0f;

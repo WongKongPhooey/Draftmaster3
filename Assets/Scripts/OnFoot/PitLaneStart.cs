@@ -1416,9 +1416,7 @@ public class PitLaneStart : MonoBehaviour
         var brain = car.GetComponent<SplineDriver>();
         if (brain != null)
         {
-            brain.parkedHold = false;
-            brain.pitStopHold = false;
-            brain.pitParkDistance = -1f;
+            brain.Unpark();
             brain.enabled = false;
         }
         var aiInput = car.GetComponent<SplineInputDriver>();
@@ -1506,9 +1504,7 @@ public class PitLaneStart : MonoBehaviour
         var brain = car.GetComponent<SplineDriver>();
         if (brain != null)
         {
-            brain.parkedHold = false;
-            brain.pitStopHold = false;
-            brain.pitParkDistance = -1f;
+            brain.Unpark();
             brain.enabled = false;
         }
         var aiInput = car.GetComponent<SplineInputDriver>();
