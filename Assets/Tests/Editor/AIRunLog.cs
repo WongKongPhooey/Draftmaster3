@@ -116,12 +116,12 @@ public class AIRunLog
         }
     }
 
-    // How many cars were ever in `pit` state during `phase`.
-    public int CarsSeen(char phase, char pit, int from = 0)
+    // How many cars, from the `firstCar`th on, were ever in `pit` state during `phase`.
+    public int CarsSeen(char phase, char pit, int firstCar = 0)
     {
         int seen = 0;
-        for (int i = 0; i < cars.Count; i++)
-            for (int s = from; s < _rows.Count; s++)
+        for (int i = firstCar; i < cars.Count; i++)
+            for (int s = 0; s < _rows.Count; s++)
                 if (_rows[s].phase == phase && _rows[s].cells[i].pit == pit) { seen++; break; }
         return seen;
     }

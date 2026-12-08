@@ -271,7 +271,7 @@ public class WreckEscapeGreenSimTests
         for (int step = 0; step < maxSteps && passedAt.Count < FieldCars; step++)
         {
             t = (step + 1) * dt;
-            greenTime.SetValue(null, Time.time - 30f - t);   // well past the start
+            greenTime.SetValue(null, AIRunLog.Current != null ? AIRunLog.GreenTimeAt(30f + t) : Time.time - 30f - t);   // well past the start
             foreach (var w in wreck) Set(w, "aiMaxSpeedMph", 0f);
             foreach (var s in steps) s();
             AIRunLog.Current?.Step();

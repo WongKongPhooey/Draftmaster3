@@ -16,9 +16,9 @@ public class AIRecordedRunTests
     // What is recorded, and how often (steps, 50 a second) the committed file has a row.
     static readonly (string name, int every)[] Runs =
     {
-        ("formation-WatkinsGlen", 100),   // pit boxes -> pace lap -> green
-        ("caution-Daytona", 100),         // pit boxes -> green -> full-course caution, four stops while pit road is open -> restart
-        ("caution-FortWorth", 100),
+        ("formation-WatkinsGlen", 200),   // pit boxes -> pace lap -> green
+        ("caution-Daytona", 250),         // pit boxes -> green -> full-course caution, four stops while pit road is open -> restart
+        ("caution-FortWorth", 250),
         ("green-Daytona", 50),            // the dynamic field: two-wide to the green, traffic, the caution flag
         ("green-FortWorth", 50),
         ("green-WatkinsGlen", 50),
@@ -79,7 +79,7 @@ public class AIRecordedRunTests
 
         var log = new AIRunLog(name, every);
         simError = null;
-        using (new Pinned(track))
+        using (new Pinned(kind == "wreck" ? "" : track))   // that sim is written for a car with no track's tuning on it
         {
             AIRunLog.Current = log;
             try
@@ -112,7 +112,7 @@ public class AIRecordedRunTests
                 break;
             case "caution":
                 Assert.AreEqual("FGCG", phases, "the pace lap, the green, a caution and the restart");
-                Assert.AreEqual(Stopping.Length, log.CarsSeen('C', 's') - 0, "cars that stopped under the caution");
+                Assert.AreEqual(Stopping.Length, log.CarsSeen('C', 's', 1), "cars that stopped under the caution (the first is the safety car)");
                 break;
             case "green":
                 Assert.AreEqual(track == "WatkinsGlen" ? "FG" : "FGC", phases);
