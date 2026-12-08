@@ -355,3 +355,14 @@ follow it in the same order.
   by reference, so it costs no garbage. Anything that has to last longer is a field.
 
 Nothing changed: the code was moved as it was.
+
+# Where to find things in `SplineDriver`
+
+It is one class in ten files. `SplineDriver.cs` has the step (`FixedUpdate`), what the parts share, and a list of the other nine
+at the top.
+
+- **Every field Unity saves stays in `SplineDriver.cs`**, new ones included, so their order never depends on which file the
+  compiler reads first.
+- Everything else goes in the file for its job, private fields too.
+
+Nothing changed: the code was moved as it was.
