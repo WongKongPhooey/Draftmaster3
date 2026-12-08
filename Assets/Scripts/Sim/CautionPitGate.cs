@@ -14,8 +14,9 @@ namespace Draftmaster.Sim
     //     yet committed to pit road turns it down (AbortRunIn).
     //   * None of that keeps a DAMAGED car out: it never takes the restart bent, backing up the pack behind it. Bent again
     //     after its stop (hit on pit road, or in the queue), or never made the open pass, it comes in at its next pass of
-    //     the entry, pit road shut or not, up to the restart line. Only while the safety car is still out picking up the
-    //     leader does it wait, for pit road to open.
+    //     the entry, pit road shut or not, until the green waves. Only while the safety car is still out picking up the
+    //     leader does it wait, for pit road to open. From the green it is too late: nobody turns off for pit road out of a
+    //     field coming up to speed.
     public sealed class CautionPitGate
     {
         bool _stopMade;       // made (or is making) its stop under the current caution
@@ -59,7 +60,7 @@ namespace Draftmaster.Sim
         public bool MayPit(bool caution, bool pitRoadOpen, float toEntryM, float openMetresLeft,
                            bool damaged = false, bool leaderPickedUp = false)
         {
-            if (damaged && (caution ? leaderPickedUp : _restartHold)) return true;
+            if (damaged && caution && leaderPickedUp) return true;
             if (_restartHold) return false;
             if (!caution) return true;
             if (!pitRoadOpen || _stopMade) return false;

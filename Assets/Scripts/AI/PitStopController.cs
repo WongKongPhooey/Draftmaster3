@@ -118,6 +118,10 @@ public class PitStopController : MonoBehaviour
     [Header("Under caution")]
     [Tooltip("Under a full-course caution (RaceStart.Caution) a car with at least this much bodywork damage (VehicleDamage.DamageLevel, 0..1 — a full-severity hit adds ~0.18) comes in for repairs.")]
     [Range(0f, 1f)] public float cautionRepairDamage = 0.02f;
+    [Tooltip("...and at least this much does not take the restart: it comes in whatever the caution's other pit rules say (pit road shut, its stop already made). Less than this restarts as it is - a car with a scratch dropping out of the line-up for pit road, and in its box as the green flew, was most of the late stops at Texas (2026-12-08).")]
+    [Range(0f, 1f)] public float restartRepairDamage = 0.2f;
+    [Tooltip("...or a dent this deep (VehicleDamage.DentAmount): it limps (AIRetirement.limpDent), and one that can't pit is retired as the green is signalled.")]
+    [Range(0f, 1f)] public float restartRepairDent = 0.08f;
     [Tooltip("Under a full-course caution a car comes in for tyres once they are this share of the way to its green-flag wear threshold — a stop costs little behind the safety car.")]
     [Range(0f, 1f)] public float cautionWearShare = 0.5f;
 
@@ -254,18 +258,28 @@ public class PitStopController : MonoBehaviour
 
     public bool IsPitting => _state != State.Racing;
 
-    // Too damaged to take a caution's restart (cautionRepairDamage, or a tyre gone): it pits first, whatever the caution's
-    // other pit rules say. Never the player's car - its stops are theirs to call.
+    // Too damaged to take a caution's restart (restartRepairDamage, or a tyre gone): it pits first, whatever the caution's
+    // other pit rules say. Never the player's car - its stops are theirs to call. Bent only once it is lined up two-wide
+    // for the green, it stays in line: the order is set.
     public bool MustPitBeforeRestart
     {
         get
         {
             if (!isActiveAndEnabled || driverCallsStops || pullOutOnly || _raceOver) return false;
             AcquireRefs();
-            return (repairDamage && _bodywork != null && _bodywork.DamageLevel >= cautionRepairDamage)
-                   || (_tires != null && _tires.BlownTyre >= 0);
+            if (_tires != null && _tires.BlownTyre >= 0) return true;
+            if (!repairDamage || _bodywork == null) return false;
+            return _bodywork.DentAmount >= restartRepairDent
+                   || (_bodywork.DamageLevel >= restartRepairDamage && !LinedUpForTheGreen);
         }
     }
+
+    // In its place in the two-wide line-up, with nobody to let by.
+    bool LinedUpForTheGreen => CautionLineup.Slot(transform) >= 0 && !CautionLineup.MustGiveWay(transform);
+
+    // Bent enough for a stop on the caution's pits-open pass.
+    bool WantsCautionRepair =>
+        !driverCallsStops && !pullOutOnly && repairDamage && _bodywork != null && _bodywork.DamageLevel >= cautionRepairDamage;
 
     // ...and it still can: the pit entry comes before the start/finish line from here, and it has not been turned away.
     public bool CanPitBeforeRestart
@@ -1677,11 +1691,12 @@ public class PitStopController : MonoBehaviour
         // A race with a known length: nobody comes in on the last lap — the stop costs more than it can win back.
         var director = RaceDirector.Instance;
         bool knownRace = director != null && director.isActiveAndEnabled && director.raceLaps > 0;
-        if (knownRace && !damaged && RaceDirector.Progress01 >= 1f - 1f / director.raceLaps) return false;
+        bool repairs = damaged || (caution && WantsCautionRepair);
+        if (knownRace && !repairs && RaceDirector.Progress01 >= 1f - 1f / director.raceLaps) return false;
 
         // Around a caution (CautionPitGate): under it, only with pit road open, on a pass of the entry made before it
-        // shuts, and once per caution; nobody from the green being signalled until over the restart line. A damaged car
-        // comes in regardless.
+        // shuts, and once per caution; nobody from the green being signalled until over the restart line. A badly damaged
+        // car comes in regardless while the caution lasts.
         if (!_cautionGate.MayPit(caution, FullCourseCaution.PitRoadOpen, ToPitEntry(), FullCourseCaution.PitRoadOpenMetresLeft,
                                  damaged, FullCourseCaution.LeaderPickedUp))
             return false;
@@ -1689,7 +1704,7 @@ public class PitStopController : MonoBehaviour
         // heading in after it has shut, on the green-flag lap.
         if (beforeRestart && !NearPitEntry()) return false;
 
-        if (damaged || StopRequested) return true;
+        if (repairs || StopRequested) return true;
 
         // The player's car on Auto: their stops are theirs to call. Unasked, it comes in only once it has run dry.
         if (driverCallsStops) return _fuel != null && _fuel.Planned && _fuel.IsEmpty;

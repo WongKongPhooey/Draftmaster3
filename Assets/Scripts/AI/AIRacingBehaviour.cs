@@ -47,6 +47,8 @@ public class AIRacingBehaviour : MonoBehaviour
     [Range(0.6f, 1f)] public float blueFlagLift = 0.94f;
     [Tooltip("Range behind (m) over which a pursuer piles pressure on and makes a mistake likelier. Worn tyres raise the odds too.")]
     public float pressureRange = 18f;
+    [Tooltip("On an oval a driver makes no mistakes with a car this close behind (m): the lift for one is a crash, with the car behind flat out on its bumper. 0 = mistakes in traffic too.")]
+    public float ovalMistakeClearM = 40f;
 
     [Header("Detection Ranges (m)")]
     public float lookAheadRange = 70f;
@@ -1579,6 +1581,14 @@ public class AIRacingBehaviour : MonoBehaviour
     // An active mistake adds wobble + a pace dip, as before.
     void RollForMistake(float dt, float grip)
     {
+        // Nose to tail on an oval a car that slows for nothing is run into (Texas, 2026-12-08: three of the day's eleven
+        // cautions began with one), so there they are for a driver with nobody behind.
+        if (ovalMistakeClearM > 0f && _spline.LaneFollowing && GapBehind(ovalMistakeClearM) < ovalMistakeClearM)
+        {
+            _mistakeTimer = 0f;
+            _mistakeArmed = false;
+            return;
+        }
         if (MistakeFadesBrakes && _mistakeArmed && _mistakeTimer <= 0f && _spline.PlannedDecelMps2() >= mistakeBrakeZoneDecel)
         {
             _mistakeArmed = false;
@@ -2802,9 +2812,15 @@ public class AIRacingBehaviour : MonoBehaviour
     float PressureFromBehind()
     {
         if (pressureRange <= 0f || PitRoad.IsDrivingDown(_spline)) return 0f;
+        float nearest = GapBehind(pressureRange);
+        return nearest == float.MaxValue ? 0f : RaceCraft.Pressure01(nearest, pressureRange);
+    }
 
+    // Road (m) back to the nearest car behind: an AI car within `range`, or the human at any range. MaxValue for none.
+    float GapBehind(float range)
+    {
         float nearest = float.MaxValue;
-        if (RaceField.TryGetBehind(_spline, pressureRange, out _, out float aiGap)) nearest = aiGap;
+        if (RaceField.TryGetBehind(_spline, range, out _, out float aiGap)) nearest = aiGap;
 
         var obstacles = RaceObstacles.All;
         for (int i = 0; i < obstacles.Count; i++)
@@ -2814,8 +2830,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float gap = -SignedGapTo(p.TrackDistance);   // + = behind us
             if (gap > 0f && gap < nearest) nearest = gap;
         }
-
-        return nearest == float.MaxValue ? 0f : RaceCraft.Pressure01(nearest, pressureRange);
+        return nearest;
     }
 
     // The nearest car behind that is genuinely further round the race than we are and close enough to be

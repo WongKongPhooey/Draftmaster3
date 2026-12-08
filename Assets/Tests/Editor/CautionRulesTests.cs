@@ -10,6 +10,16 @@ public class CautionRulesTests
 
     // The caution comes out: cars drive on at most of their racing pace and come down onto the train gently, off the
     // speed of whatever is really in front of them.
+    // Texas, 2026-12-08: the field was checked for being together as the safety car came up to the line just past the
+    // pit entry, a lap before its run in, with the caution's pit stops still going on.
+    [TestCase(400f, true)]
+    [TestCase(2200f, false)]               // just past the entry: a lap to go
+    [TestCase(float.MaxValue, false)]      // not the pass it pits on
+    public void TheRunInToTheGreen_IsTheLastHalfLapToThePitEntry(float toPit, bool runIn)
+    {
+        Assert.AreEqual(runIn, CautionRules.OnRunIn(2367f, toPit));
+    }
+
     [Test]
     public void ApproachCap_AFarCarRunsOn_ACloseCarSettlesAtTheSpeedOfTheOneInFront()
     {

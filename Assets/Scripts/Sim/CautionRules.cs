@@ -97,6 +97,12 @@ namespace Draftmaster.Sim
             return pass < 0f ? -1f : pass + lap * 0.5f;
         }
 
+        // Whether the safety car, `toPit` metres short of the pass of the pit entry it will take, is on its run in to it.
+        // Just past the entry on the pits-open pass it is a lap away from that: the line, a few hundred metres on, read as
+        // the run in, and the field was checked for being together with its pit stops still going on - so it always
+        // failed, and ran an extra lap (Texas, 2026-12-08).
+        public static bool OnRunIn(float lap, float toPit) => lap > 0f && toPit <= lap * 0.5f;
+
         // Seconds until the green waves at the end of a pace lap or a caution (FormationDirector.FixedUpdate): as the leader
         // reaches `greenBeforeLine` metres short of the line, once the safety car is in - or as the safety car goes in, if
         // the leader is over the line by then or still further than `maxHold` from it. `leaderToLine` is the leader's road

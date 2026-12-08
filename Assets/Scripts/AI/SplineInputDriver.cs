@@ -595,8 +595,12 @@ public class SplineInputDriver : MonoBehaviour
         LastTrainBinding = false;
         LastTrainBrake = 0f;
         bool squeezed = _spline.TrainActive && _spline.TrainSqueezed && !PitRoad.IsDrivingDown(_spline) && !_recovering;
-        if (!squeezed) _squeezeThrottle = Mathf.Max(throttle, LastThrottle);
-        if (_spline.TrainActive && !PitRoad.IsDrivingDown(_spline) && !_recovering && _spline.TrainCapMps < commandedMps)
+        bool trainBinds = _spline.TrainActive && !PitRoad.IsDrivingDown(_spline) && !_recovering && _spline.TrainCapMps < commandedMps;
+        // The lift starts from the pedal as it is. It used to start from what the speed plan alone wanted - flat out - so a
+        // car on the brakes for the car ahead went to full throttle as it drew half a lane across from it, and into it
+        // (Texas, 2026-12-08: Busch into Ware, Elliott into Johnson, T.Dillon into the player).
+        if (!squeezed || !trainBinds) _squeezeThrottle = LastThrottle;
+        if (trainBinds)
         {
             float trainError = _spline.TrainCapMps - speed;
             float trainThrottle = Mathf.Clamp01(trainError * speedGain) * (1f - slideCut01) * (1f - wideLift01);

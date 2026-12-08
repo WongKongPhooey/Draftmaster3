@@ -103,15 +103,18 @@ namespace Draftmaster.Sim
 
         public const float SqueezeClear = 2.2f;     // m across: further than this and the bodies miss
         public const float CarLength = 5f;
+        public const float SqueezeLiftDecel = 1f;   // m/s2 a lift sheds, part of it lost in the tow
 
         // With the bodies still overlapping across the road and the other car's tail ahead of this one's nose, lifting is
-        // only for a car that has a second in hand before it gets there: when the pack checks up it has to brake.
+        // only for a car that has a second in hand before it gets there, and that a lift slows in time: when the pack
+        // checks up it has to brake.
         public static bool Squeezed(float gap, float lateralGap, float closingMps)
         {
             float across = Mathf.Abs(lateralGap);
             if (gap >= SqueezeGap || across <= SqueezeLateral) return false;
             float room = gap - CarLength;
-            float limit = across < SqueezeClear && room > 0f ? Mathf.Min(SqueezeClosing, room) : SqueezeClosing;
+            float limit = across < SqueezeClear && room > 0f
+                ? Mathf.Min(SqueezeClosing, Mathf.Min(room, Mathf.Sqrt(2f * SqueezeLiftDecel * room))) : SqueezeClosing;
             return closingMps < limit;
         }
 

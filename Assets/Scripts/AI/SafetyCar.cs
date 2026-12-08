@@ -318,7 +318,7 @@ public class SafetyCar : MonoBehaviour
             }
             // Under caution the line only counts on the run in to the pit entry it will take (every other lap it
             // is just the line).
-            if (_caution && toPit == float.MaxValue) toLine = toPit = float.MaxValue;
+            if (_caution && !CautionRules.OnRunIn(lap, toPit)) toLine = toPit = float.MaxValue;
             if (Mathf.Min(toLine, toPit) <= closeUpDistanceM
                 && !(_caution && !wasClosingUp && StaysOutForTheField(lap, toPit)))
             {

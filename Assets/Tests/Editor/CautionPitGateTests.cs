@@ -164,9 +164,10 @@ public class CautionPitGateTests
         Assert.IsTrue(gate.MayPit(true, false, 300f, 0f, damaged: true, leaderPickedUp: true));
         Assert.IsFalse(gate.AbortsRunIn(damaged: true));
         Assert.IsTrue(gate.AbortsRunIn(damaged: false), "everybody else turns it down");
-        // The green waves at the front with this car still short of the pit entry: it pits, it does not take the restart.
+        // The green waves at the front with this car still short of the pit entry: too late to turn off for it now.
         Run(gate, 2000f, 3500f, caution: false, signalled: false);
-        Assert.IsTrue(gate.MayPit(false, true, 300f, Open, damaged: true));
+        Assert.IsFalse(gate.MayPit(false, true, 300f, Open, damaged: true));
+        Assert.IsFalse(gate.AbortsRunIn(damaged: true), "already on its way in: it carries on");
         Assert.IsFalse(gate.MayPit(false, true, 300f, Open));
     }
 

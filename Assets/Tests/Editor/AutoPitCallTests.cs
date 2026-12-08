@@ -92,10 +92,10 @@ public class AutoPitCallTests
         Assert.IsTrue(WantsPitUnderGreen(0f, AutoCar, litres: 0f), "Completely dry: Auto brings it in.");
     }
 
-    // A damaged car pits before it takes a caution's restart - any AI car, but never the player's on Auto.
+    // A badly damaged car pits before it takes a caution's restart - any AI car, but never the player's on Auto.
     [TestCase(0f, false, false)]
-    [TestCase(0.01f, false, false)]
-    [TestCase(0.05f, false, true)]
+    [TestCase(0.05f, false, false)]
+    [TestCase(0.25f, false, true)]
     [TestCase(1f, false, true)]
     [TestCase(1f, true, false)]
     public void ADamagedCar_MustPitBeforeTheRestart(float damage, bool playerCalls, bool must)
