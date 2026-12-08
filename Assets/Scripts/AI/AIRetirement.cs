@@ -507,7 +507,7 @@ public class AIRetirement : MonoBehaviour
         if (_input != null) _input.enabled = false;
 
         _spline.ClearPitApproach();
-        _spline.tacticalLateralOffset = 0f;
+        _spline.LeaveTacticalOffset();
         _spline.SnapToPitBox(box, PitLane.ParkLateral);   // writes the box pose onto the transform
         Retire(transform.position, _spline.CommandedHeadingDeg, false, forced, inBox: true);
     }

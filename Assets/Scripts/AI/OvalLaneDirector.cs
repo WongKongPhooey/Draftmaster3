@@ -179,7 +179,7 @@ public class OvalLaneDirector : MonoBehaviour
             else if (d.TryGetComponent<AIRacingBehaviour>(out var racer) && racer.isActiveAndEnabled)
                 racer.TakeLateral(tactical);
             else
-                d.tacticalLateralOffset = tactical;
+                d.LeaveTacticalOffset(tactical);
         }
     }
 

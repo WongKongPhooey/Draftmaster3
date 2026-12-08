@@ -217,8 +217,15 @@ public class SafetyCar : MonoBehaviour
     // The pace car's speed limit (mph). Its alone, so it is worked out in place: cruise, then whatever holds it lower.
     float SpeedLimitMph
     {
-        get => _spline.SpeedLimitOf(AISpeedLimit.SafetyCar);
-        set => _spline.SetSpeedLimit(AISpeedLimit.SafetyCar, value);
+        get => _spline.SpeedLimitOf(AISystem.SafetyCar);
+        set => _spline.SetSpeedLimit(AISystem.SafetyCar, value);
+    }
+
+    // How far off its line the pace car is (m): its alone too.
+    float TacticalOffset
+    {
+        get => _spline.TacticalOffset;
+        set => _spline.SetTacticalOffset(AISystem.SafetyCar, value);
     }
 
     void Awake()
@@ -229,7 +236,7 @@ public class SafetyCar : MonoBehaviour
         _spline.loop = true;
         _spline.autoPitExit = false;
         _spline.freezeUntilFormation = true;
-        _spline.tacticalLateralOffset = 0f;
+        TacticalOffset = 0f;
     }
 
     void Start()
@@ -262,8 +269,8 @@ public class SafetyCar : MonoBehaviour
         if (_caution && _stage == CautionStage.PitOut) { StepPitOut(); return; }
         if (_caution && _stage == CautionStage.Hunting) { StepHunt(); return; }
         // Picked the leader up: back up from the inside onto the racing line in front of it.
-        if (_spline.tacticalLateralOffset != 0f)
-            _spline.tacticalLateralOffset = Mathf.MoveTowards(_spline.tacticalLateralOffset, 0f, huntSlewPerSec * Time.fixedDeltaTime);
+        if (TacticalOffset != 0f)
+            TacticalOffset = Mathf.MoveTowards(TacticalOffset, 0f, huntSlewPerSec * Time.fixedDeltaTime);
 
         // Accumulate distance covered on the main spline (ignore once we've dived into the pit).
         float lap = _spline.TrackLength;
@@ -586,7 +593,7 @@ public class SafetyCar : MonoBehaviour
         _spline.pitParkDistance = -1f;
         _spline.pitStopHold = false;
         _spline.parkedHold = false;
-        _spline.tacticalLateralOffset = 0f;
+        TacticalOffset = 0f;
         _spline.ClearPitApproach();
         _spline.aiMinDecelMphPerSec = 0f;
 
@@ -675,7 +682,7 @@ public class SafetyCar : MonoBehaviour
             _spline.autoPitExit = false;
             _stage = CautionStage.Hunting;
             _paceMph = Mathf.Max(_spline.CurrentMph, 1f);
-            _huntLat = _spline.UntacticalLateral + _spline.tacticalLateralOffset;
+            _huntLat = _spline.UntacticalLateral + TacticalOffset;
             StepHunt();
             return;
         }
@@ -777,7 +784,7 @@ public class SafetyCar : MonoBehaviour
             want = infield > 0f ? hi - huntEdgeInsetM : lo + huntEdgeInsetM;
         // Slewed in the track frame, so the racing line swinging across underneath doesn't drag the car about.
         _huntLat = Mathf.MoveTowards(_huntLat, want, huntSlewPerSec * dt);
-        _spline.tacticalLateralOffset = _huntLat - _spline.UntacticalLateral;
+        TacticalOffset = _huntLat - _spline.UntacticalLateral;
 
         _paceMph = Mathf.MoveTowards(_paceMph, huntMph, waitSlewMphPerSec * dt);
         SpeedLimitMph = Mathf.Min(cruiseMph, _paceMph);

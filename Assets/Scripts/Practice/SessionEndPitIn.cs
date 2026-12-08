@@ -210,7 +210,7 @@ public class SessionEndPitIn : MonoBehaviour
             _spline.ResetSpeedLimits(_savedMaxMph);
             _spline.usePitLane = false;
             _spline.lateralOffset = 0f;
-            _spline.tacticalLateralOffset = 0f;
+            _spline.LeaveTacticalOffset();
         }
         if (_aiRacing != null) _aiRacing.enabled = _savedAiRacing;
         if (_stint != null && _addedStint) Destroy(_stint);

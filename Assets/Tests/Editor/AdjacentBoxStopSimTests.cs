@@ -210,7 +210,7 @@ public class AdjacentBoxStopSimTests
             float worst = float.PositiveInfinity;
             string worstAt = null;
             var log = new StringBuilder($"[AdjacentBoxStop] {trackId} boxes {boxes[0]},{boxes[1]} gap {trainGap} m side {beside} m");
-            var tactical = splineType.GetField("tacticalLateralOffset");
+            var tactical = splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic);
             AIRunLog.Current?.Begin(cars.ConvertAll(c => c.spline));
             int step;
             for (step = 0; step < Mathf.RoundToInt(120f / dt); step++)

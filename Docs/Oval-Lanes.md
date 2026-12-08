@@ -50,7 +50,7 @@ the overlay all go through it, so they always agree.
   is not relaxed (relaxing a constant offset round a bend pulls it toward the inside).
 - The bounds open to the road edges (`ClampToRoad`), so nothing clamps the car off its lane - the authored
   leftmost/rightmost band can sit inside the bottom groove.
-- `tacticalLateralOffset` is ignored on the main track (`TacticalLateral`). Moving across is stage 3's job, and
+- The tactical offset is ignored on the main track (`TacticalLateral`). Moving across is stage 3's job, and
   it will do it by changing the assigned lane.
 - **Speed is planned off the lane.** The curvature profile is built from the line the car drives, so the corner
   speeds, braking zones and the grip governor's radius all come from the lane's own radius - an outside-lane car

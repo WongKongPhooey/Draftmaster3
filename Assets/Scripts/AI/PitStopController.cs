@@ -325,8 +325,7 @@ public class PitStopController : MonoBehaviour
         if (_spline == null || !PitRoad.IsDrivingDown(_spline) || IsPitting) return;
         AcquireRefs();
         if (_ai != null) _ai.enabled = false;     // don't race down the lane; the exit hands the car back to it
-        _spline.lateralOffset += _spline.tacticalLateralOffset;
-        _spline.tacticalLateralOffset = 0f;
+        _spline.HandTacticalOffsetToPitRoad(AISystem.Pit);
         _spline.AbsorbPitMergeIntoLateral();
         _spline.ClearPitLateralPath();
         _spline.pitParkDistance = -1f;
@@ -339,15 +338,15 @@ public class PitStopController : MonoBehaviour
     // This controller's speed limit (mph): set on pit road, and cleared as the car is back on the track.
     float SpeedLimitMph
     {
-        get => _spline.SpeedLimitOf(AISpeedLimit.Pit);
-        set => _spline.SetSpeedLimit(AISpeedLimit.Pit, value);
+        get => _spline.SpeedLimitOf(AISystem.Pit);
+        set => _spline.SetSpeedLimit(AISystem.Pit, value);
     }
 
     void Awake() { _spline = GetComponent<SplineDriver>(); _ai = GetComponent<AIRacingBehaviour>(); }
 
     void OnDisable()
     {
-        if (_spline != null) _spline.ClearSpeedLimit(AISpeedLimit.Pit);
+        if (_spline != null) _spline.LetGo(AISystem.Pit);
     }
 
     void Start()
@@ -369,7 +368,7 @@ public class PitStopController : MonoBehaviour
     void FixedUpdate()
     {
         if (_spline == null) return;
-        if (!RaceStart.IsRunning) _spline.ClearSpeedLimit(AISpeedLimit.Pit);   // the pace lap: the formation has it
+        if (!RaceStart.IsRunning) _spline.LetGo(AISystem.Pit);   // the pace lap: the formation has it
         if (!RaceStart.IsRunning || _spline.TrackLength <= 0f) return;
         var tb = _spline.track;
         if (tb == null || tb.track == null) return;
@@ -409,7 +408,7 @@ public class PitStopController : MonoBehaviour
             case State.HeadingToPit:
                 if (!PitRoad.IsDrivingDown(_spline))
                 {
-                    _spline.ClearSpeedLimit(AISpeedLimit.Pit);
+                    _spline.LetGo(AISystem.Pit);
                     // The green has been signalled before this car reached pit road: nobody pits on this lap, bar a
                     // damaged car, which does not take the restart.
                     if (!_parking && !PitRoad.HasTurnedIn(_spline) && _cautionGate.AbortsRunIn(MustPitBeforeRestart))
@@ -435,12 +434,7 @@ public class PitStopController : MonoBehaviour
                     if (_ai != null) _ai.enabled = false;     // park the racing brain on pit road
                     // The racing brain's offset becomes the car's pit-road lateral rather than vanishing: zeroed, a
                     // car coming in beside another jumped onto the middle of pit road, on top of it.
-                    if (Mathf.Abs(_spline.tacticalLateralOffset) > 1e-4f)
-                    {
-                        _spline.lateralOffset += _spline.tacticalLateralOffset;
-                        _laneMoving = false;
-                    }
-                    _spline.tacticalLateralOffset = 0f;
+                    if (_spline.HandTacticalOffsetToPitRoad(AISystem.Pit)) _laneMoving = false;
                     // Stop in this car's ASSIGNED box (= its grid position), not a generic fraction of the lane,
                     // so every car services in its own marked box. Falls back to serviceFrac if unconfigured.
                     float targetFrac = serviceFrac;
@@ -789,7 +783,7 @@ public class PitStopController : MonoBehaviour
                 else // SplineDriver auto-exits the pit; we're back on track
                 {
                     _spline.pitParkDistance = -1f;   // never carry a stop line back onto the track
-                    _spline.ClearSpeedLimit(AISpeedLimit.Pit);
+                    _spline.LetGo(AISystem.Pit);
                     _spline.ClearPitLateralPath();
                     _pullingOut = false;
                     _pulledOut = false;
@@ -880,6 +874,7 @@ public class PitStopController : MonoBehaviour
             _spline.pitStopHold = false;
             _spline.pitParkDistance = -1f;
             _spline.ResetSpeedLimits();
+            _spline.LetGo(AISystem.Pit);
             _spline.ClearPitApproach();
         }
         _cutting = _pullingOut = _pulledOut = _laneMoving = false;

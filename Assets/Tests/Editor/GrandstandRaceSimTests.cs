@@ -214,7 +214,7 @@ public class GrandstandRaceSimTests
                         if (j == i || g <= 0f || g > 40f) continue;
                         Trace.Add($"t{t:0.0} car{i} behind car{j} gap {g:0.0} lat {(float)latProp.GetValue(splines[i]):0.0}/{(float)latProp.GetValue(splines[j]):0.0} " +
                                   $"mph {(float)mphProp.GetValue(splines[i]):0}/{(float)mphProp.GetValue(splines[j]):0} desired {Get(splines[i], "DesiredMph"):0.0}/{Get(splines[j], "DesiredMph"):0.0} " +
-                                  $"cap {Mathf.Min(999f, (float)splineType.GetProperty("SpeedLimitMph").GetValue(splines[i])):0} tac {(float)splineType.GetField("tacticalLateralOffset").GetValue(splines[i]):0.0} " +
+                                  $"cap {Mathf.Min(999f, (float)splineType.GetProperty("SpeedLimitMph").GetValue(splines[i])):0} tac {(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(splines[i]):0.0} " +
                                   $"phase {splineType.GetProperty("CurrentPhase").GetValue(splines[i])} cool {(float)racingType.GetField("_cooldownTimer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(racers[i]):0.0}");
                         break;
                     }
@@ -552,7 +552,7 @@ public class GrandstandRaceSimTests
 
         var distProp = splineType.GetProperty("DistanceOnTrack");
         var untacticalProp = splineType.GetProperty("UntacticalLateral");
-        var tacticalField = splineType.GetField("tacticalLateralOffset");
+        var tacticalField = splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic);
         var speedProp = pvcType.GetProperty("SpeedMps");
         var commitField = racingType.GetField("_commitTimer", BindingFlags.Instance | BindingFlags.NonPublic);
         var nearest = trackType.GetMethod("NearestCenterlineDistance");

@@ -213,7 +213,7 @@ mistake would have undone the right one's limit, with nothing to show for it.
 `Tools/HeadlessTests`). The car keeps to the highest one in this table that is set, whichever was set last and whichever is
 lowest. `aiMaxSpeedMph` is private, so nothing can write to it from outside.
 
-| Limit | Set by | While | Cleared |
+| Limit (`AISystem`) | Set by | While | Cleared |
 |---|---|---|---|
 | `SafetyCar` | `SafetyCar` (and `FormationDirector`, making one) | Always | Never: no other car has it |
 | `Practice` | `PracticeAIStint` | On pit road in practice and qualifying | On the track, or switched off |
@@ -221,8 +221,8 @@ lowest. `aiMaxSpeedMph` is private, so nothing can write to it from outside.
 | `Formation` | `FormationController` | Behind the safety car | At the green, when turned in for a stop, or switched off |
 | `Racing` | `AIRacingBehaviour` | Under green | Not under green, or switched off |
 
-- **Read** the limit in force with `SplineDriver.SpeedLimitMph`; **set** and **clear** your own with `SetSpeedLimit` and
-  `ClearSpeedLimit`.
+- **Read** the limit in force with `SplineDriver.SpeedLimitMph`; **set** your own with `SetSpeedLimit` and
+  clear it with `LetGo`.
 - **With none set, the car carries on at the last one in force.** That is how a limit stayed won before, and it is kept: there
   is no gap at the green or the pit exit between one system letting go and the next one starting. `aiMaxSpeedMph` is
   where it is carried, and where a prefab's own value starts.
@@ -235,3 +235,50 @@ A headless sim that stands in for a brain writes `aiMaxSpeedMph` by reflection. 
 
 Nothing found. While one system has the car it is limited as it was; with two running at once, the higher in the table now
 wins every time, where it was whichever ran last. No case of that turned up: each switches the other off, or waits for it.
+
+# Who puts a car where it is on the road
+
+A car is placed by three things: how far it is off its line (the tactical offset), whether it is on rails or driving
+itself, and whether it is held in its box. `SplineDriver` keeps all three. Each can only be changed by the methods below,
+so a handover from one system to the next has a name.
+
+## How far off its line
+
+The tactical offset (m, + right) is added to the car's line. Every system wrote to the field, `tacticalLateralOffset`, and
+the last to write won.
+
+| Phase | Where the car is | Who has it | How it got it |
+|---|---|---|---|
+| Grid (PreGrid) | In its box | Nobody | `FormationController` puts it back on its line |
+| Pace lap | Pit road and track | `Formation` | By moving it: its column, and round stopped cars |
+| | The safety car | `SafetyCar`, always | No other system runs on it |
+| Green | Track | `Racing` | `FormationController` hands it the column at the green (`TakeLateral`). After a stop, by moving the car |
+| | Track, holding an oval lane | `Racing`, but the car does not use it | The lane is the line. The swerve round a stopped car is `laneAvoidLateral` instead |
+| | Pit road, for a stop or to park | `Pit` | Takes it on pit road: the offset becomes the car's pit-road lateral (`HandTacticalOffsetToPitRoad`) |
+| Caution | Track | `Formation` | Takes it as it is, from `Racing`, and from `Pit` after a stop. From an oval lane, where the car is: `OvalLaneDirector` works out how far that is off its line |
+| | Still crashing, or out of fuel | `Racing` or `Formation`, not moving it | The car is on its own model |
+| | Turned in, not on pit road yet (an oval's apron) | Nobody | `FormationController` has let go |
+| | Pit road, for a stop | `Pit` | As under green |
+| | Pit road, for anything else | `Formation` | The pit brain is idle |
+| Practice, qualifying | Pit road, coming in | `Practice` | Puts it back on its line |
+| | Track | `Racing` | By moving it, once `PracticeAIStint` has let go |
+| Auto, or a team switch | Track | `Racing`, then `Formation` if behind the safety car | `AIHandover` hands it how far off its line the player was (`FoldMergeIntoTactical`) |
+| | Standing on pit road | `Pit` | `PullOutOfBox`: the offset becomes its pit-road lateral |
+| The player takes the car back | | Nobody | Each brain lets go as it is switched off |
+| Retired to its box, towed, or parked after the race | | Nobody | Put back on its line (`SnapToPitBox`, `HoldInPitBox`) |
+
+Now:
+
+- **Read** it with `SplineDriver.TacticalOffset`, and who has it with `TacticalOffsetOwner`.
+- **The system that has the car moves it** with `SetTacticalOffset`. That also takes it from a system that gives way to it,
+  in the order of the speed limits (`AISystem`): `Racing`, `Formation`, `Pit`, `Practice`, `SafetyCar`. A system it
+  outranks is not heard.
+- **A handover the other way** is `HandTacticalOffset`, carrying on from where the car is or from an offset given. Or the
+  one that has it lets go (`LetGo`, which also clears its speed limit), and the next to move the car has it.
+- **The offset always carries on.** Unlike the speed limits there is one, not one for each system: a car is where it is.
+  `LeaveTacticalOffset` is nobody's, and puts the car back on its line unless told otherwise.
+
+The rules are in `Draftmaster.Sim.AIOffsetOwner` (engine-free; `AIOffsetOwnerTests`, also in `Tools/HeadlessTests`).
+
+Nothing found to change: no two systems moved a car at once, but for the pit brain and the formation on the one step
+after a stop under a caution, where the formation still wins.

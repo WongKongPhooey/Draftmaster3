@@ -205,7 +205,7 @@ public class AutoPlayerFlagSimTests
         Set(player.racing, "playerLane", pick);
         Run(sim, 3f, new StringBuilder(), null);
         string laneAtCaution = sd.GetField("ovalLane").GetValue(player.spline) + (((bool)sd.GetProperty("LaneChanging").GetValue(player.spline)) ? " (changing)" : "");
-        float tacAtCaution = (float)sd.GetField("tacticalLateralOffset").GetValue(player.spline);
+        float tacAtCaution = (float)sd.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player.spline);
 
         PlaceWreckBehindTheField(sim, 3);
         var carLat = sd.GetProperty("CarLateral");
@@ -788,7 +788,7 @@ public class AutoPlayerFlagSimTests
                 s_cautionTrace.Append((
                     $"\n    t{sim.t:0.00} {c.name} v {c.prevMps * 2.237f:0.0} decel {c.decel:0.0} mode {P("DbgMode")} gap {(float)P("DbgGap"):0.0} safe {(float)P("DbgSafeClearance"):0.0} " +
                     $"closing {(float)P("DbgClosingMph"):0.0} cap {Mathf.Min(999f, (float)P("DbgCap")):0} lat {(float)sdT.GetProperty("LateralOnTrack").GetValue(c.spline):0.0} " +
-                    $"tac {(float)sdT.GetField("tacticalLateralOffset").GetValue(c.spline):0.0}"));
+                    $"tac {(float)sdT.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(c.spline):0.0}"));
             }
         }
         if (s_trace != null && sim.t < 1.2f && label != null)

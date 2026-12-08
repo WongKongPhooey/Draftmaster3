@@ -917,20 +917,60 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     public enum CornerPhase { Straight, Approach, Entry, Apex, Exit, PostExit }
     public CornerPhase CurrentPhase { get; private set; }
 
-    [Header("AI Inputs (driven by AIRacingBehaviour)")]
-    [Tooltip("Additive lateral offset applied each frame. Used by AI for overtaking / side-repulsion.")]
-    public float tacticalLateralOffset = 0f;
+    [Header("AI Inputs")]
+    [Tooltip("How far off its line the car is (m, + right): where the system driving it has put it across the road.")]
+    [SerializeField] float tacticalLateralOffset = 0f;
+    // Which system that is (Docs/AI-Cleanup.md). Null: nobody, and the car stays as far off its line as it was left.
+    readonly AIOffsetOwner _offsetOwner = new AIOffsetOwner();
+    public float TacticalOffset => tacticalLateralOffset;
+    public AISystem? TacticalOffsetOwner => _offsetOwner.System;
+    // The system driving the car moves it, each step. Not heard while the car is with one that outranks it.
+    public void SetTacticalOffset(AISystem by, float offset)
+    {
+        if (_offsetOwner.Set(by)) tacticalLateralOffset = offset;
+    }
+    // A handover: `to` has the car from here, whoever had it, and carries on from the offset it is at.
+    public float HandTacticalOffset(AISystem to)
+    {
+        _offsetOwner.HandTo(to);
+        return tacticalLateralOffset;
+    }
+    // ...or from `offset`: its line has changed under it, or it is put back on it.
+    public void HandTacticalOffset(AISystem to, float offset)
+    {
+        _offsetOwner.HandTo(to);
+        tacticalLateralOffset = offset;
+    }
+    // A handover onto pit road: as far off its line as the car is becomes its pit-road lateral, so it comes in from
+    // where it is across the road. False when it was on its line.
+    public bool HandTacticalOffsetToPitRoad(AISystem to)
+    {
+        bool off = Mathf.Abs(tacticalLateralOffset) > 1e-4f;
+        if (off) lateralOffset += tacticalLateralOffset;
+        HandTacticalOffset(to, 0f);
+        return off;
+    }
+    // Nobody is driving the car: it is left `offset` off its line.
+    public void LeaveTacticalOffset(float offset = 0f)
+    {
+        _offsetOwner.Clear();
+        tacticalLateralOffset = offset;
+    }
     [Tooltip("Speed limit (mph) on top of the speed profile, while no system has set one of its own (SetSpeedLimit). float.MaxValue = none.")]
     [SerializeField] float aiMaxSpeedMph = float.MaxValue;
     // The limits the systems driving this car have set. Which one it keeps to: AISpeedLimits, Docs/AI-Cleanup.md.
     readonly AISpeedLimits _speedLimits = new AISpeedLimits();
     // The speed limit (mph) in force. float.MaxValue = none.
     public float SpeedLimitMph => _speedLimits.InForce(aiMaxSpeedMph);
-    // One system's own limit, float.MaxValue if it has not set one. Each sets its own, and clears it when it lets the
-    // car go.
-    public float SpeedLimitOf(AISpeedLimit which) => _speedLimits.Of(which);
-    public void SetSpeedLimit(AISpeedLimit which, float mph) => _speedLimits.Set(which, mph);
-    public void ClearSpeedLimit(AISpeedLimit which) => _speedLimits.Clear(which, ref aiMaxSpeedMph);
+    // One system's own limit, float.MaxValue if it has not set one. Each sets its own until it lets the car go (LetGo).
+    public float SpeedLimitOf(AISystem which) => _speedLimits.Of(which);
+    public void SetSpeedLimit(AISystem which, float mph) => _speedLimits.Set(which, mph);
+    // A system lets the car go: the limit in force and the tactical offset are left as they are until another has it.
+    public void LetGo(AISystem which)
+    {
+        _speedLimits.Clear(which, ref aiMaxSpeedMph);
+        _offsetOwner.LetGo(which);
+    }
     // The car changes hands: every system's limit is dropped, and it starts again from `mph`.
     public void ResetSpeedLimits(float mph = float.MaxValue)
     {
@@ -2372,7 +2412,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _distance = PitParkDistanceFor(boxCentre);
         pitParkDistance = _distance;
         lateralOffset = lateral;
-        tacticalLateralOffset = 0f;
+        LeaveTacticalOffset();
         _collisionLateral = _collisionLongitudinal = 0f;
         ClearMerge();
         _pitApproachBlend = 0f;
@@ -2420,7 +2460,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         _distance = PitParkDistanceFor(boxCentre);
         pitParkDistance = _distance;
         lateralOffset = lateral;
-        tacticalLateralOffset = 0f;
+        LeaveTacticalOffset();
         _collisionLateral = _collisionLongitudinal = 0f;
         _pitLatPath = false;
         _hasPrevLateral = false;   // square to the lane: no turn-in yaw read off the step to the box's lateral

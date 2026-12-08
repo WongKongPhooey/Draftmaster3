@@ -899,7 +899,7 @@ public class FormationLapSimTests
             prevLat = lat;
             if (step % Mathf.RoundToInt(0.5f / dt) == 0 || ts < 2f && step % 5 == 0)
                 trace.Append($"\n  t{ts:0.00} lat {lat:0.00} (bounds {lo:0.0}..{hi:0.0}) ahead {aheadGap:0} m at lat {aheadLat:0.00}, " +
-                             $"tactical {(float)splineType.GetField("tacticalLateralOffset").GetValue(playerSpline):0.00} " +
+                             $"tactical {(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(playerSpline):0.00} " +
                              $"merge {(float)splineType.GetProperty("MergeLateralBias").GetValue(playerSpline):0.00} " +
                              $"{(float)mphProp.GetValue(playerSpline):0} mph onPit {(bool)onPitProp.GetValue(playerSpline)}" +
                              $" | sc lat {(float)latProp.GetValue(scSpline):0.00} {(float)mphProp.GetValue(scSpline):0} mph picking up {(bool)pickingUpProp.GetValue(sc)}" +
@@ -1783,7 +1783,7 @@ public class FormationLapSimTests
                     var b = new object[] { 0f, 0f };
                     splineType.GetMethod("GetLateralBounds").Invoke(sd, b);
                     result.trace.Append($" | {names[i]} {((bool)onPitProp.GetValue(sd) ? "PIT " : "")}p{(Vector2)posProp.GetValue(sd)} w{sd.transform.position} d{(float)distProp.GetValue(sd):0.0} lat{(float)latProp.GetValue(sd):0.00} " +
-                        $"tac{(float)splineType.GetField("tacticalLateralOffset").GetValue(sd):0.00} " +
+                        $"tac{(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(sd):0.00} " +
                         $"L{(float)splineType.GetProperty("UntacticalLateral").GetValue(sd):0.00} " +
                         $"b[{(float)b[0]:0.0},{(float)b[1]:0.0}] h{(float)headProp.GetValue(sd):0} {(float)mphProp.GetValue(sd):0.0}mph " +
                         $"{(sd.GetComponent(fcType) != null ? modeProp.GetValue(sd.GetComponent(fcType)) + " cap" + ((float)fcType.GetProperty("DbgCap").GetValue(sd.GetComponent(fcType))).ToString("0") : "free")}");
@@ -2029,7 +2029,7 @@ public class FormationLapSimTests
                 int slot = (int)splineType.GetField("qualifyingPosition").GetValue(cars[i]);
                 if (slot < 16 || slot > 27) continue;
                 var sd = cars[i];
-                result.trace.Append($" [{slot} d{(float)distProp.GetValue(sd):0} lat{(float)latProp.GetValue(sd):0.0} {(float)mphProp.GetValue(sd):0}mph ln{(int)ovalLaneF.GetValue(sd)} lf{((bool)splineType.GetProperty("LaneFollowing").GetValue(sd) ? 1 : 0)} ss{splineType.GetProperty("StartLaneSide").GetValue(sd)} off{(float)splineType.GetField("lateralOffset").GetValue(sd):0.0} tac{(float)splineType.GetField("tacticalLateralOffset").GetValue(sd):0.0} br{splineType.GetProperty("StartLaneBridging", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(sd)} sh{(float)splineType.GetMethod("StartLaneShiftAt", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(sd, new object[] { (float)distProp.GetValue(sd) }):0.0} ln{(float)splineType.GetMethod("LateralAt", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(float) }, null).Invoke(sd, new object[] { (float)distProp.GetValue(sd) }):0.0} app{Runtime("OvalLaneDirector").GetProperty("Applies").GetValue(null)}]");
+                result.trace.Append($" [{slot} d{(float)distProp.GetValue(sd):0} lat{(float)latProp.GetValue(sd):0.0} {(float)mphProp.GetValue(sd):0}mph ln{(int)ovalLaneF.GetValue(sd)} lf{((bool)splineType.GetProperty("LaneFollowing").GetValue(sd) ? 1 : 0)} ss{splineType.GetProperty("StartLaneSide").GetValue(sd)} off{(float)splineType.GetField("lateralOffset").GetValue(sd):0.0} tac{(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(sd):0.0} br{splineType.GetProperty("StartLaneBridging", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(sd)} sh{(float)splineType.GetMethod("StartLaneShiftAt", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(sd, new object[] { (float)distProp.GetValue(sd) }):0.0} ln{(float)splineType.GetMethod("LateralAt", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(float) }, null).Invoke(sd, new object[] { (float)distProp.GetValue(sd) }):0.0} app{Runtime("OvalLaneDirector").GetProperty("Applies").GetValue(null)}]");
             }
             result.trace.Append('\n');
         }

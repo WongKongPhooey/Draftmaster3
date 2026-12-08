@@ -545,7 +545,7 @@ public class GridSpawner : MonoBehaviour
             // Pit starts park single file on the wall-side box lane, in front of the box props. The
             // offset is cleared at the pit exit (SplineDriver) so it never leaks onto the track; the
             // grid stagger is only for fields lined up on the track. Formation columns come from
-            // tacticalLateralOffset.
+            // the tactical offset.
             splineDriver.lateralOffset = pitStart ? pitBoxParkLateral : ((i % 2 == 0) ? rowStagger * 0.5f : -rowStagger * 0.5f);
             splineDriver.speed = speed;
             splineDriver.spriteFacesUp = false;

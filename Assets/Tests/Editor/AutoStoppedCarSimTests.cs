@@ -314,7 +314,7 @@ public class AutoStoppedCarSimTests
                 object R(string f) => racing.GetType().GetField(f, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(racing);
                 trace.Append($"\n    {toGo:0} m {mph:0} mph cap {Mathf.Min(999f, (float)capField.GetValue(spline)):0} car {(float)latProp.GetValue(spline):0.0} " +
                              $"plan {(float)planProp.GetValue(spline):0.0} line {(float)splineType.GetProperty("UntacticalLateral").GetValue(spline):0.0} " +
-                             $"tac {(float)splineType.GetField("tacticalLateralOffset").GetValue(spline):0.0} " +
+                             $"tac {(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(spline):0.0} " +
                              $"lane {splineType.GetProperty("LaneFollowing").GetValue(spline)}/{(float)splineType.GetField("laneAvoidLateral").GetValue(spline):0.0} | " +
                              $"wreck car {(float)latProp.GetValue(wSpline):0.0} plan {(float)planProp.GetValue(wSpline):0.0} | " +
                              $"around {R("_passAroundStopped")} at {(float)R("_passTargetLat"):0.0}+{(float)R("_passClearance"):0.0} " +

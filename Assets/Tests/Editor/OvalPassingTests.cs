@@ -796,7 +796,7 @@ public class OvalPassingTests
                     {
                         float tgt = (float)targetLat.Invoke(splines[i], new object[] { cd[i] });
                         r.launchTrace.Append($" [{i} d{cd[i]:0} lat{lat[i]:0.0} tgt{tgt:0.0} ln{lane[i]} ss{startSide.GetValue(splines[i])}" +
-                            $" off{(float)splineType.GetField("lateralOffset").GetValue(splines[i]):0.0} tac{(float)splineType.GetField("tacticalLateralOffset").GetValue(splines[i]):0.0}" +
+                            $" off{(float)splineType.GetField("lateralOffset").GetValue(splines[i]):0.0} tac{(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(splines[i]):0.0}" +
                             $" av{(float)splineType.GetField("laneAvoidLateral").GetValue(splines[i]):0.0} lf{((bool)splineType.GetProperty("LaneFollowing").GetValue(splines[i]) ? 1 : 0)}]");
                     }
                 }

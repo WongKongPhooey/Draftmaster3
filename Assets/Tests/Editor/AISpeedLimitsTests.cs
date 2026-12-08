@@ -17,8 +17,8 @@ public class AISpeedLimitsTests
     }
 
     float InForce => _limits.InForce(_carried);
-    void Set(AISpeedLimit which, float mph) => _limits.Set(which, mph);
-    void Clear(AISpeedLimit which) => _limits.Clear(which, ref _carried);
+    void Set(AISystem which, float mph) => _limits.Set(which, mph);
+    void Clear(AISystem which) => _limits.Clear(which, ref _carried);
 
     [Test]
     public void WithNoneSetTheCarKeepsToTheCarriedOne()
@@ -31,16 +31,16 @@ public class AISpeedLimitsTests
     [Test]
     public void TheLowestDoesNotWin()
     {
-        Set(AISpeedLimit.Formation, 12f);
-        Set(AISpeedLimit.Pit, 200f);   // let go out of its box
+        Set(AISystem.Formation, 12f);
+        Set(AISystem.Pit, 200f);   // let go out of its box
         Assert.AreEqual(200f, InForce);
     }
 
-    [TestCase(AISpeedLimit.Formation, AISpeedLimit.Racing)]
-    [TestCase(AISpeedLimit.Pit, AISpeedLimit.Racing)]
-    [TestCase(AISpeedLimit.Pit, AISpeedLimit.Formation)]
-    [TestCase(AISpeedLimit.Practice, AISpeedLimit.Racing)]
-    public void OneSystemCannotUndoAnother_WhicheverRunsLast(AISpeedLimit winner, AISpeedLimit loser)
+    [TestCase(AISystem.Formation, AISystem.Racing)]
+    [TestCase(AISystem.Pit, AISystem.Racing)]
+    [TestCase(AISystem.Pit, AISystem.Formation)]
+    [TestCase(AISystem.Practice, AISystem.Racing)]
+    public void OneSystemCannotUndoAnother_WhicheverRunsLast(AISystem winner, AISystem loser)
     {
         Set(winner, 40f);
         Set(loser, None);
@@ -54,56 +54,56 @@ public class AISpeedLimitsTests
     public void ALimitOfNoneIsStillALimit()
     {
         _carried = 60f;                     // the pace lap's last
-        Set(AISpeedLimit.Racing, None);     // and the racing brain saying go
+        Set(AISystem.Racing, None);     // and the racing brain saying go
         Assert.AreEqual(None, InForce);
     }
 
     [Test]
     public void AtTheGreenTheCarCarriesThePaceLapsLimitUntilTheRacingBrainHasIt()
     {
-        Set(AISpeedLimit.Formation, 50f);
-        Clear(AISpeedLimit.Formation);
+        Set(AISystem.Formation, 50f);
+        Clear(AISystem.Formation);
         Assert.AreEqual(50f, InForce);
-        Set(AISpeedLimit.Racing, None);
+        Set(AISystem.Racing, None);
         Assert.AreEqual(None, InForce);
     }
 
     [Test]
     public void AsACautionComesOutTheCarCarriesTheRacingLimitNotAnOldOneOfTheFormations()
     {
-        Set(AISpeedLimit.Formation, 50f);   // the pace lap
-        Clear(AISpeedLimit.Formation);
-        Set(AISpeedLimit.Racing, 170f);
-        Clear(AISpeedLimit.Racing);         // the yellow
+        Set(AISystem.Formation, 50f);   // the pace lap
+        Clear(AISystem.Formation);
+        Set(AISystem.Racing, 170f);
+        Clear(AISystem.Racing);         // the yellow
         Assert.AreEqual(170f, InForce);
-        Set(AISpeedLimit.Formation, 160f);
+        Set(AISystem.Formation, 160f);
         Assert.AreEqual(160f, InForce);
     }
 
     [Test]
     public void ClearingALimitThatWasNotInForceChangesNothing()
     {
-        Set(AISpeedLimit.Racing, 150f);
-        Set(AISpeedLimit.Pit, 45f);
-        Clear(AISpeedLimit.Racing);         // the racing brain switched off on pit road
+        Set(AISystem.Racing, 150f);
+        Set(AISystem.Pit, 45f);
+        Clear(AISystem.Racing);         // the racing brain switched off on pit road
         Assert.AreEqual(45f, InForce);
-        Clear(AISpeedLimit.Pit);
+        Clear(AISystem.Pit);
         Assert.AreEqual(45f, InForce);
-        Clear(AISpeedLimit.Pit);
+        Clear(AISystem.Pit);
         Assert.AreEqual(45f, InForce);
     }
 
     [Test]
     public void ASystemReadsItsOwnLimit()
     {
-        Assert.AreEqual(None, _limits.Of(AISpeedLimit.Pit));
-        Set(AISpeedLimit.Racing, 150f);
-        Set(AISpeedLimit.Pit, 45f);
-        Assert.AreEqual(150f, _limits.Of(AISpeedLimit.Racing));
-        Assert.AreEqual(45f, _limits.Of(AISpeedLimit.Pit));
+        Assert.AreEqual(None, _limits.Of(AISystem.Pit));
+        Set(AISystem.Racing, 150f);
+        Set(AISystem.Pit, 45f);
+        Assert.AreEqual(150f, _limits.Of(AISystem.Racing));
+        Assert.AreEqual(45f, _limits.Of(AISystem.Pit));
         _limits.ClearAll();
-        Assert.IsFalse(_limits.IsSet(AISpeedLimit.Racing));
-        Assert.AreEqual(None, _limits.Of(AISpeedLimit.Pit));
+        Assert.IsFalse(_limits.IsSet(AISystem.Racing));
+        Assert.AreEqual(None, _limits.Of(AISystem.Pit));
         Assert.AreEqual(_carried, InForce);
     }
 }

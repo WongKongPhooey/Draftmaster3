@@ -1,15 +1,5 @@
 namespace Draftmaster.Sim
 {
-    // The systems that limit an AI car's speed, the one that gives way to all the others first.
-    public enum AISpeedLimit
-    {
-        Racing,      // AIRacingBehaviour, under green: the car ahead, a stopped car, a yellow
-        Formation,   // FormationController, behind the safety car: the pace lap and a caution
-        Pit,         // PitStopController, on pit road: the car ahead, the box, the way out
-        Practice,    // PracticeAIStint, on pit road in practice and qualifying
-        SafetyCar,   // SafetyCar: its own pace. On no other car
-    }
-
     // An AI car's speed limits (mph), one for each system that sets one: who wins in which phase, and why, is in
     // Docs/AI-Cleanup.md. Each system sets its own while it has the car and clears it when it lets the car go.
     //
@@ -20,25 +10,25 @@ namespace Draftmaster.Sim
     // it and the next taking it - until somebody sets one. That carried limit belongs to the caller.
     public sealed class AISpeedLimits
     {
-        const int Count = (int)AISpeedLimit.SafetyCar + 1;
+        const int Count = (int)AISystem.SafetyCar + 1;
         readonly float[] _mph = new float[Count];
         int _set;   // a bit for each limit that is set
 
-        int Bit(AISpeedLimit which) => 1 << (int)which;
+        int Bit(AISystem which) => 1 << (int)which;
 
-        public bool IsSet(AISpeedLimit which) => (_set & Bit(which)) != 0;
+        public bool IsSet(AISystem which) => (_set & Bit(which)) != 0;
 
         // One system's own limit; float.MaxValue when it has not set one.
-        public float Of(AISpeedLimit which) => IsSet(which) ? _mph[(int)which] : float.MaxValue;
+        public float Of(AISystem which) => IsSet(which) ? _mph[(int)which] : float.MaxValue;
 
-        public void Set(AISpeedLimit which, float mph)
+        public void Set(AISystem which, float mph)
         {
             _mph[(int)which] = mph;
             _set |= Bit(which);
         }
 
         // Let go of the car. Letting go of the limit in force leaves the car with it, carried.
-        public void Clear(AISpeedLimit which, ref float carried)
+        public void Clear(AISystem which, ref float carried)
         {
             if (!IsSet(which)) return;
             if (_set >> (int)which == 1) carried = _mph[(int)which];   // none above it is set: the one in force

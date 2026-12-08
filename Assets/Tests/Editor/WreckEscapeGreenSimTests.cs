@@ -294,7 +294,7 @@ public class WreckEscapeGreenSimTests
                     splineType.GetMethod("GetBoundsAhead", new[] { typeof(float), typeof(bool), typeof(bool), typeof(float).MakeByRefType(), typeof(float).MakeByRefType() }).Invoke(field[TraceCar], bArgs);
                     trace.Append($"\n    {toGo[i]:0} m {(float)speedMps.GetValue(pvcs[i]) * 2.237f:0} mph cap {Mathf.Min(999f, (float)capField.GetValue(field[i])):0} " +
                                  $"car {(float)latProp.GetValue(field[i]):0.0} path {(float)splineType.GetProperty("LateralOnTrack").GetValue(field[i]):0.0} " +
-                                 $"tac {(float)splineType.GetField("tacticalLateralOffset").GetValue(field[i]):0.0} " +
+                                 $"tac {(float)splineType.GetField("tacticalLateralOffset", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(field[i]):0.0} " +
                                  $"runOff {splineType.GetField("allowRunOff").GetValue(field[i])} bounds {(float)bArgs[3]:0.0}..{(float)bArgs[4]:0.0} " +
                                  $"around {R("_passAroundStopped")} at {(float)R("_passTargetLat"):0.0}+{(float)R("_passClearance"):0.0} " +
                                  $"commit {(float)R("_commitTimer"):0.0} dir {(float)R("_commitDir"):0} rec {(float)R("_recoveryTimer"):0.0}");
