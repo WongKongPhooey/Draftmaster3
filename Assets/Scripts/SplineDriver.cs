@@ -910,7 +910,13 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     public Vector2 CommandedLocalPos { get; private set; }
     public float CommandedHeadingDeg { get; private set; }
     public float CommandedSpeedMps { get; private set; }
-    public bool externalMotionController = false; // true when BicycleDynamics owns the transform
+    // What moves the car (Docs/AI-Cleanup.md): its own dynamic model, with this component only working out where it
+    // should go (true), or this component, which places it on its path (false).
+    [SerializeField] bool externalMotionController = false;
+    public bool MovedByModel => externalMotionController;
+    // The handovers. Whoever makes one switches the model itself (PlayerVehicleController, SplineInputDriver) on or off.
+    public void HandToModel() => externalMotionController = true;
+    public void HandToSpline() => externalMotionController = false;
     [HideInInspector] public float externalActualSpeedMps; // actual car speed fed back by the input provider
     public int CurrentSegmentIndex() => _segmentStartDistance != null ? SegmentIndexAt(_distance) : -1;
 
@@ -2279,7 +2285,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     {
         bool knownOnPit = _onPit, pitting = usePitLane;
         if (_mainSamples == null || _mainSamples.Count < 2) Rebuild();
-        externalMotionController = false; // kinematic: this component owns the transform
+        HandToSpline();
 
         // Latch onto whichever lane the car is physically ON. Taking over a car that's in the pit lane and forcing
         // it onto the main racing line would drive it straight through the pit wall (the crash). Not "nearer spline

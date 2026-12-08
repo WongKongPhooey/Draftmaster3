@@ -233,7 +233,7 @@ public class SplineInputDriver : MonoBehaviour
     void OnEnable()
     {
         // SplineDriver stops writing the transform (the dynamic model owns it); PlayerVehicleController takes AI inputs.
-        if (_spline != null) _spline.externalMotionController = true;
+        if (_spline != null) _spline.HandToModel();
         if (_car != null) _car.externalInput = true;
         // Re-seed whenever re-enabled (e.g. handing back from a kinematic formation lap) so the car picks up
         // its current spline pose + speed instead of driving on from a stale internal state.

@@ -431,7 +431,7 @@ public class FormationController : MonoBehaviour
         // apron, a lane over from its brain's point). Latch the spline onto where the car actually IS before it
         // takes the transform, or the switch teleports it back onto the brain's pose. The racing brain's lateral
         // carries on as the planner's starting tactical so nothing snaps across the road either.
-        if (phase == RaceStart.Phase.Caution && _spline != null && _spline.isActiveAndEnabled && _spline.externalMotionController)
+        if (phase == RaceStart.Phase.Caution && _spline != null && _spline.isActiveAndEnabled && _spline.MovedByModel)
         {
             _lateral = _spline.TacticalOffset;
             _weaveEnv = 0f;
@@ -445,12 +445,12 @@ public class FormationController : MonoBehaviour
         {
             if (_input != null) _input.enabled = false;
             if (_pvc != null) _pvc.enabled = false;
-            if (_spline != null) _spline.externalMotionController = false; // SplineDriver writes the transform
+            if (_spline != null) _spline.HandToSpline();
         }
         else
         {
-            // Dynamic again (PreGrid frozen-hold, or Green racing). Re-enabling SplineInputDriver re-asserts
-            // externalMotionController and re-seeds the dynamic model from the current spline pose + speed.
+            // Dynamic again (PreGrid frozen-hold, or Green racing). Re-enabling SplineInputDriver hands the
+            // car to its model and re-seeds the dynamic model from the current spline pose + speed.
             //
             // ...but only on its own next FixedUpdate, and the model is switched on now. Until then it still holds the
             // speed and heading it had when it was last switched off - for a car handed over to Auto while rolling
@@ -462,7 +462,7 @@ public class FormationController : MonoBehaviour
             // anything can read it. Only coming back from kinematic (the model was off): a car whose model was running
             // keeps its own state.
             if (_pvc != null && !_pvc.enabled && _spline != null && _spline.TrackLength > 0f && _spline.track != null
-                && !_spline.externalMotionController)
+                && !_spline.MovedByModel)
             {
                 Vector3 seed = _spline.track.transform.TransformPoint(
                     new Vector3(_spline.CommandedLocalPos.x, _spline.CommandedLocalPos.y, 0f));
@@ -470,7 +470,7 @@ public class FormationController : MonoBehaviour
             }
             if (_pvc != null) _pvc.enabled = true;
             if (_input != null) _input.enabled = true;
-            else if (_spline != null) _spline.externalMotionController = true;
+            else if (_spline != null) _spline.HandToModel();
         }
 
         // The pair columns are offsets from each car's OWN racing line, and per-driver lines (lineFactor,
@@ -589,7 +589,7 @@ public class FormationController : MonoBehaviour
                 _pvc.SeedPose(new Vector2(seed.x, seed.y), _spline.CommandedHeadingDeg, _spline.CommandedSpeedMps);
                 _pvc.enabled = true;
                 if (_input != null) _input.enabled = true;
-                else _spline.externalMotionController = true;
+                else _spline.HandToModel();
                 Debug.Log($"[Fuel] {name} ran dry under the caution at {_spline.DistanceOnTrack:0} m - coasting to a stop");
             }
             HasPlan = false;

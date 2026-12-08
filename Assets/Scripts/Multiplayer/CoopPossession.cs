@@ -206,7 +206,7 @@ public class CoopPossession : MonoBehaviour
         var spline = car.GetComponent<SplineDriver>();
 
         var pose = new Pose { position = car.transform.position };
-        if (spline != null && spline.enabled && !spline.externalMotionController)
+        if (spline != null && spline.enabled && !spline.MovedByModel)
         {
             pose.headingDeg = spline.CommandedHeadingDeg;
             pose.mph = spline.CurrentMph;
@@ -414,7 +414,7 @@ public class CoopPossession : MonoBehaviour
 
         if (spline != null && spline.enabled)
         {
-            if (!spline.externalMotionController) { mph = spline.CurrentMph; heading = spline.CommandedHeadingDeg; }
+            if (!spline.MovedByModel) { mph = spline.CurrentMph; heading = spline.CommandedHeadingDeg; }
             spline.enabled = false;
         }
 

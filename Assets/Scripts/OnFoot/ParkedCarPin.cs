@@ -65,7 +65,7 @@ public class ParkedCarPin : MonoBehaviour
         // round the track: two poses a frame, the camera drawing one then the other and the HUD flickering between
         // them (a towed player car handed to the AI by a team switch, 2026-11-25).
         if (_spline == null) _spline = GetComponent<SplineDriver>();
-        if (_spline != null && _spline.isActiveAndEnabled && !_spline.externalMotionController
+        if (_spline != null && _spline.isActiveAndEnabled && !_spline.MovedByModel
             && !_spline.IsHeldStill && !_spline.pitStopHold)
         { Retire(); return; }
 

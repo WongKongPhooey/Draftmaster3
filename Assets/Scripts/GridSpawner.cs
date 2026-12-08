@@ -758,7 +758,8 @@ public class GridSpawner : MonoBehaviour
                 splineDriver.spriteFacesUp = false;
                 splineDriver.angleOffsetDeg = 180f;
                 splineDriver.freezeUntilFormation = true; // hold on the grid through the lobby; released when the formation lap starts
-                splineDriver.externalMotionController = !multiplayerKinematicAI; // kinematic: SplineDriver writes the transform itself
+                if (multiplayerKinematicAI) splineDriver.HandToSpline();
+                else splineDriver.HandToModel();
             }
 
             // Pace lap: file in behind the safety car during Formation (dormant in every other phase). Host-only
@@ -1011,7 +1012,8 @@ public class GridSpawner : MonoBehaviour
             splineDriver.track = track;
             splineDriver.vehicleInfo = vehicleInfo;
             splineDriver.cornerSpeedScale = aiCornerSpeedScale;
-            splineDriver.externalMotionController = dynamicRace;
+            if (dynamicRace) splineDriver.HandToModel();
+            else splineDriver.HandToSpline();
             splineDriver.loop = true;
             splineDriver.spawnInPit = false;
             splineDriver.startDistance = Wrap(sfAnchor + i * gap, lapLength);
@@ -1192,7 +1194,7 @@ public class GridSpawner : MonoBehaviour
     // `cell` is the championship whose safety cell the bodywork is built around.
     void DriveWithDynamicModel(GameObject go, SplineDriver splineDriver, SpriteRenderer sr, RacingSeries cell)
     {
-        splineDriver.externalMotionController = true;
+        splineDriver.HandToModel();
 
         var pvc = go.GetComponent<PlayerVehicleController>();
         if (pvc == null) pvc = go.AddComponent<PlayerVehicleController>();

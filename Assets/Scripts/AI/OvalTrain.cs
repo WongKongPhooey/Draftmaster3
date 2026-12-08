@@ -140,7 +140,7 @@ public static class OvalTrain
 
     // The car's real speed: the dynamic model's when one drives it, else the brain's.
     public static float SpeedOf(SplineDriver d) =>
-        d.externalMotionController ? d.externalActualSpeedMps : d.CurrentMph * MphToMps;
+        d.MovedByModel ? d.externalActualSpeedMps : d.CurrentMph * MphToMps;
 
     // A forward gap wrapped into (0, len / 2]; anything behind or more than half a lap on is not ahead (-1).
     static float Ahead(float g, float len)

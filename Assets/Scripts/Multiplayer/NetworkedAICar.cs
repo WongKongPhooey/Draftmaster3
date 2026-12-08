@@ -68,7 +68,7 @@ public class NetworkedAICar : NetworkBehaviour
                 // (PlayerVehicleController + SplineInputDriver) — the big host-CPU saving for a full networked field.
                 DisableIfPresent<SplineInputDriver>();
                 DisableIfPresent<PlayerVehicleController>();
-                if (spline != null) spline.externalMotionController = false;
+                if (spline != null) spline.HandToSpline();
             }
             else
             {

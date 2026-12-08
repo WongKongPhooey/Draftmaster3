@@ -376,8 +376,8 @@ public class AIRetirement : MonoBehaviour
             _car.SeedPose(new Vector2(seed.x, seed.y), _spline.CommandedHeadingDeg, _spline.CommandedSpeedMps);
             _car.enabled = true;
         }
-        if (_input != null) _input.enabled = true;   // re-asserts externalMotionController + externalInput
-        else _spline.externalMotionController = true;
+        if (_input != null) _input.enabled = true;   // hands it to the model + externalInput
+        else _spline.HandToModel();
         // This step's input too: the model runs later this step, before the input driver's next.
         _car.SetInput(0f, 0f, breakdownBrake);
     }

@@ -389,7 +389,7 @@ public class DrivingCameraFeel : MonoBehaviour
         // like the fixed camera until the green handed the car back to its dynamic model.
         var source = CameraFeel.PickMotionSource(
             _pvc != null && _pvc.isActiveAndEnabled,
-            _spline != null && _spline.isActiveAndEnabled && !_spline.externalMotionController);
+            _spline != null && _spline.isActiveAndEnabled && !_spline.MovedByModel);
         if (source == CameraFeel.MotionSource.Controller)
         {
             speedMph = _pvc.SpeedMph;

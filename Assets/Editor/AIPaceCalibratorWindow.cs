@@ -341,7 +341,7 @@ public class AIPaceCalibratorWindow : EditorWindow
             spline.angleOffsetDeg = 180f;
             spline.speed = 45f;
             spline.startDistance = 0f;
-            spline.externalMotionController = true;
+            spline.HandToModel();
             spline.useTrainedLine = trainedLine;
             spline.paceMultiplier = pace;
             spline.lineFactor = 0f;

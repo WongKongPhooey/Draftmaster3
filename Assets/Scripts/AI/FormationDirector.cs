@@ -179,7 +179,7 @@ public class FormationDirector : MonoBehaviour
                 var rb = e.tf != null ? e.tf.GetComponent<AIRacingBehaviour>() : null;
                 sb.Append($"  P{e.position,2} {e.name}{(e.isPlayer ? " (YOU)" : "")} lap {e.lap} prog {e.progress:0} trackD {e.trackDistance:0} {e.speedMps * 2.237f:0} mph");
                 if (sd != null && sd.enabled)
-                    sb.Append($" | slot {sd.qualifyingPosition} brain d {sd.DistanceOnTrack:0} lat {sd.LateralOnTrack:0.0} tac {sd.TacticalOffset:0.0} ({sd.TacticalOffsetOwner}) off {sd.lateralOffset:0.0} {sd.CurrentMph:0} mph ext {sd.externalMotionController}" +
+                    sb.Append($" | slot {sd.qualifyingPosition} brain d {sd.DistanceOnTrack:0} lat {sd.LateralOnTrack:0.0} tac {sd.TacticalOffset:0.0} ({sd.TacticalOffsetOwner}) off {sd.lateralOffset:0.0} {sd.CurrentMph:0} mph ext {sd.MovedByModel}" +
                               $" oval {sd.ovalLane}{(sd.LaneFollowing ? "" : "(not following)")} start {sd.StartLaneSide}{(sd.LaunchHolding ? " holding" : "")}");
                 if (rb != null) sb.Append($" lane {rb.PackLane}{(rb.PackMoving ? "->" : "")}");
                 sb.Append('\n');
@@ -252,7 +252,7 @@ public class FormationDirector : MonoBehaviour
         spline.lineFactor = 0f;
         spline.spriteFacesUp = false;
         spline.angleOffsetDeg = 180f;
-        spline.externalMotionController = false; // kinematic: SplineDriver writes the transform itself
+        spline.HandToSpline();
         spline.SetSpeedLimit(Draftmaster.Sim.AISystem.SafetyCar, cruiseMph);
         spline.startDistance = SafetyCarStartDistance(track, safetyCarStartOffset);
         spline.qualifyingPosition = FormationOrder.SafetyCarGrid; // leads the formation order (below every car)

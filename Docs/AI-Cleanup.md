@@ -282,3 +282,35 @@ The rules are in `Draftmaster.Sim.AIOffsetOwner` (engine-free; `AIOffsetOwnerTes
 
 Nothing found to change: no two systems moved a car at once, but for the pit brain and the formation on the one step
 after a stop under a caution, where the formation still wins.
+
+## What moves it
+
+Either the car's own dynamic model (`PlayerVehicleController`, steered by `SplineInputDriver`), with `SplineDriver` only
+working out where it should go, or `SplineDriver` itself, which places it on its path. The field is
+`externalMotionController`.
+
+| Phase | Where the car is | What moves it | Set by |
+|---|---|---|---|
+| Spawned | | The model. `SplineDriver` for traffic and a kinematic online field | `GridSpawner`, `NetworkedAICar` |
+| | The safety car | `SplineDriver`, always | `FormationDirector` |
+| Grid (PreGrid) | In its box | The model, held where it is | `FormationController` |
+| Pace lap | Pit road and track | `SplineDriver` | `FormationController`, as the phase starts |
+| Green | Pit road and track | The model, from the pose `SplineDriver` had it in | `FormationController`, as the phase starts |
+| Caution | Pit road and track, stops included | `SplineDriver`, from where the model had it (`EngageKeepingLane`) | `FormationController`, as the phase starts |
+| | Still crashing | The model, until it has stopped or 8 s | `FormationController` puts off the handover |
+| | Out of fuel | The model | `FormationController` hands it back |
+| | Broken down | The model | `AIRetirement` hands it back (`LeaveTheQueue`) |
+| Practice, qualifying | Pit road and track | The model | `GridSpawner` |
+| Auto, or a team switch | | `SplineDriver` latches on to where it is (`EngageFromCurrentPose`), then the model in the same step | `AIHandover`. Behind the safety car `FormationController` takes it on from there |
+| The player takes the car back | | The model, with `SplineDriver` switched off | `AIHandover` |
+
+A kinematic car (`FormationController.kinematic`) is `SplineDriver`'s in every phase.
+
+Now:
+
+- **Read** it with `SplineDriver.MovedByModel`.
+- **Hand the car over** with `HandToModel` or `HandToSpline`. Whoever does it also switches the model on or off.
+  `SplineInputDriver` calls `HandToModel` as it is switched on, so for a car that has one, switching it on is the handover.
+
+Nothing found to change: only `FormationController` and `AIRetirement` change it during a race, and `AIRetirement` switches
+`FormationController` off first.

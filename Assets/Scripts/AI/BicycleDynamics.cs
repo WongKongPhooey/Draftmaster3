@@ -32,8 +32,12 @@ public class BicycleDynamics : MonoBehaviour
     bool _initialised;
 
     void Awake() { _spline = GetComponent<SplineDriver>(); }
-    void OnEnable() { _spline.externalMotionController = active; }
-    void OnDisable() { if (_spline != null) _spline.externalMotionController = false; }
+    void OnEnable()
+    {
+        if (active) _spline.HandToModel();
+        else _spline.HandToSpline();
+    }
+    void OnDisable() { if (_spline != null) _spline.HandToSpline(); }
 
     void FixedUpdate()
     {

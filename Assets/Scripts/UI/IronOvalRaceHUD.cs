@@ -787,7 +787,7 @@ public class IronOvalRaceHUD : MonoBehaviour
     float SpeedMps()
     {
         if (_pvc.isActiveAndEnabled) return _pvc.SpeedMps;
-        if (_spline != null && _spline.isActiveAndEnabled && !_spline.externalMotionController) return _spline.SpeedMps;
+        if (_spline != null && _spline.isActiveAndEnabled && !_spline.MovedByModel) return _spline.SpeedMps;
         return _pvc.SpeedMps;
     }
 

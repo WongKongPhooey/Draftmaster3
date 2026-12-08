@@ -484,7 +484,7 @@ public class PitStopController : MonoBehaviour
                     // A dynamic car (the field in a race, the player's car on Auto) is a car: it gets across into
                     // its box by steering, so it comes up the strip's edge first and makes the cut long enough to
                     // steer round (DynamicBoxPathLength) and slowly enough to hold it (cutCapMph below).
-                    bool dynamic = _spline.externalMotionController;
+                    bool dynamic = _spline.MovedByModel;
                     float cutCapMph = float.MaxValue;
                     float endMargin = dynamic ? boxCutEndMargin : BoxPathEndMargin;
 
@@ -679,7 +679,7 @@ public class PitStopController : MonoBehaviour
                 // dynamic car that is CarLagOnPit past the box, and every car parked after the race slid 2-3 m out
                 // of its box towards the next one.
                 _spline.pitStopHold = true;
-                float stoppedMps = _spline.externalMotionController ? _spline.externalActualSpeedMps : _spline.speed;
+                float stoppedMps = _spline.MovedByModel ? _spline.externalActualSpeedMps : _spline.speed;
                 if (!_spline.parkedHold && stoppedMps < 0.3f)
                 {
                     if (PitLane.Configured && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
@@ -766,7 +766,7 @@ public class PitStopController : MonoBehaviour
                         // As on the way in: a dynamic car steers for where the curve is going, from where it is. Aimed
                         // off the brain's point it rolled straight on for metres and into the car in the next box.
                         _pullOutLag = CarLagOnPit();
-                        if (_spline.externalMotionController)
+                        if (_spline.MovedByModel)
                             _spline.SetPitLateralPath(_pathFrom, outLat, _pathStartD - SplineDriver.PathPointAheadOfCentre - _pullOutLag, _pathLength);
                     }
                     if (_pullingOut)
@@ -776,7 +776,7 @@ public class PitStopController : MonoBehaviour
                     }
                     PitLaneFollowCap();
                     // ...and slowly enough to make the turn out, not at full throttle from the box.
-                    if (_pullingOut && _spline.externalMotionController)
+                    if (_pullingOut && _spline.MovedByModel)
                         SpeedLimitMph = Mathf.Min(SpeedLimitMph,
                                                   Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
                 }
@@ -980,7 +980,7 @@ public class PitStopController : MonoBehaviour
     // the brain alone, every AI car (and the player's car on Auto) pulled up 2+ m short of its box.
     float CarLagOnPit()
     {
-        if (!_spline.externalMotionController || !PitRoad.IsDrivingDown(_spline)) return 0f;
+        if (!_spline.MovedByModel || !PitRoad.IsDrivingDown(_spline)) return 0f;
         if (!_spline.ProjectOntoPit(transform.position, out float carD, out _)) return 0f;
         float lag = _spline.CentreDistanceOnPit - carD;
         return Mathf.Abs(lag) <= MaxCarLagM ? lag : 0f;
@@ -1003,7 +1003,7 @@ public class PitStopController : MonoBehaviour
         Vector2 half = HalfExtents;
         _bodyHalfAcross = half.x;
         if (!_spline.ProjectOntoPit(transform.position, out float carD, out float carLat, out Vector2 tangent)) return;
-        if (_spline.externalMotionController && Mathf.Abs(_bodyD - carD) <= MaxCarLagM)
+        if (_spline.MovedByModel && Mathf.Abs(_bodyD - carD) <= MaxCarLagM)
         {
             _bodyD = carD;
             _bodyLat = carLat;
@@ -1351,7 +1351,7 @@ public class PitStopController : MonoBehaviour
             // A dynamic car moving out to the edge steers for the move from where it is, as on the cut into the box
             // (SetPitLateralPath): aimed off the brain's point, metres ahead, it ran 3 m and more behind the move,
             // got to its box still out in the lane and threw itself in at 50 degrees.
-            if (toEdge && _spline.externalMotionController)
+            if (toEdge && _spline.MovedByModel)
             {
                 _spline.SetPitLateralPath(_laneFrom, _laneTo, _laneStartD - SplineDriver.PathPointAheadOfCentre - CarLagOnPit(), _laneLength);
                 _edgePath = true;
@@ -1392,7 +1392,7 @@ public class PitStopController : MonoBehaviour
         // A dynamic car in the box-side lane on its way to its box is going out to the strip's edge (SteerToLane): a
         // car running up the edge ahead is in its way already. The two lines are only a car's width and a few
         // centimetres apart, and passing it there the car caught up on it as it moved out, at twice its speed.
-        if (_state == State.HeadingToPit && !_cutting && _spline.externalMotionController && (_lane < 0 || _lane == PitLanes.BoxSide))
+        if (_state == State.HeadingToPit && !_cutting && _spline.MovedByModel && (_lane < 0 || _lane == PitLanes.BoxSide))
         {
             float edge = BoxApproachEdgeLat();
             if (Mathf.Abs(edge) > 0.01f) { myLo = Mathf.Min(myLo, edge); myHi = Mathf.Max(myHi, edge); }

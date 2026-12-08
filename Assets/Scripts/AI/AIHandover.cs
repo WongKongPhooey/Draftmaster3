@@ -49,7 +49,7 @@ public static class AIHandover
         if (input == null) input = car.AddComponent<SplineInputDriver>();
         input.steerGain = steerGain;
         input.speedGain = speedGain;
-        input.enabled = true;                  // OnEnable: externalMotionController=true, externalInput=true, reseeds
+        input.enabled = true;                  // OnEnable: HandToModel, externalInput=true, reseeds
 
         var pit = car.GetComponent<PitStopController>();
         if (pit != null) pit.enabled = true;   // wear-based strategy resumes for the AI
@@ -101,7 +101,7 @@ public static class AIHandover
         Vector3 pos = car.transform.position;
         if (spline != null && spline.enabled)
         {
-            if (!spline.externalMotionController) // kinematic: the spline owned the transform
+            if (!spline.MovedByModel) // kinematic: the spline owned the transform
             {
                 mph = spline.CurrentMph;
                 heading = spline.CommandedHeadingDeg;
