@@ -236,6 +236,11 @@ public class VehicleCollision : MonoBehaviour
             Vector2 otherVel = otherVC != null ? otherVC.Velocity : Vector2.zero;
             float closingSpeed = Mathf.Max(0f, Vector2.Dot(_vel - otherVel, d.normal));
             float severity = Mathf.Clamp01(closingSpeed / Mathf.Max(damageSpeedFull, 0.1f));
+            // For the bodywork: less the speed a car on rails is drawn back onto its path at.
+            float bodySpeed = Draftmaster.Sim.BodyDamage.ClosingMps(closingSpeed, _responder is SplineDriver,
+                                                                    otherVC != null && otherVC._responder is SplineDriver,
+                                                                    SplineDriver.ContactEaseMps);
+            float bodySeverity = Mathf.Clamp01(bodySpeed / Mathf.Max(damageSpeedFull, 0.1f));
 
             // Fold the bodywork around whatever hit it — only for genuine impacts above the threshold.
             // The striker is handed over as a BODY, not as a point: a car presses its own oriented box into
@@ -246,7 +251,7 @@ public class VehicleCollision : MonoBehaviour
             // handing each of them the full severity folds one impact's worth of metal twice — both panels
             // retreat from the contact and leave a void between two cars that are supposed to be touching.
             // A barrier is not a body and gives nothing, so a car that hits one takes the whole thing.
-            if (closingSpeed >= damageMinSpeed && _damage != null && !DamageSuppressed)
+            if (bodySpeed >= damageMinSpeed && _damage != null && !DamageSuppressed)
             {
                 // Split by mass AND by how soft each car is where they meet, so a nose buried in a door
                 // takes more of the overlap than the door does while the pair still fold only what is there.
@@ -254,8 +259,8 @@ public class VehicleCollision : MonoBehaviour
                 if (otherResponder != null)
                 {
                     var otherBody = other.GetComponentInChildren<VehicleDamage>();
-                    float myC = _bodywork != null ? _bodywork.ComplianceAt(d.pointA, severity) : 1f;
-                    float theirC = otherBody != null ? otherBody.ComplianceAt(d.pointB, severity) : 1f;
+                    float myC = _bodywork != null ? _bodywork.ComplianceAt(d.pointA, bodySeverity) : 1f;
+                    float theirC = otherBody != null ? otherBody.ComplianceAt(d.pointB, bodySeverity) : 1f;
                     share = Draftmaster.Sim.BodyDeform.Share(_responder != null ? _responder.Mass : 1500f, myC,
                                                              otherResponder.Mass, theirC);
                 }
@@ -263,10 +268,10 @@ public class VehicleCollision : MonoBehaviour
                 if (PerfLog.Enabled)
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                    _damage.OnImpact(StrikerFor(other, d.pointB, -d.normal), severity, share);
+                    _damage.OnImpact(StrikerFor(other, d.pointB, -d.normal), bodySeverity, share);
                     PerfLog.AddDamageTicks(System.Diagnostics.Stopwatch.GetTimestamp() - t0);
                 }
-                else _damage.OnImpact(StrikerFor(other, d.pointB, -d.normal), severity, share);
+                else _damage.OnImpact(StrikerFor(other, d.pointB, -d.normal), bodySeverity, share);
             }
 
             if (otherResponder != null)
@@ -305,11 +310,11 @@ public class VehicleCollision : MonoBehaviour
                 // drivers' relationship. frontHit = the contact point lies ahead of us along our direction
                 // of travel, i.e. we drove into them — used to attribute blame. Both cars report the same
                 // impact; DriverRelationships dedupes per pair.
-                if (closingSpeed >= damageMinSpeed && otherVC != null && !DamageSuppressed)
+                if (bodySpeed >= damageMinSpeed && otherVC != null && !DamageSuppressed)
                 {
                     bool frontHit = _vel.sqrMagnitude > 1f
                         && Vector2.Dot(d.pointA - (Vector2)transform.position, _vel.normalized) > 0f;
-                    DriverRelationships.ReportContact(gameObject, otherVC.gameObject, severity, frontHit);
+                    DriverRelationships.ReportContact(gameObject, otherVC.gameObject, bodySeverity, frontHit);
                 }
             }
             else

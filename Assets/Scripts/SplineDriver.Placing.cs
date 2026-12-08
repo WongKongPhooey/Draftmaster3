@@ -8,6 +8,8 @@ public partial class SplineDriver
     float _collisionLateral;
     float _collisionLongitudinal;
     bool _contactHold;
+    // How fast (m/s, each way) a car pushed off its path is drawn back onto it.
+    public const float ContactEaseMps = 6f;
 
     public float Mass => vehicleInfo != null ? vehicleInfo.mass : 1500f;
 
@@ -267,8 +269,8 @@ public partial class SplineDriver
         if (_contactHold) _contactHold = false;
         else
         {
-            _collisionLateral = Mathf.MoveTowards(_collisionLateral, 0f, 6f * Time.fixedDeltaTime);
-            _collisionLongitudinal = Mathf.MoveTowards(_collisionLongitudinal, 0f, 6f * Time.fixedDeltaTime);
+            _collisionLateral = Mathf.MoveTowards(_collisionLateral, 0f, ContactEaseMps * Time.fixedDeltaTime);
+            _collisionLongitudinal = Mathf.MoveTowards(_collisionLongitudinal, 0f, ContactEaseMps * Time.fixedDeltaTime);
         }
         float placeDistance = _distance + _collisionLongitudinal;
         // The pit-road / track merge, read off its curve at the car (RejoinSplineContinuous, MergeBiasAt).

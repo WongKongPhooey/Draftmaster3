@@ -113,7 +113,7 @@ public class VehicleDamageWheelTests
     {
         // Once the wall rests on the stiff middle of the car it cannot reach any further into the arches.
         for (int i = 0; i < 5; i++) WallOnSide(0.5f);
-        Assert.Greater((float)_type.GetProperty("DamageLevel").GetValue(_body), 0.3f, "the hits never landed");
+        Assert.Greater((float)_type.GetProperty("DamageLevel").GetValue(_body), 0.1f, "the hits never landed");
         Assert.AreEqual(0, WheelsOff);
     }
 

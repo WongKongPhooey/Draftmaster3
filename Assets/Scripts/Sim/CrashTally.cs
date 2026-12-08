@@ -10,7 +10,7 @@ namespace Draftmaster.Sim
     //
     // Points, the worst of them for each car, over the last WindowSeconds:
     //   1  damaged (MildDamage or more)
-    //   2  wrecking (sideways, or hard into the wall), or badly damaged (HeavyDamage)
+    //   2  wrecking (sideways, past saving), or badly damaged (HeavyDamage)
     //   3  spun right round
     // CautionPoints among cars within NearM of each other is a crash: three cars dented, two cars tangling with one of
     // them sideways, or one car facing the wrong way. Ordinary racing contact leaves no damage to speak of.
@@ -80,12 +80,26 @@ namespace Draftmaster.Sim
             return crash;
         }
 
-        static int Points(Car car, float now)
+        // What a car is in it for, for the log; null for nothing.
+        public string Why(int id, float now)
         {
-            if (now - car.spunAt <= WindowSeconds) return 3;
+            if (!_cars.TryGetValue(id, out var car) || Points(car, now) == 0) return null;
+            string what = now - car.spunAt <= WindowSeconds ? "spun, " : now - car.wreckedAt <= WindowSeconds ? "sideways, " : "";
+            return $"{what}damage +{Gained(car, now):0.00}";
+        }
+
+        static float Gained(Car car, float now)
+        {
             float gained = 0f;
             foreach (var hit in car.hits)
                 if (now - hit.at <= WindowSeconds) gained += hit.gain;
+            return gained;
+        }
+
+        static int Points(Car car, float now)
+        {
+            if (now - car.spunAt <= WindowSeconds) return 3;
+            float gained = Gained(car, now);
             if (gained >= HeavyDamage || now - car.wreckedAt <= WindowSeconds) return 2;
             return gained >= MildDamage ? 1 : 0;
         }

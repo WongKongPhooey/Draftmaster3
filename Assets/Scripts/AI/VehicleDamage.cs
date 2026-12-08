@@ -460,7 +460,8 @@ public class VehicleDamage : MonoBehaviour, IDamageable
             Dented?.Invoke(transform.TransformPoint(movedAt / movedSum), DentAmount - dentBefore);
 
         // Accumulate a 0..1 damage level + a left/right bias (from where the fold landed) for handling effects.
-        DamageLevel = Mathf.Clamp01(DamageLevel + Mathf.Clamp01(severity) * damageAccrual * TrackConditions.DamageMultiplier);
+        // No more than the metal it folded shows (BodyDamage).
+        DamageLevel = Mathf.Clamp01(DamageLevel + BodyDamage.Gain(severity, damageAccrual * TrackConditions.DamageMultiplier, DentAmount - dentBefore));
         if (biasDen > 1e-6f) _biasAccum += (biasNum / biasDen) * Mathf.Clamp01(severity);
         DamageBiasX = Mathf.Clamp(_biasAccum, -1f, 1f);
 

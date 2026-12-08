@@ -41,6 +41,8 @@ public class CautionWatch : MonoBehaviour
     [Header("Wrecks")]
     [Tooltip("A car pointing this far (deg) off the road while it is moving is wrecking - spun, sideways, going round. The field steers clear of it the way it does a stopped car, only with more room (AIRacingBehaviour.wreckPassClearance).")]
     public float wreckYawDeg = 30f;
+    [Tooltip("...this far (deg) off it, there is no catching it: it counts toward a full-course caution (FullCourseCaution). Two cars that touched and wobbled past wreckYawDeg brought one out with nobody crashed.")]
+    public float crashYawDeg = 50f;
     [Tooltip("...and this far (deg) off it, it has spun right round.")]
     public float spunYawDeg = 100f;
     [Tooltip("Slower than this (m/s) a car's heading says nothing - it may be pointing anywhere as it gets going again.")]
@@ -69,7 +71,7 @@ public class CautionWatch : MonoBehaviour
     // Whether `car` is wrecking right now (see Wrecks).
     public bool IsWrecking(Transform car) => car != null && _wrecking.Contains(car);
 
-    // Whether `car` is moving pointing well off the road (wreckYawDeg).
+    // Whether `car` is moving pointing so far off the road it is not coming back (crashYawDeg).
     public bool IsSideways(Transform car) => car != null && _sideways.Contains(car);
 
     // Whether `car` has spun right round (spunYawDeg), still moving.
@@ -252,9 +254,8 @@ public class CautionWatch : MonoBehaviour
         if (road == null) return false;
         float yaw = Mathf.Abs(Mathf.DeltaAngle(road.MainTangentWorldDeg(trackDistance), pvc.HeadingDeg));
         if (yaw > spunYawDeg) _spun.Add(tf);
-        if (yaw <= wreckYawDeg) return false;
-        _sideways.Add(tf);
-        return true;
+        if (yaw > crashYawDeg) _sideways.Add(tf);
+        return yaw > wreckYawDeg;
     }
 
     // Any spline on the track to read the road direction off: the car's own, else the first in the field.

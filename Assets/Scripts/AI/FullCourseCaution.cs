@@ -181,7 +181,7 @@ public class FullCourseCaution : MonoBehaviour
         bool crash = LookForCrash(now, out int crashed);
         if (!CautionRules.Declare(cautionsOnOvals && OnOval(), RaceStart.IsGreen, raceOver, RaceStart.SecondsSinceGreen,
                                   minSecondsAfterGreen, longest, declareAfterSeconds, crash)) return;
-        Debug.Log(crash ? $"[Caution] crash, {crashed} car(s) in it" : $"[Caution] car stopped on the track for {longest:0.0} s");
+        Debug.Log(crash ? $"[Caution] crash, {crashed} car(s) in it:{WhoCrashed(now)}" : $"[Caution] car stopped on the track for {longest:0.0} s");
         Declare();
     }
 
@@ -207,6 +207,17 @@ public class FullCourseCaution : MonoBehaviour
             _crash.Look(id, body != null ? body.DamageLevel : 0f, wrecking, spun, Mathf.Repeat(e.trackDistance, rt.TrackLength), now);
         }
         return _crash.IsCrash(now, rt.TrackLength, out cars);
+    }
+
+    string WhoCrashed(float now)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var tf in _bodyOf.Keys)
+        {
+            string why = tf != null ? _crash.Why(tf.GetInstanceID(), now) : null;
+            if (why != null) sb.Append($" {tf.name} ({why})");
+        }
+        return sb.ToString();
     }
 
     // Seconds the longest-stopped car on the track (not one that has already had its caution) has been stopped;
