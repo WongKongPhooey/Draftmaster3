@@ -108,7 +108,7 @@ public class AdjacentBoxStopSimTests
         [Values(80f, 110f, 140f, 170f, 200f, 230f, 260f, 290f)] float trainGap)
         => Run("WatkinsGlen", new[] { first, first == 20 ? 19 : 20 }, 38, trainGap, 0f);
 
-    static void Run(string trackId, int[] boxes, int boxCount, float trainGap, float beside)
+    internal static void Run(string trackId, int[] boxes, int boxCount, float trainGap, float beside)
     {
         Runtime("RaceStart").GetMethod("ResetToDefault").Invoke(null, null);   // green
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/TrackPackages/" + trackId + ".prefab");
@@ -211,6 +211,7 @@ public class AdjacentBoxStopSimTests
             string worstAt = null;
             var log = new StringBuilder($"[AdjacentBoxStop] {trackId} boxes {boxes[0]},{boxes[1]} gap {trainGap} m side {beside} m");
             var tactical = splineType.GetField("tacticalLateralOffset");
+            AIRunLog.Current?.Begin(cars.ConvertAll(c => c.spline));
             int step;
             for (step = 0; step < Mathf.RoundToInt(120f / dt); step++)
             {
@@ -237,6 +238,7 @@ public class AdjacentBoxStopSimTests
                 foreach (var c in cars) pvcStep.Invoke(c.pvc, null);
                 foreach (var c in cars) splineStep.Invoke(c.spline, null);
                 foreach (var c in cars) pscStep.Invoke(c.psc, null);
+                AIRunLog.Current?.Step();
 
                 bool allDone = true;
                 foreach (var c in cars)

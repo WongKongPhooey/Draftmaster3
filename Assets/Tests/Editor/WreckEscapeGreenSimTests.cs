@@ -233,6 +233,7 @@ public class WreckEscapeGreenSimTests
             steps.Add(Step(racing)); steps.Add(Step(input)); steps.Add(Step(pvc)); steps.Add(Step(spline));
         }
         foreach (var w in wreck) steps.Add(Step(w));
+        AIRunLog.Current?.Begin(field);
 
         var centreProp = splineType.GetProperty("CentreDistanceOnTrack");
         var latProp = splineType.GetProperty("CarLateral");
@@ -273,6 +274,7 @@ public class WreckEscapeGreenSimTests
             greenTime.SetValue(null, Time.time - 30f - t);   // well past the start
             foreach (var w in wreck) Set(w, "aiMaxSpeedMph", 0f);
             foreach (var s in steps) s();
+            AIRunLog.Current?.Step();
 
             for (int i = 0; i < FieldCars; i++)
             {

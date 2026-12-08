@@ -36,7 +36,7 @@ using UnityEngine;
 public class AutoPlayerFlagSimTests
 {
     const string DefaultTrackId = "Daytona";
-    string TrackId = DefaultTrackId;   // the lane-AI caution test runs at Texas
+    internal string TrackId = DefaultTrackId;   // the lane-AI caution test runs at Texas
     const float HalfLength = 2.4f, HalfWidth = 1f;
     const int FieldCars = 20;          // AI cars; the player's car is one more
     const int PlayerSlot = 4;          // row 3, inside: cars behind it and beside it
@@ -86,7 +86,7 @@ public class AutoPlayerFlagSimTests
         Runtime("AIPaceCalibration").GetMethod("ApplyFor").Invoke(null, new object[] { "" });
     }
 
-    class Car
+    internal class Car
     {
         public string name;
         public bool player;
@@ -98,7 +98,7 @@ public class AutoPlayerFlagSimTests
         public bool wasDyn;
     }
 
-    class Sim
+    internal class Sim
     {
         public readonly List<Car> cars = new List<Car>();
         public Action laneDirector;
@@ -488,7 +488,7 @@ public class AutoPlayerFlagSimTests
 
     // ---- The field ----
 
-    Sim Build(bool laneControls, int fieldCars = FieldCars, int playerSlot = PlayerSlot)
+    internal Sim Build(bool laneControls, int fieldCars = FieldCars, int playerSlot = PlayerSlot)
     {
         UnityEngine.Random.InitState(11);   // the brains roll reaction times and the like: the same roll every run
         var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
@@ -647,6 +647,7 @@ public class AutoPlayerFlagSimTests
             car.inputWasOn = ((Behaviour)input).enabled;
             sim.cars.Add(car);
         }
+        AIRunLog.Current?.Begin(sim.cars.ConvertAll(c => c.spline));
         return sim;
     }
 
@@ -690,7 +691,7 @@ public class AutoPlayerFlagSimTests
     }
 
     // The formation brain brings the two-wide field to the line at pace speed (kinematic, under the "safety car").
-    void RunFormation(Sim sim, float seconds)
+    internal void RunFormation(Sim sim, float seconds)
     {
         int steps = Mathf.RoundToInt(seconds / Time.fixedDeltaTime);
         for (int s = 0; s < steps; s++) StepAll(sim, null);
@@ -698,7 +699,7 @@ public class AutoPlayerFlagSimTests
         sim.touching.Clear();
     }
 
-    void Green(Sim sim)
+    internal void Green(Sim sim)
     {
         SetPhase("Green");
         foreach (var c in sim.cars) { SyncEnable(c); c.maxDecel = 0f; c.maxBrake = 0f; c.decel = 0f; }
@@ -706,7 +707,7 @@ public class AutoPlayerFlagSimTests
         SetGreenClock(0f);
     }
 
-    void Caution(Sim sim, List<Car> order)
+    internal void Caution(Sim sim, List<Car> order)
     {
         var running = new List<Transform>();
         foreach (var c in order) running.Add(c.spline.transform);
@@ -720,7 +721,7 @@ public class AutoPlayerFlagSimTests
         sim.t = 0f;
     }
 
-    void Run(Sim sim, float seconds, StringBuilder log, string label)
+    internal void Run(Sim sim, float seconds, StringBuilder log, string label)
     {
         int steps = Mathf.RoundToInt(seconds / Time.fixedDeltaTime);
         for (int s = 0; s < steps; s++) StepAll(sim, label != null && s % 25 == 0 ? log : null, label);
@@ -742,6 +743,7 @@ public class AutoPlayerFlagSimTests
                 SyncEnable(c);
             }
         foreach (var w in sim.wreck) { Set(w, "aiMaxSpeedMph", 0f); Call(w, "FixedUpdate"); }
+        AIRunLog.Current?.Step();
 
         var speed = Runtime("PlayerVehicleController").GetProperty("SpeedMps");
         var brake = Runtime("SplineInputDriver").GetProperty("LastBrake");
@@ -823,7 +825,7 @@ public class AutoPlayerFlagSimTests
     float CentreD(Sim sim, Car c) => (float)Runtime("SplineDriver").GetProperty("CentreDistanceOnTrack").GetValue(c.spline);
 
     // Leader first, by distance round the lap from the back of the field.
-    List<Car> RunningOrder(Sim sim)
+    internal List<Car> RunningOrder(Sim sim)
     {
         var order = new List<Car>(sim.cars);
         float refD = CentreD(sim, sim.cars[sim.cars.Count - 1]) - 200f;
@@ -832,7 +834,7 @@ public class AutoPlayerFlagSimTests
     }
 
     // Stopped cars well behind the last car of the field: the reason for the caution, nobody's problem for a lap.
-    void PlaceWreckBehindTheField(Sim sim, int count)
+    internal void PlaceWreckBehindTheField(Sim sim, int count)
     {
         var splineType = Runtime("SplineDriver");
         var order = RunningOrder(sim);
@@ -896,7 +898,7 @@ public class AutoPlayerFlagSimTests
     {
         var f = Runtime("RaceStart").GetField("<GreenTime>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic);
         Assert.IsNotNull(f, "RaceStart.GreenTime is gone.");
-        f.SetValue(null, Time.time - t);
+        f.SetValue(null, AIRunLog.Current != null ? AIRunLog.GreenTimeAt(t) : Time.time - t);
     }
 
     static Vector2 Facing(Transform tf)

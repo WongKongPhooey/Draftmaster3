@@ -24,9 +24,9 @@ public class FormationLapSimTests
     const int FieldSize = 43; // RaceScene's GridSpawner.count — the AI field the game really spawns
 
     GameObject _package;
-    List<Component> _lastCars;
-    readonly List<GameObject> _spawned = new List<GameObject>();
-    readonly List<Component> _enabled = new List<Component>(); // components whose OnDisable must run
+    internal List<Component> _lastCars;
+    internal readonly List<GameObject> _spawned = new List<GameObject>();
+    internal readonly List<Component> _enabled = new List<Component>(); // components whose OnDisable must run
 
     static Type Runtime(string name)
     {
@@ -1512,7 +1512,7 @@ public class FormationLapSimTests
     // it is given the formation brain (FormationController.TakeOver) as the game now does.
     // playerDrivesFree instead drives it like the human: no formation brain, flat out up to the pace-lap hold
     // (PaceLapAssist) behind the car directly ahead in grid order.
-    Result Run(string trackId, int count, float maxSeconds = 600f, int playerBox = -1, bool playerFormsUp = true,
+    internal Result Run(string trackId, int count, float maxSeconds = 600f, int playerBox = -1, bool playerFormsUp = true,
                bool playerDrivesFree = false, string traceA = null, string traceB = null, float traceFrom = 0f, float traceTo = 0f)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/TrackPackages/{trackId}.prefab");
@@ -1720,6 +1720,7 @@ public class FormationLapSimTests
         float lenSum = 0f, outSum = 0f; int shapeN = 0;
         float lapLen = (float)splineType.GetProperty("TrackLength").GetValue(scSpline);
         float scWaitedAt = (float)distProp.GetValue(scSpline);
+        AIRunLog.Current?.Begin(cars);
         for (int step = 0; step < steps; step++)
         {
             if (playerAhead != null) DrivePlayerFree();
@@ -1728,6 +1729,7 @@ public class FormationLapSimTests
             scStep.Invoke(sc, null);
             directorStep?.Invoke(director, null);
             foreach (var c in cars) splineStep.Invoke(c, null);
+            AIRunLog.Current?.Step();
             result.seconds = (step + 1) * dt;
             if (result.skipEndsAt < 0f && (bool)directorType.GetProperty("FieldClosingUp").GetValue(director))
             {
