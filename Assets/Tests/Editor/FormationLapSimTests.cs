@@ -1276,7 +1276,7 @@ public class FormationLapSimTests
                                 return $"{cars[k].name} centre {(float)splineType.GetProperty("CentreDistanceOnTrack").GetValue(cars[k]):0.0} " +
                                        $"lat {(float)latProp.GetValue(cars[k]):0.0} head {(float)headProp.GetValue(cars[k]):0} " +
                                        $"esc {F("_escapeSide")} tgt {F("_escapeTarget"):0.0} togo {F("_escapeToGo"):0.0} " +
-                                       $"cap {splineType.GetField("aiMaxSpeedMph").GetValue(cars[k]):0.0} grass {splineType.GetField("allowGrass").GetValue(cars[k])}";
+                                       $"cap {splineType.GetProperty("SpeedLimitMph").GetValue(cars[k]):0.0} grass {splineType.GetField("allowGrass").GetValue(cars[k])}";
                             }
                             hardContacts.Add(what + " [" + State(i) + " | " + State(j) + "]");
                         }
@@ -1307,7 +1307,7 @@ public class FormationLapSimTests
             object F(string f) => fcType.GetField(f, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(fc);
             where.Add($"{cars[i].name} centre {(float)centreProp.GetValue(cars[i]):0.0} lat {(float)latProp.GetValue(cars[i]):0.0} " +
                       $"drawn {(Vector2)posProp.GetValue(cars[i])} escapeSide {F("_escapeSide")} blocked {F("_blockedTimer")} " +
-                      $"grass {splineType.GetField("allowGrass").GetValue(cars[i])} cap {splineType.GetField("aiMaxSpeedMph").GetValue(cars[i])}");
+                      $"grass {splineType.GetField("allowGrass").GetValue(cars[i])} cap {splineType.GetProperty("SpeedLimitMph").GetValue(cars[i])}");
         }
         times.Add("\n  where: " + string.Join("\n    ", where));
         string summary = $"[PileUpSim] {trackId} escape={escape}: {wreckCount} cars across {width:0.0} m at {wreckD:0} m " +

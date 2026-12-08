@@ -265,7 +265,7 @@ public class WreckEscapeGreenSimTests
         var trace = new System.Text.StringBuilder();
         var wreckStart = new float[wreck.Count];
         for (int k = 0; k < wreck.Count; k++) wreckStart[k] = (float)centreProp.GetValue(wreck[k]);
-        var capField = splineType.GetField("aiMaxSpeedMph");
+        var capField = splineType.GetProperty("SpeedLimitMph");
         float dt = Time.fixedDeltaTime, t = 0f;
         int maxSteps = Mathf.RoundToInt(120f / dt);
         for (int step = 0; step < maxSteps && passedAt.Count < FieldCars; step++)

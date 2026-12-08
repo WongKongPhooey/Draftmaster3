@@ -14,7 +14,7 @@ using UnityEngine;
 // lined up exactly as the start is. A car coming in for a stop under the caution belongs to its PitStopController on
 // pit road.
 //
-// Works purely through SplineDriver's public knobs (aiMaxSpeedMph / aiMinDecelMphPerSec / tacticalLateralOffset /
+// Works purely through SplineDriver's public knobs (its speed limit / aiMinDecelMphPerSec / tacticalLateralOffset /
 // paceMultiplier), so the car's path, corner speeds and dynamic motion are unchanged.
 //
 // Seeing and avoiding the cars around it is PackPlanner's job (Draftmaster.Sim, EditMode-tested): this component
@@ -327,6 +327,7 @@ public class FormationController : MonoBehaviour
         if (_spline != null && s_bySpline.TryGetValue(_spline, out var fc) && fc == this) s_bySpline.Remove(_spline);
         RaceStart.PhaseChanged -= OnPhaseChanged;
         HasPlan = false;
+        if (_spline != null) _spline.ClearSpeedLimit(AISpeedLimit.Formation);
         if (_takeover) ReleaseTakeover();
     }
 
@@ -381,7 +382,7 @@ public class FormationController : MonoBehaviour
         _weaveEnv = 0f;
         _planner.Reset();
         if (_spline == null) return;
-        _spline.aiMaxSpeedMph = float.MaxValue;
+        _spline.ResetSpeedLimits();
         _spline.aiMinDecelMphPerSec = 0f;
         _spline.aiSpeedBoostMph = 0f;
         _spline.tacticalLateralOffset = 0f;
@@ -499,6 +500,7 @@ public class FormationController : MonoBehaviour
                 var racer = phase == RaceStart.Phase.Green ? GetComponent<AIRacingBehaviour>() : null;
                 if (racer != null && racer.enabled) racer.TakeLateral(_spline.tacticalLateralOffset);
                 else _spline.tacticalLateralOffset = 0f;
+                _spline.ClearSpeedLimit(AISpeedLimit.Formation);   // carried until the racing brain sets its own
                 _spline.aiMinDecelMphPerSec = 0f;
                 if (_lineFactorSaved)
                 {
@@ -529,7 +531,7 @@ public class FormationController : MonoBehaviour
         {
             if (Time.time < _wreckUntil && StillCrashing())
             {
-                _spline.aiMaxSpeedMph = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
+                _spline.SetSpeedLimit(AISpeedLimit.Formation, FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph);
                 HasPlan = false;
                 return;
             }
@@ -567,6 +569,7 @@ public class FormationController : MonoBehaviour
             _hasPrevLine = false;
             DbgOnPit = true;
             HasPlan = false;
+            _spline.ClearSpeedLimit(AISpeedLimit.Formation);
             _lateral = _spline.tacticalLateralOffset;
             return;
         }
@@ -1396,7 +1399,7 @@ public class FormationController : MonoBehaviour
 
     void Apply(PackCommand cmd, float dt)
     {
-        _spline.aiMaxSpeedMph = cmd.CapMph;
+        _spline.SetSpeedLimit(AISpeedLimit.Formation, cmd.CapMph);
         _spline.aiMinDecelMphPerSec = cmd.MinDecelMphPerSec; // brake authority only while the safety law acts
         // Under a caution, until the field is closing up for the restart, the speed plan runs at the eased approach
         // pace (most of the car's racing pace) rather than the formation lap's.

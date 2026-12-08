@@ -146,7 +146,7 @@ public class ApronPitExitPaceSimTests
         }
 
         var isOnPit = splineType.GetProperty("IsOnPit");
-        var capField = splineType.GetField("aiMaxSpeedMph");
+        var capField = splineType.GetProperty("SpeedLimitMph");
         var latProp = splineType.GetProperty("CarLateral");
         var grassField = splineType.GetField("allowGrass");
         var runOffField = splineType.GetField("allowRunOff");

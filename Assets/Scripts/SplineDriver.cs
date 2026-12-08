@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Draftmaster.Sim;
 using UnityEngine;
 
 public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionResponder, IFormationMember
@@ -919,8 +920,23 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     [Header("AI Inputs (driven by AIRacingBehaviour)")]
     [Tooltip("Additive lateral offset applied each frame. Used by AI for overtaking / side-repulsion.")]
     public float tacticalLateralOffset = 0f;
-    [Tooltip("Hard speed cap (mph) layered on top of the speed profile. float.MaxValue = no cap.")]
-    public float aiMaxSpeedMph = float.MaxValue;
+    [Tooltip("Speed limit (mph) on top of the speed profile, while no system has set one of its own (SetSpeedLimit). float.MaxValue = none.")]
+    [SerializeField] float aiMaxSpeedMph = float.MaxValue;
+    // The limits the systems driving this car have set. Which one it keeps to: AISpeedLimits, Docs/AI-Cleanup.md.
+    readonly AISpeedLimits _speedLimits = new AISpeedLimits();
+    // The speed limit (mph) in force. float.MaxValue = none.
+    public float SpeedLimitMph => _speedLimits.InForce(aiMaxSpeedMph);
+    // One system's own limit, float.MaxValue if it has not set one. Each sets its own, and clears it when it lets the
+    // car go.
+    public float SpeedLimitOf(AISpeedLimit which) => _speedLimits.Of(which);
+    public void SetSpeedLimit(AISpeedLimit which, float mph) => _speedLimits.Set(which, mph);
+    public void ClearSpeedLimit(AISpeedLimit which) => _speedLimits.Clear(which, ref aiMaxSpeedMph);
+    // The car changes hands: every system's limit is dropped, and it starts again from `mph`.
+    public void ResetSpeedLimits(float mph = float.MaxValue)
+    {
+        _speedLimits.ClearAll();
+        aiMaxSpeedMph = mph;
+    }
     [Tooltip("Additive speed bonus (mph). Used for drafting/slipstream.")]
     public float aiSpeedBoostMph = 0f;
 
@@ -2118,7 +2134,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     }
 
     // The run-in to pit road, set each tick by whoever has called the car in (ApproachPitEntry) and cleared once
-    // it is on the lane. Kept apart from aiMaxSpeedMph / tacticalLateralOffset because the racing brain rewrites
+    // it is on the lane. Kept apart from the speed limits / tacticalLateralOffset because the racing brain rewrites
     // both every tick until the car is on the lane — which is exactly the stretch this has to cover.
     float _pitApproachCapMph = float.MaxValue;
     float _pitApproachBlend;
@@ -3710,9 +3726,9 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
                 // Short of the pit speed line the limit is not in force yet, in any phase: the plan brings the car
                 // down to it by the line.
                 if (track != null && _distance < track.PitSpeedLineDistance) laneMph = Mathf.Max(laneMph, PitSpeedPlanAt(_distance));
-                // aiMaxSpeedMph applies on the lane too: PitStopController's pit ACC queues a car behind
-                // slower/stopped lane traffic through it (every other writer leaves it at/above the limit).
-                targetMph = pitStopHold ? 0f : Mathf.Min(laneMph, aiMaxSpeedMph); // hold = a service stop at the box
+                // The car's own limit applies on the lane too: PitStopController's pit ACC queues a car behind
+                // slower/stopped lane traffic through it (every other one is at/above the pit limit here).
+                targetMph = pitStopHold ? 0f : Mathf.Min(laneMph, SpeedLimitMph); // hold = a service stop at the box
             }
             else if (_speedProfile != null)
             {
@@ -3734,7 +3750,8 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
                 if (offLineCornerSpeed) targetMph = Mathf.Min(targetMph, OffLineCornerCapMph(ratio));
                 targetMph = Mathf.Min(targetMph, ApronFlatCapMph());
                 DesiredMph = targetMph;
-                if (aiMaxSpeedMph < targetMph) targetMph = aiMaxSpeedMph;
+                float limitMph = SpeedLimitMph;
+                if (limitMph < targetMph) targetMph = limitMph;
                 if (_pitApproachCapMph < targetMph) targetMph = _pitApproachCapMph;
                 // An oval lane train: the dynamic model's input driver holds the gap itself (lift first, so it is
                 // kept out of TargetMph, which it brakes to); a kinematic car just takes the cap.

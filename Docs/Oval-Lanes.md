@@ -192,7 +192,7 @@ Pure (`Assets/Scripts/Sim/TrainFollow.cs`). A constant-time-headway follower:
   (1 m/s) too quick, at `trainBrakeGain` (8% brake per m/s past it), and full braking only in an emergency. The
   speed plan's own braking for a corner is untouched. `LastTrainBinding` / `LastTrainBrake` are there for telemetry.
 - `AIRacingBehaviour`: while its car is `LaneFollowing` with `trainFollowing` on and not under a yellow, its follow
-  caps stand aside (`aiMaxSpeedMph` is left open). Those caps are built for passing and brake a line in steps. The
+  caps stand aside (the racing speed limit is left open). Those caps are built for passing and brake a line in steps. The
   tow boost stays, because it keeps a slower car hanging on in the draft. Everything under a yellow still applies.
   Mistakes still apply too: their wobble does nothing in a lane, but their pace dip does.
 

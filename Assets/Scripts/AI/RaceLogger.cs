@@ -103,7 +103,7 @@ public class RaceLogger : MonoBehaviour
             var sp = c.spline;
             var inp = c.input;
             float plan = sp != null && !human ? sp.RacePaceMphAt(d) : 0f;
-            float cap = sp != null && !human ? Mathf.Min(999f, sp.aiMaxSpeedMph) : 0f;
+            float cap = sp != null && !human ? Mathf.Min(999f, sp.SpeedLimitMph) : 0f;
             _samples.WriteLine(string.Format(ci,
                 "{0:0.00},{1},{2},{3},{4},{5:0.0},{6:0.00},{7:0.0},{8:0.00},{9:0.00},{10:0.0},{11:0.0},{12:0.0},{13:0.0},{14:0.0},{15:0.0},{16},{17:0.0},{18:0.0},{19},{20:0.00},{21:0.000},{22:0.000},{23:0.000},{24}",
                 now, RaceStart.Current, c.name, human ? 1 : 0, c.lap, d, lat, mph,

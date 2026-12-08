@@ -796,7 +796,7 @@ public class AutoPlayerFlagSimTests
             var tc = sim.cars[Mathf.Min(s_traceCar, sim.cars.Count - 1)];
             var sd = Runtime("SplineDriver");
             var inp = Runtime("SplineInputDriver");
-            s_trace.Append($"\n    {label} t{sim.t:0.00} {tc.name} v {tc.prevMps * 2.237f:0.0} decel {tc.decel:0.0} cap {Mathf.Min(999f, (float)sd.GetField("aiMaxSpeedMph").GetValue(tc.spline)):0} " +
+            s_trace.Append($"\n    {label} t{sim.t:0.00} {tc.name} v {tc.prevMps * 2.237f:0.0} decel {tc.decel:0.0} cap {Mathf.Min(999f, (float)sd.GetProperty("SpeedLimitMph").GetValue(tc.spline)):0} " +
                            $"cmd {(float)sd.GetProperty("CurrentMph").GetValue(tc.spline):0.0} desired {(float)sd.GetProperty("DesiredMph").GetValue(tc.spline):0} " +
                            $"thr {(float)inp.GetProperty("LastThrottle").GetValue(tc.input):0.00} brk {(float)inp.GetProperty("LastBrake").GetValue(tc.input):0.00} " +
                            $"hold {sd.GetProperty("LaunchHolding")?.GetValue(tc.spline)} pvcOn {((Behaviour)tc.pvc).enabled}");

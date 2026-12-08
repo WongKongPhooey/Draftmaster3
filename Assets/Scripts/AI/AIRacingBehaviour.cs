@@ -482,6 +482,7 @@ public class AIRacingBehaviour : MonoBehaviour
     void OnDisable()
     {
         if (_spline == null) return;
+        _spline.ClearSpeedLimit(AISpeedLimit.Racing);
         _spline.laneAvoidLateral = 0f;
         _spline.avoidingStopped = false;
         _spline.forcedOvalLane = Draftmaster.Tracks.OvalLanes.Lane.None;
@@ -544,6 +545,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // owns the AI's speed cap and line so the field forms up behind the safety car.
         if (!RaceStart.IsGreen)
         {
+            _spline.ClearSpeedLimit(AISpeedLimit.Racing);
             _wasGreen = false; _joinedRunning = false; _spline.allowRunOff = false; _runOffHold = 0f; _spline.avoidingStopped = false;
             // Under a caution FormationController drives the car, and its own way round a wreck on the grass with it.
             if (!RaceStart.IsCaution) _spline.allowGrass = false;
@@ -1458,7 +1460,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (_spline.allowGrass && _offPavement) speedCap = Mathf.Min(speedCap, grassEscapeMaxMph);
 
         _spline.tacticalLateralOffset = _smoothedTactical;
-        _spline.aiMaxSpeedMph = speedCap;
+        _spline.SetSpeedLimit(AISpeedLimit.Racing, speedCap);
         _spline.aiSpeedBoostMph = speedBoost;
     }
 

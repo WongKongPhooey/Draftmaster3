@@ -59,6 +59,11 @@ public class PracticeAIStint : MonoBehaviour
         if (_ai != null) _ai.enabled = false;
     }
 
+    void OnDisable()
+    {
+        if (_spline != null) _spline.ClearSpeedLimit(Draftmaster.Sim.AISpeedLimit.Practice);
+    }
+
     public void Bind(PracticeDirector director) { _director = director; }
 
     // Which pit box this car parks in. The field parks in the box its grid slot owns; the player's car, brought
@@ -122,7 +127,7 @@ public class PracticeAIStint : MonoBehaviour
         _hasPrev = false;
         _spline.parkedHold = false;
         _spline.pitParkDistance = -1f;   // release the box stop line, else SplineDriver re-pins the car
-        _spline.aiMaxSpeedMph = 200f;    // drop the approach cap so the car can run the lane out
+        _spline.SetSpeedLimit(Draftmaster.Sim.AISpeedLimit.Practice, 200f);    // drop the approach cap so the car can run the lane out
         _spline.pitStopHold = false;
         _state = State.Leaving;
     }
@@ -153,6 +158,7 @@ public class PracticeAIStint : MonoBehaviour
                 {
                     if (_ai == null) _ai = GetComponent<AIRacingBehaviour>();
                     if (_ai != null) _ai.enabled = true;
+                    _spline.ClearSpeedLimit(Draftmaster.Sim.AISpeedLimit.Practice);
                     _hasPrev = false;
                     _state = State.OnTrack;
                 }
@@ -172,6 +178,7 @@ public class PracticeAIStint : MonoBehaviour
             case State.HeadingToPit:
                 if (!PitRoad.IsDrivingDown(_spline))
                 {
+                    _spline.ClearSpeedLimit(Draftmaster.Sim.AISpeedLimit.Practice);
                     var tb = _spline.track;
                     if (tb != null && tb.track != null)
                     {
@@ -214,7 +221,7 @@ public class PracticeAIStint : MonoBehaviour
                 // Brake FOR the box rather than at it, and pin a stop line there, so the car doesn't roll on
                 // into the next car's box.
                 float approachMph = Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, remaining - 1f)) * 2.237f;
-                _spline.aiMaxSpeedMph = Mathf.Max(boxCrawlMph, approachMph);
+                _spline.SetSpeedLimit(Draftmaster.Sim.AISpeedLimit.Practice, Mathf.Max(boxCrawlMph, approachMph));
                 _spline.pitParkDistance = boxDist;
                 if (!_spline.pitStopHold && (remaining <= 0.5f || _spline.PitProgress01 >= targetFrac))
                     _spline.pitStopHold = true;

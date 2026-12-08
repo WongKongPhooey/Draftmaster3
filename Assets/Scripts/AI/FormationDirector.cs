@@ -253,7 +253,7 @@ public class FormationDirector : MonoBehaviour
         spline.spriteFacesUp = false;
         spline.angleOffsetDeg = 180f;
         spline.externalMotionController = false; // kinematic: SplineDriver writes the transform itself
-        spline.aiMaxSpeedMph = cruiseMph;
+        spline.SetSpeedLimit(Draftmaster.Sim.AISpeedLimit.SafetyCar, cruiseMph);
         spline.startDistance = SafetyCarStartDistance(track, safetyCarStartOffset);
         spline.qualifyingPosition = FormationOrder.SafetyCarGrid; // leads the formation order (below every car)
 

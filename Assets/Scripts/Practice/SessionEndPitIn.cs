@@ -150,7 +150,7 @@ public class SessionEndPitIn : MonoBehaviour
         if (_spline.vehicleInfo == null) _spline.vehicleInfo = _car.vehicleInfo;
         _spline.spriteFacesUp = _car.spriteFacesUp;
         _spline.angleOffsetDeg = _car.angleOffsetDeg;
-        _savedMaxMph = _spline.aiMaxSpeedMph;
+        _savedMaxMph = _spline.SpeedLimitMph;
 
         float mph = _car.SpeedMph;
         _spline.enabled = true;
@@ -207,7 +207,7 @@ public class SessionEndPitIn : MonoBehaviour
             _spline.parkedHold = false;
             _spline.pitStopHold = false;
             _spline.pitParkDistance = -1f;
-            _spline.aiMaxSpeedMph = _savedMaxMph;
+            _spline.ResetSpeedLimits(_savedMaxMph);
             _spline.usePitLane = false;
             _spline.lateralOffset = 0f;
             _spline.tacticalLateralOffset = 0f;

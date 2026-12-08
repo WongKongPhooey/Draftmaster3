@@ -192,7 +192,7 @@ public class AdjacentBoxStopSimTests
             var pscStep = pscType.GetMethod("FixedUpdate", All);
             var isOnPit = splineType.GetProperty("IsOnPit");
             var speedProp = pvcType.GetProperty("SpeedMps");
-            var aiMax = splineType.GetField("aiMaxSpeedMph");
+            var aiMax = splineType.GetField("aiMaxSpeedMph", All);
             float dt = Time.fixedDeltaTime;
             Vector2 Local(Car c) => track.transform.InverseTransformPoint(c.go.transform.position);
             Vector2 Forward(Car c) => -(Vector2)track.transform.InverseTransformDirection(c.go.transform.right);   // angleOffsetDeg 180
@@ -204,7 +204,7 @@ public class AdjacentBoxStopSimTests
                 return $"box {c.box} (at {boxD:0.0}) {Get(c.psc, "_state")} {(on ? $"pit {pd:0.0}" : "trk")} lat {(float)Get(c.spline, "lateralOffset"):0.0} " +
                        $"{(float)speedProp.GetValue(c.pvc) * 2.237f:0} mph lane {Get(c.psc, "_lane")}{((bool)Get(c.psc, "_cutting") ? " cutting" : "")}" +
                        $"{((bool)Get(c.psc, "_pullingOut") ? " pulling-out" : "")}{((bool)Get(c.spline, "pitStopHold") ? " hold" : "")} " +
-                       $"cap {(float)Get(c.spline, "aiMaxSpeedMph"):0}";
+                       $"cap {(float)Get(c.spline, "SpeedLimitMph"):0}";
             }
 
             float worst = float.PositiveInfinity;

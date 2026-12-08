@@ -196,7 +196,7 @@ public class AIRecordedRunTests
             var slotField = splineType.GetField("qualifyingPosition");
             for (int i = 1; i < cars.Count; i++)
             {
-                splineType.GetField("aiMaxSpeedMph").SetValue(cars[i], 200f);
+                splineType.GetField("aiMaxSpeedMph", All).SetValue(cars[i], 200f);
                 splineType.GetField("tacticalLateralOffset").SetValue(cars[i], ((int)slotField.GetValue(cars[i]) & 1) == 0 ? -2.2f : 2.2f);
             }
             float dt = Time.fixedDeltaTime;

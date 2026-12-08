@@ -274,7 +274,7 @@ public class AutoStoppedCarSimTests
         var centreProp = splineType.GetProperty("CentreDistanceOnTrack");
         var latProp = splineType.GetProperty("CarLateral");
         var planProp = splineType.GetProperty("LateralOnTrack");
-        var capField = splineType.GetField("aiMaxSpeedMph");
+        var capField = splineType.GetProperty("SpeedLimitMph");
         var trace = new StringBuilder("\n    approach:");
         float toGo = startBack + HalfLength * 2f + 3f;
         float prevD = Mathf.Repeat((float)centreProp.GetValue(spline), lap);

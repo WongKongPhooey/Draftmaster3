@@ -175,3 +175,63 @@ car is from pit road. `PitEntryEngageTests.EverythingAsksPitRoad` fails if a scr
   takes the car down pit road. Fixing it would change what Auto does, so it is not cleanup.
 - `AIRetirement.PitBoxNearby` measures how far a broken-down car is from pit road, which is what it means to ask.
 - `CautionLineup`, `PitLimiter` and `PaceLapAssist` measure how far down pit road a car is, having asked whether it is on it.
+
+# Whose speed limit a car keeps to
+
+## Before: who won
+
+Every system wrote the same field, `SplineDriver.aiMaxSpeedMph`, and the last to write won. It stayed won after that system
+had finished with the car, until another wrote. In practice they took turns:
+
+| Phase | Where the car is | Who won | Because |
+|---|---|---|---|
+| Grid (PreGrid) | In its box | Nobody; the car is held | Nothing runs |
+| Pace lap | Pit road and track | `FormationController` | The racing and pit brains only run once the race is on |
+| | The safety car | `SafetyCar` | Nothing else writes to it, in any phase |
+| Green | Track | `AIRacingBehaviour` | The formation only runs behind a safety car |
+| | Pit road, for a stop or to park | `PitStopController` | It switches the racing brain off there |
+| | Pit road or track, with no racing brain | The last limit the car had | Nothing else writes. The kinematic sims run on this |
+| Caution | Track | `FormationController` | The racing brain only runs under green |
+| | Still crashing, or out of fuel | `FormationController` (cruise speed), or the last limit the car had | The formation leaves it to its own model |
+| | Turned in, not on pit road yet (an oval's apron) | `FormationController`'s last one | It has let go, and the pit brain has not started |
+| | Pit road, for a stop | `PitStopController` | The formation leaves a car making a stop alone |
+| | Pit road, for anything else | `FormationController` | The pit brain is idle |
+| Practice, qualifying | Pit road | `PracticeAIStint` | It switches the racing brain off there |
+| | Track | `AIRacingBehaviour` | The stint only writes on pit road |
+| The player takes the car back | | No limit | `FormationController` or `PitStopController` lifts it |
+
+**The lowest did not always win, and must not.** A car leaving its box is let go at 200 mph however low its last limit was, the
+field drives off at the green although the pace lap's 60 mph was the last limit it had, and the racing brain lifts its own
+limit altogether to get round a stopped car.
+
+The weak spot was two of them running at once. Scripts with no set order run in any order, so a brain left on by
+mistake would have undone the right one's limit, with nothing to show for it.
+
+## Now: each has its own
+
+`SplineDriver` holds one limit for each system (`Draftmaster.Sim.AISpeedLimits`, engine-free; `AISpeedLimitsTests`, also in
+`Tools/HeadlessTests`). The car keeps to the highest one in this table that is set, whichever was set last and whichever is
+lowest. `aiMaxSpeedMph` is private, so nothing can write to it from outside.
+
+| Limit | Set by | While | Cleared |
+|---|---|---|---|
+| `SafetyCar` | `SafetyCar` (and `FormationDirector`, making one) | Always | Never: no other car has it |
+| `Practice` | `PracticeAIStint` | On pit road in practice and qualifying | On the track, or switched off |
+| `Pit` | `PitStopController` | On pit road for a stop or to park | On the track, on a pace lap, or switched off |
+| `Formation` | `FormationController` | Behind the safety car | At the green, when turned in for a stop, or switched off |
+| `Racing` | `AIRacingBehaviour` | Under green | Not under green, or switched off |
+
+- **Read** the limit in force with `SplineDriver.SpeedLimitMph`; **set** and **clear** your own with `SetSpeedLimit` and
+  `ClearSpeedLimit`.
+- **With none set, the car carries on at the last one in force.** That is how a limit stayed won before, and it is kept: there
+  is no gap at the green or the pit exit between one system letting go and the next one starting. `aiMaxSpeedMph` is
+  where it is carried, and where a prefab's own value starts.
+- **`float.MaxValue` is a limit.** The racing brain sets it to say go, over what the pace lap left; clearing would carry that on.
+- **When the player takes the car back**, `ResetSpeedLimits` drops them all.
+
+A headless sim that stands in for a brain writes `aiMaxSpeedMph` by reflection. That works only while no system's limit is set.
+
+## What changed
+
+Nothing found. While one system has the car it is limited as it was; with two running at once, the higher in the table now
+wins every time, where it was whichever ran last. No case of that turned up: each switches the other off, or waits for it.

@@ -336,7 +336,19 @@ public class PitStopController : MonoBehaviour
         _state = State.Leaving;
     }
 
+    // This controller's speed limit (mph): set on pit road, and cleared as the car is back on the track.
+    float SpeedLimitMph
+    {
+        get => _spline.SpeedLimitOf(AISpeedLimit.Pit);
+        set => _spline.SetSpeedLimit(AISpeedLimit.Pit, value);
+    }
+
     void Awake() { _spline = GetComponent<SplineDriver>(); _ai = GetComponent<AIRacingBehaviour>(); }
+
+    void OnDisable()
+    {
+        if (_spline != null) _spline.ClearSpeedLimit(AISpeedLimit.Pit);
+    }
 
     void Start()
     {
@@ -356,7 +368,9 @@ public class PitStopController : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (!RaceStart.IsRunning || _spline == null || _spline.TrackLength <= 0f) return;
+        if (_spline == null) return;
+        if (!RaceStart.IsRunning) _spline.ClearSpeedLimit(AISpeedLimit.Pit);   // the pace lap: the formation has it
+        if (!RaceStart.IsRunning || _spline.TrackLength <= 0f) return;
         var tb = _spline.track;
         if (tb == null || tb.track == null) return;
 
@@ -395,6 +409,7 @@ public class PitStopController : MonoBehaviour
             case State.HeadingToPit:
                 if (!PitRoad.IsDrivingDown(_spline))
                 {
+                    _spline.ClearSpeedLimit(AISpeedLimit.Pit);
                     // The green has been signalled before this car reached pit road: nobody pits on this lap, bar a
                     // damaged car, which does not take the restart.
                     if (!_parking && !PitRoad.HasTurnedIn(_spline) && _cautionGate.AbortsRunIn(MustPitBeforeRestart))
@@ -601,9 +616,9 @@ public class PitStopController : MonoBehaviour
                     // the car needed another ~30 m to halt — landing it two or three boxes down, on top of
                     // whoever owned them (including the player's).
                     float approachMph = Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, remaining - 1f)) / MphToMps;
-                    _spline.aiMaxSpeedMph = Mathf.Min(_spline.aiMaxSpeedMph, Mathf.Max(waiting ? 0f : boxCrawlMph, Mathf.Min(approachMph, cutCapMph)));
+                    SpeedLimitMph = Mathf.Min(SpeedLimitMph, Mathf.Max(waiting ? 0f : boxCrawlMph, Mathf.Min(approachMph, cutCapMph)));
                     if (yieldToBoxLane && BoxLaneCarBeside(myD, out float besideMph))
-                        _spline.aiMaxSpeedMph = Mathf.Min(_spline.aiMaxSpeedMph, Mathf.Max(boxCrawlMph, besideMph - laneYieldMph));
+                        SpeedLimitMph = Mathf.Min(SpeedLimitMph, Mathf.Max(boxCrawlMph, besideMph - laneYieldMph));
                     // Hard stop line at the box: SplineDriver pins the car the instant it arrives, so a late
                     // frame can't carry it past. Cleared again on the way out.
                     _spline.pitParkDistance = boxDist;
@@ -707,7 +722,7 @@ public class PitStopController : MonoBehaviour
                     {
                         _lane = exitLane;
                         _spline.pitParkDistance = -1f;
-                        _spline.aiMaxSpeedMph = 200f;
+                        SpeedLimitMph = 200f;
                         _spline.pitStopHold = false;
                     }
                 }
@@ -768,12 +783,13 @@ public class PitStopController : MonoBehaviour
                     PitLaneFollowCap();
                     // ...and slowly enough to make the turn out, not at full throttle from the box.
                     if (_pullingOut && _spline.externalMotionController)
-                        _spline.aiMaxSpeedMph = Mathf.Min(_spline.aiMaxSpeedMph,
-                                                          Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
+                        SpeedLimitMph = Mathf.Min(SpeedLimitMph,
+                                                  Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
                 }
                 else // SplineDriver auto-exits the pit; we're back on track
                 {
                     _spline.pitParkDistance = -1f;   // never carry a stop line back onto the track
+                    _spline.ClearSpeedLimit(AISpeedLimit.Pit);
                     _spline.ClearPitLateralPath();
                     _pullingOut = false;
                     _pulledOut = false;
@@ -863,7 +879,7 @@ public class PitStopController : MonoBehaviour
         {
             _spline.pitStopHold = false;
             _spline.pitParkDistance = -1f;
-            _spline.aiMaxSpeedMph = float.MaxValue;
+            _spline.ResetSpeedLimits();
             _spline.ClearPitApproach();
         }
         _cutting = _pullingOut = _pulledOut = _laneMoving = false;
@@ -1361,8 +1377,8 @@ public class PitStopController : MonoBehaviour
     }
 
     // Pit-lane ACC: nothing else paces a car down here (the racing brain is parked), so without this a car
-    // drives the lane's speed profile straight into whoever is stopped or queuing ahead. Owns aiMaxSpeedMph
-    // while on the pit lane — AIRacingBehaviour is disabled here and re-takes it every frame once racing.
+    // drives the lane's speed profile straight into whoever is stopped or queuing ahead. Sets this
+    // controller's speed limit, which outranks every other on pit road and is cleared back on the track.
     // horizon = how far ahead an obstacle still matters (m). On the run to the box that is the distance
     // left to the box: cars parked beyond it are in their own boxes, not in the way.
     void PitLaneFollowCap(float horizon = float.MaxValue)
@@ -1435,7 +1451,7 @@ public class PitStopController : MonoBehaviour
             }
             cap = Mathf.Min(cap, FollowCapMph(g - stopGap, d.CurrentMph));
         }
-        _spline.aiMaxSpeedMph = cap;
+        SpeedLimitMph = cap;
     }
 
     // Margin (m) between two bodies side by side that the pit-lane ACC counts as clear (PitLaneFollowCap's overlap test).

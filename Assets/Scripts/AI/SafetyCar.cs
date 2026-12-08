@@ -214,11 +214,18 @@ public class SafetyCar : MonoBehaviour
     float _blinkTimer;
     bool _lightOn;
 
+    // The pace car's speed limit (mph). Its alone, so it is worked out in place: cruise, then whatever holds it lower.
+    float SpeedLimitMph
+    {
+        get => _spline.SpeedLimitOf(AISpeedLimit.SafetyCar);
+        set => _spline.SetSpeedLimit(AISpeedLimit.SafetyCar, value);
+    }
+
     void Awake()
     {
         _spline = GetComponent<SplineDriver>();
         // Drive the main spline at cruise, once round, and DON'T auto-rejoin from the pit — we park there.
-        _spline.aiMaxSpeedMph = cruiseMph;
+        SpeedLimitMph = cruiseMph;
         _spline.loop = true;
         _spline.autoPitExit = false;
         _spline.freezeUntilFormation = true;
@@ -247,7 +254,7 @@ public class SafetyCar : MonoBehaviour
         if (_pitting) { StepPitIn(); return; }
 
         if (!RaceStart.UnderSafetyCar) return;
-        _spline.aiMaxSpeedMph = cruiseMph;
+        SpeedLimitMph = cruiseMph;
         _spline.aiMinDecelMphPerSec = 0f;
 
         // A caution: out of the pits, then round on the inside until the leader comes up behind.
@@ -309,7 +316,7 @@ public class SafetyCar : MonoBehaviour
                 && !(_caution && !wasClosingUp && StaysOutForTheField(lap, toPit)))
             {
                 ClosingUp = true;
-                _spline.aiMaxSpeedMph = Mathf.Max(peelAwayMph, cruiseMph);
+                SpeedLimitMph = Mathf.Max(peelAwayMph, cruiseMph);
             }
         }
 
@@ -328,7 +335,7 @@ public class SafetyCar : MonoBehaviour
         }
         _paceMph = Mathf.MoveTowards(_paceMph, wantMph, waitSlewMphPerSec * Time.fixedDeltaTime);
         _paceMph = Mathf.Max(_paceMph, Mathf.Min(followerFloor, cruiseMph));
-        if (!ClosingUp) _spline.aiMaxSpeedMph = Mathf.Min(_spline.aiMaxSpeedMph, _paceMph);
+        if (!ClosingUp) SpeedLimitMph = Mathf.Min(SpeedLimitMph, _paceMph);
 
         // Dive in as the car reaches the entry node, once it's covered enough of the lap. The floor is the
         // authored fraction OR the arc from where this car joined to the entry, whichever is shorter, so it
@@ -359,7 +366,7 @@ public class SafetyCar : MonoBehaviour
             _paceMph = Mathf.Clamp(_spline.CurrentMph, Mathf.Min(waitMinMph, cruiseMph), cruiseMph);
             return;
         }
-        _spline.aiMaxSpeedMph = Mathf.Min(_spline.aiMaxSpeedMph, want);
+        SpeedLimitMph = Mathf.Min(SpeedLimitMph, want);
     }
 
     // The slowest the pace car may go and still stay ahead of every car rolling out of the pits at it: a car closing
@@ -431,8 +438,8 @@ public class SafetyCar : MonoBehaviour
         if (toHold > lap * 0.5f) return;   // already past it
         float brake = trafficBrakeMphPerSec * PackAvoidance.MphToMps;
         float v = Mathf.Sqrt(2f * brake * toHold) * PackAvoidance.MpsToMph;
-        if (v >= _spline.aiMaxSpeedMph) return;
-        _spline.aiMaxSpeedMph = v;
+        if (v >= SpeedLimitMph) return;
+        SpeedLimitMph = v;
         if (v < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;
     }
 
@@ -537,8 +544,8 @@ public class SafetyCar : MonoBehaviour
             Consider(PackAvoidance.SignedGap(p.TrackDistance, myC, len), p.TrackLateral, p.SpeedMph);
         }
 
-        if (safe >= _spline.aiMaxSpeedMph) return;
-        _spline.aiMaxSpeedMph = safe;
+        if (safe >= SpeedLimitMph) return;
+        SpeedLimitMph = safe;
         if (safe < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;
 
         void Consider(float gap, float lat, float mph)
@@ -597,7 +604,7 @@ public class SafetyCar : MonoBehaviour
             _pitOutRolling = false;
             _spline.usePitLane = true;
             _spline.autoPitExit = true;
-            _spline.aiMaxSpeedMph = 0f;
+            SpeedLimitMph = 0f;
             return;
         }
 
@@ -606,7 +613,7 @@ public class SafetyCar : MonoBehaviour
         _spline.usePitLane = false;
         _spline.spawnInPit = false;
         _spline.lateralOffset = 0f;
-        _spline.aiMaxSpeedMph = cruiseMph;
+        SpeedLimitMph = cruiseMph;
         _spline.speed = cruiseMph * PackAvoidance.MphToMps;
         _spline.startDistance = lap > 0f ? Mathf.Repeat(distance, lap) : distance;
         _spline.PlaceAtStartDistance();
@@ -677,7 +684,7 @@ public class SafetyCar : MonoBehaviour
         float myD = _spline.CentreDistanceOnPit;
         if (!_pitOutRolling)
         {
-            if (PitTrafficComingBy(myD)) { _spline.aiMaxSpeedMph = 0f; return; }
+            if (PitTrafficComingBy(myD)) { SpeedLimitMph = 0f; return; }
             _pitOutRolling = true;
             _pitOutStartD = myD;
             _pitOutFrom = _spline.lateralOffset;
@@ -689,8 +696,8 @@ public class SafetyCar : MonoBehaviour
         }
         _spline.lateralOffset = PitBoxPath.Lateral(_pitOutFrom, _pitOutTo, Mathf.Max(0f, myD - _pitOutStartD), _pitOutLength);
         // SplineDriver holds a pit-lane car to the pit limit itself; this only queues it behind traffic in its lane.
-        _spline.aiMaxSpeedMph = Mathf.Min(cruiseMph, PitLaneTrafficCap(myD));
-        if (_spline.aiMaxSpeedMph < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;
+        SpeedLimitMph = Mathf.Min(cruiseMph, PitLaneTrafficCap(myD));
+        if (SpeedLimitMph < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;
     }
 
     // The lane down pit road to drive: on a two-lane pit road the one away from the boxes, where nobody is cutting in
@@ -773,7 +780,7 @@ public class SafetyCar : MonoBehaviour
         _spline.tacticalLateralOffset = _huntLat - _spline.UntacticalLateral;
 
         _paceMph = Mathf.MoveTowards(_paceMph, huntMph, waitSlewMphPerSec * dt);
-        _spline.aiMaxSpeedMph = Mathf.Min(cruiseMph, _paceMph);
+        SpeedLimitMph = Mathf.Min(cruiseMph, _paceMph);
         YieldToTraffic();
 
         bool found = CanPickUpLeader();
@@ -888,12 +895,12 @@ public class SafetyCar : MonoBehaviour
         _sincePitIn += dt;
         _despawnTimer -= dt;
         _spline.aiMinDecelMphPerSec = 0f;
-        _spline.aiMaxSpeedMph = cruiseMph;
+        SpeedLimitMph = cruiseMph;
         bool parked = PitRoad.IsDrivingDown(_spline) && _spline.pitStopHold;
         if (PitRoad.IsDrivingDown(_spline) && !parked)
         {
-            _spline.aiMaxSpeedMph = Mathf.Min(cruiseMph, PitLaneTrafficCap(_spline.CentreDistanceOnPit));
-            if (_spline.aiMaxSpeedMph < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;
+            SpeedLimitMph = Mathf.Min(cruiseMph, PitLaneTrafficCap(_spline.CentreDistanceOnPit));
+            if (SpeedLimitMph < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;
         }
         // No pit lane to park on: hide on the timer, as it always did.
         bool noLane = _spline.PitLength <= 0f;

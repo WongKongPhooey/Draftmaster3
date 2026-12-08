@@ -200,7 +200,7 @@ public class PostRacePitParkSimTests
                 float pd = on ? (float)Get(c.spline, "PitProgress01") * pitLen : -1f;
                 return $"box {c.box} {Get(c.psc, "_state")} {(on ? $"pit {pd:0.0}" : "trk")} lat {(float)Get(c.spline, "lateralOffset"):0.0} " +
                        $"{(float)speedProp.GetValue(c.pvc) * 2.237f:0} mph lane {Get(c.psc, "_lane")}{((bool)Get(c.psc, "_cutting") ? " cutting" : "")} " +
-                       $"cap {(float)Get(c.spline, "aiMaxSpeedMph"):0}" + (on ? " body " + BodyToBox(c) : "");
+                       $"cap {(float)Get(c.spline, "SpeedLimitMph"):0}" + (on ? " body " + BodyToBox(c) : "");
             }
             // Where the car's body is against its own box: along, across (m) and its angle to the lane (deg).
             string BodyToBox(Car c)
@@ -218,7 +218,7 @@ public class PostRacePitParkSimTests
             var log = new StringBuilder("[PostRacePark] " + trackId + ", " + cars.Count + " cars");
             float settledFor = 0f;
             int step;
-            var aiMax = splineType.GetField("aiMaxSpeedMph");
+            var aiMax = splineType.GetField("aiMaxSpeedMph", All);
             for (step = 0; step < Mathf.RoundToInt((150f + cars.Count * 2f) / dt); step++)
             {
                 // Out on the track the racing brain (AIRacingBehaviour, not run here) keeps each car off the one ahead:
