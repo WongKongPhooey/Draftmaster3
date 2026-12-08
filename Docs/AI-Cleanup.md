@@ -83,3 +83,50 @@ Only when the AI was **meant** to change, and never to make a cleanup pass. From
 
 `AIRecordedRunRefresh.TwoRunsMatchExactly` runs each sim twice and compares every step to the last bit (about 3 minutes
 for all ten). Use it after changing a harness, or when a run that should match does not.
+
+# Who is leading
+
+The rules are in `Draftmaster.Sim.RaceLeader` (engine-free; `RaceLeaderTests`, also in `Tools/HeadlessTests`).
+`LeaderOnRoad` feeds it the cars on the road, `FullCourseCaution` the running order and `CautionLineup` the restart queue.
+Ask one of these for the leader you mean; do not work it out again.
+
+| Leader | Who it is | Ask | Used for |
+|---|---|---|---|
+| **Race leader** | First in the running order, skipping cars flagged as stopped (`CautionWatch`) or on pit road | `FullCourseCaution.RaceLeaderAt` | As a caution comes out: where to put a safety car with no pit lane to drive out of, and no caution if there is nobody to lead |
+| **Pickup leader** | The same from the restart order, also skipping cars caught up in the crash | `SafetyCar.PickupLeader`, which `FullCourseCaution` keeps up to date until the safety car has it | The safety car crawls until this car is close behind and the move across is clear; everyone else drives past |
+| **Restart leader** | Lowest slot in the two-wide line-up, or head of the restart queue before that | `CautionLineup.RestartLeader`, `LeaderOnRoad.TryRestartLeader` | The front row that cars late off pit road close up to; the wave-around if the safety car is already in |
+| **Green leader** | Under a caution the restart leader. On the pace lap, or with no restart leader on the track, the front of the train: the car with the most empty road ahead | `LeaderOnRoad.GreenLeaderToLine` | Waving the green, and `SecondsToGreen` |
+
+## Where they differ on purpose
+
+- **Pickup and restart leader.** Normally the same car. The pickup leader also skips cars `CautionWatch` has flagged (8 mph
+  or under), which hold their place in the queue until 3 mph: the safety car must not wait for a wreck. The restart
+  leader goes by line-up slots, which are only set long after the pickup.
+- **Restart leader and head of the queue.** A car that joins the head of the queue after the field has doubled up takes the
+  last slot, so it does not lead.
+- **Restart leader and front of the train.** A car just off pit road can be half a lap up the road with nothing ahead of it.
+  Taking it for the leader waved the green on the back straight (Texas, 2026-12-07).
+
+First on the position board (`RacePositionTracker.Order[0]`) is none of these: it may be stopped or in the pits. It is right
+for scoring and display, which is what still uses it (race distance, mini-map, broadcast, the tutorial's crash).
+
+## What each one was
+
+| Before | Now |
+|---|---|
+| `FormationController.TryLeaderDistance` | Where the restart leader is: `LeaderOnRoad.TryRestartLeader` |
+| `FormationDirector.LeaderToLine` | `LeaderOnRoad.GreenLeaderToLine` |
+| `FormationDirector.LeaderDistance` | `RaceLeader.FrontOfTrain` |
+| `FullCourseCaution.LeaderTrackDistance` | `FullCourseCaution.RaceLeaderAt` |
+| `FullCourseCaution.RestartLeader` (really the pickup leader) | `FullCourseCaution.PickupLeader` |
+| `SafetyCar.LeaderToPickUp` (a yes or no, not a car) | `SafetyCar.CanPickUpLeader` |
+| `CautionLineup.RestartLeader` | The same, by `RaceLeader.RestartLeaderIn` |
+| `CautionLineup.SettleRestart`'s own search for the leader | `CautionLineup.RestartLeader` |
+
+Two differences cannot show in a race. The safety car's lookup now ignores a car on another circuit, as the others did.
+`SettleRestart` used the order as of the last frame, and now uses the queue as it is.
+
+## Left alone
+
+A human's car on pit road counts as on the track when the front of the train is looked for, so on the pace lap it can be
+taken for the leader. An AI car there does not count. Fixing it would change when the green waves, so it is not cleanup.

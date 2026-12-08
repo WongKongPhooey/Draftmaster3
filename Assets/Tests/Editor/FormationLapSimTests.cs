@@ -983,7 +983,7 @@ public class FormationLapSimTests
             null, new List<Transform> { cars[leaderIdx].transform }, 3f, 30f
         });
         // The safety car picks up the head of the restart order - the caught leader is going to the tail, so the car
-        // running second (nearest behind it on the road), as FullCourseCaution.RestartLeader picks.
+        // running second (nearest behind it on the road), as FullCourseCaution.PickupLeader picks.
         int restartIdx = -1;
         float nearestBehind = float.MaxValue;
         for (int i = 1; i < n; i++)
@@ -1909,7 +1909,7 @@ public class FormationLapSimTests
             var onTrack = new List<float>();
             for (int i = 1; i < n; i++)
                 if (!(bool)onPitProp.GetValue(cars[i])) onTrack.Add((float)distProp.GetValue(cars[i]));
-            float leaderD = (float)directorType.GetMethod("LeaderDistance").Invoke(null, new object[] { onTrack, lapLen });
+            float leaderD = Draftmaster.Sim.RaceLeader.FrontOfTrain(onTrack, lapLen);
             if (leaderD < 0f) return;
             float sf = (float)trackInfo.GetType().GetField("startFinishDistance").GetValue(trackInfo);
             result.leaderToLineAtGreen = Mathf.Repeat(sf - leaderD, lapLen);
@@ -1949,7 +1949,7 @@ public class FormationLapSimTests
             var onTrack = new List<float>();
             for (int i = 1; i < n; i++)
                 if (!(bool)onPitProp.GetValue(cars[i])) onTrack.Add((float)distProp.GetValue(cars[i]));
-            float leaderD = (float)directorType.GetMethod("LeaderDistance").Invoke(null, new object[] { onTrack, lapLen });
+            float leaderD = Draftmaster.Sim.RaceLeader.FrontOfTrain(onTrack, lapLen);
             if (leaderD < 0f) return;
             var back = new Dictionary<int, float>();
             for (int i = 1; i < n; i++)
@@ -2057,7 +2057,7 @@ public class FormationLapSimTests
                 if ((bool)onPitProp.GetValue(cars[i])) return false;
                 onTrack.Add((float)distProp.GetValue(cars[i]));
             }
-            float leaderD = (float)directorType.GetMethod("LeaderDistance").Invoke(null, new object[] { onTrack, lapLen });
+            float leaderD = Draftmaster.Sim.RaceLeader.FrontOfTrain(onTrack, lapLen);
             if (leaderD < 0f) return false;
             var order = new List<(float back, int slot)>();
             for (int i = 1; i < n; i++)

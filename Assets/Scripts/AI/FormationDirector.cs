@@ -338,7 +338,7 @@ public class FormationDirector : MonoBehaviour
 
         var sc = _safetyCar.GetComponent<SplineDriver>();
         float lap = sc != null ? sc.TrackLength : 0f;
-        float toLine = lap > 0f ? LeaderToLine(sc.track, lap) : -1f;
+        float toLine = lap > 0f ? LeaderOnRoad.GreenLeaderToLine(sc.track, lap) : -1f;
         float maxHold = Mathf.Min(maxHoldAfterPitInM, lap * 0.8f);
         // The clock is for a leader that has stopped: one still rolling gets the green at the line, however long it takes.
         bool still = !first && _lastToLine - toLine < StalledMps * Time.fixedDeltaTime;
@@ -364,65 +364,12 @@ public class FormationDirector : MonoBehaviour
         float lap = sc != null ? sc.TrackLength : 0f;
         if (lap <= 0f) return 0f;
         float seconds = Draftmaster.Sim.CautionRules.SecondsToGreen(
-            LeaderToLine(sc.track, lap), CloseUpLeaderMph / 2.237f,
+            LeaderOnRoad.GreenLeaderToLine(sc.track, lap), CloseUpLeaderMph / 2.237f,
             _safetyCar.MetresToPitIn, Mathf.Max(CloseUpLeaderMph, sc.CurrentMph) / 2.237f,
             greenBeforeLineM, Mathf.Min(maxHoldAfterPitInM, lap * 0.8f));
         // A leader that has stopped: the backstop clock waves it.
         if (_heldSincePitIn >= 0f && _stillFor > 0f) seconds = Mathf.Min(seconds, Mathf.Max(0f, maxHoldAfterPitInSeconds - _heldSincePitIn));
         return seconds;
-    }
-
-    // Metres from the leader of the field to the painted start/finish line, or -1 with nobody on the track.
-    // Under a caution the leader is the head of the restart order. The front of the train by where the cars are on the
-    // road (the pace lap) could be a car just off pit road after a long repair, half a lap up the road: the real leader
-    // went over the line with no green, and it waved on the back straight when the clock ran out (Texas, 2026-12-07).
-    static readonly System.Collections.Generic.List<float> s_field = new System.Collections.Generic.List<float>();
-    static float LeaderToLine(TrackBuilder track, float lap)
-    {
-        var restartLeader = RaceStart.IsCaution ? CautionLineup.RestartLeader() : null;
-        s_field.Clear();
-        var drivers = RaceField.Drivers;
-        for (int i = 0; i < drivers.Count; i++)
-        {
-            var d = drivers[i];
-            if (d == null || d.IsOnPit || !d.isActiveAndEnabled) continue;
-            if (d.qualifyingPosition == FormationOrder.SafetyCarGrid) continue;
-            if (Mathf.Abs(d.TrackLength - lap) > 0.5f) continue;
-            if (restartLeader != null && d.transform == restartLeader) return ToLine(d.CentreDistanceOnTrack);
-            s_field.Add(d.CentreDistanceOnTrack);
-        }
-        var humans = RaceObstacles.All;
-        for (int i = 0; i < humans.Count; i++)
-        {
-            var p = humans[i];
-            if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != track) continue;
-            if (restartLeader != null && p.transform == restartLeader) return ToLine(p.TrackDistance);
-            s_field.Add(p.TrackDistance);
-        }
-        float lead = LeaderDistance(s_field, lap);
-        return lead < 0f ? -1f : ToLine(lead);
-
-        float ToLine(float from) =>
-            Mathf.Repeat((track != null && track.track != null ? track.track.startFinishDistance : 0f) - from, lap);
-    }
-
-    // The front of a train of cars on a lap of length `lap`: the car with the widest stretch of empty track ahead
-    // of it. The field is one train, so that stretch is the road between its front and its back, wherever the
-    // start/finish line happens to cut it. Sorts `distances`. -1 when it is empty.
-    public static float LeaderDistance(System.Collections.Generic.List<float> distances, float lap)
-    {
-        int n = distances.Count;
-        if (n == 0 || lap <= 0f) return -1f;
-        for (int i = 0; i < n; i++) distances[i] = Mathf.Repeat(distances[i], lap);
-        distances.Sort();
-        int best = n - 1;
-        float widest = distances[0] + lap - distances[n - 1];
-        for (int i = 0; i < n - 1; i++)
-        {
-            float gap = distances[i + 1] - distances[i];
-            if (gap > widest) { widest = gap; best = i; }
-        }
-        return distances[best];
     }
 
     void Update()

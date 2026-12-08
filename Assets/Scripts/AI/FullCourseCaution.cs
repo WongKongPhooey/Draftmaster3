@@ -246,7 +246,7 @@ public class FullCourseCaution : MonoBehaviour
         if (scSpline == null || scSpline.TrackLength <= 0f) return;   // no safety car to send out: local yellows only
 
         float lap = scSpline.TrackLength;
-        float leader = LeaderTrackDistance(out float leaderMps);
+        float leader = RaceLeaderAt(out float leaderMps);
         if (leader < 0f) return;
         float gap = CautionRules.CautionPickupGap(leaderMps, sc.cruiseMph / 2.237f, pickupGapM);
         float at = ClearSpot(Mathf.Repeat(leader + gap, lap), lap, scSpline);
@@ -254,7 +254,7 @@ public class FullCourseCaution : MonoBehaviour
         // Out of the pits to pick up the leader (`at` only places a safety car that has no pit lane to come out of).
         sc.DeployForCaution(at);
         FreezeRestartOrder();
-        sc.PickupLeader = RestartLeader();
+        sc.PickupLeader = PickupLeader();
         CautionSeconds = 0f;
 
         // The player's own car, if the AI has it (Drive/Broadcast, crew chief): it has no formation brain while the
@@ -299,46 +299,60 @@ public class FullCourseCaution : MonoBehaviour
         var sc = _director.SafetyCarInstance;
         if (sc == null) return;
         // Who the safety car is out to pick up, for as long as it is looking: the leader may pit, or be caught out.
-        if (sc.PickingUp) sc.PickupLeader = RestartLeader();
+        if (sc.PickingUp) sc.PickupLeader = PickupLeader();
     }
 
     // Where the race leader is along the main spline (the scale every SplineDriver works in), skipping cars in the
     // pit lane and cars stopped on the track. -1 with no tracker / nobody running.
-    float LeaderTrackDistance(out float speedMps)
+    float RaceLeaderAt(out float speedMps)
     {
         speedMps = 0f;
         var rt = RacePositionTracker.Instance;
-        if (rt == null || rt.TrackLength <= 0f) return -1f;
-        var order = rt.Order;
-        for (int i = 0; i < order.Count; i++)
-        {
-            var e = order[i];
-            if (e == null || e.tf == null || _stoppedSince.ContainsKey(e.tf)) continue;
-            bool inPits = e.spline != null && e.spline.enabled ? e.spline.IsOnPit
-                        : rt.track != null && rt.track.IsOnPitSurface(e.tf.position);
-            if (inPits) continue;
-            speedMps = e.speedMps;
-            return Mathf.Repeat(e.trackDistance, rt.TrackLength);
-        }
-        return -1f;
+        int i = rt != null && rt.TrackLength > 0f ? RaceLeader.RaceLeaderIn(Running(rt)) : -1;
+        if (i < 0) return -1f;
+        speedMps = rt.Order[i].speedMps;
+        return Mathf.Repeat(rt.Order[i].trackDistance, rt.TrackLength);
     }
 
     // The car the safety car picks up: the head of the restart order (RacePositionTracker sorts by CautionLineup under
-    // a caution) that is out on the track - not stopped, not on pit road, not back from a stop. Null for none.
-    Transform RestartLeader()
+    // a caution) that is out on the track - not stopped, not on pit road. Null for none.
+    Transform PickupLeader()
     {
         var rt = RacePositionTracker.Instance;
-        if (rt == null) return null;
-        var order = rt.Order;
-        for (int i = 0; i < order.Count; i++)
+        int i = rt != null ? RaceLeader.PickupLeaderIn(Running(rt)) : -1;
+        return i >= 0 ? rt.Order[i].tf : null;
+    }
+
+    readonly RunningOrder _running = new RunningOrder();
+    RunningOrder Running(RacePositionTracker rt)
+    {
+        _running.tracker = rt;
+        _running.stopped = _stoppedSince;
+        return _running;
+    }
+
+    // The tracker's running order, for the leader rules (Draftmaster.Sim.RaceLeader).
+    sealed class RunningOrder : RaceLeader.IRunningOrder
+    {
+        public RacePositionTracker tracker;
+        public Dictionary<Transform, float> stopped;
+
+        public int Count => tracker.Order.Count;
+
+        public bool Running(int i)
         {
-            var e = order[i];
-            if (e == null || e.tf == null || _stoppedSince.ContainsKey(e.tf) || CautionLineup.IsCaught(e.tf)) continue;
-            bool inPits = e.spline != null && e.spline.enabled ? e.spline.IsOnPit
-                        : rt.track != null && rt.track.IsOnPitSurface(e.tf.position);
-            if (!inPits) return e.tf;
+            var e = tracker.Order[i];
+            return e != null && e.tf != null && !stopped.ContainsKey(e.tf);
         }
-        return null;
+
+        public bool Caught(int i) => CautionLineup.IsCaught(tracker.Order[i].tf);
+
+        public bool OnPitRoad(int i)
+        {
+            var e = tracker.Order[i];
+            return e.spline != null && e.spline.enabled ? e.spline.IsOnPit
+                 : tracker.track != null && tracker.track.IsOnPitSurface(e.tf.position);
+        }
     }
 
     // `from`, or the first spot past it with the road clear behind and ahead, in 10 m steps up to a quarter lap on.

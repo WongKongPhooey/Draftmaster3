@@ -121,22 +121,9 @@ public static class CautionLineup
     // grid slots on the formation lap); -1 before the field doubles up, or for a car that has no place in it.
     public static int Slot(Transform t) => Active && t != null ? _slots.SlotOf(t.GetInstanceID()) : -1;
 
-    // The car that leads the field to the green: the first in the two-wide line-up, or in the queue before the field
-    // doubles up. Never a car on pit road or stopped on the track. Null with none.
-    public static Transform RestartLeader()
-    {
-        if (!Active) return null;
-        var queue = _order.Queue;
-        int lead = -1, leadSlot = int.MaxValue;
-        for (int i = 0; i < queue.Count; i++)
-        {
-            int slot = _slots.Latched ? _slots.SlotOf(queue[i]) : i;
-            if (slot < 0 || slot >= leadSlot) continue;
-            lead = i;
-            leadSlot = slot;
-        }
-        return lead >= 0 && _tfOf.TryGetValue(queue[lead], out var tf) ? tf : null;
-    }
+    // The restart leader: the car that leads the field to the green (Draftmaster.Sim.RaceLeader). Null with none.
+    public static Transform RestartLeader() =>
+        Active && RaceLeader.RestartLeaderIn(_order.Queue, _slots, out int id) && _tfOf.TryGetValue(id, out var tf) ? tf : null;
 
     // How far (m) a car at `distance` round the lap is behind its place in the two-wide line-up behind the safety car:
     // `paceCarGap` back to the front row, `rowGap` a row. 0 with no slot, or no safety car on the track to measure from.
@@ -230,10 +217,11 @@ public static class CautionLineup
             float paceAt = -1f;
             if (scOnTrack) paceAt = scDrv.DistanceOnTrack;
             var order = rt.Order;
+            var leader = RestartLeader();
             for (int i = 0; i < order.Count && paceAt < 0f; i++)
             {
                 var e = order[i];
-                if (e != null && e.tf != null && _order.IsQueued(e.tf.GetInstanceID())) paceAt = Mathf.Repeat(e.trackDistance + 40f, len);
+                if (e != null && e.tf != null && e.tf == leader) paceAt = Mathf.Repeat(e.trackDistance + 40f, len);
             }
             for (int i = 0; i < order.Count; i++)
             {

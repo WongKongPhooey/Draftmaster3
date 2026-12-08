@@ -976,32 +976,9 @@ public class FormationController : MonoBehaviour
     {
         int slot = MySlot();
         float len = _spline.TrackLength;
-        var leader = slot > 1 && len > 0f ? CautionLineup.RestartLeader() : null;
-        if (leader == null || !TryLeaderDistance(leader, len, out float at)) return 0f;
+        if (slot <= 1 || len <= 0f || !LeaderOnRoad.TryRestartLeader(_spline.track, len, out float at)) return 0f;
         float behind = Mathf.Repeat(at - _spline.CentreDistanceOnTrack, len);
         return behind > len - DueAheadSlackM ? 0f : Mathf.Max(0f, behind - (slot / 2) * targetGap);
-    }
-
-    bool TryLeaderDistance(Transform leader, float len, out float at)
-    {
-        at = 0f;
-        var drivers = RaceField.Drivers;
-        for (int i = 0; i < drivers.Count; i++)
-        {
-            var d = drivers[i];
-            if (d == null || d.transform != leader || d.IsOnPit || !d.isActiveAndEnabled || Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
-            at = d.CentreDistanceOnTrack;
-            return true;
-        }
-        var humans = RaceObstacles.All;
-        for (int i = 0; i < humans.Count; i++)
-        {
-            var p = humans[i];
-            if (p == null || p.transform != leader || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
-            at = p.TrackDistance;
-            return true;
-        }
-        return false;
     }
 
     // 0..1: how far away the nearest car ahead on the track is, from catchUpNearGap (0) to catchUpFarGap (1). Looks

@@ -776,7 +776,7 @@ public class SafetyCar : MonoBehaviour
         _spline.aiMaxSpeedMph = Mathf.Min(cruiseMph, _paceMph);
         YieldToTraffic();
 
-        bool found = LeaderToPickUp();
+        bool found = CanPickUpLeader();
         if (!found && _cautionTime < huntTimeoutSeconds) return;
         _stage = CautionStage.Leading;
         PickupSeconds = _cautionTime;
@@ -792,14 +792,13 @@ public class SafetyCar : MonoBehaviour
 
     // The leader is close behind, and the move up onto the line in front of it is clear: nobody else alongside or just
     // ahead in another lane, and nobody between it and the leader still coming by.
-    bool LeaderToPickUp()
+    bool CanPickUpLeader()
     {
         float len = _spline.TrackLength;
         if (PickupLeader == null || len <= 0f) return false;
-        if (!TryLocate(PickupLeader, out float leaderC, out bool leaderOnPit) || leaderOnPit) return false;
+        if (!LeaderOnRoad.TryPickupLeader(PickupLeader, _spline.track, len, out float leaderC)) return false;
         float myC = _spline.CentreDistanceOnTrack;
-        float behind = Mathf.Repeat(myC - leaderC, len);
-        if (behind <= 0f || behind > pickupRangeM) return false;
+        if (!RaceLeader.BehindSafetyCar(myC, leaderC, len, pickupRangeM, out float behind)) return false;
         float myMph = _spline.CurrentMph;
 
         var drivers = RaceField.Drivers;
@@ -819,11 +818,7 @@ public class SafetyCar : MonoBehaviour
         }
         return true;
 
-        bool InTheWay(float gap, float mph)
-        {
-            if (gap > -8f && gap < pickupSideClearM) return true;                  // alongside, or just ahead
-            return gap <= -8f && gap > -behind && mph > myMph + pickupPassingMph;  // between us, still coming by
-        }
+        bool InTheWay(float gap, float mph) => RaceLeader.BlocksPickup(gap, mph, behind, myMph, pickupSideClearM, pickupPassingMph);
     }
 
     // The leader is on the track no more than `metres` behind (centre to centre).
@@ -831,35 +826,8 @@ public class SafetyCar : MonoBehaviour
     {
         float len = _spline.TrackLength;
         if (PickupLeader == null || len <= 0f) return false;
-        if (!TryLocate(PickupLeader, out float leaderC, out bool onPit) || onPit) return false;
-        float behind = Mathf.Repeat(_spline.CentreDistanceOnTrack - leaderC, len);
-        return behind > 0f && behind <= metres;
-    }
-
-    // Where a car is along the main spline, by its transform: the free-driven player first, then the AI field.
-    bool TryLocate(Transform t, out float centreDistance, out bool onPit)
-    {
-        centreDistance = 0f;
-        onPit = false;
-        var humans = RaceObstacles.All;
-        for (int i = 0; i < humans.Count; i++)
-        {
-            var p = humans[i];
-            if (p == null || p.transform != t || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
-            centreDistance = p.TrackDistance;
-            onPit = _spline.track != null && _spline.track.IsOnPitSurface(p.transform.position);
-            return true;
-        }
-        var drivers = RaceField.Drivers;
-        for (int i = 0; i < drivers.Count; i++)
-        {
-            var d = drivers[i];
-            if (d == null || d.transform != t || !d.isActiveAndEnabled) continue;
-            centreDistance = d.CentreDistanceOnTrack;
-            onPit = d.IsOnPit;
-            return true;
-        }
-        return false;
+        return LeaderOnRoad.TryPickupLeader(PickupLeader, _spline.track, len, out float leaderC)
+               && RaceLeader.BehindSafetyCar(_spline.CentreDistanceOnTrack, leaderC, len, metres, out _);
     }
 
     void PitIn()
