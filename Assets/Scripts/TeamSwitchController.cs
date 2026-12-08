@@ -196,7 +196,7 @@ public class TeamSwitchController : MonoBehaviour
         if (!RaceStart.IsGreen) return;   // pre-green the formation logic owns every car
 
         var targetSpline = target.GetComponent<SplineDriver>();
-        if (targetSpline != null && targetSpline.enabled && targetSpline.IsOnPit) return; // not mid-pit-lane
+        if (targetSpline != null && targetSpline.enabled && PitRoad.IsDrivingDown(targetSpline)) return; // not mid-pit-lane
 
         // The car being left: already on Auto, the AI simply keeps it. Handing it back to the human first, to "leave
         // Auto", took off the input driver Auto had added - with Destroy, at the end of the frame, after HandToAI
@@ -604,7 +604,7 @@ public class TeamSwitchController : MonoBehaviour
             var btn = _hudButtons[i];
             if (car == null || btn == null || car == _current) continue;
             var spline = car.GetComponent<SplineDriver>();
-            bool can = green && !(spline != null && spline.enabled && spline.IsOnPit);
+            bool can = green && !(spline != null && spline.enabled && PitRoad.IsDrivingDown(spline));
             if (btn.interactable != can) btn.interactable = can;
             var text = i < _hudLabels.Count ? _hudLabels[i] : null;
             var colour = text is Image ? (can ? Color.white : new Color(0.5f, 0.5f, 0.5f, 0.6f))

@@ -80,7 +80,7 @@ public class RaceLogger : MonoBehaviour
                 lat = Vector2.Dot(local - s.position, new Vector2(s.tangent.y, -s.tangent.x));
             }
             float mph = c.pvc.SpeedMph;
-            bool onPit = c.spline != null ? c.spline.IsOnPit : _track.IsOnPitSurface(pos);
+            bool onPit = PitRoad.IsOn(c.spline, _track, pos);
 
             // Laps, by the line crossing (a big backward jump in distance).
             if (c.lastD >= 0f && d < c.lastD - _trackLength * 0.5f)

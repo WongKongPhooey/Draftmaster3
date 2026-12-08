@@ -199,6 +199,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     // otherwise the model integrates freely against a zero speed command and the car creeps out of its box.
     public bool IsHeldStill => parkedHold || (freezeUntilFormation && RaceStart.Current == RaceStart.Phase.PreGrid);
 
+    // Ask through PitRoad, which says what this does and does not tell you.
     public bool IsOnPit => _onPit;
     public float PitProgress01 => (_onPit && _pitLength > 0f) ? Mathf.Clamp01(_distance / _pitLength) : 0f;
     public float PitLength => _pitLength;
@@ -679,7 +680,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         for (int i = 0; i < drivers.Count; i++)
         {
             var o = drivers[i];
-            if (o == null || o == this || o.IsOnPit || !o.isActiveAndEnabled) continue;
+            if (o == null || o == this || PitRoad.IsDrivingDown(o) || !o.isActiveAndEnabled) continue;
             if (ApronCarInWay(o.CentreDistanceOnTrack - myD, o.LateralOnTrack, o.CurrentMph * MphToMps, myMps, half, a, lo, hi, lookSec))
                 return true;
         }
@@ -746,7 +747,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         }
     }
 
-    // The same, measured along the pit lane. Only meaningful while IsOnPit.
+    // The same, measured along the pit lane. Only meaningful while PitRoad.IsDrivingDown.
     public float CentreDistanceOnPit => _distance + _collisionLongitudinal - PathPointAheadOfCentre;
 
     // Lateral (m) the pit-exit merge is still carrying and easing out — part of LateralOnTrack, but temporary.
@@ -857,7 +858,11 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         return true;
     }
 
+    // The pit-lane centreline `distance` m down the lane (track-local).
+    public Vector2 PitPointLocal(float distance) => track.SamplePitAt(distance, _pitSamples).position;
+
     // A world position (a free-driven car) projected onto the pit lane: centre distance along it and lateral off it.
+    // Any position has an answer, wherever it is: whether the car is on pit road is PitRoad's to say.
     public bool ProjectOntoPit(Vector3 worldPos, out float distance, out float lateral)
         => ProjectOntoPit(worldPos, out distance, out lateral, out _);
 
@@ -1673,7 +1678,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == this || !d.isActiveAndEnabled || d.IsOnPit || !d.LaneFollowing) continue;
+            if (d == null || d == this || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || !d.LaneFollowing) continue;
             bool inMiddle = d.ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Middle
                             || d.LaneChanging && d._laneFrom == Draftmaster.Tracks.OvalLanes.Lane.Middle;
             if (!inMiddle) continue;
@@ -1804,7 +1809,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == this || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || d == this || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             bool inTarget = d.LaneFollowing && (d.ovalLane == target || (d.LaneChanging && d._laneFrom == target))
                             || Mathf.Abs(d.CarLateral - targetLat) < OvalTrain.CorridorWidth;
@@ -1964,7 +1969,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
             _pairPassTimer += Time.fixedDeltaTime;
             float along = Mathf.Repeat(_pairPassing.CentreDistanceOnTrack - CentreDistanceOnTrack + _mainLength * 0.5f, _mainLength)
                           - _mainLength * 0.5f;
-            bool still = _pairPassing.isActiveAndEnabled && !_pairPassing.IsOnPit
+            bool still = _pairPassing.isActiveAndEnabled && !PitRoad.IsDrivingDown(_pairPassing)
                          && along > -alongsideClearMetres && along < 80f && _pairPassTimer < pairPassGiveUpSeconds;
             if (still) return false;
             _pairPassing = null;
@@ -2018,7 +2023,7 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == this || !d.isActiveAndEnabled || d.IsOnPit || !d.LaneFollowing) continue;
+            if (d == null || d == this || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || !d.LaneFollowing) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             var theirs = d.ovalLane;
             if (theirs == Draftmaster.Tracks.OvalLanes.Lane.None || theirs == Draftmaster.Tracks.OvalLanes.Lane.Ideal) continue;
@@ -2202,7 +2207,6 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
     void OnEnable() { RaceField.Register(this); FormationOrder.Register(this); }
     void OnDisable() { RaceField.Unregister(this); FormationOrder.Unregister(this); }
 
-    const float PitEngageOverMph = 15f;
     bool _startSeeded; // set by EngageFromCurrentPose so Start() doesn't clobber the seeded distance
 
     // Take over a free-driven car (e.g. the player's) without a teleport: rebuild the spline data, latch onto the
@@ -2222,23 +2226,17 @@ public class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollisionRespo
         externalMotionController = false; // kinematic: this component owns the transform
 
         // Latch onto whichever lane the car is physically ON. Taking over a car that's in the pit lane and forcing
-        // it onto the main racing line would drive it straight through the pit wall (the crash). Use an ABSOLUTE
-        // test — within pitEngageLateralMax of the pit centerline — rather than "nearer spline wins": the pit lane
-        // runs alongside the main straight, so the main line just across the wall is often geometrically closer than
-        // the pit centerline, which made the comparison pick the track and crash. Same test as PlayerPitService.
+        // it onto the main racing line would drive it straight through the pit wall (the crash). Not "nearer spline
+        // wins": the pit lane runs alongside the main straight, so the main line just across the wall is often
+        // geometrically closer than the pit centerline, which made the comparison pick the track and crash.
         // RejoinSplineContinuous then continues along the chosen lane; the normal auto-exit carries a pit-lane car
         // back onto the track at the pit-exit node.
         bool onPit = false;
         if (track != null && _pitSamples != null && _pitSamples.Count >= 2 && _pitLength > 0f)
         {
-            Vector2 local = track.transform.InverseTransformPoint(transform.position);
-            Vector2 pitPos = track.SamplePitAt(track.NearestPitDistance(transform.position), _pitSamples).position;
             // A car parked on the box lane (outside the pit ribbon) still counts as on the pit.
             float engageMax = track.HasPitBoxLane ? Mathf.Max(pitEngageLateralMax, Mathf.Abs(track.PitBoxLaneOuterLateral) + 0.5f) : pitEngageLateralMax;
-            onPit = Vector2.Distance(local, pitPos) < engageMax;
-            // Pit road starts and ends on the main road, where a car at speed is not in the pits.
-            float limitMph = track.track != null && track.track.pitSpeedLimit > 0 ? track.track.pitSpeedLimit : 50f;
-            if (onPit && startMph > limitMph + PitEngageOverMph && track.IsOnMainRoad(transform.position)) onPit = false;
+            onPit = PitRoad.IsAlong(this, transform.position, startMph, engageMax, out _, out _);
         }
         if (keepLane) onPit = knownOnPit || (pitting && onPit);
         usePitLane = onPit;

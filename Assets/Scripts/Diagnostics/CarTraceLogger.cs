@@ -43,7 +43,7 @@ public class CarTraceLogger : MonoBehaviour
 
         float d = sd.CentreDistanceOnTrack;
         float lat = sd.CarLateral;
-        float lineLat = sd.IsOnPit ? lat : sd.LaneTargetLateralAt(d);
+        float lineLat = PitRoad.IsDrivingDown(sd) ? lat : sd.LaneTargetLateralAt(d);
         var s = sd.track.SampleAt(d);
         Vector2 t = sd.track.transform.TransformDirection(new Vector3(s.tangent.x, s.tangent.y, 0f));
         float roadHdg = Mathf.Atan2(t.y, t.x) * Mathf.Rad2Deg;
@@ -52,6 +52,6 @@ public class CarTraceLogger : MonoBehaviour
         Debug.Log($"[CarTrace] {Time.time:0.0},{d:0.0},{lat:0.00},{lineLat:0.00},{lat - lineLat:+0.00;-0.00},{roadHdg:0.0},{nose:0.0}," +
                   $"{Mathf.DeltaAngle(roadHdg, nose):+0.0;-0.0},{pvc.SlipAngleDeg:+0.0;-0.0},{pvc.YawRateDeg:+0.0;-0.0},{pvc.SteerInput:+0.00;-0.00}," +
                   $"{pvc.SpeedMph:0},{sd.ovalLane},{sd.forcedOvalLane},{(sd.LaneChanging ? 1 : 0)},{(sd.InCornerAt(d) ? 1 : 0)}," +
-                  $"{(pvc.externalInput ? 1 : 0)},{(sd.IsOnPit ? 1 : 0)},{fps:0}");
+                  $"{(pvc.externalInput ? 1 : 0)},{(PitRoad.IsDrivingDown(sd) ? 1 : 0)},{fps:0}");
     }
 }

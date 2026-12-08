@@ -197,7 +197,7 @@ public class AIRetirement : MonoBehaviour
         // car does not start driving again because the flag fell or a caution came out.
         if (BrokenDown && _input != null && _input.enabled && _car.externalInput)
             _car.SetInput(_input.LastSteer, 0f, breakdownBrake);
-        else if (Limping && _input != null && _input.enabled && _car.externalInput && !_spline.IsOnPit
+        else if (Limping && _input != null && _input.enabled && _car.externalInput && !PitRoad.IsDrivingDown(_spline)
                  && _car.SpeedMph > limpMph)
             _car.SetInput(_input.LastSteer, 0f, _input.LastBrake);   // off the throttle above limping pace
 
@@ -216,7 +216,7 @@ public class AIRetirement : MonoBehaviour
         // where the engine is cut and it rolls to a stop and sits there until it is retired out of shot. Marked
         // broken but left in the queue, the queue drove it on round behind the safety car as if nothing had
         // happened until the out-of-shot wait ran out and it vanished from the middle of the train.
-        if (!BrokenDown && RaceStart.IsCaution && !_spline.IsOnPit && _bodywork != null && (_input == null || !_input.enabled)
+        if (!BrokenDown && RaceStart.IsCaution && !PitRoad.IsDrivingDown(_spline) && _bodywork != null && (_input == null || !_input.enabled)
             && (Wrecked() || TooBentToRestart()))
         {
             BreakDown();
@@ -229,7 +229,7 @@ public class AIRetirement : MonoBehaviour
         // A car in the pit lane is about to be repaired, not broken down; it breaks down where it is out on track,
         // on its own dynamic model — not while a caution's formation queue is driving it kinematically.
         // Out of fuel is the same: no engine (PlayerVehicleController.FuelDry).
-        if (!BrokenDown && !_spline.IsOnPit && _bodywork != null && _input != null && _input.enabled
+        if (!BrokenDown && !PitRoad.IsDrivingDown(_spline) && _bodywork != null && _input != null && _input.enabled
             && (_car.FuelDry || _car.EngineBlown
                 || Wrecked()))
             BreakDown();
@@ -279,8 +279,8 @@ public class AIRetirement : MonoBehaviour
         if (_spline.IsHeldStill) return false;
         // On pit road a car is waiting for its stop. Not a broken one: BreakDown switched its pit stop off, so
         // nobody is coming to fix it, and left there it is a roadblock the caution queue waits behind for ever.
-        if (!BrokenDown && _spline.IsOnPit) return false;
-        if (!BrokenDown && _spline.track != null && _spline.track.IsOnPitSurface(transform.position)) return false;
+        if (!BrokenDown && PitRoad.IsDrivingDown(_spline)) return false;
+        if (!BrokenDown && PitRoad.IsUnder(_spline.track, transform.position)) return false;
         // Under formation control (the caution's kinematic queue) the car is being driven for it.
         if (_input == null || !_input.enabled) return false;
         // Sat behind a car that has stopped is a queue, not a stuck car — unless this one is broken.
@@ -480,7 +480,7 @@ public class AIRetirement : MonoBehaviour
 
         Vector2 local = track.transform.InverseTransformPoint(transform.position);
         float nearSq = pitBoxNearMetres * pitBoxNearMetres;
-        bool near = !_spline.IsOnPit
+        bool near = !PitRoad.IsDrivingDown(_spline)
                     && AIRetirementRule.AlongsidePitRoad(_spline.DistanceOnTrack, track.track.PitEntryDistanceOnLap,
                                                          track.track.pitExitDistance, _spline.TrackLength);
         for (int i = 0; i < _pitSamples.Count && !near; i++)
@@ -549,8 +549,8 @@ public class AIRetirement : MonoBehaviour
     bool StoppedOnCircuitInPractice(bool wrecked)
     {
         if (_car.SpeedMph > stoppedBelowMph) return false;
-        if (_spline.IsHeldStill || _spline.IsOnPit) return false;
-        if (_spline.track != null && _spline.track.IsOnPitSurface(transform.position)) return false;
+        if (_spline.IsHeldStill || PitRoad.IsDrivingDown(_spline)) return false;
+        if (PitRoad.IsUnder(_spline.track, transform.position)) return false;
         if (_input == null || !_input.enabled) return false;
         if (!wrecked && queuedBehindMetres > 0f && RaceField.TryGetAhead(_spline, queuedBehindMetres, out _, out _))
             return false;
@@ -560,7 +560,7 @@ public class AIRetirement : MonoBehaviour
     void TickTowWaiting(bool wrecked)
     {
         // Got itself going again, or parked by something else meanwhile: no tow.
-        if (!_stint.OutOnRun || _spline.IsOnPit || (!wrecked && _car.SpeedMph > stoppedBelowMph)
+        if (!_stint.OutOnRun || PitRoad.IsDrivingDown(_spline) || (!wrecked && _car.SpeedMph > stoppedBelowMph)
             || _input == null || !_input.enabled)
         {
             _towDue = false;
@@ -778,7 +778,7 @@ public class AIRetirement : MonoBehaviour
             Vector2 corner = p + fwd * (cx * size.x * 0.5f) + side * (cy * size.y * 0.5f);
             Vector2 cornerLocal = tf.InverseTransformPoint(corner);
             if (!AIRetirementRule.ClearOfRoad(cornerLocal, _centres, _halfWidths, roadClearanceMetres)) return false;
-            if (track.IsOnPitSurface(new Vector3(corner.x, corner.y, transform.position.z))) return false;
+            if (PitRoad.IsUnder(track, new Vector3(corner.x, corner.y, transform.position.z))) return false;
         }
 
         if (!strict) return true;

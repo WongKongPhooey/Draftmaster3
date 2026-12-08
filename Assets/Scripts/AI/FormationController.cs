@@ -535,7 +535,7 @@ public class FormationController : MonoBehaviour
             }
             OnPhaseChanged(RaceStart.Current);   // it has come to the end of it: into the queue
         }
-        if (!caution || _spline.usePitLane) { ClearWreckEscape(); _spline.allowGrass = false; }
+        if (!caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; }
         // Under a caution, lining up two-wide for the restart: this car has a slot in the restart line-up, which stands in
         // for its grid slot from here on (MySlot), and it runs the formation lap's rules rather than the caution's single
         // file. Single file nose to tail, the cars went green 6 m apart in one lane: inside the racing brain's
@@ -545,7 +545,7 @@ public class FormationController : MonoBehaviour
         // ...unless it is still a long way back from its slot: then it carries on closing up on the train first.
         // In the close-up too, where the safety car has gone in: short of its row behind the leader.
         bool fieldClosingUp = FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
-        _strungOut = doubled && !_spline.IsOnPit
+        _strungOut = doubled && !PitRoad.IsDrivingDown(_spline)
                      && (fieldClosingUp ? MetresShortInCloseUp()
                          : CautionLineup.MetresShortOfSlot(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength, paceCarGap, targetGap))
                         > (_strungOut ? cautionStrungOutM * 0.5f : cautionStrungOutM);
@@ -561,7 +561,7 @@ public class FormationController : MonoBehaviour
         // In for a stop under the caution: on pit road the PitStopController owns the car — its box approach, the
         // cut across to the box strip and its own lane ACC. Taking the lane over from it here would ease the car
         // back off the strip and lift its braking for the box. Out on the track it is still part of the train.
-        if (caution && _spline.usePitLane && _pit != null && _pit.isActiveAndEnabled && _pit.IsPitting)
+        if (caution && PitRoad.HasTurnedIn(_spline) && _pit != null && _pit.isActiveAndEnabled && _pit.IsPitting)
         {
             _wasPit = true;
             _hasPrevLine = false;
@@ -576,7 +576,7 @@ public class FormationController : MonoBehaviour
         // It goes back to its own model, where the engine is cut (PlayerVehicleController.FuelDry), and coasts to a
         // stop: the restart order drops it (CautionLineup), the player is offered the tow (StrandedTow), an AI car
         // breaks down and is retired (AIRetirement).
-        if (caution && _pvc != null && _pvc.FuelDry && !_spline.IsOnPit)
+        if (caution && _pvc != null && _pvc.FuelDry && !PitRoad.IsDrivingDown(_spline))
         {
             if (!_pvc.enabled)
             {
@@ -595,8 +595,8 @@ public class FormationController : MonoBehaviour
 
         float cruise = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
         bool closingUp = fieldClosingUp && !_strungOut;   // a straggler is still on its way round to the back of the rows
-        _planner.Settings = closingUp && !_spline.usePitLane ? CloseUpPack()
-                          : caution && !doubled && !_spline.usePitLane && _cautionCapMph > cruise + cautionSingleFileMph
+        _planner.Settings = closingUp && !PitRoad.HasTurnedIn(_spline) ? CloseUpPack()
+                          : caution && !doubled && !PitRoad.HasTurnedIn(_spline) && _cautionCapMph > cruise + cautionSingleFileMph
                               ? CautionApproachPack()   // still driving on round to the train
                               : pack;                   // in the train: room between cars to fall in single file
 
@@ -605,7 +605,7 @@ public class FormationController : MonoBehaviour
         // track just past the exit, which is exactly where the queue behind them used to pile in. Only the
         // formation pull-out eases the box lateral here: practice stints manage their own box-lane lateral in
         // both directions (PracticeAIStint).
-        if (_spline.usePitLane)
+        if (PitRoad.HasTurnedIn(_spline))
         {
             _wasPit = true;
             _hasPrevLine = false;
@@ -613,7 +613,7 @@ public class FormationController : MonoBehaviour
             DbgSettling = false;
             HasPlan = false;
             StepPullOut(dt);
-            if (_spline.IsOnPit) PitLaneStep(dt, cruise);
+            if (PitRoad.IsDrivingDown(_spline)) PitLaneStep(dt, cruise);
             return;
         }
         DbgOnPit = false;
@@ -809,7 +809,7 @@ public class FormationController : MonoBehaviour
         // The column toward the infield takes the inside line (on a road course, the left column the leftmost).
         int startSide = 0, columnSide = 0;
         bool onLines = false;
-        if ((!caution || doubled) && !settling && !makingWay && !_spline.usePitLane && column != 0f
+        if ((!caution || doubled) && !settling && !makingWay && !PitRoad.HasTurnedIn(_spline) && column != 0f
             && TryColumnLines(column, out int side, out float lowLat, out float highLat, out bool laneStart))
         {
             if (laneStart) startSide = side;
@@ -947,7 +947,7 @@ public class FormationController : MonoBehaviour
             _pullOutTravel = 0f;
             // On the line before the merge: SplineDriver zeroes lateralOffset at the pit exit and eases whatever is
             // left out as a merge bias, which is a sideways slide of its own.
-            bool onPit = _spline.IsOnPit && _spline.PitLength > 0f;
+            bool onPit = PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f;
             float pitD = onPit ? _spline.PitProgress01 * _spline.PitLength : 0f;
             float room = onPit ? (_spline.PitLength * _spline.pitExitThreshold - pitD) * 0.8f : 0f;
             _pullOutLength = FormationLanes.PullOutLength(_pullOutFrom, pitPullOutAngleDeg, room, pitPullOutMinLength);
@@ -1018,7 +1018,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled) continue;
+            if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             if (passCaught && LettingMeBy(d.transform)) continue;
             bool pace = d.qualifyingPosition == FormationOrder.SafetyCarGrid;
@@ -1082,7 +1082,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled || !LettingMeBy(d.transform)) continue;
+            if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled || !LettingMeBy(d.transform)) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             float g = PackAvoidance.SignedGap(d.CentreDistanceOnTrack, myC, len);
             if (g < -8f || g > cautionPassScanM || Mathf.Abs(g) >= best) continue;
@@ -1110,7 +1110,7 @@ public class FormationController : MonoBehaviour
     {
         lateral = 0f;
         var d = _passSc;
-        if (d == null || !d.isActiveAndEnabled || d.IsOnPit) return false;
+        if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) return false;
         float len = _spline.TrackLength;
         if (Mathf.Abs(d.TrackLength - len) > 0.5f) return false;
         float g = PackAvoidance.SignedGap(d.CentreDistanceOnTrack, _spline.CentreDistanceOnTrack, len);
@@ -1145,7 +1145,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d.qualifyingPosition != FormationOrder.SafetyCarGrid || d.IsOnPit || !d.isActiveAndEnabled) continue;
+            if (d == null || d.qualifyingPosition != FormationOrder.SafetyCarGrid || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) return 0f;
             float behind = Mathf.Repeat(d.CentreDistanceOnTrack - myC, len);
             if (behind > len * 0.5f) return 0f;   // the safety car is behind me: not lined up behind it yet
@@ -1174,7 +1174,7 @@ public class FormationController : MonoBehaviour
             var fc = Active[i];
             if (fc == null || fc == this || fc._spline == null || !fc.isActiveAndEnabled) continue;
             if (fc.MySlot() != partnerSlot) continue;
-            if (fc._spline.usePitLane || Mathf.Abs(fc._spline.TrackLength - len) > 0.5f) return 0f;
+            if (PitRoad.HasTurnedIn(fc._spline) || Mathf.Abs(fc._spline.TrackLength - len) > 0.5f) return 0f;
             return Align(PackAvoidance.SignedGap(fc._spline.CentreDistanceOnTrack, myC, len));
         }
         var humans = RaceObstacles.All; // the human's own grid slot, beside an AI car
@@ -1273,7 +1273,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d != null && d != _spline && !d.IsOnPit && d.CurrentMph < es.StoppedMph) _stoppedById[d.GetInstanceID()] = d;
+            if (d != null && d != _spline && !PitRoad.IsDrivingDown(d) && d.CurrentMph < es.StoppedMph) _stoppedById[d.GetInstanceID()] = d;
         }
         _escapeCars.Clear();
         for (int i = 0; i < _cars.Count; i++)
@@ -1430,7 +1430,7 @@ public class FormationController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled) continue;
+            if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             float gap = PackAvoidance.SignedGap(d.CentreDistanceOnTrack, myC, len);
             if (gap > ahead || gap < -behind) continue;
@@ -1485,7 +1485,7 @@ public class FormationController : MonoBehaviour
         {
             var d = drivers[i];
             if (d == null || d == _spline || !d.isActiveAndEnabled) continue;
-            if (d.IsOnPit)
+            if (PitRoad.IsDrivingDown(d))
             {
                 if (Mathf.Abs(d.PitLength - _spline.PitLength) > 0.5f) continue;
                 float gap = d.CentreDistanceOnPit - myC;
@@ -1514,8 +1514,7 @@ public class FormationController : MonoBehaviour
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
             float reach = ahead + 10f;
             if ((p.transform.position - transform.position).sqrMagnitude > reach * reach) continue;
-            if (!_spline.ProjectOntoPit(p.transform.position, out float pd, out float plat)) continue;
-            if (Mathf.Abs(plat) > pitLaneHalfWidth) continue; // over the wall, on the track
+            if (!PitRoad.IsAlong(_spline, p.transform.position, p.SpeedMph, pitLaneHalfWidth, out float pd, out float plat)) continue;
             float gap = pd - myC;
             if (gap > ahead || gap < -behind) continue;
             ResolveExtents(p.gameObject, out float hl, out float hw);

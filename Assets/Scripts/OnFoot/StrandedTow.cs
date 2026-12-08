@@ -107,7 +107,7 @@ public class StrandedTow : MonoBehaviour
         // A race winner's lap of the empty circuit offers its own way back on this key (WinnerVictoryLap).
         if (!_pits.IsDriving || RacePauseMenu.IsPaused || WinnerVictoryLap.Active) return false;
 
-        if (_pits.track != null && _pits.track.IsOnPitSurface(_car.transform.position)) { _stoppedSince = -1f; return false; }
+        if (PitRoad.IsUnder(_pits.track, _car.transform.position)) { _stoppedSince = -1f; return false; }
 
         if (_car.SpeedMph > stoppedBelowMph) { _stoppedSince = -1f; return false; }
 

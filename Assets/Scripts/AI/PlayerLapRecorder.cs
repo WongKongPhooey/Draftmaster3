@@ -97,7 +97,7 @@ public class PlayerLapRecorder : MonoBehaviour
         if (!_recording) return;
 
         _lapClock += Time.fixedDeltaTime;
-        if (_track.IsOnPitSurface(pos)) _touchedPit = true;
+        if (PitRoad.IsUnder(_track, pos)) _touchedPit = true;
 
         var s = _track.SampleAt(d);
         Vector2 local = _track.transform.InverseTransformPoint(pos);

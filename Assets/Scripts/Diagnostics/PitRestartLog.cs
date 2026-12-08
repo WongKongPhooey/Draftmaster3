@@ -85,7 +85,7 @@ public class PitRestartLog : MonoBehaviour
     static string Place(Car c)
     {
         if (c.spline == null) return "";
-        return c.spline.IsOnPit ? $", on pit road at {c.spline.CentreDistanceOnPit:0} m" : $", at {c.spline.DistanceOnTrack:0} m";
+        return PitRoad.IsDrivingDown(c.spline) ? $", on pit road at {c.spline.CentreDistanceOnPit:0} m" : $", at {c.spline.DistanceOnTrack:0} m";
     }
 
     void Hit(Transform tf, Car c, VehicleCollision.ContactEvent e)
@@ -93,7 +93,7 @@ public class PitRestartLog : MonoBehaviour
         if (tf == null || c.spline == null || !RaceStart.IsRunning) return;
         float now = Time.time;
 
-        if (e.otherIsCar && c.spline.IsOnPit && e.closingSpeed >= PitMinClosing && now >= c.nextPitLine)
+        if (e.otherIsCar && PitRoad.IsDrivingDown(c.spline) && e.closingSpeed >= PitMinClosing && now >= c.nextPitLine)
         {
             c.nextPitLine = now + HitGap;
             var other = Nearest(tf, out float gap);
@@ -103,7 +103,7 @@ public class PitRestartLog : MonoBehaviour
         }
 
         float since = now - _restartAt;
-        if (since <= RestartWindow && RaceStart.IsGreen && !c.spline.IsOnPit
+        if (since <= RestartWindow && RaceStart.IsGreen && !PitRoad.IsDrivingDown(c.spline)
             && e.severity >= RestartMinSeverity && now >= c.nextRestartLine)
         {
             c.nextRestartLine = now + HitGap;
@@ -120,7 +120,7 @@ public class PitRestartLog : MonoBehaviour
         var stop = tf.GetComponent<PitStopController>();
         return $"{tf.name} [pit d {c.spline.CentreDistanceOnPit:0.0}, lat {c.spline.CarLateral:0.0}, " +
                $"{OvalTrain.SpeedOf(c.spline) * 2.237f:0} mph, {(stop != null ? stop.StateName : "no stop")}" +
-               $"{(c.spline.IsOnPit ? "" : ", not on pit road")}]";
+               $"{(PitRoad.IsDrivingDown(c.spline) ? "" : ", not on pit road")}]";
     }
 
     Transform Nearest(Transform to, out float gap)

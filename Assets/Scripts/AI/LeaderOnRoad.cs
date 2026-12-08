@@ -69,13 +69,13 @@ public static class LeaderOnRoad
             if (i < RaceField.Drivers.Count)
             {
                 var d = Driver(i);
-                return d != null && !d.IsOnPit && d.isActiveAndEnabled
+                return d != null && !PitRoad.IsDrivingDown(d) && d.isActiveAndEnabled
                        && d.qualifyingPosition != FormationOrder.SafetyCarGrid
                        && Mathf.Abs(d.TrackLength - _lap) <= 0.5f;
             }
             var p = Human(i);
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _track) return false;
-            return !_humansOffPitRoad || _track == null || !_track.IsOnPitSurface(p.transform.position);
+            return !_humansOffPitRoad || !PitRoad.IsUnder(_track, p.transform.position);
         }
 
         public float At(int i)

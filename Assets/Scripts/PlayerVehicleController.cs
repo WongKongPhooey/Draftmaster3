@@ -528,7 +528,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         bool pushing = TrackConditions.PushScale > 0f;
         if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
         {
-            if (_brainSpline.IsOnPit) return; // no aero games on the pit lane
+            if (PitRoad.IsDrivingDown(_brainSpline)) return; // no aero games on the pit lane
             DraftAero.Compute(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
                 _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo, out tow, out _, out sideDraft);
             if (pushing)
@@ -550,7 +550,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     {
         if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
         {
-            if (_brainSpline.IsOnPit) return 0f;
+            if (PitRoad.IsDrivingDown(_brainSpline)) return 0f;
             return DraftAero.RadiatorCover(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
                 _brainSpline.LateralOnTrack, gameObject);
         }
@@ -898,7 +898,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             float bankDistance = -1f;
             if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
             {
-                if (!_brainSpline.IsOnPit) bankDistance = _brainSpline.DistanceOnTrack;
+                if (!PitRoad.IsDrivingDown(_brainSpline)) bankDistance = _brainSpline.DistanceOnTrack;
             }
             else if (_isObstacle) bankDistance = TrackDistance;
             else bankDistance = track.NearestCenterlineDistance(transform.position);

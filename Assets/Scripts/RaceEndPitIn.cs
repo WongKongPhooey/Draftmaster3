@@ -66,7 +66,7 @@ public class RaceEndPitIn : MonoBehaviour
         if (_start != null && GameSession.OnFootAllowed && !_start.IsDriving) return;
         var track = car.track != null ? car.track : spline.track;
         if (track == null || track.track == null) return;
-        if (track.IsOnPitSurface(car.transform.position)) return;
+        if (PitRoad.IsUnder(track, car.transform.position)) return;
 
         // The cool-down lap, then in on the run up to the pit entry.
         if (e.progress - _flagProgress < coolDownLapFrac * rt.TrackLength) return;
@@ -88,7 +88,7 @@ public class RaceEndPitIn : MonoBehaviour
         // Out of the car already, or crossing the line in the pit lane: theirs to bring in.
         if (_start != null && GameSession.OnFootAllowed && !_start.IsDriving) return;
         var track = car.track != null ? car.track : spline.track;
-        if (track == null || track.IsOnPitSurface(carTf.position)) return;
+        if (track == null || PitRoad.IsUnder(track, carTf.position)) return;
 
         // Asked before the hand-off: the camera only stays on the line if it was on this car, or on the TV cut.
         var finishCam = GetComponent<FinishLineCamera>();

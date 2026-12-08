@@ -191,7 +191,7 @@ public class RaceTutorialDirector : MonoBehaviour
                                               FullCourseCaution.PitRoadOpenMetresLeft, decide, window)) return;
             if (!drive.PitButtonShown) return;   // not in the seat, on pit road already, or no box to stop in
 
-            bool booked = pit != null && (pit.StopRequested || pit.IsPitting);
+            bool booked = PitRoad.IsStopping(pit);
             // One event at a time: behind the wreck's prompts, wait for them to go (the run in is long enough).
             if (!booked && !_sequence.Interject(RaceTutorialScript.PitStop())) return;
 
@@ -206,7 +206,7 @@ public class RaceTutorialDirector : MonoBehaviour
         // Called: book it for them in time, then wait for the car to be back out.
         if (pit == null) return;   // Auto fits the pit brain (DriveModeController); next frame
         if (pit.IsPitting) _pitSeenPitting = true;
-        bool waiting = pit.StopRequested || pit.IsPitting;
+        bool waiting = PitRoad.IsStopping(pit);
         if (!waiting && !_pitSeenPitting && !_pitBookedForThem && RaceStart.IsCaution
             && TutorialPitCall.MustBook(MetresToPitEntry(road, car.transform.position), pit.DecideWithinM, pit.pitEntryWindow))
         {

@@ -198,7 +198,7 @@ public class FullCourseCaution : MonoBehaviour
             var e = order[i];
             if (e == null || e.tf == null) continue;
             int id = e.tf.GetInstanceID();
-            if (AIRetirement.IsRetired(e.tf) || CautionWatch.InPits(rt, e) || _spent.Contains(e.tf)) { _crash.Forget(id); continue; }
+            if (AIRetirement.IsRetired(e.tf) || PitRoad.IsOn(e.spline, rt.track, e.tf.position) || _spent.Contains(e.tf)) { _crash.Forget(id); continue; }
             if (!_bodyOf.TryGetValue(e.tf, out var body) || body == null) _bodyOf[e.tf] = body = e.tf.GetComponentInChildren<VehicleDamage>();
             // At speed: a bent car turning itself round at a crawl after the last crash is not another one.
             bool fast = e.speedMps >= crashMinMps;
@@ -350,8 +350,7 @@ public class FullCourseCaution : MonoBehaviour
         public bool OnPitRoad(int i)
         {
             var e = tracker.Order[i];
-            return e.spline != null && e.spline.enabled ? e.spline.IsOnPit
-                 : tracker.track != null && tracker.track.IsOnPitSurface(e.tf.position);
+            return PitRoad.IsOn(e.spline, tracker.track, e.tf.position);
         }
     }
 
@@ -372,7 +371,7 @@ public class FullCourseCaution : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == self || d.IsOnPit || !d.isActiveAndEnabled) continue;
+            if (d == null || d == self || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - lap) > 0.5f) continue;
             if (Blocks(PackAvoidance.SignedGap(d.CentreDistanceOnTrack, at, lap))) return false;
         }

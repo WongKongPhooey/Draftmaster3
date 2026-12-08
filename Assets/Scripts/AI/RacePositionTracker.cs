@@ -275,7 +275,7 @@ public class RacePositionTracker : MonoBehaviour
         if (e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f)
         {
             len = e.spline.TrackLength;
-            dist = e.spline.IsOnPit ? track.NearestCenterlineDistance(e.tf.position) : e.spline.DistanceOnTrack;
+            dist = PitRoad.IsDrivingDown(e.spline) ? track.NearestCenterlineDistance(e.tf.position) : e.spline.DistanceOnTrack;
         }
         else
         {

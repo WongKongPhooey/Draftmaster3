@@ -130,3 +130,48 @@ Two differences cannot show in a race. The safety car's lookup now ignores a car
 
 A human's car on pit road counts as on the track when the front of the train is looked for, so on the pace lap it can be
 taken for the leader. An AI car there does not count. Fixing it would change when the green waves, so it is not cleanup.
+
+# Who is on pit road
+
+The answers are in `PitRoad` (`Assets/Scripts/AI/PitRoad.cs`; `PitEntryEngageTests`, about 20 seconds). Pit road starts and
+ends on the track, and there a car racing past is as near pit road as one in it. So ask `PitRoad`; do not measure how far a
+car is from pit road. `PitEntryEngageTests.EverythingAsksPitRoad` fails if a script reads the flags underneath itself.
+
+| Question | Ask | True for |
+|---|---|---|
+| **Committed** | `IsDrivingDown(brain)` | An AI car from the pit entry until it is handed back to the track, the ends on the track included. Its distances are along pit road |
+| | `HasTurnedIn(brain)` | The same, and an AI car told to pit that is still on the apron short of pit road |
+| **Physically on it** | `IsUnder(track, position)` | Pit road or its boxes under that point, and not the track. The track wins where they overlap |
+| | `IsOn(brain, track, position)` | Any car: `IsDrivingDown` while the AI has it, or else `IsUnder` |
+| | `IsAlong(lane, position, mph, reach)` | Within `reach` of pit road, unless it is on the track at more than 15 mph over the pit limit |
+| **About to pit** | `IsStopping(pit)` | A stop booked, or being made |
+
+## Who asks what
+
+| Question | Callers |
+|---|---|
+| `IsDrivingDown` | Every loop over the AI field that wants only the cars on the track, or only those on pit road: `AIRacingBehaviour`, `FormationController`, `CautionLineup`, `SafetyCar`, `OvalLaneDirector`, `OvalPass`, `OvalTrain`, `RaceField`, `SplineDriver`, `DraftAero`, `PaceLapAssist`, `LeaderOnRoad`, `PitStopController`, `GrandstandRaceDirector`. An AI car about itself: those, `SplineInputDriver`, `PracticeAIStint`, `AIRetirement`, `PlayerVehicleController`, `DriveModeController`. Also `RacePositionTracker`, `TeamSwitchController`, `BroadcastController` and the diagnostics |
+| `HasTurnedIn` | `FormationController` (who drives the car), `PitStopController` (whether a stop can still be called off), `SafetyCar` (whether it is out on the track), `AIRacingBehaviour` (a stalled car) |
+| `IsUnder` | The human's car: `PitLimiter`, `PlayerPitService`, `PaceLapAssist`, `StrandedTow`, `SessionEndPitIn`, `RaceEndPitIn`, `SafetyCar`, `LeaderOnRoad`, `PlayerLapRecorder`. `AIRetirement`: a car the AI may have left there, and spots to park one |
+| `IsOn` | Everything that goes through the running order: `CautionWatch`, `FullCourseCaution`, `CautionLineup`, `LapTimingManager`. Also `RaceLogger` |
+| `IsAlong` | Which lane a car is taken over on: `SplineDriver.EngageFromCurrentPose`. Cars in the way of one on pit road: the human's in `FormationController` and `SafetyCar`, stopped and retired ones in `PitStopController` |
+| `IsStopping` | `DriveModeController`, `RaceTutorialDirector` |
+
+`PitLimiter.InPitZone` is `IsUnder`, short of the pit exit line.
+
+## What changed
+
+- **A car racing past is not in the way on pit road.** `FormationController` and `SafetyCar` took a human's car for one on
+  pit road if it was within 7 m of it, so the safety car could wait for cars going past on the track.
+- **Nor is a car in line with the ends of pit road.** Those checks, and `PitStopController`'s for stopped cars, only
+  measured how far across from pit road a car was, which is nothing for any car in line with it, however far off.
+- **Texas's front-stretch apron is the track.** Where it meets pit road, at the pit entry and exit, a car on it was on both.
+- **`RaceLogger`** asked the brain of a car a human was driving, which still says where the AI last had it.
+
+## Left alone
+
+- **A slow car on the track at the pit entry or exit, handed to Auto, is put on pit road.** Within 15 mph of the pit limit
+  it could be pitting. Pace speed (60 mph) is within that on all three tracks, so Auto pressed low on the track there under a caution
+  takes the car down pit road. Fixing it would change what Auto does, so it is not cleanup.
+- `AIRetirement.PitBoxNearby` measures how far a broken-down car is from pit road, which is what it means to ask.
+- `CautionLineup`, `PitLimiter` and `PaceLapAssist` measure how far down pit road a car is, having asked whether it is on it.

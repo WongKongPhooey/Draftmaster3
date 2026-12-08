@@ -37,7 +37,7 @@ public static class OvalPass
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || d == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             bool inTarget = d.LaneFollowing && (d.ovalLane == target || d.LaneChanging)
                             || Mathf.Abs(d.CarLateral - targetLat) < OvalTrain.CorridorWidth;
@@ -80,7 +80,7 @@ public static class OvalPass
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || d == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             float along = Mathf.Abs(Along(d.CentreDistanceOnTrack - myD, len));
             if (along >= best) continue;
@@ -127,7 +127,7 @@ public static class OvalPass
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || d == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             float along = Along(d.CentreDistanceOnTrack - myD, len);
             if (Mathf.Abs(along) >= window) continue;

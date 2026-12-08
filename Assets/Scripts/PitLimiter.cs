@@ -80,7 +80,7 @@ public class PitLimiter : MonoBehaviour
 
         LimitMph = speedLimitMphOverride > 0f ? speedLimitMphOverride : Mathf.Max(1, track.track.pitSpeedLimit);
 
-        bool onPit = track.IsOnPitSurface(transform.position);
+        bool onPit = PitRoad.IsUnder(track, transform.position);
         float exitLine = track.track.PitExitLineDistance;
         float speedLine = track.PitSpeedLineDistance;
         float pitDistance = onPit ? track.NearestPitDistance(transform.position) : 0f;

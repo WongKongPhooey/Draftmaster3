@@ -156,13 +156,13 @@ public class PitStopController : MonoBehaviour
     void WatchForPitJam()
     {
         float dt = Time.fixedDeltaTime;
-        bool stopped = _spline.IsOnPit && _state != State.Servicing && _state != State.Parked
+        bool stopped = PitRoad.IsDrivingDown(_spline) && _state != State.Servicing && _state != State.Parked
                        && OvalTrain.SpeedOf(_spline) < 0.5f;
         if (!stopped)
         {
             if (_pitJamLogged)
                 Debug.Log($"[PitJam] {name} moving again after {_pitStoppedSeconds:0} s stopped (state {_state}, " +
-                          $"pit d {_spline.CentreDistanceOnPit:0.0} m, on pit {_spline.IsOnPit})");
+                          $"pit d {_spline.CentreDistanceOnPit:0.0} m, on pit {PitRoad.IsDrivingDown(_spline)})");
             _pitStoppedSeconds = 0f;
             _pitJamLogged = false;
             return;
@@ -181,7 +181,7 @@ public class PitStopController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.isActiveAndEnabled || !d.IsOnPit) continue;
+            if (d == null || d == _spline || !d.isActiveAndEnabled || !PitRoad.IsDrivingDown(d)) continue;
             float gap = d.CentreDistanceOnPit - myD;
             if (gap >= 0f && gap < aheadGap) { aheadGap = gap; ahead = d; }
             if (gap < 0f && -gap < behindGap) { behindGap = -gap; behind = d; }
@@ -286,12 +286,12 @@ public class PitStopController : MonoBehaviour
     public bool StopRequested { get; private set; }
     public void RequestStop() { if (!IsPitting) StopRequested = true; }
     // Changed their mind: the booking is dropped, and a car already on its way in to make it turns it down and races
-    // on - as long as it has not yet turned in at the pit entry (committed to the pit lane, SplineDriver.usePitLane).
+    // on - as long as it has not yet turned in at the pit entry (PitRoad.HasTurnedIn).
     // From there the stop is made. Off the run in the car is handed back to the racing brain as a car the green turned
     // away is (CautionPitGate.AbortRunIn); under a caution the stop it gave up is not counted against it.
     public bool StopCancellable => StopRequested || RunInCancellable;
     bool RunInCancellable => _state == State.HeadingToPit && !_parking && !_raceOver
-                             && _spline != null && !_spline.IsOnPit && !_spline.usePitLane;
+                             && _spline != null && !PitRoad.HasTurnedIn(_spline);
     public void CancelStop()
     {
         StopRequested = false;
@@ -301,13 +301,13 @@ public class PitStopController : MonoBehaviour
         _state = State.Racing;
     }
     // On its way in and past calling it off: turned in at the pit entry, or down pit road.
-    public bool TurnedIn => IsPitting && _spline != null && (_spline.IsOnPit || _spline.usePitLane);
+    public bool TurnedIn => IsPitting && _spline != null && PitRoad.HasTurnedIn(_spline);
     // The pit-road lane this car is driving down (PitLanes.BoxSide / FarSide), or -1 while it is not in one - in its
     // box, cutting in, or not on pit road at all. Other cars judge a -1 by where it is across the lane. A car pulling
     // out of its box already claims the lane it is pulling into, so the car in the next box sees it is taken.
     public int PitLaneIndex =>
-        (_state == State.HeadingToPit && _spline != null && _spline.IsOnPit && !_cutting) ||
-        (_state == State.Leaving && _spline != null && _spline.IsOnPit && !_spline.pitStopHold)
+        (_state == State.HeadingToPit && _spline != null && PitRoad.IsDrivingDown(_spline) && !_cutting) ||
+        (_state == State.Leaving && _spline != null && PitRoad.IsDrivingDown(_spline) && !_spline.pitStopHold)
             ? _lane : -1;
     // Stopped in its box after the race, and staying there.
     public bool IsParkedAfterRace => _state == State.Parked;
@@ -322,7 +322,7 @@ public class PitStopController : MonoBehaviour
     // actually steer. No-op off pit road or with a stop of this controller's own under way.
     public void PullOutOfBox()
     {
-        if (_spline == null || !_spline.IsOnPit || IsPitting) return;
+        if (_spline == null || !PitRoad.IsDrivingDown(_spline) || IsPitting) return;
         AcquireRefs();
         if (_ai != null) _ai.enabled = false;     // don't race down the lane; the exit hands the car back to it
         _spline.lateralOffset += _spline.tacticalLateralOffset;
@@ -365,7 +365,7 @@ public class PitStopController : MonoBehaviour
         WatchForPitJam();
         if (_greenTime < 0f) _greenTime = Time.time;   // first green frame this car saw
         TrackCoolDown();
-        _cautionGate.Step(RaceStart.IsCaution, FullCourseCaution.GreenSignalled, !_spline.IsOnPit,
+        _cautionGate.Step(RaceStart.IsCaution, FullCourseCaution.GreenSignalled, !PitRoad.IsDrivingDown(_spline),
                           _spline.DistanceOnTrack, _spline.TrackLength);
 
         switch (_state)
@@ -393,11 +393,11 @@ public class PitStopController : MonoBehaviour
                 break;
 
             case State.HeadingToPit:
-                if (!_spline.IsOnPit)
+                if (!PitRoad.IsDrivingDown(_spline))
                 {
                     // The green has been signalled before this car reached pit road: nobody pits on this lap, bar a
                     // damaged car, which does not take the restart.
-                    if (!_parking && !_spline.usePitLane && _cautionGate.AbortsRunIn(MustPitBeforeRestart))
+                    if (!_parking && !PitRoad.HasTurnedIn(_spline) && _cautionGate.AbortsRunIn(MustPitBeforeRestart))
                     {
                         _spline.ClearPitApproach();
                         _state = State.Racing;
@@ -673,7 +673,7 @@ public class PitStopController : MonoBehaviour
                 float stoppedMps = _spline.externalMotionController ? _spline.externalActualSpeedMps : _spline.speed;
                 if (!_spline.parkedHold && stoppedMps < 0.3f)
                 {
-                    if (PitLane.Configured && _spline.IsOnPit && _spline.PitLength > 0f)
+                    if (PitLane.Configured && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
                         _spline.HoldInPitBox(PitLane.BoxDistance(BoxIndex, _spline.PitLength), PitLane.ParkLateral);
                     else _spline.parkedHold = true;
                 }
@@ -693,7 +693,7 @@ public class PitStopController : MonoBehaviour
                     _lane = -1;
                     int exitLane = PitLanes.BoxSide;
                     bool go;
-                    if (TwoLanes && _spline.IsOnPit && _spline.PitLength > 0f)
+                    if (TwoLanes && PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f)
                     {
                         exitLane = PitLanes.ExitLane(_spline.PitProgress01 * _spline.PitLength, PitCars(), PitWidth,
                                                      PitLane.ParkLateral, exitYieldSeconds, exitYieldBehindM, laneCheckAheadM,
@@ -711,7 +711,7 @@ public class PitStopController : MonoBehaviour
                         _spline.pitStopHold = false;
                     }
                 }
-                else if (_spline.IsOnPit)
+                else if (PitRoad.IsDrivingDown(_spline))
                 {
                     // Off the box strip back onto the centerline for the run to the exit — the same S-curve over
                     // distance rolled as the formation pull-out, fitted to clear the car in the next box down the
@@ -802,7 +802,7 @@ public class PitStopController : MonoBehaviour
             if (_state == State.HeadingToPit) _parking = true;
         }
 
-        if (_spline.IsOnPit) { _prevDist = -1f; return; }
+        if (PitRoad.IsDrivingDown(_spline)) { _prevDist = -1f; return; }
         float d = _spline.DistanceOnTrack;
         if (_prevDist >= 0f)
         {
@@ -931,7 +931,7 @@ public class PitStopController : MonoBehaviour
     // from it, which needs DynamicBoxPathLength for the whole lane-to-box move here.
     float ShallowCutLength(float across, float endMargin, float remaining, bool dynamic)
     {
-        if (!PitLane.Configured || !_spline.IsOnPit || _spline.PitLength <= 0f || Mathf.Abs(across) < 0.01f) return 0f;
+        if (!PitLane.Configured || !PitRoad.IsDrivingDown(_spline) || _spline.PitLength <= 0f || Mathf.Abs(across) < 0.01f) return 0f;
         float myBoxD = PitLane.BoxDistance(BoxIndex, _spline.PitLength);
         var cars = BoxCars();
         if (NeighbourBoxTaken(myBoxD, -1, cars)) return 0f;
@@ -969,7 +969,7 @@ public class PitStopController : MonoBehaviour
     // the brain alone, every AI car (and the player's car on Auto) pulled up 2+ m short of its box.
     float CarLagOnPit()
     {
-        if (!_spline.externalMotionController || !_spline.IsOnPit) return 0f;
+        if (!_spline.externalMotionController || !PitRoad.IsDrivingDown(_spline)) return 0f;
         if (!_spline.ProjectOntoPit(transform.position, out float carD, out _)) return 0f;
         float lag = _spline.CentreDistanceOnPit - carD;
         return Mathf.Abs(lag) <= MaxCarLagM ? lag : 0f;
@@ -985,7 +985,7 @@ public class PitStopController : MonoBehaviour
     float _bodyD, _bodyLat, _bodyHalfAcross;
     void UpdateBody()
     {
-        _hasBody = _spline.IsOnPit && _spline.PitLength > 0f;
+        _hasBody = PitRoad.IsDrivingDown(_spline) && _spline.PitLength > 0f;
         if (!_hasBody) return;
         _bodyD = _spline.CentreDistanceOnPit;
         _bodyLat = _spline.LateralOnTrack;
@@ -1051,12 +1051,12 @@ public class PitStopController : MonoBehaviour
     List<BoxCar> BoxCars()
     {
         s_boxCars.Clear();
-        if (_spline == null || !_spline.IsOnPit) return s_boxCars;
+        if (_spline == null || !PitRoad.IsDrivingDown(_spline)) return s_boxCars;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             BodyOf(d, out float dD, out float dLat, out _, out float dHalf, out float dBase);
             if (d.CurrentMph < PitLanes.MovingMph) s_boxCars.Add(new BoxCar(dD, dLat, dHalf));
             var psc = d.GetComponent<PitStopController>();
@@ -1071,7 +1071,7 @@ public class PitStopController : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || Mathf.Abs(p.SpeedMph) >= PitLanes.MovingMph) continue;
-            if (!_spline.ProjectOntoPit(p.transform.position, out float pd, out float plat) || Mathf.Abs(plat) > reach) continue;
+            if (!PitRoad.IsAlong(_spline, p.transform.position, p.SpeedMph, reach, out float pd, out float plat)) continue;
             s_boxCars.Add(new BoxCar(pd, plat, myHalf));
         }
 
@@ -1081,21 +1081,21 @@ public class PitStopController : MonoBehaviour
         foreach (var t in AIRetirement.RetiredCars)
         {
             if (t == null || t == transform || !t.gameObject.activeInHierarchy) continue;
-            if (!RetiredOnPit(t, out float rd, out float rlat) || Mathf.Abs(rlat) > reach) continue;
+            if (!RetiredOnPit(t, reach, out float rd, out float rlat)) continue;
             s_boxCars.Add(new BoxCar(rd, rlat, myHalf));
         }
         return s_boxCars;
     }
 
     // Where a retired car stands on pit road, worked out once for as long as it stays put: BoxCars asks every step.
-    struct RetiredSpot { public Vector3 at; public TrackBuilder track; public bool ok; public float distance, lateral; }
+    struct RetiredSpot { public Vector3 at; public TrackBuilder track; public bool ok; public float reach, distance, lateral; }
     static readonly Dictionary<Transform, RetiredSpot> s_retiredSpots = new Dictionary<Transform, RetiredSpot>();
-    bool RetiredOnPit(Transform car, out float distance, out float lateral)
+    bool RetiredOnPit(Transform car, float reach, out float distance, out float lateral)
     {
-        if (!s_retiredSpots.TryGetValue(car, out var spot) || spot.track != _spline.track || spot.at != car.position)
+        if (!s_retiredSpots.TryGetValue(car, out var spot) || spot.track != _spline.track || spot.at != car.position || spot.reach != reach)
         {
-            spot = new RetiredSpot { at = car.position, track = _spline.track };
-            spot.ok = _spline.ProjectOntoPit(car.position, out spot.distance, out spot.lateral);
+            spot = new RetiredSpot { at = car.position, track = _spline.track, reach = reach };
+            spot.ok = PitRoad.IsAlong(_spline, car.position, 0f, reach, out spot.distance, out spot.lateral);
             s_retiredSpots[car] = spot;
         }
         distance = spot.distance;
@@ -1112,7 +1112,7 @@ public class PitStopController : MonoBehaviour
     // fitted past where that one actually stands, and waiting on it could wait for ever.
     bool NeighbourPullingIn()
     {
-        if (!PitLane.Configured || _spline == null || !_spline.IsOnPit || _spline.PitLength <= 0f) return false;
+        if (!PitLane.Configured || _spline == null || !PitRoad.IsDrivingDown(_spline) || _spline.PitLength <= 0f) return false;
         float myBoxD = PitLane.BoxDistance(BoxIndex, _spline.PitLength);
         float myD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
         float reach = Mathf.Max(ExitFitAheadM, PitLane.Spacing + 2f * HalfExtents.y);
@@ -1120,7 +1120,7 @@ public class PitStopController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             if (d.CurrentMph < PitLanes.MovingMph) continue;
             var psc = d.GetComponent<PitStopController>();
             if (psc == null || !psc.isActiveAndEnabled || !psc.BoundForBox) continue;
@@ -1138,7 +1138,7 @@ public class PitStopController : MonoBehaviour
     // last metre or two it rolls once the stop line has caught it (pitStopHold on, the stop begun, still moving):
     // judged off the hold alone, a car in that moment was neither stopped nor bound for its box, and the car in the
     // box behind laid its pull-out as if that box were empty, drove up behind it and stood there until it left.
-    bool BoundForBox => _spline != null && _spline.IsOnPit
+    bool BoundForBox => _spline != null && PitRoad.IsDrivingDown(_spline)
                         && (_state == State.HeadingToPit && !_spline.pitStopHold
                             || (_state == State.Servicing || _state == State.Parked) && _spline.CurrentMph >= PitLanes.MovingMph);
 
@@ -1168,7 +1168,7 @@ public class PitStopController : MonoBehaviour
     {
         float best = float.PositiveInfinity;
         float delta = outLat - fromLat;
-        if (Mathf.Abs(delta) < 1e-3f || !_spline.IsOnPit) return best;
+        if (Mathf.Abs(delta) < 1e-3f || !PitRoad.IsDrivingDown(_spline)) return best;
         Vector2 half = HalfExtents;
         float horizon = Mathf.Max(ExitFitAheadM, pathLength + 2f * half.y + exitClearAheadM);
         for (int i = 0; i < cars.Count; i++)
@@ -1206,7 +1206,7 @@ public class PitStopController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             var psc = d.GetComponent<PitStopController>();
             s_pitCars.Add(new PitLanes.Car
             {
@@ -1367,7 +1367,7 @@ public class PitStopController : MonoBehaviour
     // left to the box: cars parked beyond it are in their own boxes, not in the way.
     void PitLaneFollowCap(float horizon = float.MaxValue)
     {
-        if (!_spline.IsOnPit || _spline.PitLength <= 0f) return;
+        if (!PitRoad.IsDrivingDown(_spline) || _spline.PitLength <= 0f) return;
         float myBrainD = _spline.PitProgress01 * _spline.PitLength;
         // Measured body to body (UpdateBody / BodyOf), not brain to brain.
         float myD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
@@ -1403,7 +1403,7 @@ public class PitStopController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             float rough = d.PitProgress01 * d.PitLength - myBrainD;
             if (rough < -MaxCarLagM || rough > reach + MaxCarLagM) continue;
             BodyOf(d, out float dD, out float dLat, out float sweepTo, out float dHalf, out float dBase);
@@ -1490,7 +1490,7 @@ public class PitStopController : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             if (d.pitStopHold || d.parkedHold) continue;                   // stopped in its box, off the lane
             if (d.PitProgress01 * d.PitLength > PitEntryFollowM) continue;  // well down pit road, nowhere near the entry
             float g = Vector2.Dot((Vector2)d.transform.position - me, fwd);
@@ -1518,13 +1518,13 @@ public class PitStopController : MonoBehaviour
     // Stationary neighbours servicing in adjacent boxes don't count.
     bool PitExitClear()
     {
-        if (!_spline.IsOnPit || _spline.PitLength <= 0f) return true;
+        if (!PitRoad.IsDrivingDown(_spline) || _spline.PitLength <= 0f) return true;
         float myD = _spline.PitProgress01 * _spline.PitLength;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.IsOnPit || d.PitLength <= 0f) continue;
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             if (d.CurrentMph < 2f) continue; // parked/servicing — not traffic
             float rel = myD - d.PitProgress01 * d.PitLength; // + = they're behind me
             if (rel > -3f && rel < exitYieldBehindM) return false;
@@ -1542,7 +1542,7 @@ public class PitStopController : MonoBehaviour
 
     bool WantsPit()
     {
-        if (_spline.IsOnPit) return false;
+        if (PitRoad.IsDrivingDown(_spline)) return false;
 
         // A restart is coming, under the caution or with the green waved and this car not over the line yet, and the car
         // is too damaged to take it.

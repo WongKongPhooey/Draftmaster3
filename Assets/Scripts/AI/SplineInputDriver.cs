@@ -259,7 +259,7 @@ public class SplineInputDriver : MonoBehaviour
     // one they are already reacting to starts the reaction over.
     void OnCarImpact(float yawKickDeg, float lateralDvMps)
     {
-        if (!impactUpset || !_seeded || _spline == null || _spline.IsOnPit || _spline.IsHeldStill) return;
+        if (!impactUpset || !_seeded || _spline == null || PitRoad.IsDrivingDown(_spline) || _spline.IsHeldStill) return;
         _kickYawDeg += Mathf.Abs(yawKickDeg);
         _kickLatMps += Mathf.Abs(lateralDvMps);
         float u = Mathf.Max(
@@ -518,7 +518,7 @@ public class SplineInputDriver : MonoBehaviour
         // coming up within the scan window. The baked profile used spawn-time grip — tyre wear, the grip slider,
         // and pace-stretched targets can all push it past what the physics can actually corner at; this cap is
         // what keeps the car under its limit instead of understeering off the road.
-        if (!_spline.IsOnPit)
+        if (!PitRoad.IsDrivingDown(_spline))
         {
             float aLatMax = LiveLateralAccelLimitMps2();
             // On a banked turn the car holds more than its flat-ground grip (BankedGrip, as the physics applies it).
@@ -544,7 +544,7 @@ public class SplineInputDriver : MonoBehaviour
         float slideCut01 = slide01 * catchScale;
         float throttle = Mathf.Clamp01(speedError * speedGain) * (1f - slideCut01) * (1f - wideLift01);
         float brake = Mathf.Clamp01(-speedError * speedGain) * (1f - slideBrakeCut * slideCut01);
-        if (TrackConditions.AiFlatOut && !_spline.IsOnPit && !_recovering)
+        if (TrackConditions.AiFlatOut && !PitRoad.IsDrivingDown(_spline) && !_recovering)
         {
             // Flat out in a pack the car ahead is a bumper away: ease the throttle off over the last few tenths of a
             // m/s rather than switching to the brake at the first one - that slammed between the two every second
@@ -566,9 +566,9 @@ public class SplineInputDriver : MonoBehaviour
         // braking for a corner is untouched (throttle is the lower of the two asks, brake the higher).
         LastTrainBinding = false;
         LastTrainBrake = 0f;
-        bool squeezed = _spline.TrainActive && _spline.TrainSqueezed && !_spline.IsOnPit && !_recovering;
+        bool squeezed = _spline.TrainActive && _spline.TrainSqueezed && !PitRoad.IsDrivingDown(_spline) && !_recovering;
         if (!squeezed) _squeezeThrottle = Mathf.Max(throttle, LastThrottle);
-        if (_spline.TrainActive && !_spline.IsOnPit && !_recovering && _spline.TrainCapMps < commandedMps)
+        if (_spline.TrainActive && !PitRoad.IsDrivingDown(_spline) && !_recovering && _spline.TrainCapMps < commandedMps)
         {
             float trainError = _spline.TrainCapMps - speed;
             float trainThrottle = Mathf.Clamp01(trainError * speedGain) * (1f - slideCut01) * (1f - wideLift01);
@@ -642,7 +642,7 @@ public class SplineInputDriver : MonoBehaviour
     // it settles on. 0 whenever the car isn't holding an oval lane, so road courses never see it.
     float LaneFeedForwardDeg(float speed, bool haveOffset, float slide01, float catchScale)
     {
-        if (!laneFeedForward || !_spline.LaneFollowing || _spline.IsOnPit || _recovering) return 0f;
+        if (!laneFeedForward || !_spline.LaneFollowing || PitRoad.IsDrivingDown(_spline) || _recovering) return 0f;
         float at = -SplineDriver.PathPointAheadOfCentre + speed * laneFeedForwardLeadTime;
         float kappa = _spline.LineCurvatureAhead(at, out float insideSide);
         if (insideSide == 0f) return 0f;

@@ -40,7 +40,7 @@ public class SessionEndPitIn : MonoBehaviour
     public bool AIDriving { get; private set; }
 
     // Where the player's car is in the wrap-up, for the session clock's line.
-    public bool OnPitRoad => _car != null && _car.enabled && IsOnPitSurface();
+    public bool OnPitRoad => _car != null && _car.enabled && CarOnPitRoad();
 
     public static SessionEndPitIn Begin(PracticeDirector director)
     {
@@ -100,7 +100,7 @@ public class SessionEndPitIn : MonoBehaviour
         if (_closed) { enabled = false; return; }
 
         bool inCar = InCar();
-        bool onPit = inCar && _car.enabled && IsOnPitSurface();
+        bool onPit = inCar && _car.enabled && CarOnPitRoad();
 
         if (onPit && _car.SpeedMph < 0.5f)
         {
@@ -132,10 +132,10 @@ public class SessionEndPitIn : MonoBehaviour
         return true;
     }
 
-    bool IsOnPitSurface()
+    bool CarOnPitRoad()
     {
         var track = _car.track != null ? _car.track : (_start != null ? _start.track : null);
-        return track != null && track.IsOnPitSurface(_car.transform.position);
+        return PitRoad.IsUnder(track, _car.transform.position);
     }
 
     // There is a brain on the car to hand it to, and a box for it to park in.

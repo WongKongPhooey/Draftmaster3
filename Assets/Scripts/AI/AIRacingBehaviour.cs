@@ -566,7 +566,7 @@ public class AIRacingBehaviour : MonoBehaviour
             _diagStartTarget = float.NaN; _diagNext = 0f;
             _startSideStage = 0;
             _startSidePrevPhase = SplineDriver.CornerPhase.Approach;
-            if (holdStartSides && !_joinedRunning && !Pack && !_spline.IsOnPit && _spline.GetLateralBounds(out float sLo, out float sHi) && sHi - sLo > 1f)
+            if (holdStartSides && !_joinedRunning && !Pack && !PitRoad.IsDrivingDown(_spline) && _spline.GetLateralBounds(out float sLo, out float sHi) && sHi - sLo > 1f)
                 // Where the formation put us (its column, handed over by TakeLateral), not where the car has got to yet.
                 _startSideShare = Mathf.Clamp01((_spline.UntacticalLateral + _smoothedTactical - sLo) / (sHi - sLo));
         }
@@ -590,7 +590,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // The grid-row stagger (lateralOffset) is only a parked-field look. Once racing, ease it off so cars
         // settle onto their real racing line instead of holding a permanent ±2 m offset for the whole race.
         // Not while on the pit lane (box-lane parking uses it) and not in practice (the stint controller owns it).
-        if (_stint == null && !_spline.IsOnPit && Mathf.Abs(_spline.lateralOffset) > 0.001f)
+        if (_stint == null && !PitRoad.IsDrivingDown(_spline) && Mathf.Abs(_spline.lateralOffset) > 0.001f)
             _spline.lateralOffset = Mathf.MoveTowards(_spline.lateralOffset, 0f, maxLateralSpeed * dt);
 
         // Rolling start: for launchWindowSeconds after green, ease the follow-distance cap in from 0→1 so the
@@ -614,7 +614,7 @@ public class AIRacingBehaviour : MonoBehaviour
         float lineUpMetres = keepSpeed
             ? Mathf.Max(stoppedLineUpMetres, _spline.CurrentMph * MphToMps * ovalLineUpSeconds)
             : stoppedLineUpMetres;
-        bool incidentAhead = respectYellows && !_spline.IsOnPit && caution != null
+        bool incidentAhead = respectYellows && !PitRoad.IsDrivingDown(_spline) && caution != null
             && caution.YellowFor(transform, _spline.DistanceOnTrack, _spline.TrackLength,
                                  Mathf.Max(yellowZoneBeforeMetres, lineUpMetres + 10f), yellowZoneAfterMetres,
                                  out incidentGap, out incidentCar);
@@ -628,7 +628,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // the green - up to speed and paybackGraceSeconds gone - the field is strung out enough to pick a moment.
         bool paybackAllowed = _greenSeconds >= paybackGraceSeconds && !RestartSettling(_greenSeconds) && !underYellow;
         if (!paybackAllowed && _paybackTimer > 0f) { _paybackTimer = 0f; _paybackRivalSpline = null; _paybackRivalObstacle = null; }
-        if (enablePayback && paybackAllowed && !_spline.IsOnPit)
+        if (enablePayback && paybackAllowed && !PitRoad.IsDrivingDown(_spline))
         {
             if (_paybackTimer > 0f)
             {
@@ -751,7 +751,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // us behind it, and a start queue drove into the back of each other at full throttle. In a superspeedway pack
         // the line ahead is followed as before - bump drafting off the nearest car in it.
         float fieldLat = 0f, fieldCapMph = float.MaxValue;
-        bool fieldOn = UseField && !underYellow && !_spline.IsOnPit && FieldSolve(out fieldLat, out fieldCapMph);
+        bool fieldOn = UseField && !underYellow && !PitRoad.IsDrivingDown(_spline) && FieldSolve(out fieldLat, out fieldCapMph);
         if (fieldOn)
         {
             if (fieldCapMph < float.MaxValue)
@@ -766,7 +766,7 @@ public class AIRacingBehaviour : MonoBehaviour
             for (int i = 0; i < field.Count; i++)
             {
                 var other = field[i];
-                if (other == null || other == _spline || other.IsOnPit) continue;
+                if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
                 if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
                 float lg = LongitudinalGap(_spline, other);
                 if (lg <= 0f || lg > scanDist) continue;
@@ -783,7 +783,7 @@ public class AIRacingBehaviour : MonoBehaviour
             for (int i = 0; i < field.Count; i++)
             {
                 var other = field[i];
-                if (other == null || other == _spline || other.IsOnPit) continue;
+                if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
                 if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
                 float lg = LongitudinalGap(_spline, other);
                 if (lg <= 0f || lg > scanDist) continue;
@@ -860,7 +860,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // ask and the capability stay matched. Covers AI and human tow sources alike, and ticks the draft bond
         // with whoever is punching the hole in the air.
         var vinfo = _spline.vehicleInfo;
-        if (vinfo != null && !_spline.IsOnPit)
+        if (vinfo != null && !PitRoad.IsDrivingDown(_spline))
         {
             DraftAero.Compute(_spline.track, _spline.TrackLength, _spline.DistanceOnTrack, _spline.LateralOnTrack,
                 _spline.CurrentMph, gameObject, vinfo, out float towFactor, out var towSource, out _);
@@ -884,7 +884,7 @@ public class AIRacingBehaviour : MonoBehaviour
         float incidentStopCap = float.MaxValue;
         float wreckGap = 0f;
         Transform wreckCar = null;
-        bool wreckAhead = respectYellows && !_spline.IsOnPit && caution != null
+        bool wreckAhead = respectYellows && !PitRoad.IsDrivingDown(_spline) && caution != null
             && caution.WreckFor(transform, _spline.DistanceOnTrack, _spline.TrackLength,
                                 Mathf.Max(yellowZoneBeforeMetres, lineUpMetres + 10f), yellowZoneAfterMetres,
                                 out wreckGap, out wreckCar);
@@ -933,7 +933,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float g = LongitudinalGap(_spline, _passCar);   // + = they are still ahead
             if (g < alongsideLength) _passAlongside = true;
             bool done = g < -(alongsideLength + passClearMargin) || g > passAbandonGap || _passTimer > passMaxSeconds
-                        || !_passCar.isActiveAndEnabled || _passCar.IsOnPit
+                        || !_passCar.isActiveAndEnabled || PitRoad.IsDrivingDown(_passCar)
                         || passSetupSeconds > 0f && !_passAlongside && _passTimer > passSetupSeconds;
             if (done) { _passCar = null; _passLane = -1; _commitTimer = 0f; }   // no fixed-offset tail after it
             else lanePass = true;
@@ -1003,7 +1003,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // once a car moves it goes all the way - nobody backs out of a lane change in a pack.
         if (fieldOn && !wantOvertake)
             desiredTactical = fieldLat - _spline.UntacticalLateral;
-        else if (Pack && !underYellow && !_spline.IsOnPit && !(wantOvertake && _passAroundStopped) && RestartSettling(_greenSeconds))
+        else if (Pack && !underYellow && !PitRoad.IsDrivingDown(_spline) && !(wantOvertake && _passAroundStopped) && RestartSettling(_greenSeconds))
         {
             // Up to speed in the formation it lined up in; lanes are picked once there. Never past a stopped car, though:
             // a car braking for one is "not up to speed yet" by definition, and holding its lateral there meant it slowed
@@ -1013,13 +1013,13 @@ public class AIRacingBehaviour : MonoBehaviour
             _packMoving = false;
             _newLaneRival = null;
         }
-        else if (Pack && !wantOvertake && !underYellow && !_spline.IsOnPit && !HasPlayerLane && PackLanes(dt, out float packLat))
+        else if (Pack && !wantOvertake && !underYellow && !PitRoad.IsDrivingDown(_spline) && !HasPlayerLane && PackLanes(dt, out float packLat))
             desiredTactical = packLat - _spline.UntacticalLateral;
         else if (Pack) { _packLane = -1; _packMoving = false; }
 
         // Holding a lane. A car with another alongside stays in the lane it is in - it does not drift back to the
         // ideal line across the other car - and a car only drops back to the ideal line once that lane is clear.
-        if (!fieldOn && !Pack && !wantOvertake && Lanes && !_spline.IsOnPit && LaneGeometry(out _, out _, out _))
+        if (!fieldOn && !Pack && !wantOvertake && Lanes && !PitRoad.IsDrivingDown(_spline) && LaneGeometry(out _, out _, out _))
         {
             float here = _spline.LateralOnTrack;
             float ideal = _spline.UntacticalLateral;
@@ -1030,7 +1030,7 @@ public class AIRacingBehaviour : MonoBehaviour
 
         // The same on a road course, which has no lanes: a car off the racing line does not merge back onto it across
         // a car alongside - it holds its side of the road until it is clear.
-        if (!fieldOn && !Lanes && !wantOvertake && !_spline.IsOnPit && Mathf.Abs(_smoothedTactical) > tacticalDeadzone
+        if (!fieldOn && !Lanes && !wantOvertake && !PitRoad.IsDrivingDown(_spline) && Mathf.Abs(_smoothedTactical) > tacticalDeadzone
             && MergeBlockedAlongside())
             desiredTactical = _smoothedTactical;
 
@@ -1052,7 +1052,7 @@ public class AIRacingBehaviour : MonoBehaviour
             _startSidePrevPhase = ph;
             bool through = _startSideStage == 2 && (!startSideHoldThroughCorner
                            || (!inCorner && ph != SplineDriver.CornerPhase.Exit));
-            if (through || underYellow || _spline.IsOnPit || _greenSeconds >= startSideHoldMaxSeconds
+            if (through || underYellow || PitRoad.IsDrivingDown(_spline) || _greenSeconds >= startSideHoldMaxSeconds
                 || !_spline.GetLateralBounds(out float hLo, out float hHi))
                 _startSideShare = float.NaN;
             else
@@ -1104,7 +1104,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // - while stuck recovery and a payback lunge below still override it, and the side-by-side
         // repulsion beneath still applies, so yielding never steers into somebody.
         float blueFlagLiftFactor = 1f;
-        if (respectBlueFlags && !_spline.IsOnPit
+        if (respectBlueFlags && !PitRoad.IsDrivingDown(_spline)
             && TryGetLapperBehind(out float lapperLat, out float lapperGap))
         {
             float yieldStrength = RaceCraft.YieldStrength01(lapperGap, blueFlagRange);
@@ -1127,7 +1127,7 @@ public class AIRacingBehaviour : MonoBehaviour
             if (_greenPick == NoPlayerLane) _greenPick = playerLane;
             if (playerLane != _greenPick) _pickedSinceGreen = true;
         }
-        if (HasPlayerLane && !_spline.IsOnPit && !(wantOvertake && _passAroundStopped)
+        if (HasPlayerLane && !PitRoad.IsDrivingDown(_spline) && !(wantOvertake && _passAroundStopped)
             && (_pickedSinceGreen || !(Pack && !underYellow && RestartSettling(_greenSeconds)))
             && TryPlayerLaneLateral(playerLane, out float playerLaneLat))
         {
@@ -1137,7 +1137,7 @@ public class AIRacingBehaviour : MonoBehaviour
         }
 
         _alongsidePinned = false;
-        if (alongsideIsWall && !PaybackActive && !_spline.IsOnPit)
+        if (alongsideIsWall && !PaybackActive && !PitRoad.IsDrivingDown(_spline))
             desiredTactical = AlongsideWallClamp(desiredTactical);
 
         // Side-by-side repulsion + contact response.
@@ -1199,7 +1199,7 @@ public class AIRacingBehaviour : MonoBehaviour
         }
 
         // Stuck recovery: stalled well below profile pace → ignore follow-caps and commit around the blockage.
-        bool stalled = !_spline.usePitLane && _spline.CurrentMph < stallSpeedMph && _spline.DesiredMph > stallSpeedMph + 10f;
+        bool stalled = !PitRoad.HasTurnedIn(_spline) && _spline.CurrentMph < stallSpeedMph && _spline.DesiredMph > stallSpeedMph + 10f;
         _stallTimer = stalled ? _stallTimer + dt : 0f;
         if (_stallTimer >= stallTriggerSeconds && _recoveryTimer <= 0f)
         {
@@ -1283,7 +1283,7 @@ public class AIRacingBehaviour : MonoBehaviour
         else if (_runOffHold > 0f) _runOffHold -= dt;
         bool offRoad = _spline.allowRunOff && _spline.GetRoadBounds(out float roadLo, out float roadHi)
                        && (_spline.LateralOnTrack < roadLo - 0.2f || _spline.LateralOnTrack > roadHi + 0.2f);
-        _spline.allowRunOff = runOffToAvoid && !_spline.IsOnPit && (avoiding || _runOffHold > 0f || offRoad);
+        _spline.allowRunOff = runOffToAvoid && !PitRoad.IsDrivingDown(_spline) && (avoiding || _runOffHold > 0f || offRoad);
 
         // The grass the same way, when the way round is out there: open while going round, a moment after, and for as
         // long as the car is still out on it - and slowly, the grass has none of the road's grip.
@@ -1297,7 +1297,7 @@ public class AIRacingBehaviour : MonoBehaviour
         bool onGrass = _spline.allowGrass && !_spline.OnApronRun
                        && _spline.GetBoundsAhead(0f, true, false, out float paveLo, out float paveHi)
                        && (_spline.LateralOnTrack < paveLo - 0.2f || _spline.LateralOnTrack > paveHi + 0.2f);
-        _spline.allowGrass = grassToAvoid && !_spline.IsOnPit && (grassAvoid || _grassHold > 0f || onGrass);
+        _spline.allowGrass = grassToAvoid && !PitRoad.IsDrivingDown(_spline) && (grassAvoid || _grassHold > 0f || onGrass);
         _offPavement = onGrass;
 
         // Converge on the desired offset like a driver turning the wheel: accelerate into the move, carry no more
@@ -1310,7 +1310,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // stopped car (WreckEscapeGreenSimTests). So while going round one, the line's own movement is taken off the
         // offset at once - the car holds its place on the road and only the move itself is slewed.
         float untactical = _spline.UntacticalLateral;
-        bool holdRoadLateral = !_spline.LaneFollowing && !_spline.IsOnPit
+        bool holdRoadLateral = !_spline.LaneFollowing && !PitRoad.IsDrivingDown(_spline)
                                && ((_passAroundStopped && wantOvertake) || (_recoveryAroundStopped && _recoveryTimer > 0f));
         if (holdRoadLateral && !float.IsNaN(_prevUntactical))
         {
@@ -1361,9 +1361,9 @@ public class AIRacingBehaviour : MonoBehaviour
         // car goes to SplineDriver as its own offset on top of the lane, out at the avoidance rate and back onto the
         // lane at the ordinary one once the move is done. Without it, all a lane car could do about a wreck in its
         // lane was brake for it.
-        bool avoidingStopped = _passAroundStopped && wantOvertake && !_spline.IsOnPit;
+        bool avoidingStopped = _passAroundStopped && wantOvertake && !PitRoad.IsDrivingDown(_spline);
         _spline.avoidingStopped = avoidingStopped;
-        if (_spline.LaneFollowing && !_spline.IsOnPit)
+        if (_spline.LaneFollowing && !PitRoad.IsDrivingDown(_spline))
         {
             float avoidTarget = avoidingStopped ? desiredTactical : 0f;
             float avoidRate = avoidingStopped ? Mathf.Max(maxLateralSpeed, stoppedPassLateralSpeed) : maxLateralSpeed;
@@ -1423,7 +1423,7 @@ public class AIRacingBehaviour : MonoBehaviour
         float effectivePace = basePace * TrackConditions.AiPaceMultiplier * grip * blueFlagLiftFactor;
         if (_mistakeTimer > 0f && !fade) effectivePace *= mistakePaceFactor;
         // Finding the pace at a new track: practice and qualifying only, over the first minutes on track.
-        if (!_spline.IsOnPit) _trackSeconds += dt;
+        if (!PitRoad.IsDrivingDown(_spline)) _trackSeconds += dt;
         if (RaceWeekend.IsPracticeLike) effectivePace *= AIRatings.AdaptationPace(adaptability01, _trackSeconds);
         // Tyre management: the dynamic model's tyres are added by PlayerVehicleController's Start, so found late.
         if (_tyres == null) _tyres = GetComponent<TireModel>();
@@ -1447,7 +1447,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // (SplineDriver.trainFollowing) and the lane owns the line, so the follow caps above stand aside - they are
         // built for passing and would brake the train in steps. The tow boost stays (it keeps a slower car hanging
         // on in the draft) and so does everything under a yellow.
-        if (_spline.LaneFollowing && _spline.trainFollowing && !_spline.IsOnPit && !underYellow)
+        if (_spline.LaneFollowing && _spline.trainFollowing && !PitRoad.IsDrivingDown(_spline) && !underYellow)
             speedCap = float.MaxValue;
         // ...but never past a stopped car we have not yet got out from behind. The train leaves stopped cars to this
         // while the car is steering round one (SplineDriver.avoidingStopped), so it is the only brake for it then.
@@ -1526,7 +1526,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             WallFrom(LongitudinalGap(_spline, other), other.LateralOnTrack, other.CurrentMph * MphToMps - myMps,
                      here, gapNeeded, ref lo, ref hi);
@@ -1644,7 +1644,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             float g = LongitudinalGap(_spline, other);
             if (g > ahead || g < -behind) continue;
@@ -1791,7 +1791,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (_newLaneRival != null)
         {
             _newLaneTimer += dt;
-            bool gone = !_newLaneRival.isActiveAndEnabled || _newLaneRival.IsOnPit;
+            bool gone = !_newLaneRival.isActiveAndEnabled || PitRoad.IsDrivingDown(_newLaneRival);
             float g = gone ? 0f : LongitudinalGap(_spline, _newLaneRival);
             if (gone || g < 4.8f || cur == _newLaneFrom) _newLaneRival = null;           // alongside (or back): done
             else if (_newLaneTimer >= packNewLaneGiveUpSeconds)
@@ -1919,7 +1919,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             float g = LongitudinalGap(_spline, other);
             if (g > 0.5f && g <= metres) n++;
@@ -1938,7 +1938,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             float lg = LongitudinalGap(_spline, other);
             if (lg <= 0.5f || lg > range || lg >= gap) continue;
@@ -1966,7 +1966,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             // In the lane, or committed to moving into it (two cars diving for one hole from either side).
             if (Mathf.Abs(other.LateralOnTrack - laneLat) >= half && Mathf.Abs(HeadedLateral(other) - laneLat) >= half) continue;
@@ -2061,7 +2061,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 for (int i = 0; i < drivers.Count; i++)
                 {
                     var o = drivers[i];
-                    if (o == null || o == _spline || o.IsOnPit) continue;
+                    if (o == null || o == _spline || PitRoad.IsDrivingDown(o)) continue;
                     if (System.Math.Abs(o.TrackLength - _spline.TrackLength) > 0.5f) continue;
                     bool wrecking = Wrecking(o.transform);
                     if (o.CurrentMph >= slowMph && !wrecking) continue;
@@ -2123,7 +2123,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var o = drivers[i];
-            if (o == null || o == _spline || o.IsOnPit) continue;
+            if (o == null || o == _spline || PitRoad.IsDrivingDown(o)) continue;
             if (System.Math.Abs(o.TrackLength - _spline.TrackLength) > 0.5f) continue;
             float g = LongitudinalGap(_spline, o);
             if (g < behind || g > ahead) continue;
@@ -2245,7 +2245,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             n += SideWeight(LongitudinalGap(_spline, other), (other.LateralOnTrack - myLat) * dir);
         }
@@ -2450,7 +2450,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             float lg = LongitudinalGap(_spline, other);
             if (lg < -laneClearBehind || lg > laneClearAhead + closing) continue;
@@ -2480,7 +2480,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             if (BlocksMerge(LongitudinalGap(_spline, other), other.LateralOnTrack - here, toLine)) return true;
         }
@@ -2505,7 +2505,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             if (Mathf.Abs(LongitudinalGap(_spline, other)) < alongsideLength
                 && Mathf.Abs(other.LateralOnTrack - _spline.LateralOnTrack) < laneSpacing * 2f)
@@ -2603,7 +2603,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // scanned too; they are obstacles rather than RaceField entries.
     float PressureFromBehind()
     {
-        if (pressureRange <= 0f || _spline.IsOnPit) return 0f;
+        if (pressureRange <= 0f || PitRoad.IsDrivingDown(_spline)) return 0f;
 
         float nearest = float.MaxValue;
         if (RaceField.TryGetBehind(_spline, pressureRange, out _, out float aiGap)) nearest = aiGap;
@@ -2640,7 +2640,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             float gap = -LongitudinalGap(_spline, other);   // + = behind us
             if (gap >= best) continue;
@@ -2707,7 +2707,7 @@ public class AIRacingBehaviour : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var other = drivers[i];
-            if (other == null || other == _spline || other.IsOnPit) continue;
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
             if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
             if (Mathf.Abs(LongitudinalGap(_spline, other)) > paybackRange) continue;
             if (TryLaunchPayback(myName, DriverRelationships.NameOf(other.gameObject)))
@@ -2759,7 +2759,7 @@ public class AIRacingBehaviour : MonoBehaviour
         gap = 0f;
         if (_paybackRivalSpline != null)
         {
-            if (_paybackRivalSpline.IsOnPit || !_paybackRivalSpline.isActiveAndEnabled) return false;
+            if (PitRoad.IsDrivingDown(_paybackRivalSpline) || !_paybackRivalSpline.isActiveAndEnabled) return false;
             lat = _paybackRivalSpline.LateralOnTrack;
             gap = LongitudinalGap(_spline, _paybackRivalSpline);
             return true;

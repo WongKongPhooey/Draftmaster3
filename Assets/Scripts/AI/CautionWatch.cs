@@ -199,7 +199,7 @@ public class CautionWatch : MonoBehaviour
             // and progress is counted from the start/finish line. At Watkins Glen that put every wreck 250 m
             // behind where it was — the field lifted for a yellow a quarter-kilometre short of the scene, then
             // drove into it at racing speed.
-            bool inPits = InPits(tracker, e);
+            bool inPits = PitRoad.IsOn(e.spline, tracker.track, e.tf.position);
             bool stopped = e.speedMps <= stoppedMps && !inPits;
             // Parked off the circuit with nobody driving it: not in this race. The player's own car sits in the
             // paddock all weekend, engine off, and the tracker still lists it - at Daytona it is 55 m into the
@@ -276,12 +276,12 @@ public class CautionWatch : MonoBehaviour
             if (d == null || d.TrackLength <= 0f) continue;
             if (AIRetirement.IsRetired(d.transform)) { _slowSince.Remove(d.transform); continue; }
             _lapLength = d.TrackLength;
-            bool stopped = d.CurrentMph <= stoppedMph && !d.IsOnPit;
+            bool stopped = d.CurrentMph <= stoppedMph && !PitRoad.IsDrivingDown(d);
             var here = new Incident { car = d.transform, distance = d.DistanceOnTrack };
             bool stoppedLong = StoppedLongEnough(d.transform, stopped, now);
             if (stoppedLong) _incidents.Add(here);
             bool hitHard = _wallHitAt.TryGetValue(d.transform, out float hitAt) && now - hitAt <= wreckHitSeconds;
-            NoteWreck(here, d, d.IsOnPit, stoppedLong, hitHard, now);
+            NoteWreck(here, d, PitRoad.IsDrivingDown(d), stoppedLong, hitHard, now);
         }
     }
 
@@ -355,12 +355,6 @@ public class CautionWatch : MonoBehaviour
         if (!_pvcOf.TryGetValue(e.tf, out var pvc)) _pvcOf[e.tf] = pvc = e.tf.GetComponent<PlayerVehicleController>();
         if (pvc != null && pvc.enabled) return false;
         return tracker.track != null && !tracker.track.IsOnSurface(e.tf.position, out _);
-    }
-
-    public static bool InPits(RacePositionTracker tracker, RacePositionTracker.Entry e)
-    {
-        if (e.spline != null && e.spline.enabled) return e.spline.IsOnPit;
-        return tracker.track != null && tracker.track.IsOnPitSurface(e.tf.position);
     }
 
     // Destroyed transforms compare == null but still hash as keys.

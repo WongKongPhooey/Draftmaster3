@@ -132,7 +132,7 @@ public static class CautionLineup
         int slot = Slot(car);
         var sc = FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
         var scDriver = sc != null ? sc.Driver : null;
-        if (slot < 0 || lap <= 0f || scDriver == null || scDriver.IsOnPit || !scDriver.isActiveAndEnabled
+        if (slot < 0 || lap <= 0f || scDriver == null || PitRoad.IsDrivingDown(scDriver) || !scDriver.isActiveAndEnabled
             || Mathf.Abs(scDriver.TrackLength - lap) > 0.5f) return 0f;
         return CautionRules.MetresShortOfSlot(Mathf.Repeat(scDriver.CentreDistanceOnTrack - distance, lap), lap,
                                               slot, paceCarGap, rowGap);
@@ -165,7 +165,7 @@ public static class CautionLineup
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             float m = MetresShortOfSlot(d.transform, d.CentreDistanceOnTrack, d.TrackLength, paceCarGap, rowGap);
             if (m > strungOutM) strung++;
             if (m > worst) { worst = m; who = d.transform; }
@@ -212,7 +212,7 @@ public static class CautionLineup
             float len = rt.TrackLength;
             var sc = director != null ? director.SafetyCarInstance : null;
             var scDrv = sc != null ? sc.Driver : null;
-            bool scOnTrack = scDrv != null && scDrv.isActiveAndEnabled && !scDrv.IsOnPit;
+            bool scOnTrack = scDrv != null && scDrv.isActiveAndEnabled && !PitRoad.IsDrivingDown(scDrv);
             // With the safety car in already, stand in for it just up the road from the restart leader.
             float paceAt = -1f;
             if (scOnTrack) paceAt = scDrv.DistanceOnTrack;
@@ -263,8 +263,7 @@ public static class CautionLineup
             // road for good, so pit road never emptied and the restart order was not set until the last run to the green:
             // the free pass got its lap too late to drop to the tail, and the field doubled up late (Texas, 2026-12-06).
             bool retired = AIRetirement.IsRetired(e.tf);
-            bool onPit = !retired && (e.spline != null && e.spline.enabled ? e.spline.IsOnPit
-                       : track != null && track.IsOnPitSurface(e.tf.position));
+            bool onPit = !retired && PitRoad.IsOn(e.spline, track, e.tf.position);
             // Driving into the pits is driving over the entry line: not being on pit road past it, which a car that ran
             // wide onto the exit lane is too (the player was penalised for that, 2026-12-06).
             bool crossedLine = onPit && track != null && track.track != null && track.track.hasPitLane
@@ -385,7 +384,7 @@ public static class CautionLineup
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d.transform == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || d.transform == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - lapLength) > 0.5f) continue;
             if (d.qualifyingPosition == FormationOrder.SafetyCarGrid) continue;
             if (partner >= 0 && Slot(d.transform) == partner) continue;

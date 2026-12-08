@@ -1088,23 +1088,24 @@ public class TrackBuilder : MonoBehaviour
         return lat >= -s.width * 0.5f + Mathf.Min(0f, extra) && lat <= s.width * 0.5f + Mathf.Max(0f, extra);
     }
 
-    // True if worldPos sits over the pit lane (ribbon or box lane) and NOT over the main track surface —
-    // the main band wins at the entry/exit blends where the two overlap, so a car passing the pit mouth
-    // on track is never located by pit distance.
     // True on the main road itself, edge to edge - including where pit road leaves it and joins it again.
+    // Anything asking about a car asks PitRoad, not this or IsOnPitSurface.
     public bool IsOnMainRoad(Vector3 worldPos)
     {
         if (_surfaceCache == null || _surfaceCache.Count < 2) _surfaceCache = SampleCenterline();
         return OnMainSurface(transform.InverseTransformPoint(worldPos), out _);
     }
 
+    // True if worldPos sits over the pit lane (ribbon or box lane) and NOT over the main track surface (IsOnMainRoad,
+    // the front stretch's apron included) — the main road wins at the entry/exit blends where the two overlap, so a
+    // car passing the pit mouth on track is never located by pit distance.
     public bool IsOnPitSurface(Vector3 worldPos)
     {
         if (track == null || !track.hasPitLane) return false;
         if (_surfaceCache == null || _surfaceCache.Count < 2) _surfaceCache = SampleCenterline();
         if (_pitSurfaceCache == null || _pitSurfaceCache.Count < 2) _pitSurfaceCache = SamplePitCenterline();
         Vector2 local = transform.InverseTransformPoint(worldPos);
-        if (OnSampleSurface(_surfaceCache, local, out _)) return false;
+        if (OnMainSurface(local, out _)) return false;
         float extra = HasPitBoxLane ? pitBoxLaneWidth * PitBoxSide : 0f;
         return OnPitBand(_pitSurfaceCache, local, extra, out _, true);
     }

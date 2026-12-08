@@ -350,7 +350,7 @@ public class BroadcastController : MonoBehaviour
     {
         var car = e != null ? e.tf : null;
         if (car == null || track == null || track.track == null || cameraFollow == null) return false;
-        if (e.spline != null && e.spline.enabled && e.spline.IsOnPit) return false;
+        if (e.spline != null && e.spline.enabled && PitRoad.IsDrivingDown(e.spline)) return false;
         var stop = car.GetComponent<PitStopController>();
         if (stop != null && stop.IsPitting) return false;
         var limiter = car.GetComponent<PitLimiter>();

@@ -564,7 +564,7 @@ public class DriveModeController : MonoBehaviour
         {
             if (_driving || playerCar == null) return false;
             var pit = playerCar.GetComponent<PitStopController>();
-            return pit != null && (pit.StopRequested || pit.IsPitting);
+            return PitRoad.IsStopping(pit);
         }
     }
 
@@ -611,7 +611,7 @@ public class DriveModeController : MonoBehaviour
         if (!_pitHandBack) return;
         var pit = playerCar != null ? playerCar.GetComponent<PitStopController>() : null;
         if (_driving || !InSeat || pit == null) { _pitHandBack = false; return; }
-        if (pit.StopRequested || pit.IsPitting) return;
+        if (PitRoad.IsStopping(pit)) return;
         _pitHandBack = false;
         if (_handBack.Waiting) return;
         ReadPedals(out float throttle, out float brake);
@@ -641,7 +641,7 @@ public class DriveModeController : MonoBehaviour
         EnsureAutoPitBrain();
         var pit = playerCar.GetComponent<PitStopController>();
         var tank = playerCar.GetComponent<FuelTank>();
-        if (pit == null || !pit.enabled || pit.IsPitting || pit.StopRequested || tank == null || !tank.Planned) return;
+        if (pit == null || !pit.enabled || PitRoad.IsStopping(pit) || tank == null || !tank.Planned) return;
         var rd = RaceDirector.Instance;
         float progress = RaceDirector.Progress01;
         float lapsLeft = rd != null && rd.raceLaps > 0 && progress >= 0f ? rd.raceLaps * (1f - progress) : -1f;
@@ -656,7 +656,7 @@ public class DriveModeController : MonoBehaviour
         if (_driving || playerCar == null || !RaceStart.IsRunning) return false;
         EnsureAutoPitBrain();
         var pit = playerCar.GetComponent<PitStopController>();
-        if (pit == null || !pit.enabled || pit.IsPitting || pit.StopRequested) return false;
+        if (pit == null || !pit.enabled || PitRoad.IsStopping(pit)) return false;
         pit.RequestStop();
         return pit.StopRequested;
     }
@@ -831,7 +831,7 @@ public class DriveModeController : MonoBehaviour
         // Before the green (a pit start on the grid's formation) FormationController files the car out of the pits; the
         // pit brain only runs under green or a caution, so a pull-out started here held the car in its box for good.
         if (!RaceStart.IsRunning) return;
-        if (!_spline.IsOnPit || Mathf.Abs(_pvc.SpeedMph) > InBoxMaxMph) return;
+        if (!PitRoad.IsDrivingDown(_spline) || Mathf.Abs(_pvc.SpeedMph) > InBoxMaxMph) return;
         var pit = playerCar.GetComponent<PitStopController>();
         if (pit != null && pit.IsPitting) return;   // the AI is already partway through a stop of its own
         if (pit == null)

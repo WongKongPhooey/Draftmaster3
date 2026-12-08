@@ -82,7 +82,7 @@ public class PracticeAIStint : MonoBehaviour
         _spline.parkedHold = false;
         _spline.pitStopHold = false;
         _spline.pitParkDistance = -1f;
-        _state = _spline.IsOnPit ? State.PittingIn : State.HeadingToPit;
+        _state = PitRoad.IsDrivingDown(_spline) ? State.PittingIn : State.HeadingToPit;
     }
 
     // Out on a run: left its box and not yet parked back in it.
@@ -144,7 +144,7 @@ public class PracticeAIStint : MonoBehaviour
                 // Pull off the box lane first, so the run down the lane clears the cars still parked in the boxes
                 // ahead - into the far lane of a two-lane pit road (Draftmaster.Sim.PitLanes), clear of cars braking
                 // down the box-side lane for their boxes; the middle of a one-lane road.
-                if (_spline.IsOnPit)
+                if (PitRoad.IsDrivingDown(_spline))
                 {
                     float outLat = PitRoadLane(Draftmaster.Sim.PitLanes.FarSide);
                     _spline.lateralOffset = Mathf.MoveTowards(_spline.lateralOffset, outLat, laneChangeRate * Time.fixedDeltaTime);
@@ -170,7 +170,7 @@ public class PracticeAIStint : MonoBehaviour
             }
 
             case State.HeadingToPit:
-                if (!_spline.IsOnPit)
+                if (!PitRoad.IsDrivingDown(_spline))
                 {
                     var tb = _spline.track;
                     if (tb != null && tb.track != null)

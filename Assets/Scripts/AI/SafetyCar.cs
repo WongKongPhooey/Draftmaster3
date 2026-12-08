@@ -387,7 +387,7 @@ public class SafetyCar : MonoBehaviour
             var d = drivers[i];
             if (d == null || d == _spline || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - lap) > 0.5f) continue;
-            if (d.IsOnPit)
+            if (PitRoad.IsDrivingDown(d))
             {
                 if (hasExit) Consider(Mathf.Max(0f, exitPit - d.CentreDistanceOnPit) + exitToMe, d.CurrentMph, false);
             }
@@ -399,7 +399,7 @@ public class SafetyCar : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != track) continue;
-            if (track.IsOnPitSurface(p.transform.position))
+            if (PitRoad.IsUnder(track, p.transform.position))
             {
                 if (hasExit && _spline.ProjectOntoPit(p.transform.position, out float pd, out _))
                     Consider(Mathf.Max(0f, exitPit - pd) + exitToMe, p.SpeedMph, false);
@@ -425,7 +425,7 @@ public class SafetyCar : MonoBehaviour
         bool anyInLane = false;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count && !anyInLane; i++)
-            anyInLane = drivers[i] != null && drivers[i] != _spline && drivers[i].isActiveAndEnabled && drivers[i].IsOnPit;
+            anyInLane = drivers[i] != null && drivers[i] != _spline && drivers[i].isActiveAndEnabled && PitRoad.IsDrivingDown(drivers[i]);
         if (!anyInLane) return;
         float toHold = Mathf.Repeat(_joinedAt - pitExitHoldM - cur, lap);
         if (toHold > lap * 0.5f) return;   // already past it
@@ -474,7 +474,7 @@ public class SafetyCar : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled) continue;
+            if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             AddBehind(Mathf.Repeat(myC - d.CentreDistanceOnTrack, len), d.CurrentMph);
         }
@@ -525,7 +525,7 @@ public class SafetyCar : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || d.IsOnPit || !d.isActiveAndEnabled) continue;
+            if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             Consider(PackAvoidance.SignedGap(d.CentreDistanceOnTrack, myC, len), d.LateralOnTrack, d.CurrentMph);
         }
@@ -589,7 +589,7 @@ public class SafetyCar : MonoBehaviour
         _extraCautionLaps = 0;
         _pitsOpenUntil = 0f;
 
-        if (_spline.PitLength > 0f && (_spline.IsOnPit || _spline.usePitLane))
+        if (_spline.PitLength > 0f && PitRoad.HasTurnedIn(_spline))
         {
             // Parked (or still rolling to its spot) at the end of pit road: drive out from there. It rejoins the
             // track at the pit exit as any car leaving the pits does (SplineDriver.autoPitExit, the continuous merge).
@@ -662,7 +662,7 @@ public class SafetyCar : MonoBehaviour
     // car has merged onto the track start the crawl on the inside.
     void StepPitOut()
     {
-        if (!_spline.IsOnPit && !_spline.usePitLane)
+        if (!PitRoad.HasTurnedIn(_spline))
         {
             // Out on the track: SplineDriver handed it back at the pit exit, easing the lane lateral out as a merge.
             _spline.autoPitExit = false;
@@ -672,7 +672,7 @@ public class SafetyCar : MonoBehaviour
             StepHunt();
             return;
         }
-        if (!_spline.IsOnPit) return;   // the switch onto the lane lands on the SplineDriver's next step
+        if (!PitRoad.IsDrivingDown(_spline)) return;   // the switch onto the lane lands on the SplineDriver's next step
 
         float myD = _spline.CentreDistanceOnPit;
         if (!_pitOutRolling)
@@ -709,7 +709,7 @@ public class SafetyCar : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.isActiveAndEnabled || !d.IsOnPit) continue;
+            if (d == null || d == _spline || !d.isActiveAndEnabled || !PitRoad.IsDrivingDown(d)) continue;
             if (Mathf.Abs(d.PitLength - _spline.PitLength) > 0.5f || d.CurrentMph < 2f) continue;
             float behind = myD - d.CentreDistanceOnPit;
             if (behind > -6f && behind < pitOutWaitBehindM) return true;
@@ -719,7 +719,7 @@ public class SafetyCar : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track || p.SpeedMph < 2f) continue;
-            if (!_spline.ProjectOntoPit(p.transform.position, out float pd, out float plat) || Mathf.Abs(plat) > 7f) continue;
+            if (!PitRoad.IsAlong(_spline, p.transform.position, p.SpeedMph, 7f, out float pd, out float plat)) continue;
             float behind = myD - pd;
             if (behind > -6f && behind < pitOutWaitBehindM) return true;
         }
@@ -736,7 +736,7 @@ public class SafetyCar : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.isActiveAndEnabled || !d.IsOnPit) continue;
+            if (d == null || d == _spline || !d.isActiveAndEnabled || !PitRoad.IsDrivingDown(d)) continue;
             if (Mathf.Abs(d.PitLength - _spline.PitLength) > 0.5f) continue;
             Consider(d.CentreDistanceOnPit - myD, d.LateralOnTrack, d.CurrentMph);
         }
@@ -745,7 +745,7 @@ public class SafetyCar : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
-            if (!_spline.ProjectOntoPit(p.transform.position, out float pd, out float plat) || Mathf.Abs(plat) > 7f) continue;
+            if (!PitRoad.IsAlong(_spline, p.transform.position, p.SpeedMph, 7f, out float pd, out float plat)) continue;
             Consider(pd - myD, plat, p.SpeedMph);
         }
         return cap;
@@ -805,7 +805,7 @@ public class SafetyCar : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == _spline || !d.isActiveAndEnabled || d.IsOnPit || d.transform == PickupLeader) continue;
+            if (d == null || d == _spline || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || d.transform == PickupLeader) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
             if (InTheWay(PackAvoidance.SignedGap(d.CentreDistanceOnTrack, myC, len), d.CurrentMph)) return false;
         }
@@ -889,8 +889,8 @@ public class SafetyCar : MonoBehaviour
         _despawnTimer -= dt;
         _spline.aiMinDecelMphPerSec = 0f;
         _spline.aiMaxSpeedMph = cruiseMph;
-        bool parked = _spline.IsOnPit && _spline.pitStopHold;
-        if (_spline.IsOnPit && !parked)
+        bool parked = PitRoad.IsDrivingDown(_spline) && _spline.pitStopHold;
+        if (PitRoad.IsDrivingDown(_spline) && !parked)
         {
             _spline.aiMaxSpeedMph = Mathf.Min(cruiseMph, PitLaneTrafficCap(_spline.CentreDistanceOnPit));
             if (_spline.aiMaxSpeedMph < _spline.CurrentMph) _spline.aiMinDecelMphPerSec = trafficBrakeMphPerSec;

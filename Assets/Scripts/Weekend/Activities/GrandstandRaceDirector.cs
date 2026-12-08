@@ -92,7 +92,7 @@ public class GrandstandRaceDirector : MonoBehaviour
             float len = car.TrackLength;
             // Off the main lap (a car shoved into the pit lane): its distance is not on the circuit, so take
             // it up again from wherever it rejoins rather than scoring the jump.
-            if (len <= 0f || car.IsOnPit) { _hasPrev[i] = false; continue; }
+            if (len <= 0f || PitRoad.IsDrivingDown(car)) { _hasPrev[i] = false; continue; }
 
             float now = car.DistanceOnTrack;
             if (_hasPrev[i])

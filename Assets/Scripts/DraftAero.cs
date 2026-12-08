@@ -71,7 +71,7 @@ public static class DraftAero
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || d.IsOnPit) continue;
+            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
             if (d.track != track || d.TrackLength <= 0f) continue;
             Accumulate(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, vi, d.gameObject,
                        ref tow, ref towSource, ref sideDraft);
@@ -114,7 +114,7 @@ public static class DraftAero
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || d.IsOnPit) continue;
+            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
             if (d.track != track || d.TrackLength <= 0f) continue;
             AddBehind(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, window);
         }
@@ -149,7 +149,7 @@ public static class DraftAero
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || d.IsOnPit) continue;
+            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
             if (d.track != track || d.TrackLength <= 0f) continue;
             cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, reach));
         }

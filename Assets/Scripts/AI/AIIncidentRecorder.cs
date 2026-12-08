@@ -82,7 +82,7 @@ public class AIIncidentRecorder : MonoBehaviour
         {
             var car = _cars[i];
             if (car.input == null || car.spline == null || car.pvc == null) { Forget(i); continue; }
-            if (!car.input.isActiveAndEnabled || car.spline.IsOnPit || car.spline.IsHeldStill)
+            if (!car.input.isActiveAndEnabled || PitRoad.IsDrivingDown(car.spline) || car.spline.IsHeldStill)
             {
                 car.count = 0;            // a parked or pitting car starts a fresh history when it comes out
                 car.wasRecovering = false;

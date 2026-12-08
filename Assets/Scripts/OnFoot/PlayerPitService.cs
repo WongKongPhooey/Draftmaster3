@@ -181,7 +181,7 @@ public class PlayerPitService : MonoBehaviour
     // On the pit ribbon or the box lane, and NOT on the racing surface. A plain distance from the pit centreline
     // also took in the track running alongside pit road and the entry/exit blends, so the box lit up and its
     // YOUR BOX marker came on with the car still out on track.
-    bool OnPitLane(Vector3 worldPos) => track.IsOnPitSurface(worldPos);
+    bool OnPitLane(Vector3 worldPos) => PitRoad.IsUnder(track, worldPos);
 
     // Registry read, not a scene search. This is asked every frame until it answers, and it answers with
     // nothing for the whole time the player is walking around the paddock.

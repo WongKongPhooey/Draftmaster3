@@ -184,7 +184,7 @@ public class PaceLapAssist : MonoBehaviour
         // held behind the train like any car on the track. Let go to the end of the pit road, a player coming out
         // ran flat out down the exit road beside the field and merged in ahead of half of it.
         var track = pvc.ObstacleTrack;
-        if (track != null && track.IsOnPitSurface(transform.position) && !(RaceStart.IsCaution && PastPitExitLine(track)))
+        if (PitRoad.IsUnder(track, transform.position) && !(RaceStart.IsCaution && PastPitExitLine(track)))
         {
             pvc.speedGovernorMps = Mathf.Infinity;
             _cautionGov = Mathf.Infinity;
@@ -234,7 +234,7 @@ public class PaceLapAssist : MonoBehaviour
             leaderPaceCar = sdMember.GetComponent<SafetyCar>();
             leaderSafety = leaderPaceCar != null;
             leaderMph = sdMember.CurrentMph;
-            leaderOnPit = sdMember.IsOnPit;
+            leaderOnPit = PitRoad.IsDrivingDown(sdMember);
         }
         else
         {
@@ -244,7 +244,7 @@ public class PaceLapAssist : MonoBehaviour
             for (int i = 0; i < field.Count; i++)
             {
                 var d = field[i];
-                if (d == null || d.IsOnPit || d == ownSpline) continue;
+                if (d == null || PitRoad.IsDrivingDown(d) || d == ownSpline) continue;
                 float g = d.DistanceOnTrack - playerDist;
                 if (g <= 0f) g += trackLen;
                 if (g > 0f && g < best) { best = g; leader = d; }
@@ -338,7 +338,7 @@ public class PaceLapAssist : MonoBehaviour
         for (int i = 0; i < field.Count; i++)
         {
             var d = field[i];
-            if (d == null || !d.isActiveAndEnabled || d.IsOnPit || d.TrackLength <= 0f) continue;
+            if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || d.TrackLength <= 0f) continue;
             if (d == passSc) continue;
             if (infield == 0f && d.GetComponent<SafetyCar>() == null) infield = d.InfieldSide;
             if (partnerSlot >= 0 && CautionLineup.Slot(d.transform) == partnerSlot) { partner = d; continue; }
@@ -357,7 +357,7 @@ public class PaceLapAssist : MonoBehaviour
         for (int i = 0; i < field.Count && raceMph <= 0f; i++)
         {
             var d = field[i];
-            if (d == null || !d.isActiveAndEnabled || d.IsOnPit || d.GetComponent<SafetyCar>() != null) continue;
+            if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || d.GetComponent<SafetyCar>() != null) continue;
             raceMph = d.RacePaceMphAt(playerDist);
         }
         float gov = raceMph > 0f ? raceMph * cautionApproachPace * MphToMps : cautionMaxMph * MphToMps;
@@ -400,7 +400,7 @@ public class PaceLapAssist : MonoBehaviour
             // Back where the order has the player: once lined up two-wide, the double-up instruction below.
             if (mySlot < 0) { _promptText = lapped ? "Restart behind the lead-lap cars" : "Restart from the tail"; return; }
         }
-        if (passSc != null && !passSc.IsOnPit && passSc.TrackLength > 0f
+        if (passSc != null && !PitRoad.IsDrivingDown(passSc) && passSc.TrackLength > 0f
             && Mathf.Repeat(passSc.DistanceOnTrack - playerDist, passSc.TrackLength) < 200f)
         {
             _promptTitle = "Caution"; _promptText = "Safety car picking up the leader: pass it on the outside";

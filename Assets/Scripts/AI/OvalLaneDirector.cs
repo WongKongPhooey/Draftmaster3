@@ -147,7 +147,7 @@ public class OvalLaneDirector : MonoBehaviour
         foreach (var d in _easing)
         {
             if (d == null) { _release.Add(d); continue; }
-            if (d.IsOnPit) continue;
+            if (PitRoad.IsDrivingDown(d)) continue;
             d.lateralOffset = Mathf.MoveTowards(d.lateralOffset, 0f, step);
             if (Mathf.Abs(d.lateralOffset) < 0.001f) _release.Add(d);
         }
@@ -198,7 +198,7 @@ public class OvalLaneDirector : MonoBehaviour
             if (d.ovalLane != OvalLanes.Lane.None) { laned++; if (d.LaneFollowing) following++; continue; }
             string r = d == _safetyCarDriver || d.TryGetComponent<SafetyCar>(out _) ? "safety car"
                      : d.track != _lanesFor ? $"other track ({(d.track != null ? d.track.name : "null")} vs {_lanesFor.name})"
-                     : d.IsOnPit ? "on pit road"
+                     : PitRoad.IsDrivingDown(d) ? "on pit road"
                      : d.OnApronRun ? "on the apron"
                      : d.IsHeldStill ? "held still"
                      : d.TrackLength <= 0f || Mathf.Abs(d.TrackLength - _lapLength) > 1f ? $"lap length {d.TrackLength:0.0} vs {_lapLength:0.0}"
@@ -213,7 +213,7 @@ public class OvalLaneDirector : MonoBehaviour
 
     bool Eligible(SplineDriver d)
     {
-        if (d == null || !d.isActiveAndEnabled || d.track != _lanesFor || d.IsOnPit || d.IsHeldStill) return false;
+        if (d == null || !d.isActiveAndEnabled || d.track != _lanesFor || PitRoad.IsDrivingDown(d) || d.IsHeldStill) return false;
         // Down on the apron out of the pits (or in to them): the apron run holds the car's lateral until it merges
         // back up on the back straight, and a lane handed over mid-run stepped the aim 17 m into the infield (Texas,
         // 2026-11-29, once its pit exit line moved onto pit road's straight). Handed one once it is back on the track.
@@ -243,7 +243,7 @@ public class OvalLaneDirector : MonoBehaviour
         for (int i = 0; i < drivers.Count; i++)
         {
             var o = drivers[i];
-            if (o == null || o == self || !o.isActiveAndEnabled || o.IsOnPit || o == _safetyCarDriver) continue;
+            if (o == null || o == self || !o.isActiveAndEnabled || PitRoad.IsDrivingDown(o) || o == _safetyCarDriver) continue;
             float along = Mathf.Abs(Mathf.Repeat(o.CentreDistanceOnTrack - myD + _lapLength * 0.5f, _lapLength) - _lapLength * 0.5f);
             if (along > alongsideMetres || Mathf.Abs(o.CarLateral - myLat) > alongsideLateral) continue;
             if (o.LaneFollowing && (o.ovalLane == OvalLanes.Lane.Inside || o.ovalLane == OvalLanes.Lane.Outside)) taken = o.ovalLane;

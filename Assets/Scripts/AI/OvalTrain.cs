@@ -54,7 +54,7 @@ public static class OvalTrain
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
-            if (d == null || d == self || !d.isActiveAndEnabled || d.IsOnPit) continue;
+            if (d == null || d == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             bool stopped = SpeedOf(d) < StoppedMps || watch != null && watch.IsWrecking(d.transform);
             if (stopped && self.avoidingStopped) continue;

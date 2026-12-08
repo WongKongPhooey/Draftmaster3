@@ -163,9 +163,8 @@ public class LapTimingManager : MonoBehaviour
             // car the pit rule never applied to: the player's lap timer ran on down pit road, and on
             // through a tow back to the box. Only the local player pays for the surface test; every other
             // spline-less car in the scene is a network puppet whose timing is its own client's business.
-            bool onPit = (e.spline != null && e.spline.enabled)
-                ? e.spline.IsOnPit
-                : e.isPlayer && track.IsOnPitSurface(e.tf.position);
+            bool judged = e.isPlayer || (e.spline != null && e.spline.enabled);
+            bool onPit = judged && PitRoad.IsOn(e.spline, track, e.tf.position);
             if (onPit)
             {
                 c.lapStarted = false;
