@@ -297,9 +297,6 @@ each other; typewriter speech bubbles handle display.
   the **player's** bubble instead of the NPC's.
 - `repeatable` — loop the conversation or stay finished.
 
-For branching dialogue there is `InkNPCInteractable` (compiled Ink .json + DialogueHandler
-canvases from the Phoenix era), but the SpeechBubble path above is the proven one in spline scenes.
-
 ### Calling people by their name
 
 A line — or a `speakerName` — may name the two people the paddock actually knows, and it is filled in
