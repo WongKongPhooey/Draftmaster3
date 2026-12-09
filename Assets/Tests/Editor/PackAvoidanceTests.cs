@@ -165,7 +165,7 @@ public class PackAvoidanceTests
                     BaseCapMph = baseCap, MaxCapMph = Mathf.Max(baseCap, Cruise + CatchUp), FloorMph = 12f,
                     WantGap = ClosingUp ? 8f : 9f, PaceCarGap = 26f, CruiseMph = Cruise + cautionBonus,
                     ColumnTactical = column, ColumnSlew = 1.5f, AllowSwerve = AllowSwerve,
-                    NoUrgentSwerve = Caution,
+                    NoUrgentSwerve = Caution, MovingCarIsNoBlockage = Caution,
                 };
                 me.Pending = me.Planner.Step(self, intent, _buf, Dt);
 
@@ -324,6 +324,27 @@ public class PackAvoidanceTests
         // Below the planner's blockage threshold (18 mph faster) well before it is close enough to go round.
         Assert.Less(FormationLanes.CautionCatchUpMph(40f, 25f, 2f, 60f), 18f);
         Assert.AreEqual(0f, FormationLanes.CautionCatchUpMph(float.MaxValue, 25f, 2f, 0f), 1e-4f);
+    }
+
+    [Test]
+    public void UnderCautionACarThatSlowedLateBrakesBehindTheTrainInsteadOfPassingIt()
+    {
+        // Arriving 60 mph over the back of a train moving at cruise is more than the planner's 18 mph blockage delta: it
+        // used to be driven round, and the places taken were never given back (Daytona, 2026-12-09). Under a caution a
+        // moving car is no blockage: the car brakes behind it.
+        var w = new World { Caution = true };
+        var pace = w.AddScripted(26f + 2f * HalfLength + 300f, 0f, Cruise, paceCar: true);
+        var train = new List<Car>();
+        for (int i = 0; i < 6; i++) train.Add(w.AddAI(300f - i * 12f, 0f, Cruise));
+        var tail = train[train.Count - 1];
+        var late = w.AddAI(tail.Dist - 45f, 0f, Cruise + 60f);
+
+        bool passed = false;
+        w.Run(30f, world => { if (late.Dist > tail.Dist) passed = true; });
+
+        Assert.IsNull(w.FirstContact, w.FirstContact);
+        Assert.IsFalse(passed, "the late car passed the train under caution");
+        Assert.AreEqual(0, late.SwerveCount, "the late car swerved round the train");
     }
 
     [Test]
@@ -737,7 +758,7 @@ public class PackAvoidanceTests
         Assert.IsNull(w.FirstContact, w.FirstContact);
     }
 
-    [Test]
+    [Test, Explicit("Diagnostic: writes a trace to Temp/ and asserts nothing; needs the engine")]
     public void ZZTraceErratic()
     {
         var w = new World();
@@ -768,7 +789,7 @@ public class PackAvoidanceTests
         System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../Temp/pack_trace.txt"), sb.ToString());
     }
 
-    [Test]
+    [Test, Explicit("Diagnostic: writes a trace to Temp/ and asserts nothing; needs the engine")]
     public void ZZStressErratic()
     {
         var sb = new System.Text.StringBuilder();

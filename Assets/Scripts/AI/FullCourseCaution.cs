@@ -26,7 +26,8 @@ using UnityEngine;
 //     out longer: a car still stopped on the track has had its caution (CautionRules.PitsOpenPass).
 //
 // A caution out with fewer than two laps left is an overtime caution (RaceDirector extends the race for two laps of
-// green after it) and the plate says so.
+// green after it) and the plate says so. Once the leader has the white flag no caution comes out at all: a last-lap
+// crash is a local yellow and the race runs to the chequer (CautionRules.OnFinalLap).
 //
 // Road courses keep their local yellows only. Single player only: the multiplayer phase replication knows nothing
 // of a caution. Added at runtime by FormationDirector, so it only ever runs in the player's own race.
@@ -177,7 +178,8 @@ public class FullCourseCaution : MonoBehaviour
             return;
         }
 
-        bool raceOver = RaceDirector.Progress01 >= 1f || RaceDirector.InResults;
+        // The white flag is out: a last-lap crash is a local yellow, never a caution (nor a trip to overtime).
+        bool raceOver = RaceDirector.Progress01 >= 1f || RaceDirector.InResults || RaceDirector.LeaderOnFinalLap;
         bool crash = LookForCrash(now, out int crashed);
         if (!CautionRules.Declare(cautionsOnOvals && OnOval(), RaceStart.IsGreen, raceOver, RaceStart.SecondsSinceGreen,
                                   minSecondsAfterGreen, longest, declareAfterSeconds, crash)) return;

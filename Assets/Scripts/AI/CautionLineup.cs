@@ -19,7 +19,9 @@ using UnityEngine;
 // (RacePositionTracker sorts by it), and the field drives into it: a car that stopped and rejoined at the back, with
 // anybody behind it who is due ahead of it, slows and moves down to the inside to be passed (FormationController,
 // PaceLapAssist for the player), and the cars due ahead go by it on the outside. So does a car sent to the tail, and -
-// once the order is settled for the restart - a lapped car (MustGiveWay). Nobody else passes under the caution.
+// once the order is settled for the restart - a lapped car (MustGiveWay), and any AI car out of order on the road by
+// more than a neighbour's swap (ShouldYield). Nobody else passes under the caution. Off the queue (pit road, stopped) a
+// car is shown where it would rejoin (DisplayKey).
 //
 // Single file until the order is settled for the restart; then two-wide, as at the start (RestartSlots): once pit road
 // has shut for the last time and the last car is off it, each car is given a slot in a two-wide line-up from the queue,
@@ -185,6 +187,26 @@ public static class CautionLineup
         return true;
     }
 
+    // Every AI car more than `strungOutM` short of its place in the line-up, one log line each: its place, how far short,
+    // its speed and cap, what the formation brain is doing with it and the car it is following. For reading off a phone
+    // log why the field was not together for the green.
+    public static void LogShortCars(float strungOutM, float paceCarGap, float rowGap)
+    {
+        if (!Active || !_slots.Latched) return;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
+            float m = MetresShortOfSlot(d.transform, d.CentreDistanceOnTrack, d.TrackLength, paceCarGap, rowGap);
+            if (m <= strungOutM) continue;
+            var fc = d.GetComponent<FormationController>();
+            Debug.Log($"[Caution] short: {d.name} slot {Slot(d.transform)} key {Key(d.transform)} {m:0} m short, " +
+                      $"{d.CurrentMph:0} mph cap {(fc != null ? fc.DbgCap : -1f):0} mode {(fc != null ? fc.DbgMode.ToString() : "-")} " +
+                      $"{(MustGiveWay(d.transform) ? "giveWay " : "")}{(fc != null ? fc.DbgCaution : "")}");
+        }
+    }
+
     // Once a step under the caution, after Step: set the two-wide line-up once pit road has shut for good and nobody is
     // left on it, or as the field closes up for the green whatever (RestartSlots.ShouldLatch).
     public static void UpdateDoubleFile()
@@ -285,6 +307,42 @@ public static class CautionLineup
         }
         _slots.Update(_order.Queue);
         _yielding.RemoveWhere(t => t == null);
+        if (Time.time >= _nextOrderLog) { _nextOrderLog = Time.time + 2f; LogOutOfOrder(rt); }
+    }
+
+    static float _nextOrderLog;
+
+    // Neighbours in the restart order that are the wrong way round on the road: the one due behind is more than a few
+    // metres ahead of the one due in front (it passed it under the yellow). Every 2 s while it lasts; the worst pair.
+    // Tail cars are left out - they sit up the road of the queue on purpose.
+    static void LogOutOfOrder(RacePositionTracker rt)
+    {
+        var queue = _order.Queue;
+        if (queue.Count < 2) return;
+        var progress = new Dictionary<int, float>();
+        for (int i = 0; i < rt.Order.Count; i++)
+        {
+            var e = rt.Order[i];
+            if (e != null && e.tf != null) progress[e.tf.GetInstanceID()] = e.progress;
+        }
+        int swapped = 0;
+        float worst = 0f;
+        int worstAt = -1;
+        for (int i = 0; i + 1 < queue.Count; i++)
+        {
+            int a = queue[i], b = queue[i + 1];
+            if (_order.InTail(a) || _order.InTail(b)) continue;
+            if (!progress.TryGetValue(a, out float pa) || !progress.TryGetValue(b, out float pb)) continue;
+            float ahead = pb - pa;   // + = the car due behind is further up the road
+            if (ahead <= OutOfPlaceM) continue;
+            swapped++;
+            if (ahead > worst) { worst = ahead; worstAt = i; }
+        }
+        if (swapped == 0) return;
+        _tfOf.TryGetValue(queue[worstAt], out var front);
+        _tfOf.TryGetValue(queue[worstAt + 1], out var back);
+        Debug.Log($"[Caution] out of order: {swapped} neighbouring pair(s) swapped on the road; worst {(back != null ? back.name : "?")} " +
+                  $"(due P{worstAt + 2}) is {worst:0} m up the road of {(front != null ? front.name : "?")} (due P{worstAt + 1})");
     }
 
     // Speeding on pit road under the caution (the human's PitLimiter counts it): to the tail. Only while a human is
@@ -358,6 +416,10 @@ public static class CautionLineup
     // Sort key for the restart order, lowest first (CautionOrder.Key).
     public static long Key(Transform t) => t != null ? _order.Key(t.GetInstanceID()) : long.MaxValue;
 
+    // Place in the running order shown under the caution (CautionOrder.DisplayKey): a car on pit road or stopped is shown
+    // where it would rejoin, not behind the whole field. Ties (two cars due in at the same place) go by race distance.
+    public static double DisplayKey(Transform t) => t != null ? _order.DisplayKey(t.GetInstanceID()) : double.MaxValue;
+
     // Whether `t` is due behind `other` in the restart queue.
     public static bool DueBehind(Transform t, Transform other) =>
         Active && t != null && other != null && _order.Behind(t.GetInstanceID(), other.GetInstanceID());
@@ -374,9 +436,20 @@ public static class CautionLineup
     // A car that has to give way (caught, sent to the tail, lapped - MustGiveWay) should be letting a car by: something
     // due ahead of it in the queue is on the track within `behindM` behind it (or alongside it). Pit road does not count
     // - those cars come out wherever they come out. A row partner in the two-wide line-up is never one to let by.
+    //
+    // Any other car holding a place gives way too when it is out of order on the road: a car due ahead of it is behind it
+    // - by two places or more in the queue, or by more than OutOfPlaceM. Nobody passes a moving car under a caution, so a
+    // car whose place is up the road (a pit exit scored ahead of cars it came out behind, a lapped car not yet marked
+    // lapped) sat at the back of the train at its pace (~70 mph) and never got there: Daytona went green with 18 cars
+    // short of their places, one by 2.8 km (phone, 2026-12-09). Swapped neighbours a car length apart are left alone.
+    const float OutOfPlaceM = 15f;
+
     public static bool ShouldYield(Transform self, float selfDistance, float lapLength, TrackBuilder road, float behindM)
     {
-        if (!Active || self == null || lapLength <= 0f || !MustGiveWay(self)) return false;
+        if (!Active || self == null || lapLength <= 0f) return false;
+        bool must = MustGiveWay(self);
+        long myKey = Key(self);
+        if (!must && myKey >= NoPlaceKey) return false;   // holds no place (pit road, stopped): not in anyone's way by order
         // Lined up two-wide: my row partner draws level with me, it is not a car to let by.
         int mySlot = Slot(self);
         int partner = mySlot >= 0 ? mySlot ^ 1 : -1;
@@ -390,7 +463,7 @@ public static class CautionLineup
             if (partner >= 0 && Slot(d.transform) == partner) continue;
             if (!DueBehind(self, d.transform)) continue;
             float behind = PackAvoidance.SignedGap(selfDistance, d.CentreDistanceOnTrack, lapLength);
-            if (behind > -6f && behind < behindM) return true;
+            if (behind < behindM && (must ? behind > -6f : OutOfPlace(myKey, d.transform, behind))) return true;
         }
         var humans = RaceObstacles.All;
         for (int i = 0; i < humans.Count; i++)
@@ -401,8 +474,15 @@ public static class CautionLineup
             if (partner >= 0 && Slot(p.transform) == partner) continue;
             if (!DueBehind(self, p.transform)) continue;
             float behind = PackAvoidance.SignedGap(selfDistance, p.TrackDistance, lapLength);
-            if (behind > -6f && behind < behindM) return true;
+            if (behind < behindM && (must ? behind > -6f : OutOfPlace(myKey, p.transform, behind))) return true;
         }
         return false;
     }
+
+    // Keys at or past this are cars holding no place in the restart order (CautionOrder.Key).
+    const long NoPlaceKey = 100_000_000L;
+
+    // `other`, due ahead of a car keyed `myKey`, is `behind` metres behind it on the road: out of order enough to let by.
+    static bool OutOfPlace(long myKey, Transform other, float behind) =>
+        behind > 0f && (myKey - Key(other) >= 2 || behind > OutOfPlaceM);
 }

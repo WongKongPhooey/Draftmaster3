@@ -67,6 +67,8 @@ namespace Draftmaster.Sim
         public bool AllowSwerve;     // off for the pit-out settle and the pit lane
         public bool NoUrgentSwerve;  // brake, don't swerve, when the only reason is closing on a MOVING car (in and
                                      // near corners, where the room alongside closes up under you)
+        public bool MovingCarIsNoBlockage; // only a car (nearly) stopped is a blockage to drive round: a moving car,
+                                     // however much slower, is braked behind and never passed (a caution)
     }
 
     public enum PackMode { Clear, Follow, Brake, Swerve, Alongside, Hold }
@@ -371,6 +373,13 @@ namespace Draftmaster.Sim
         int _swerveId = NoCar;
         int _swerveSide;
         bool _swerveBlockage;
+
+        // Under a caution (MovingCarIsNoBlockage) a car 90 mph faster than the one ahead - arriving late at the back of the
+        // train - was read as a blockage and driven round: it passed cars it had no business passing and the places were
+        // never given back. Only a car stopped or crawling is driven round; a moving one is braked behind.
+        static bool IsBlockage(in PackIntent intent, float myMph, float otherMph, PackSettings s)
+            => intent.MovingCarIsNoBlockage ? otherMph < s.BlockStoppedMph
+                                            : PackAvoidance.IsBlockage(myMph, otherMph, s.BlockStoppedMph, s.BlockSpeedDeltaMph);
         float _swerveTimer;
         float _waitTimer;
         float _cooldown;
@@ -458,8 +467,7 @@ namespace Draftmaster.Sim
                     // lane, waits for someone to run into me. A blockage that got going again is just a car in the
                     // train.
                     if (f.SpeedMph < s.BlockStoppedMph) _swerveBlockage = true;
-                    else if (_swerveBlockage && !PackAvoidance.IsBlockage(intent.BaseCapMph, f.SpeedMph,
-                            s.BlockStoppedMph, s.BlockSpeedDeltaMph))
+                    else if (_swerveBlockage && !IsBlockage(intent, intent.BaseCapMph, f.SpeedMph, s))
                         _swerveBlockage = false;
 
                     // Everything between where I am and my column: if the car isn't anywhere in that, going back
@@ -639,7 +647,7 @@ namespace Draftmaster.Sim
             {
                 var L = cars[lead];
                 float clear = L.Gap - me.HalfLength - L.HalfLength;
-                bool blockage = PackAvoidance.IsBlockage(me.SpeedMph, L.SpeedMph, s.BlockStoppedMph, s.BlockSpeedDeltaMph);
+                bool blockage = IsBlockage(intent, me.SpeedMph, L.SpeedMph, s);
                 float closingMps = Mathf.Max(0f, me.SpeedMph - L.SpeedMph) * PackAvoidance.MphToMps;
                 float comfortStop = PackAvoidance.StoppingDistance(closingMps,
                     s.ComfortDecelMphPerSec * PackAvoidance.MphToMps, s.ReactionSec);

@@ -20,6 +20,11 @@ namespace Draftmaster.Sim
             return crash || (stoppedSeconds >= 0f && stoppedSeconds >= declareAfterSeconds);
         }
 
+        // Whether the leader has taken the white flag: `leaderLaps` (racing laps run, plus the fraction of the current
+        // one) has reached the last of `raceLaps`. A crash from here on is never a caution - the race runs green to the
+        // chequer, with local yellows only, rather than being sent to overtime by a wreck behind the leader.
+        public static bool OnFinalLap(int raceLaps, float leaderLaps) => raceLaps > 0 && leaderLaps >= raceLaps - 1;
+
         // How far (m) up the road from the race leader the safety car comes out: at least `minGap`, and far enough for a
         // leader at `leaderMps` to come down to the safety car's `cruiseMps` braking at `decelMps2`, plus `minGap` to
         // spare. A fixed 80 m was fine from 140 mph; from a plate pack's 190 it asked for over 3 g and the leader drove

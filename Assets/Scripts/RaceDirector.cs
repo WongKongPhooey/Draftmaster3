@@ -86,6 +86,12 @@ public class RaceDirector : MonoBehaviour
         (Instance != null && Instance.isActiveAndEnabled && Instance._phase != Phase.Waiting)
             ? Instance.RaceProgress01 : -1f;
 
+    // The leader has taken the white flag (Draftmaster.Sim.CautionRules.OnFinalLap): no caution comes out from here
+    // to the chequer. False before the green, after it, or with nobody in the running order.
+    public static bool LeaderOnFinalLap =>
+        Instance != null && Instance.isActiveAndEnabled && Instance._phase == Phase.Racing &&
+        Instance.TryLeaderLaps(out float laps) && Draftmaster.Sim.CautionRules.OnFinalLap(Instance.raceLaps, laps);
+
     // Overtime (Draftmaster.Sim.OvertimeRules): a caution out with fewer than two laps left extends raceLaps so the
     // field gets two laps of green to the chequer. OvertimePending: the caution out now is an overtime caution — the
     // race distance grows with the leader until the green, and nobody can take the chequer behind the safety car.

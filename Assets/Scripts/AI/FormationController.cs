@@ -304,6 +304,8 @@ public class FormationController : MonoBehaviour
     public bool DbgSettling { get; private set; }
     public bool DbgOnPit { get; private set; }
     public bool DbgPaceCarAhead { get; private set; }
+    // Under a caution: last step's caution state, for the "[Caution] short" log (CautionLineup.LogShortCars).
+    public string DbgCaution { get; private set; } = "";
 
     void Awake()
     {
@@ -882,7 +884,8 @@ public class FormationController : MonoBehaviour
     // Under a caution, a car caught up in the crash drops to the tail - as does one sent there (free pass, wave-around,
     // penalty) and, once the restart order is set, a lapped car (CautionLineup.MustGiveWay): with a car due ahead of
     // it coming up behind, it slows and moves down to the inside, and the cars due ahead go by on the outside of it.
-    // Nobody else passes.
+    // So does any car with one due ahead of it clearly behind it on the road (CautionLineup.ShouldYield). Nobody else
+    // passes.
     void MakeWay(ref Step step)
     {
         if (step.caution && !step.fieldClosingUp && !step.settling)
@@ -1049,6 +1052,9 @@ public class FormationController : MonoBehaviour
         // Under caution too: nobody passes a moving car behind the safety car — a car that comes out of the pits
         // behind another stays behind it. A stopped or crawling car (a blockage) is still driven round.
         NoUrgentSwerve = step.corner || step.closingUp || step.caution,
+        // ...and a moving car, however much slower, is never a blockage to drive round under a caution: a car that slowed
+        // late and arrives 90 mph over the back of the train brakes behind it (safety law) instead of passing it.
+        MovingCarIsNoBlockage = step.caution,
     };
 
     void SayWhereHeading(in Step step)
@@ -1057,6 +1063,11 @@ public class FormationController : MonoBehaviour
         PlannedTrackLateral = _planner.PlannedLateral(step.self.Lateral - step.self.Tactical, step.self.Lateral) - step.merge;
         HasPlan = true;
         DbgSettling = step.settling;
+        DbgCaution = step.caution
+            ? $"{(step.cautionApproach ? "approach" : step.closingUp ? "closeUp" : step.doubled ? "doubled" : "train")}" +
+              $"{(_strungOut ? " strungOut" : "")}{(step.yielding ? " yielding" : "")}{(step.makingWay ? " makingWay" : "")}" +
+              $"{(step.settling ? " settling" : "")} base {step.baseCap:0} ahead {(step.aheadGap < float.MaxValue ? $"{step.aheadGap:0} m @ {step.aheadMph:0}" : "-")}"
+            : "";
     }
 
     [Tooltip("Pack ovals: the two columns line up in the inside groove and the one beside it (the middle) when the grooves are at " +

@@ -193,6 +193,7 @@ public class SafetyCar : MonoBehaviour
     float _cautionPitFloor;   // metres it must cover since the pickup before it may pit
     float _pitsOpenUntil;     // metres since the pickup that pit road stays open for
     int _extraCautionLaps;    // laps added for a field not together for the green
+    bool _loggedStrungGreen;  // "going green strung out" logged for this caution
     bool _repairLapsSet;      // pit road has shut, and the laps to add for repairs are decided
     int _repairLaps;
     float _travelled;
@@ -599,6 +600,7 @@ public class SafetyCar : MonoBehaviour
             _pitEntryDistance = _spline.track.track.PitEntryDistanceOnLap;
         _cautionPitFloor = float.MaxValue;   // set at the pickup (PlanFromPickup)
         _extraCautionLaps = 0;
+        _loggedStrungGreen = false;
         _pitsOpenUntil = 0f;
 
         if (_spline.PitLength > 0f && PitRoad.HasTurnedIn(_spline))
@@ -661,11 +663,21 @@ public class SafetyCar : MonoBehaviour
     // True = staying out.
     bool StaysOutForTheField(float lap, float toPit)
     {
-        if (_extraCautionLaps >= maxExtraCautionLaps) return false;
         if (!CautionLineup.StrungOut(restartStrungOutM, 26f, 9f, out string why)) return false;   // FormationController.paceCarGap / targetGap
+        if (_extraCautionLaps >= maxExtraCautionLaps)
+        {
+            if (!_loggedStrungGreen)
+            {
+                _loggedStrungGreen = true;
+                Debug.Log($"[Caution] going green with the field strung out (no laps left to add): {why}");
+                CautionLineup.LogShortCars(restartStrungOutM, 26f, 9f);
+            }
+            return false;
+        }
         _extraCautionLaps++;
         _cautionPitFloor = _travelled + toPit + lap * 0.5f;
         Debug.Log($"[Caution] one more lap behind the safety car: {why}");
+        CautionLineup.LogShortCars(restartStrungOutM, 26f, 9f);
         return true;
     }
 

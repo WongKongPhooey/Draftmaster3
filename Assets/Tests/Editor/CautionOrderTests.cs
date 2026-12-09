@@ -23,6 +23,42 @@ public class CautionOrderTests
         CollectionAssert.AreEqual(new[] { 5, 3, 9, 1 }, Restart(o, new[] { 1, 9, 3, 5 }));
     }
 
+    // The running order shown under the caution: a car on pit road is shown where it would come out as things stand,
+    // not behind the whole field (the player pitting from third read 40th all the way down pit road, 2026-12-09).
+    [Test]
+    public void ACarOnPitRoadIsShownWhereItWouldRejoin()
+    {
+        var o = new CautionOrder();
+        o.Freeze(new[] { 1, 2, 3, 4, 5 });
+        o.Observe(1, false, Racing, 5000);
+        o.Observe(2, false, Racing, 4950);
+        o.Observe(3, true, Racing, 4900);    // pitting from third, level with where it was
+        o.Observe(4, false, Racing, 4850);
+        o.Observe(5, false, Racing, 4800);
+        Assert.Greater(o.Key(3), o.Key(5), "the restart order proper still has no place for it");
+        var shown = new[] { 1, 2, 3, 4, 5 }.OrderBy(o.DisplayKey).ToList();
+        CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5 }, shown);
+
+        // Slow down pit road: shown falling back through the field as the cars on the track go by.
+        o.Observe(3, true, 20f, 4820);
+        CollectionAssert.AreEqual(new[] { 1, 2, 4, 3, 5 }, new[] { 1, 2, 3, 4, 5 }.OrderBy(o.DisplayKey).ToList());
+        o.Observe(3, true, 20f, 4700);
+        CollectionAssert.AreEqual(new[] { 1, 2, 4, 5, 3 }, new[] { 1, 2, 3, 4, 5 }.OrderBy(o.DisplayKey).ToList());
+    }
+
+    [Test]
+    public void ACarOnPitRoadSentToTheTailIsShownInTheTail()
+    {
+        var o = new CautionOrder();
+        o.Freeze(new[] { 1, 2, 3 });
+        o.Observe(1, false, Racing, 5000);
+        o.Observe(2, false, Racing, 4950);
+        o.Observe(3, false, Racing, 4900);
+        o.SendToTail(1, TailReason.PitRoadClosed);
+        o.Observe(1, true, Racing, 5100);
+        CollectionAssert.AreEqual(new[] { 2, 3, 1 }, new[] { 1, 2, 3 }.OrderBy(o.DisplayKey).ToList());
+    }
+
     [Test]
     public void TheThresholdsAreThirtyMphToRejoin()
     {

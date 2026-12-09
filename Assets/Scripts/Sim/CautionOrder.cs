@@ -354,6 +354,31 @@ namespace Draftmaster.Sim
 
         // Whether `id` ranks behind `other` in the restart order.
         public bool Behind(int id, int other) => Key(id) > Key(other);
+
+        // Where a car stands in the running order shown to the player under the caution (the position readout, the
+        // broadcast tower), lowest first. A car holding a place has its place (Key). A car with none right now - on pit
+        // road, stopped, not seen yet - is shown where it would rejoin as things stand: in front of the first car in the
+        // queue it leads on race distance, as Insert will put it (half a place, so it sits between the two). Under Key
+        // every one of them sorted after the whole queue: the player pitting from third read 40th all the way down pit
+        // road (Daytona, phone, 2026-12-09). A car sent to the tail is shown in the tail, in tail order. Cars sharing a
+        // half-place are told apart by race distance by the caller.
+        public double DisplayKey(int id)
+        {
+            Rebuild();
+            int at = _combined.IndexOf(id);
+            if (at >= 0) return at;
+            if (_tailReason.ContainsKey(id))
+            {
+                int holdingBefore = 0;
+                for (int i = 0; i < _tail.Count && _tail[i] != id; i++)
+                    if (Holding(_tail[i])) holdingBefore++;
+                return _queue.Count + holdingBefore - 0.25;   // after any car due in at the end of the queue
+            }
+            if (!_distance.TryGetValue(id, out double mine)) return _combined.Count + 0.5;
+            for (int i = 0; i < _queue.Count; i++)
+                if (_distance.TryGetValue(_queue[i], out double d) && mine > d) return i - 0.5;
+            return _queue.Count - 0.5;
+        }
     }
 
     // Two-wide for the restart. Under a caution the field runs single file in restart order (CautionOrder); once pit road

@@ -81,6 +81,16 @@ public class CautionRulesTests
     }
 
     [Test]
+    public void NoCautionOnceTheLeaderHasTheWhiteFlag()
+    {
+        Assert.IsFalse(CautionRules.OnFinalLap(raceLaps: 10, leaderLaps: 8.9f), "two laps to go");
+        Assert.IsTrue(CautionRules.OnFinalLap(10, 9f), "white flag");
+        Assert.IsTrue(CautionRules.OnFinalLap(10, 9.6f), "halfway round the last lap");
+        Assert.IsTrue(CautionRules.OnFinalLap(12, 11.2f), "last lap of overtime");
+        Assert.IsFalse(CautionRules.OnFinalLap(0, 5f), "race distance unknown");
+    }
+
+    [Test]
     public void ABriefStopOrNothingStoppedIsNoCaution()
     {
         Assert.IsFalse(CautionRules.Declare(true, true, false, 60f, 5f, 1f, 2f));
