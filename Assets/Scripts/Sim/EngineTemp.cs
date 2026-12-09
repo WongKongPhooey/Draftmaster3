@@ -90,18 +90,20 @@ namespace Draftmaster.Sim
         }
 
         // °C per second for a grille this covered (the most any car ahead covers it) at this speed share, with this
-        // much grille tape on (GrilleTape; the default half-taped grille is the model as described above).
-        public static float Rate(float cover, float speedShare, float tape = GrilleTape.Default)
+        // much grille tape on (GrilleTape; the default half-taped grille is the model as described above). Over half
+        // taped it goes by the lap as well: `tapedAir` is that side of it.
+        public static float Rate(float cover, float speedShare, float tape = GrilleTape.Default, TapedAir tapedAir = default)
         {
             cover = Mathf.Clamp01(cover);
             speedShare = Mathf.Clamp01(speedShare);
-            float hold = GrilleTape.HoldCover(tape);
+            const float hold = HoldCover;
             float heat = 0f, clean = 0f;
             if (cover > hold) heat = (cover - hold) / (1f - hold);
             else clean = (hold - cover) / hold;   // cooling goes with the share of the grille in clean air
             // Heat goes with the work; a slow engine cools whatever is in front of it.
             float cool = Mathf.Clamp01(clean + (1f - speedShare));
-            return HeatRate * GrilleTape.HeatScale(tape) * speedShare * heat - CoolRate * cool;
+            float rate = HeatRate * GrilleTape.HeatScale(tape) * speedShare * heat - CoolRate * cool;
+            return GrilleTape.Rate(tape, rate, tapedAir);
         }
 
         // Where the engine's own work settles it in clean air: NormalC idling, NormalC + LoadRiseC flat out at speed.
@@ -111,10 +113,10 @@ namespace Draftmaster.Sim
         // warms it toward Settle(load); the wake heats it past that, and clean air cools it back down - never below
         // what the engine's work holds it at. Load 0 is the wake-only model.
         public static float Step(float tempC, float cover, float speedShare, float dt, float tape = GrilleTape.Default,
-                                 float load = 0f)
+                                 float load = 0f, TapedAir tapedAir = default)
         {
             float settle = Settle(load);
-            float next = tempC + Rate(cover, speedShare, tape) * dt;
+            float next = tempC + Rate(cover, speedShare, tape, tapedAir) * dt;
             float floor = tempC <= settle ? tempC + (settle - tempC) * Mathf.Clamp01(dt / SettleSeconds) : settle;
             return Mathf.Clamp(Mathf.Max(next, floor), NormalC, MaxC);
         }
@@ -143,26 +145,73 @@ namespace Draftmaster.Sim
             Mathf.Clamp01(GaugeIdle + (1f - GaugeIdle) * (tempC - NormalC) / (MaxC - NormalC));
     }
 
+    // What an engine with more than the default tape on lives on: how fast it is going, round how long a lap, and how
+    // far into the wake of the car ahead it is (GrilleTape.Wake). A lap of 0 leaves the tape out of it.
+    public struct TapedAir
+    {
+        public float wake, speedMps, lapMetres;
+        public TapedAir(float wake, float speedMps, float lapMetres)
+        {
+            this.wake = wake;
+            this.speedMps = speedMps;
+            this.lapMetres = lapMetres;
+        }
+    }
+
     // Grille tape, the setup sheet's Tape slider (CarSetup.tape): how much of the radiator opening is taped over.
-    // More tape is less drag and a little more straight-line speed, but less air through the radiator, so the engine
-    // heats sooner and quicker in someone's wake (EngineTemp). In clean air the radiator still gets enough.
+    // More tape is less drag and a little more straight-line speed, but less air through the radiator.
     //
     //   *   0%  no tape: the engine never overheats, but the open grille costs some straight-line speed.
     //   *  50%  the default, and the car EngineTemp describes (and every AI car runs).
-    //   *  80%  a qualifying run: alone on the track, in clean air, so worth the speed.
-    //   * 100%  fastest in a straight line, and overheats very quickly anywhere but clean air.
+    //   *  70%  a race, for a driver who keeps it in clean air: about three laps close behind another car and the engine
+    //           overheats and fails. Clean air takes the heat out again as slowly as it went in.
+    //   * 100%  qualifying only: about three laps at speed, alone or not, and it overheats and fails.
+    //
+    // Over half tape the heat is counted in laps, not seconds, so three laps is three laps at Daytona and at the Glen.
     public static class GrilleTape
     {
         public const float Default = 0.5f;
-        public const float Qualifying = 0.8f;
+        public const float CleanAirOnly = 0.7f;
+        public const float Qualifying = 1f;
 
-        // Heating rate in a wake against the default tape: (tape / Default)², so 0 with no tape, 1 at half, 4 fully
-        // taped (bumper to bumper at pack speed it overheats in ~22 s, not ~90).
-        public const float MaxHeatScale = 4f;
-        // How much of the grille the car ahead must cover before the engine heats (EngineTemp.HoldCover at the
-        // default tape). Fully taped it heats with the car ahead about two car lengths up the road - anything short of
-        // clean air.
-        public const float FullTapeHoldCover = 0.15f;
+        // °C a lap: what CleanAirOnly tape puts on in a wake and takes off in clean air, and what Qualifying tape puts
+        // on in clean air (twice that in a wake). From cold, with the warm-up the engine's own work gives it
+        // (EngineTemp.Settle), it is overheating after two and a half laps and pinned at MaxC soon after the third.
+        public const float HeatPerLapC = 12f;
+
+        // The wake a taped grille feels, in bumper-to-bumper car lengths: all of it up to WakeCarLengths, half of it -
+        // where CleanAirOnly tape neither heats nor cools - at four, none at CleanCarLengths.
+        public const float WakeCarLengths = 2f, CleanCarLengths = 6f;
+        public const float CleanGap = EngineTemp.CarLength * CleanCarLengths;
+
+        // Taped heat is racing speed: none of it up to SlowMps (70 mph: a caution, pit road), all of it from PaceMps (95).
+        public const float SlowMps = 70f / 2.237f, PaceMps = 95f / 2.237f;
+
+        // How far into the wake of one car ahead a taped grille is (0..1): the centre-to-centre gap along the track, and
+        // the lateral offset between the two.
+        public static float Wake(float centreGap, float lateralDelta)
+        {
+            if (centreGap <= 0f) return 0f;
+            float lat = 1f - Mathf.Clamp01((Mathf.Abs(lateralDelta) - EngineTemp.FullCoverLateral)
+                                           / (EngineTemp.LateralHalfWidth - EngineTemp.FullCoverLateral));
+            float lengths = Mathf.Max(0f, centreGap - EngineTemp.CarLength) / EngineTemp.CarLength;
+            return lat * (1f - Mathf.Clamp01((lengths - WakeCarLengths) / (CleanCarLengths - WakeCarLengths)));
+        }
+
+        // °C a second with this much tape on, from what the default tape would be doing (`stock`).
+        public static float Rate(float tape, float stock, TapedAir air)
+        {
+            tape = Clamp(tape);
+            if (tape <= Default || air.lapMetres <= 0f) return stock;
+
+            float more = Mathf.Clamp01((tape - CleanAirOnly) / (Qualifying - CleanAirOnly));
+            float shares = Mathf.Lerp(Mathf.Lerp(-1f, 1f, more), Mathf.Lerp(1f, 2f, more), Mathf.Clamp01(air.wake));
+            float speed = Mathf.Max(0f, air.speedMps);
+            float pace = Mathf.Clamp01((speed - SlowMps) / (PaceMps - SlowMps));
+            float taped = HeatPerLapC * shares * speed / air.lapMetres * pace - EngineTemp.CoolRate * (1f - pace);
+            // Never cooler than the stock car would be.
+            return Mathf.Lerp(stock, Mathf.Max(stock, taped), Mathf.Clamp01((tape - Default) / (CleanAirOnly - Default)));
+        }
 
         // Top speed against the default tape: an open grille gives up 2% (~4 mph at Daytona), a fully taped one gains 1%.
         public const float NoTapeTopSpeedLoss = 0.02f;
@@ -170,16 +219,11 @@ namespace Draftmaster.Sim
 
         public static float Clamp(float tape) => Mathf.Clamp01(tape);
 
+        // Heating rate in a wake against the default tape, for less of it: (tape / Default)², so 0 with no tape.
         public static float HeatScale(float tape)
         {
             float q = Clamp(tape) / Default;
-            return Mathf.Min(MaxHeatScale, q * q);
-        }
-
-        public static float HoldCover(float tape)
-        {
-            float over = Mathf.Clamp01((Clamp(tape) - Default) / (1f - Default));
-            return Mathf.Lerp(EngineTemp.HoldCover, FullTapeHoldCover, over);
+            return Mathf.Min(1f, q * q);
         }
 
         public static float TopSpeedFactor(float tape)
@@ -197,9 +241,10 @@ namespace Draftmaster.Sim
             tape = Clamp(tape);
             if (tape < 0.15f) return "No tape: never runs hot, but slow on the straights.";
             if (tape < 0.4f) return "Light tape: runs cool, a touch slower on the straights.";
-            if (tape < 0.65f) return "Half taped: race trim, runs warm in a pack.";
-            if (tape < 0.9f) return "Heavy tape: qualifying trim.";
-            return "Fully taped: single-lap qualifying.";
+            if (tape < 0.625f) return "Half taped: race trim, runs warm in a pack.";
+            if (tape < 0.825f) return "Heavy tape: clean air only, 3 laps behind a car blows it.";
+            if (tape < 0.975f) return "Very heavy tape: qualifying, too hot to race in traffic.";
+            return "Fully taped: qualifying only, 3 laps blows the engine.";
         }
     }
 }

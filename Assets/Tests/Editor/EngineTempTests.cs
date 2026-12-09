@@ -205,22 +205,87 @@ public class EngineTempTests
         Assert.AreEqual(1f - GrilleTape.NoTapeTopSpeedLoss, GrilleTape.TopSpeedFactor(0f), 1e-6f);
     }
 
-    [Test]
-    public void FullTapeOverheatsVeryQuicklyOutOfCleanAir()
+    // Three laps is three laps wherever it is: Daytona, Texas and the Glen, roughly (metres a lap, average mph, throttle).
+    static readonly object[] Tracks =
     {
-        float push = EngineTemp.Cover(Centre(0f), 0f);
-        float stock = SecondsToReach(EngineTemp.NormalC, EngineTemp.OverheatC, push, 1f, GrilleTape.Default);
-        float taped = SecondsToReach(EngineTemp.NormalC, EngineTemp.OverheatC, push, 1f, 1f);
-        Assert.Less(taped, stock / 3f, $"fully taped overheated in {taped:0} s against the stock {stock:0} s");
-        Assert.Less(taped / DaytonaLapSeconds, 0.6f, $"fully taped overheated in {taped / DaytonaLapSeconds:0.00} laps");
+        new object[] { "Daytona", 4023f, 190f, 1f },
+        new object[] { "Texas", 2414f, 180f, 0.85f },
+        new object[] { "Watkins Glen", 3943f, 120f, 0.65f },
+    };
 
-        // Two car lengths back the stock car cools; fully taped it is still heating - anything short of clean air.
-        float twoBack = EngineTemp.Cover(Centre(2f), 0f);
-        Assert.Less(EngineTemp.Rate(twoBack, 1f), 0f);
-        Assert.Greater(EngineTemp.Rate(twoBack, 1f, 1f), 0f);
+    // Laps a cold engine lasts, at this much tape and this far behind the car ahead (car lengths, bumper to bumper; NaN =
+    // nobody there): until it is overheating, and until it has blown. Both infinite past 30 laps.
+    static (float red, float blown) Laps(float tape, float carLengths, float lapM, float mph, float throttle)
+    {
+        float v = mph * Mph, t = EngineTemp.NormalC, strain = 0f, red = float.PositiveInfinity;
+        float cover = float.IsNaN(carLengths) ? 0f : EngineTemp.Cover(Centre(carLengths), 0f);
+        float wake = float.IsNaN(carLengths) ? 0f : GrilleTape.Wake(Centre(carLengths), 0f);
+        float share = EngineTemp.SpeedShare(v, mph > 185f ? v : EngineTemp.ReferenceMps);
+        for (float laps = 0f; laps < 30f; laps += v * Dt / lapM)
+        {
+            t = EngineTemp.Step(t, cover, share, Dt, tape, throttle * share, new TapedAir(wake, v, lapM));
+            if (t >= EngineTemp.OverheatC && float.IsPositiveInfinity(red)) red = laps;
+            strain = EngineTemp.StepStrain(strain, t, throttle, Dt);
+            if (EngineTemp.Blown(strain)) return (red, laps);
+        }
+        return (red, float.PositiveInfinity);
+    }
 
-        // In clean air it still cools as well as any.
-        Assert.AreEqual(-EngineTemp.CoolRate, EngineTemp.Rate(0f, 1f, 1f), 1e-5f);
+    [TestCaseSource(nameof(Tracks))]
+    public void FullTapeLastsAboutThreeLapsOnItsOwn(string track, float lapM, float mph, float throttle)
+    {
+        var alone = Laps(1f, float.NaN, lapM, mph, throttle);
+        TestContext.WriteLine($"{track}: overheating after {alone.red:0.0} laps, blown after {alone.blown:0.0}");
+        Assert.That(alone.red, Is.InRange(2f, 3f), "an out lap and a flying lap before it costs any power");
+        Assert.That(alone.blown, Is.InRange(3f, 4.2f));
+        // In traffic it goes sooner still.
+        Assert.Less(Laps(1f, 1f, lapM, mph, throttle).blown, alone.blown - 0.8f);
+    }
+
+    [TestCaseSource(nameof(Tracks))]
+    public void SeventyPercentTapeLastsAboutThreeLapsCloseBehindACar_AndForEverInCleanAir(string track, float lapM, float mph, float throttle)
+    {
+        foreach (float gap in new[] { 0f, 1f, 2f })
+        {
+            var close = Laps(0.7f, gap, lapM, mph, throttle);
+            TestContext.WriteLine($"{track}, {gap} car lengths back: overheating after {close.red:0.0} laps, blown after {close.blown:0.0}");
+            Assert.That(close.blown, Is.InRange(2.4f, 4.2f), $"{gap} car lengths back");
+        }
+        foreach (float gap in new[] { float.NaN, GrilleTape.CleanCarLengths, 5f })
+            Assert.IsTrue(float.IsPositiveInfinity(Laps(0.7f, gap, lapM, mph, throttle).red), $"{gap} car lengths back");
+    }
+
+    [Test]
+    public void TapedHeatComesOffInCleanAirNoQuickerThanItWentOn()
+    {
+        var wake = new TapedAir(1f, PlateMps, 4023f);
+        var clean = new TapedAir(0f, PlateMps, 4023f);
+        float cover = EngineTemp.Cover(Centre(1.5f), 0f);
+        float on = EngineTemp.Rate(cover, 1f, 0.7f, wake), off = EngineTemp.Rate(0f, 1f, 0.7f, clean);
+        Assert.Greater(on, 0f);
+        Assert.AreEqual(-on, off, 1e-4f);
+        // A lane over is clean air; so is a caution, whatever the tape.
+        Assert.AreEqual(0f, GrilleTape.Wake(Centre(0.5f), 3f), 1e-5f);
+        float caution = 60f * Mph;
+        Assert.Less(EngineTemp.Rate(1f, EngineTemp.SpeedShare(caution, PlateMps), 1f, new TapedAir(1f, caution, 4023f)), -0.2f);
+    }
+
+    [Test]
+    public void MoreTapeNeverRunsCooler_AndHalfTapeIsStillTheStockCar()
+    {
+        foreach (float gap in new[] { 0f, 1f, 3f, 10f })
+        {
+            float cover = EngineTemp.Cover(Centre(gap), 0f);
+            var air = new TapedAir(GrilleTape.Wake(Centre(gap), 0f), PlateMps, 4023f);
+            Assert.AreEqual(EngineTemp.Rate(cover, 1f), EngineTemp.Rate(cover, 1f, GrilleTape.Default, air), 1e-6f);
+            float last = float.NegativeInfinity;
+            for (int i = 0; i <= 20; i++)
+            {
+                float r = EngineTemp.Rate(cover, 1f, i / 20f, air);
+                Assert.GreaterOrEqual(r, last - 1e-6f, $"{i * 5}% tape, {gap} car lengths back");
+                last = r;
+            }
+        }
     }
 
     [Test]
@@ -234,10 +299,5 @@ public class EngineTempTests
             last = f;
         }
         Assert.Greater(GrilleTape.TopSpeedFactor(GrilleTape.Qualifying), 1f);
-        // A qualifying run is alone on the track: in clean air the taped engine cools, never heats.
-        Assert.Less(EngineTemp.Rate(0f, 1f, GrilleTape.Qualifying), 0f);
-        // And more tape heats quicker in a wake.
-        float push = EngineTemp.Cover(Centre(0f), 0f);
-        Assert.Greater(EngineTemp.Rate(push, 1f, GrilleTape.Qualifying), EngineTemp.Rate(push, 1f));
     }
 }

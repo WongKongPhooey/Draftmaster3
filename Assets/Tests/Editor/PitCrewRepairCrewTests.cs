@@ -229,6 +229,16 @@ public class PitCrewRepairCrewTests
         Assert.Less(Seconds(0.2f), Seconds(0.6f), "Harder hits take longer.");
     }
 
+    // Read off the source: the job runs on the player loop, which EditMode does not have.
+    [Test]
+    public void A_blown_engine_is_a_full_damage_job_and_goes_in_at_the_end_of_it()
+    {
+        string src = Source("Scripts/OnFoot/PitCrewRepair.cs");
+        StringAssert.Contains("repair._engine = car.EngineBlown ? 1f : 0f;", src);
+        StringAssert.Contains("repair._startedAt = repair.DamageLeft;", src);
+        StringAssert.Contains("if (_engine > 0f && _car != null) _car.RepairEngine();", src);
+    }
+
     [Test]
     public void A_driver_who_never_got_out_is_handed_the_car_back_after_the_repair()
     {

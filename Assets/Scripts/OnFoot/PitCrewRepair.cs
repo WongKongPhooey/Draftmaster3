@@ -15,6 +15,9 @@ using UnityEngine;
 // box: the same time comes straight off the session clock (PracticeDirector.SpendSessionTime) and the crew go
 // to work at once.
 //
+// A blown engine is a destroyed car, however straight the bodywork: the crew take as long over it as over 100%
+// damage, and the driver cannot get back in until the new one is in.
+//
 // Self-installing: PitLaneStart.TowToPits calls Begin(car) and this attaches itself. Nothing to wire.
 public class PitCrewRepair : MonoBehaviour
 {
@@ -43,6 +46,12 @@ public class PitCrewRepair : MonoBehaviour
     float _towedAt = -1f;
     VehicleDamage _bodywork;
 
+    // The blown engine still to be replaced, as damage: 1 when the crew start on it, 0 with no engine to change.
+    float _engine;
+
+    // Everything the crew have left to put right, 0-1.
+    float DamageLeft => Mathf.Max(_engine, _bodywork != null ? _bodywork.DamageLevel : 0f);
+
     // How long this job takes, fixed when it starts (RepairSeconds of the damage then).
     float _jobSeconds;
 
@@ -66,8 +75,8 @@ public class PitCrewRepair : MonoBehaviour
         get
         {
             var r = Active;
-            if (r == null || r._bodywork == null || r._startedAt <= 0f) return -1f;
-            return Mathf.Clamp01(1f - r._bodywork.DamageLevel / r._startedAt);
+            if (r == null || r._startedAt <= 0f) return -1f;
+            return Mathf.Clamp01(1f - r.DamageLeft / r._startedAt);
         }
     }
 
@@ -76,9 +85,9 @@ public class PitCrewRepair : MonoBehaviour
 
     float ImpoundRemaining => Draftmaster.Sim.StrandedTowRule.ImpoundLeft(_towedAt, Time.time, impoundSeconds);
 
-    // True while this car is held after a tow: the driver may not get back in it yet.
+    // True while this car is held after a tow, or has no engine in it: the driver may not get back in it yet.
     public static bool Impounds(PlayerVehicleController car) =>
-        car != null && Active != null && Active._car == car && Active.ImpoundRemaining > 0f;
+        car != null && Active != null && Active._car == car && (Active.ImpoundRemaining > 0f || Active._engine > 0f);
 
     // Put a crew on this car. Calling it again on a car already being worked on restarts the estimate
     // against whatever the damage is now, which is what a second trip into the wall should do.
@@ -98,9 +107,11 @@ public class PitCrewRepair : MonoBehaviour
         if (repair == null) repair = car.gameObject.AddComponent<PitCrewRepair>();
 
         repair._car = car;
-        car.RepairEngine();   // towed in on a blown (or cooked) engine: the crew put a fresh one in
+        // A blown engine is changed by the end of the job (Finish); a cooked one has cooled down by now.
+        repair._engine = car.EngineBlown ? 1f : 0f;
+        if (!car.EngineBlown) car.RepairEngine();
         repair._bodywork = car.GetComponentInChildren<VehicleDamage>();
-        repair._startedAt = repair._bodywork != null ? repair._bodywork.DamageLevel : 0f;
+        repair._startedAt = repair.DamageLeft;
         repair._jobSeconds = RepairSeconds(repair._startedAt, repair.minRepairSeconds, repair.maxRepairSeconds);
         repair._handBackWhenDone = handBackWhenDone;
         repair._towedAt = Time.time;
@@ -142,13 +153,11 @@ public class PitCrewRepair : MonoBehaviour
         // Checked before anything that could Finish, so even an undamaged car is held the full time.
         if (ImpoundRemaining > 0f) { StandCrewDown(); return; }
 
-        if (_bodywork == null) { Finish(); return; }
+        if (DamageLeft <= doneBelow) { Finish(); return; }
 
         // The driver is back in it. Work stops until they are out again — which also means a driver who
         // climbs in early and goes back out is taking a bent car with them, exactly as they should.
         if (pauseWhileDriven && _car != null && _car.enabled && !_handBackWhenDone) { StandCrewDown(); return; }
-
-        if (_bodywork.DamageLevel <= doneBelow) { _bodywork.RepairFull(); Finish(); return; }
 
         CallCrewOut();
 
@@ -156,12 +165,13 @@ public class PitCrewRepair : MonoBehaviour
         // the rate is set against the damage the crew started with. That makes the wait proportional to
         // how hard the car was hit, which is the honest version of this.
         float perSecond = Mathf.Max(0.0001f, _startedAt) / Mathf.Max(1f, _jobSeconds);
-        float remaining = Mathf.Max(0.0001f, _bodywork.DamageLevel);
-        _bodywork.Repair(Mathf.Clamp01(perSecond * Time.deltaTime / remaining));
+        float share = Mathf.Clamp01(perSecond * Time.deltaTime / Mathf.Max(0.0001f, DamageLeft));
+        if (_bodywork != null) _bodywork.Repair(share);
+        _engine -= _engine * share;
     }
 
     // Seconds of the crew's work left, at the steady rate they go at (Update).
-    float SecondsLeft => _bodywork != null && _startedAt > 0f ? _jobSeconds * Mathf.Clamp01(_bodywork.DamageLevel / _startedAt) : 0f;
+    float SecondsLeft => _startedAt > 0f ? _jobSeconds * Mathf.Clamp01(DamageLeft / _startedAt) : 0f;
 
     // The hold's countdown, top centre, so the wait reads as a rule rather than a car that will not start - with how
     // bad the car is and how long the crew will want after it. Then the crew's progress while they work.
@@ -171,18 +181,18 @@ public class PitCrewRepair : MonoBehaviour
         if (Active != this || RacePauseMenu.IsPaused || PhoneUI.IsOpen) return;
         if (TowClockNotice.Showing) return;   // the session-clock notice has the strip for its few seconds
 
-        bool damaged = _bodywork != null && _startedAt > doneBelow;
+        bool damaged = _startedAt > doneBelow;
         float left = ImpoundRemaining;
         if (left > 0f)
         {
             int s = Mathf.CeilToInt(left);
             string text = $"Towed in - car held for {s / 60}:{s % 60:00}";
-            if (damaged) RepairReadout.ToCome(PixelGUI.Px(40f), text, _bodywork.DamageLevel, SecondsLeft);
+            if (damaged) RepairReadout.ToCome(PixelGUI.Px(40f), text, DamageLeft, SecondsLeft);
             else DrawStrip(text);
         }
         // Not while the driver is back in it: the work has stopped (Update).
         else if (damaged && !(pauseWhileDriven && _car != null && _car.enabled && !_handBackWhenDone))
-            RepairReadout.Working(PixelGUI.Px(40f), Progress01, _bodywork.DamageLevel, SecondsLeft);
+            RepairReadout.Working(PixelGUI.Px(40f), Progress01, DamageLeft, SecondsLeft);
     }
 
     // One line top centre on a deep plate: the hold on an undamaged car, the session-clock notice.
@@ -226,6 +236,9 @@ public class PitCrewRepair : MonoBehaviour
 
     void Finish()
     {
+        if (_bodywork != null) _bodywork.RepairFull();
+        if (_engine > 0f && _car != null) _car.RepairEngine();
+        _engine = 0f;
         _towedAt = -1f;
         if (Active == this) Active = null;
         StandCrewDown();

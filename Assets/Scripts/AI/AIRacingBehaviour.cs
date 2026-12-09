@@ -1937,7 +1937,10 @@ public class AIRacingBehaviour : MonoBehaviour
         // centre to centre left 0.2 m less between bumpers and the bump draft turned into a shove (Daytona, 2026-11-21).
         float gap = PackFollowGapForRoad() + ExtraLength;
         // A hot engine backs off the bumper into air that cools it (EngineTemp) - on the straights too.
-        return EngineHot ? Mathf.Max(gap, packHotFollowGap) : gap;
+        if (!EngineHot) return gap;
+        // With the grille taped up the wake reaches further back (GrilleTape): the player's car, on Auto.
+        bool taped = _pvc.grilleTape > Draftmaster.Sim.GrilleTape.Default;
+        return Mathf.Max(gap, taped ? Draftmaster.Sim.EngineTemp.CarLength + Draftmaster.Sim.GrilleTape.CleanGap : packHotFollowGap);
     }
 
     float PackFollowGapForRoad()

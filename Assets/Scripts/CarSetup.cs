@@ -24,7 +24,7 @@ public class CarSetup
     public const float NeutralBias = 0.05f;
     public const float BalanceSwing = 0.15f;
 
-    [Tooltip("Grille tape 0..1 (GrilleTape). 0.5 = default; more = faster on the straights but overheats sooner out of clean air (0.8 suits a qualifying run); 0 = never overheats, slower on the straights.")]
+    [Tooltip("Grille tape 0..1 (GrilleTape). 0.5 = default; more = faster on the straights but hotter (0.7 races in clean air only, 1 lasts about three laps); 0 = never overheats, slower on the straights.")]
     [Range(0f, 1f)] public float tape = GrilleTape.Default;
     [Range(MinFuel, MaxFuel)] public float fuelLitres = 12f;
     [Tooltip("-1 = full oversteer (loose, rotates), 0 = as the team left it, +1 = full understeer (stable, pushes).")]
@@ -197,13 +197,15 @@ public class CarSetup
 
     // What the car runs in the race: the plan when there is one, otherwise whatever the crew left on it
     // from the last session the driver set up — the crew made the plan without them.
-    // With no plan the race opens on a full tank, not the practice load left in the pit-box setup.
+    // With no plan the race opens on a full tank, not the practice load left in the pit-box setup, and with any extra
+    // tape pulled off: a qualifying grille lasts three laps (GrilleTape).
     public static CarSetup ForRace(int weekendId)
     {
         var plan = LoadRacePlan(weekendId);
         if (plan != null) return plan;
         var setup = Load();
         setup.fuelLitres = MaxFuel;
+        setup.tape = Mathf.Min(setup.tape, GrilleTape.Default);
         return setup;
     }
 

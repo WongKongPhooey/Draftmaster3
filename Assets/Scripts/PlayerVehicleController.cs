@@ -218,7 +218,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     [Header("Engine Temperature")]
     [Tooltip("Engine temperature (Draftmaster.Sim.EngineTemp): nose to tail on the car ahead the radiator gets no air and the engine heats - about two laps of pushing at pack speed overheats it and it loses power. About 0.75 of a car length back holds the temperature; more room, or an empty lane, cools it; so does going slower (a caution).")]
     public bool enableEngineTemp = true;
-    [Tooltip("Grille tape, 0..1 (Draftmaster.Sim.GrilleTape; the setup sheet's Tape slider). 0.5 = the default car. More tape = a little more straight-line speed but the engine overheats sooner and quicker out of clean air; 0 = never overheats but slower on the straights.")]
+    [Tooltip("Grille tape, 0..1 (Draftmaster.Sim.GrilleTape; the setup sheet's Tape slider). 0.5 = the default car. More tape = a little more straight-line speed, but 0.7 blows the engine after about three laps close behind a car and 1 after about three laps anywhere; 0 = never overheats but slower on the straights.")]
     [Range(0f, 1f)] public float grilleTape = Draftmaster.Sim.GrilleTape.Default;
 
     [Header("Reverse")]
@@ -546,21 +546,31 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     }
 
     // How much of the grille the cars ahead cover, from the same track pose as the draft field. Nothing on the pit lane.
-    float ComputeRadiatorCover()
+    // Over the default tape, `air` says what the lap does to the engine too (GrilleTape).
+    float ComputeRadiatorCover(float speedMps, out Draftmaster.Sim.TapedAir air)
     {
+        air = default;
         if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
         {
             if (PitRoad.IsDrivingDown(_brainSpline)) return 0f;
-            return DraftAero.RadiatorCover(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
-                _brainSpline.LateralOnTrack, gameObject);
+            return RadiatorCoverAt(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
+                _brainSpline.LateralOnTrack, speedMps, out air);
         }
         if (_isObstacle && track != null)
         {
             float len = DraftAero.TrackLengthFor(track);
             if (len <= 0f) return 0f;
-            return DraftAero.RadiatorCover(track, len, TrackDistance, TrackLateral, gameObject);
+            return RadiatorCoverAt(track, len, TrackDistance, TrackLateral, speedMps, out air);
         }
         return 0f;
+    }
+
+    float RadiatorCoverAt(TrackBuilder on, float len, float dist, float lat, float speedMps, out Draftmaster.Sim.TapedAir air)
+    {
+        air = grilleTape > Draftmaster.Sim.GrilleTape.Default
+            ? new Draftmaster.Sim.TapedAir(DraftAero.RadiatorCover(on, len, dist, lat, gameObject, taped: true), speedMps, len)
+            : default;
+        return DraftAero.RadiatorCover(on, len, dist, lat, gameObject);
     }
 
     void Start()
@@ -778,13 +788,13 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // a plate track, where the pack races.
         if (enableEngineTemp)
         {
-            RadiatorCover = ComputeRadiatorCover();
+            RadiatorCover = ComputeRadiatorCover(speedNow, out var tapedAir);
             float heatRefMps = TrackConditions.PlateMph > 0f ? TrackConditions.PlateMph / 2.237f : Draftmaster.Sim.EngineTemp.ReferenceMps;
             float share = Draftmaster.Sim.EngineTemp.SpeedShare(speedNow, heatRefMps);
             // The engine's own work warms it too: throttle x how hard it is working at this speed. A dead engine
             // does no work, so a blown one only cools.
             float load = EngineBlown ? 0f : Mathf.Clamp01(throttleIn) * share;
-            EngineTempC = Draftmaster.Sim.EngineTemp.Step(EngineTempC, RadiatorCover, share, dt, grilleTape, load);
+            EngineTempC = Draftmaster.Sim.EngineTemp.Step(EngineTempC, RadiatorCover, share, dt, grilleTape, load, tapedAir);
             if (!EngineBlown)
             {
                 EngineStrain = Draftmaster.Sim.EngineTemp.StepStrain(EngineStrain, EngineTempC, throttleIn, dt);

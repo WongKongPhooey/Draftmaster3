@@ -140,10 +140,11 @@ public static class DraftAero
 
     // How much of this car's grille the cars ahead cover (0..1, the most any one of them does) - what heats the engine
     // (Draftmaster.Sim.EngineTemp). Same track-space pose as the draft field.
-    public static float RadiatorCover(TrackBuilder track, float trackLen, float myDist, float myLat, GameObject self)
+    // `taped`: how far into their wake a heavily taped grille is instead, which reaches further back (GrilleTape.Wake).
+    public static float RadiatorCover(TrackBuilder track, float trackLen, float myDist, float myLat, GameObject self, bool taped = false)
     {
         if (track == null || trackLen <= 0f) return 0f;
-        float reach = Draftmaster.Sim.EngineTemp.CarLength + Draftmaster.Sim.EngineTemp.CleanGap;
+        float reach = Draftmaster.Sim.EngineTemp.CarLength + (taped ? Draftmaster.Sim.GrilleTape.CleanGap : Draftmaster.Sim.EngineTemp.CleanGap);
         float cover = 0f;
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
@@ -151,25 +152,25 @@ public static class DraftAero
             var d = drivers[i];
             if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
             if (d.track != track || d.TrackLength <= 0f) continue;
-            cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, reach));
+            cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, reach, taped));
         }
         var obstacles = RaceObstacles.All;
         for (int i = 0; i < obstacles.Count; i++)
         {
             var p = obstacles[i];
             if (p == null || p.gameObject == self || p.ObstacleTrack != track) continue;
-            cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, reach));
+            cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, reach, taped));
         }
         return cover;
     }
 
-    static float CoverFrom(float trackLen, float myDist, float myLat, float otherDist, float otherLat, float reach)
+    static float CoverFrom(float trackLen, float myDist, float myLat, float otherDist, float otherLat, float reach, bool taped)
     {
         float g = otherDist - myDist; // + = other car ahead of us
         if (g > trackLen * 0.5f) g -= trackLen;
         else if (g < -trackLen * 0.5f) g += trackLen;
         if (g <= 0f || g > reach) return 0f;
-        return Draftmaster.Sim.EngineTemp.Cover(g, otherLat - myLat);
+        return taped ? Draftmaster.Sim.GrilleTape.Wake(g, otherLat - myLat) : Draftmaster.Sim.EngineTemp.Cover(g, otherLat - myLat);
     }
 
     static void AddBehind(float trackLen, float myDist, float myLat, float otherDist, float otherLat, float window)
