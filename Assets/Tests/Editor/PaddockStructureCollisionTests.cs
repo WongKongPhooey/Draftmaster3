@@ -164,7 +164,7 @@ public class PaddockStructureCollisionTests
         }
 
         var cart = stand.transform.Find("Cart").GetComponent<BoxCollider2D>();
-        Assert.AreEqual(1.5f, cart.size.x, 0.001f, "The cart's collider is not the cart's width.");
-        Assert.AreEqual(2.4f, cart.size.y, 0.001f, "The cart's collider is not the cart's length.");
+        Assert.AreEqual(22f / 12.8f, cart.size.x, 0.001f, "The cart's collider is not the cart's width.");
+        Assert.AreEqual(2.5f, cart.size.y, 0.001f, "The cart's collider is not the cart's length.");
     }
 }

@@ -251,8 +251,16 @@ stands in the scene without walking the weekend to a session.
 
 The player's own cart is where they work as **crew chief** (`C`, or the headset): the camera zooms in on it
 (`CrewChiefController.insideZoom`), the roof fades off as it comes in (`roofFadesFrom`, `PitBoxStand.SetRoof`)
-and the chief is stood inside among four consoles — placeholder boxes, built in `PitBoxStand` — that open his
-screens (`CrewChiefConsole`):
+and the chief is stood inside among four consoles that open his screens (`CrewChiefConsole`).
+
+**Drawing the inside:** paint over the five PNGs in `Assets/Resources/PitBox/` and keep their names — `Floor` (floor
+and seating), then `Fuel`, `Tyres`, `Pace` and `Damage`, one console each. They are layers: same canvas (26 x 32 px,
+12.8 px/m: the cart's 22 px and the ladder's 4), transparent wherever there is nothing, so a console stands where it is drawn and its
+drawn pixels are what is tapped. Drawn from straight above: up is the way the cars leave the box, the desk's side
+(right) is the car's, and the drawing is mirrored where the cart is on the car's right. The chief, about 8 px tall, has
+the middle chair (`PitBoxStand.ChairPx`).
+
+The screens:
 
 - **Fuel** — litres left, the lap it runs dry on, laps spare or short of the flag, and a guess at everybody else's.
 - **Tyres** — our four corners, seconds a lap lost at 75 / 50 / 25 / 0% life, and a guess at everybody else's.

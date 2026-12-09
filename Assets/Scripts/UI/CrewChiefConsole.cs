@@ -72,6 +72,9 @@ public class CrewChiefConsole : MonoBehaviour
         _open = -1;
     }
 
+    // The screen that is up, -1 = none.
+    public int Open => _open;
+
     // Put a screen up (-1 = none).
     public void Show(int screen)
     {
@@ -145,9 +148,15 @@ public class CrewChiefConsole : MonoBehaviour
         var cam = Camera.main;
         if (cam == null) return;
         var style = PixelGUI.Label;
+        // The captions go off the side of the cart each console is on, clear of the drawing and of one another.
+        Vector3 middle = cam.WorldToScreenPoint(_stand.transform.position);
+        Vector3 across = cam.WorldToScreenPoint(_stand.transform.position + _stand.transform.right) - middle;
+        bool sideways = Mathf.Abs(across.x) >= Mathf.Abs(across.y);
+        float middleY = Screen.height - middle.y;
         for (int i = 0; i < PitBoxStand.ConsoleCount; i++)
         {
             Rect r = _stand.ConsoleOnScreen(cam, i);
+            if (r.width <= 0f) continue;
             if (_open >= 0 && _box.Overlaps(r))
             {
                 // What is left of it beside the screen; under the screen altogether, the tabs reach it.
@@ -157,10 +166,16 @@ public class CrewChiefConsole : MonoBehaviour
 
             string caption = InputGlyphs.UsingTouch || InputGlyphs.UsingGamepad ? Names[i] : $"{i + 1} {Names[i]}";
             float w = PixelGUI.SnapUp(Width(style, caption)) + PixelGUI.Px(6f), h = style.fontSize + PixelGUI.Px(4f);
-            var plate = new Rect(Mathf.Round(r.center.x - w * 0.5f), Mathf.Round(r.center.y - h * 0.5f), w, h);
+            float x = r.center.x - w * 0.5f, y = r.center.y - h * 0.5f;
+            if (sideways) x = r.center.x < middle.x ? r.xMin - w : r.xMax;
+            else y = r.center.y < middleY ? r.yMin - h : r.yMax;
+            var plate = new Rect(Mathf.Round(x), Mathf.Round(y), w, h);
+            if (_open >= 0 && plate.Overlaps(_box)) plate.x = Mathf.Round(Mathf.Max(r.xMax, _box.xMax));
             PixelGUI.Fill(plate, _open == i ? PixelGUI.Danger : PixelGUI.PlateDeep);
             Draw(plate, caption, style, PixelGUI.Text, TextAnchor.MiddleCenter);
             if (_open == i) PixelGUI.Frame(r, PixelGUI.Gold);
+            r = Rect.MinMaxRect(Mathf.Min(r.xMin, plate.xMin), Mathf.Min(r.yMin, plate.yMin),
+                                Mathf.Max(r.xMax, plate.xMax), Mathf.Max(r.yMax, plate.yMax));
             if (TouchTaps.Button(r, GUIContent.none, GUIStyle.none)) Toggle(i);
         }
     }

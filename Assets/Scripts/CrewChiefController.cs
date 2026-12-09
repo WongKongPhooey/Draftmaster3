@@ -61,7 +61,7 @@ public class CrewChiefController : MonoBehaviour
     public float avatarScale = 1f;
 
     [Header("Inside the pit box")]
-    [Tooltip("Camera size (half the view's height, m) inside the pit box. The cart is 2.4 m long.")]
+    [Tooltip("Camera size (half the view's height, m) inside the pit box. The cart is 2.5 m long.")]
     public float insideZoom = 1.9f;
     [Tooltip("The roof starts to fade once the camera is in to this size, and is gone by a little over the inside size.")]
     public float roofFadesFrom = 8f;
@@ -185,6 +185,8 @@ public class CrewChiefController : MonoBehaviour
             _openStand.SetRoof(_roof);
             if (_roof >= 1f && !inside) _openStand = null;
         }
+
+        if (chief) FaceTheDesk();
 
         if (_console == null) return;
         if (!chief) _console.Off();
@@ -536,7 +538,7 @@ public class CrewChiefController : MonoBehaviour
         Vector3 pos;
         _stand = null;
         if (spawnPoint != null) pos = spawnPoint.position;
-        else if ((_stand = PlayerPitBoxStand()) != null) return PitBoxStand.ChiefSpot(_stand.transform.position);
+        else if ((_stand = PlayerPitBoxStand()) != null) return _stand.ChiefSpot();
         else if (PitLaneStart.TryPlayerBoxSide(ChiefAlong, ChiefLateral, out pos)) { }
         else
         {
@@ -575,6 +577,13 @@ public class CrewChiefController : MonoBehaviour
         Vector3 stand = PitBoxStandPoint();
         Vector3 at = _avatar.transform.position;
         if (((Vector2)(stand - at)).sqrMagnitude > 0.25f * 0.25f) PlaceAvatar(stand);
+    }
+
+    // Out over the desk at the car, or at the console whose screen is up.
+    void FaceTheDesk()
+    {
+        var foot = _stand != null && _avatar != null ? _avatar.GetComponent<OnFootController>() : null;
+        if (foot != null) foot.HoldFacing(_stand.ChiefFacing(_console != null ? _console.Open : -1));
     }
 
     // He stands at the box and does not walk: no stick, no paddock-boundary clamp (the pit box is outside the

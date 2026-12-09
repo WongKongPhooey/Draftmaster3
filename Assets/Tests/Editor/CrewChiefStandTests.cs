@@ -23,8 +23,8 @@ public class CrewChiefStandTests
 
     [TearDown] public void TearDown() => UnityEngine.Object.DestroyImmediate(_root);
 
-    Component Build() =>
-        (Component)StandType.GetMethod("Build").Invoke(null, new object[] { _root.transform, 0, 3.4f, -0.02f });
+    Component Build(float lateral = 3.4f) =>
+        (Component)StandType.GetMethod("Build").Invoke(null, new object[] { _root.transform, 0, lateral, -0.02f });
 
     static void SetRoof(Component stand, float alpha) => StandType.GetMethod("SetRoof").Invoke(stand, new object[] { alpha });
 
@@ -32,12 +32,19 @@ public class CrewChiefStandTests
         stand.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r => r.name == name);
 
     [Test]
-    public void TheChiefStandsInTheMiddleOfTheCart_InFrontOfItsFloor()
+    public void TheChiefIsAtHisDeskLookingAtTheCar_InFrontOfTheFloor([Values(3.4f, -3.4f)] float lateral)
     {
-        var stand = new Vector3(120f, -45f, -0.12f);
-        var at = (Vector3)StandType.GetMethod("ChiefSpot").Invoke(null, new object[] { stand });
-        Assert.AreEqual(0f, ((Vector2)(at - stand)).magnitude, 1e-4f);
-        Assert.Less(at.z, stand.z, "The cart's opaque floor would hide him.");
+        _root.transform.rotation = Quaternion.Euler(0f, 0f, 35f);
+        var stand = Build(lateral);
+        var at = (Vector3)StandType.GetMethod("ChiefSpot").Invoke(stand, null);
+        var looks = (Vector2)StandType.GetMethod("ChiefFacing").Invoke(stand, new object[] { -1 });
+        Vector2 toCar = (_root.transform.position - stand.transform.position).normalized;   // the car is the box's origin
+        Vector2 off = at - stand.transform.position;
+
+        Assert.AreEqual(1f, Vector2.Dot(looks, toCar), 1e-3f);
+        Assert.AreEqual(1f, Vector2.Dot(off.normalized, toCar), 1e-3f, "the desk is down the car's side");
+        Assert.Less(off.magnitude, 0.3f);
+        Assert.Less(at.z, stand.transform.position.z, "The cart's opaque floor would hide him.");
     }
 
     [Test]
@@ -62,6 +69,60 @@ public class CrewChiefStandTests
         SetRoof(stand, 1f);
         Assert.IsTrue(canopy.enabled);
         Assert.IsFalse(stand.transform.Find("Inside").gameObject.activeSelf);
+    }
+
+    [Test]
+    public void EveryConsoleIsDrawnAndCanBePressed()
+    {
+        var names = (string[])StandType.GetField("ConsoleArt").GetValue(null);
+        Assert.AreEqual(4, names.Length);
+        Assert.IsNotNull(Resources.Load<Sprite>("PitBox/Floor"), "Resources/PitBox/Floor.png");
+        foreach (string name in names)
+        {
+            var sprite = Resources.Load<Sprite>("PitBox/" + name);
+            Assert.IsNotNull(sprite, $"Resources/PitBox/{name}.png");
+            Assert.IsTrue(sprite.texture.isReadable, $"{name}: the tap area is read off its pixels (Read/Write)");
+            var area = (Rect)StandType.GetMethod("DrawnArea").Invoke(null, new object[] { sprite });
+            Assert.Greater(area.width, 0f, $"{name} has nothing drawn on it");
+        }
+    }
+
+    [Test]
+    public void HeTurnsToTheConsoleWhoseScreenIsUp([Values(3.4f, -3.4f)] float lateral)
+    {
+        var stand = Build(lateral);
+        SetRoof(stand, 0.5f);
+        var spot = (Vector3)StandType.GetMethod("ChiefSpot").Invoke(stand, null);
+        var names = (string[])StandType.GetField("ConsoleArt").GetValue(null);
+        var consoles = stand.GetComponentsInChildren<SpriteRenderer>().Where(r => r.name == "Console").ToArray();
+        for (int i = 0; i < names.Length; i++)
+        {
+            var sr = consoles.First(r => r.sprite.name.StartsWith(names[i]));
+            var area = (Rect)StandType.GetMethod("DrawnArea").Invoke(null, new object[] { sr.sprite });
+            Vector2 to = sr.transform.TransformPoint(area.center) - spot;
+            var looks = (Vector2)StandType.GetMethod("ChiefFacing").Invoke(stand, new object[] { i });
+            Assert.AreEqual(1f, Vector2.Dot(looks.normalized, to.normalized), 1e-3f, names[i]);
+        }
+    }
+
+    [Test]
+    public void AConsoleIsPressedWhereItIsDrawn()
+    {
+        var tex = new Texture2D(20, 32, TextureFormat.RGBA32, false);
+        tex.SetPixels32(new Color32[20 * 32]);
+        for (int x = 14; x < 19; x++)
+            for (int y = 21; y < 29; y++) tex.SetPixel(x, y, Color.white);
+        tex.Apply();
+        var sprite = Sprite.Create(tex, new Rect(0, 0, 20, 32), new Vector2(0.5f, 0.5f), 10f);
+
+        var area = (Rect)StandType.GetMethod("DrawnArea").Invoke(null, new object[] { sprite });
+        Assert.AreEqual(0.4f, area.xMin, 1e-4f);
+        Assert.AreEqual(0.9f, area.xMax, 1e-4f);
+        Assert.AreEqual(0.5f, area.yMin, 1e-4f);
+        Assert.AreEqual(1.3f, area.yMax, 1e-4f);
+
+        UnityEngine.Object.DestroyImmediate(sprite);
+        UnityEngine.Object.DestroyImmediate(tex);
     }
 
     [Test]

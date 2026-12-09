@@ -206,10 +206,16 @@ public class OnFootController : MonoBehaviour
             _walkTarget = null;
             _bumpAway.Clear();
             _rb.linearVelocity = Vector2.zero;
+            if (faceMoveDirection)
+            {
+                float held = Mathf.Atan2(_heldFacing.y, _heldFacing.x) * Mathf.Rad2Deg + spriteFacingOffsetDeg;
+                _rb.SetRotation(Mathf.MoveTowardsAngle(_rb.rotation, held, turnRate * Time.fixedDeltaTime));
+            }
+            // Facing nothing is the middle of the rig's blend tree: the idle pose, rather than a stride held still.
             if (_animator != null)
             {
-                if (_hasHorizontal) _animator.SetFloat("Horizontal", _heldFacing.x);
-                if (_hasVertical) _animator.SetFloat("Vertical", _heldFacing.y);
+                if (_hasHorizontal) _animator.SetFloat("Horizontal", 0f);
+                if (_hasVertical) _animator.SetFloat("Vertical", 0f);
                 if (_hasSpeed) _animator.SetFloat("Speed", 0f);
                 _animator.speed = 0f;
             }
@@ -473,6 +479,12 @@ public class OnFootController : MonoBehaviour
         if (dir.sqrMagnitude < 0.0001f) return;
         _heldFacing = dir.normalized;
         ApplyFacing(transform, _rb, dir, spriteFacingOffsetDeg);
+    }
+
+    // Which way a planted body looks: it turns round to it.
+    public void HoldFacing(Vector2 dir)
+    {
+        if (dir.sqrMagnitude > 0.0001f) _heldFacing = dir.normalized;
     }
 
     // Turn the player and the NPC to look at each other as the conversation opens. Speakers whose
