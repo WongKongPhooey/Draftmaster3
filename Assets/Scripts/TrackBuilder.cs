@@ -30,6 +30,8 @@ public class TrackBuilder : MonoBehaviour
     public float pitBoxLaneExitTaper = 30f;
     [Tooltip("Before the start of the strip (the entry end) the paving widens out of the pit road over this many metres, so a car cutting in to one of the first boxes stays on tarmac. 0 = square end.")]
     public float pitBoxLaneEntryTaper = 15f;
+    [Tooltip("Taper both ends of the strip as a straight diagonal instead of an eased curve (an S that bulges out of the pit road and flattens into the strip). Daytona.")]
+    public bool pitBoxLaneStraightTaper = false;
     [Tooltip("Material for the box lane. Null = a flat grey tarmac is built automatically (pitBoxLaneColor).")]
     public Material pitBoxLaneMaterial;
     public Color pitBoxLaneColor = new Color(0.42f, 0.42f, 0.44f);
@@ -82,7 +84,8 @@ public class TrackBuilder : MonoBehaviour
         float taper = pitDistance > to ? pitBoxLaneExitTaper : pitBoxLaneEntryTaper;
         float past = pitDistance > to ? pitDistance - to : from - pitDistance;
         if (taper <= 0f || past >= taper) return 0f;
-        return pitBoxLaneWidth * (1f - Mathf.SmoothStep(0f, 1f, past / taper));
+        float along = past / taper;
+        return pitBoxLaneWidth * (1f - (pitBoxLaneStraightTaper ? along : Mathf.SmoothStep(0f, 1f, along)));
     }
 
     // How far (m) from the pit centreline the paving reaches on the box side at `pitDistance`: the pit road's half

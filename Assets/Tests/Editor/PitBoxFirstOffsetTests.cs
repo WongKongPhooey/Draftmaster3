@@ -66,6 +66,32 @@ public class PitBoxFirstOffsetTests
         (float)Runtime("PitLane").GetMethod("BoxDistance", new[] { typeof(int), typeof(float), fit.GetType().MakeByRefType() })
             .Invoke(null, new object[] { idx, PitLength, fit });
 
+    float Reach(float at) =>
+        (float)_builder.GetType().GetMethod("PitBoxLaneReach").Invoke(_builder, new object[] { at, PitLength });
+
+    // The strip's ends taper to nothing, as an eased curve by default and as a straight diagonal on Daytona.
+    [Test]
+    public void StripEndsTaperAsAStraightDiagonalWhenAsked()
+    {
+        Set("pitBoxLaneStartOffset", 100f);
+        Set("pitBoxLaneEntryTaper", 20f);
+        Set("pitBoxLaneExitTaper", 30f);
+        float width = (float)_builder.GetType().GetField("pitBoxLaneWidth").GetValue(_builder);
+        float to = PitLength - BoxLaneEndOffset;
+
+        Assert.AreEqual(width, Reach(100f), 1e-4f, "full width at the start of the strip");
+        float eased = width * (1f - Mathf.SmoothStep(0f, 1f, 0.25f));
+        Assert.AreEqual(eased, Reach(95f), 1e-4f, "unset: the eased curve, as before");
+        Assert.Greater(Mathf.Abs(width * 0.75f - eased), 0.1f, "the curve and the diagonal differ here");
+        _builder.GetType().GetField("pitBoxLaneStraightTaper").SetValue(_builder, true);
+        Assert.AreEqual(width * 0.75f, Reach(95f), 1e-4f, "a quarter of the way out: three quarters of the width");
+        Assert.AreEqual(width * 0.5f, Reach(90f), 1e-4f);
+        Assert.AreEqual(0f, Reach(80f), 1e-4f, "nothing at the tip");
+        Assert.AreEqual(width * 0.5f, Reach(to + 15f), 1e-4f, "the exit end is a straight diagonal too");
+        Assert.AreEqual(0f, Reach(to + 30f), 1e-4f);
+        Assert.AreEqual(0f, Reach(60f), 1e-4f, "none before the tip");
+    }
+
     [Test]
     public void EntryMostBoxStartsAtEntryLinePlusOffset()
     {

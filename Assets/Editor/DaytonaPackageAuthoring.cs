@@ -512,6 +512,72 @@ public static class DaytonaPackageAuthoring
         notes.Add($"{apronMetres} m apron in {(strips[strips.Count - 1].material != null ? strips[strips.Count - 1].material.name : "NO MATERIAL")}");
     }
 
+    // ------------------------------------------------------------------ pit box strip
+
+    // The darker box-lane asphalt starts this many boxes short of the first (entry-most) box, and both its ends are
+    // straight diagonals. It used to start where the front stretch does (about six boxes short of the first box, and a
+    // curved taper before that), a long bare run of paving up pit road.
+    const int StripBoxesAhead = 2;
+
+    [MenuItem("Draftmaster/Tracks/Daytona/Trim Pit Box Strip (2 Boxes Ahead, Straight Ends)")]
+    public static void TrimDaytonaBoxStripMenu()
+    {
+        string summary = TrimDaytonaBoxStrip();
+        Debug.Log($"[PackageAuthoring] {summary}");
+        File.WriteAllText($"Temp/{Daytona.id.ToLowerInvariant()}_boxstrip_result.txt", summary);
+    }
+
+    // Only the box strip: the paddock, boxes, markings and stands are left exactly as they are. The boxes do not move:
+    // the strip start is not where they are fitted from while the ladder holds its full spacing (checked, and reported).
+    public static string TrimDaytonaBoxStrip()
+    {
+        var venue = Daytona;
+        string path = $"{PackageDir}/{venue.id}.prefab";
+        if (!File.Exists(path)) return $"{venue.id}: no package at {path}.";
+
+        var contents = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            var package = contents.GetComponent<TrackPackage>();
+            var builder = package != null ? package.Builder : null;
+            if (builder == null || builder.track == null || !builder.HasPitBoxLane)
+                return $"{venue.id} package has no TrackBuilder with a pit box lane - left alone.";
+
+            string note = TrimBoxStrip(builder);
+            builder.Build();
+            EditorUtility.SetDirty(builder);
+            foreach (var piece in contents.GetComponentsInChildren<SceneryPiece>(true)) piece.ClearArt();
+            PrefabUtility.SaveAsPrefabAsset(contents, path);
+            return $"{venue.id} box strip: {note}";
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(contents);
+        }
+    }
+
+    // Start the strip at the first box's entry-side line and taper it in over StripBoxesAhead boxes, as a straight
+    // diagonal; the exit end is a straight diagonal too. Returns what it did, for the log.
+    static string TrimBoxStrip(TrackBuilder builder)
+    {
+        float pitLength = builder.track.PitLaneLength;
+        int boxes = builder.ResolvePitBoxCount();
+        var before = PitLane.FitBoxes(builder, pitLength, boxes);
+        float firstLine = PitLane.BoxDistance(0, pitLength, before) + before.spacing * 0.5f - before.boxes * before.spacing;
+
+        float wasFrom = builder.PitBoxLaneFrom(pitLength);
+        builder.pitBoxLaneStartOffset = Mathf.Max(0f, firstLine);
+        builder.pitBoxLaneEntryTaper = StripBoxesAhead * before.spacing;
+        builder.pitBoxLaneStraightTaper = true;
+
+        var after = PitLane.FitBoxes(builder, pitLength, boxes);
+        float moved = Mathf.Abs(PitLane.BoxDistance(boxes - 1, pitLength, after) - PitLane.BoxDistance(boxes - 1, pitLength, before));
+        return $"strip full width from {builder.pitBoxLaneStartOffset:0.0} m (was {wasFrom:0.0}), first box line {firstLine:0.0} m, " +
+               $"diagonal tip {builder.pitBoxLaneStartOffset - builder.pitBoxLaneEntryTaper:0.0} m ({StripBoxesAhead} boxes short of it), " +
+               $"exit diagonal {builder.pitBoxLaneExitTaper:0} m; box spacing {before.spacing:0.00} -> {after.spacing:0.00}, " +
+               $"entry-most box moved {moved:0.00} m";
+    }
+
     // ------------------------------------------------------------------ frames
 
     // A paddock frame: where pit road's paddock-side edge starts, which way pit road runs and which way is away
@@ -572,6 +638,7 @@ public static class DaytonaPackageAuthoring
         }
         builder.pitBoxLaneStartOffset = boxFrom;
         builder.pitBoxLaneEndOffset = pitLength - boxTo;
+        notes.Add(TrimBoxStrip(builder));   // the paddock frame below stays on boxFrom..boxTo; only the asphalt is trimmed
         builder.Build();
         EditorUtility.SetDirty(builder);
         notes.Add($"pit road {pitLength:0} m ({entryArc:0} arc + {chord:0} chord + {exitArc:0} arc), " +
