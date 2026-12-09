@@ -36,6 +36,8 @@ namespace Draftmaster.Sim
             public float ClearM;       // daylight (m) kept between me and each stopped car I go round
             public float LookPastM;    // stopped cars this far (m) beyond the first are part of the same pile-up
             public float MovingWindowM;// a moving car within this much (m, bumper to bumper) of the spot shuts that side
+            public float LeadSeconds;  // coming up on a wreck, seconds of road to move across before arriving (ReachM)
+            public float BrakeMps2;    // the braking (m/s^2) a car comes up on a wreck with (ReachM, ApproachCapMph)
 
             public static Settings Default => new Settings
             {
@@ -44,10 +46,30 @@ namespace Draftmaster.Sim
                 ClearM = 1.2f,
                 LookPastM = 30f,
                 MovingWindowM = 6f,
+                LeadSeconds = 3f,
+                BrakeMps2 = 7f,
             };
         }
 
         static bool Overlaps(float aLo, float aHi, float bLo, float bHi) => aLo < bHi && bLo < aHi;
+
+        // How far ahead (m, bumper to bumper) a car doing `speedMph` has to see a wreck in its lane to get round it: ScanM,
+        // the road covered while it moves across (LeadSeconds), and the distance it needs to stop if it cannot. A car
+        // only looking ScanM ahead, and only once crawling, met the wreck at speed and ran into it.
+        public static float ReachM(float speedMph, in Settings s)
+        {
+            float v = Mathf.Max(0f, speedMph) / 2.237f;
+            return s.ScanM + v * s.LeadSeconds + v * v / (2f * Mathf.Max(0.1f, s.BrakeMps2));
+        }
+
+        // The fastest (mph) a car `clearM` short of a wreck can still be doing and be down to `arriveMph` by `arriveAtM`
+        // short of it, braking at BrakeMps2: the approach's speed limit, in place of the crawl cap that only applies close in.
+        public static float ApproachCapMph(float clearM, float arriveMph, float arriveAtM, in Settings s)
+        {
+            float v0 = Mathf.Max(0f, arriveMph) / 2.237f;
+            float room = Mathf.Max(0f, clearM - arriveAtM);
+            return Mathf.Sqrt(v0 * v0 + 2f * Mathf.Max(0.1f, s.BrakeMps2) * room) * 2.237f;
+        }
 
         // The nearest stopped car ahead in my lane, within ScanM of my nose: what has me stuck. -1 for none.
         public static int StoppedBlocker(in Self me, IReadOnlyList<Car> cars, in Settings s)

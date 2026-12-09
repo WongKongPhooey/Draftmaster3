@@ -195,6 +195,8 @@ public class FormationController : MonoBehaviour
     [Header("Round a wreck that blocks the road (caution)")]
     [Tooltip("Under a caution, a car stopped behind a wreck with no way round on the road drives round it on the grass or across the infield (SplineDriver.allowGrass, out to the nearest wall). The pack planner only ever swerves round the one car ahead, within the road: behind a pile-up across the track the field stopped and never moved again.")]
     public bool escapeWrecks = true;
+    [Tooltip("Go round a wreck from as far off as the car needs to see it at its speed (WreckEscape.ReachM), not only once crawling behind it. Off: the old rule, stuck and slow first - the field met a wreck at speed and piled into it.")]
+    public bool escapeEarly = true;
     [Tooltip("Slower than this (mph), with a stopped car in my lane up ahead, I am stuck behind it.")]
     public float escapeStuckMph = 6f;
     [Tooltip("Seconds stuck before going round - the planner's own swerve, on the road, gets the first go.")]
@@ -1470,9 +1472,15 @@ public class FormationController : MonoBehaviour
 
         if (_escapeSide == 0)
         {
-            int blocker = self.SpeedMph < escapeStuckMph ? WreckEscape.StoppedBlocker(me, _escapeCars, es) : -1;
+            // A car coming up on a wreck in its lane sees it from far enough off to get across (ReachM), and goes round
+            // at once: waiting until crawling and stuck, it met the wreck at speed and ran into it. Only one already
+            // slow waits escapeAfterSeconds, the planner's own swerve getting the first go.
+            bool crawling = self.SpeedMph < escapeStuckMph;
+            var scan = es;
+            if (escapeEarly) scan.ScanM = WreckEscape.ReachM(self.SpeedMph, es);
+            int blocker = crawling || escapeEarly ? WreckEscape.StoppedBlocker(me, _escapeCars, scan) : -1;
             _blockedTimer = blocker >= 0 ? _blockedTimer + dt : 0f;
-            if (blocker < 0 || _blockedTimer < escapeAfterSeconds) return;
+            if (blocker < 0 || (crawling && _blockedTimer < escapeAfterSeconds)) return;
 
             // The road first; the grass only when the wreck fills it. Limits held from here to past the pile-up, and
             // measured from the car's centre (the brain's distance is a little ahead of it).
@@ -1513,6 +1521,7 @@ public class FormationController : MonoBehaviour
         float boxLo = self.Lateral - self.HalfWidth - 0.15f, boxHi = self.Lateral + self.HalfWidth + 0.15f;
         float stripLo = Mathf.Min(self.Lateral, _escapeTarget) - self.HalfWidth, stripHi = Mathf.Max(self.Lateral, _escapeTarget) + self.HalfWidth;
         float stoppedClear = float.MaxValue;
+        float approachClear = float.MaxValue;   // the nearest stopped car ahead, further off than the crawl range
         bool movingInWay = false;
         float followCap = float.MaxValue;
         for (int i = 0; i < _escapeCars.Count; i++)
@@ -1520,12 +1529,15 @@ public class FormationController : MonoBehaviour
             var c = _escapeCars[i];
             if (c.Gap <= 0f) continue;
             float clear = c.Gap - self.HalfLength - c.HalfLength;
-            if (clear > 30f) continue;
             float cLo = c.Lateral - c.HalfWidth, cHi = c.Lateral + c.HalfWidth;
             if (c.SpeedMph < es.StoppedMph)
             {
-                if (cHi > boxLo && cLo < boxHi) stoppedClear = Mathf.Min(stoppedClear, clear);
+                // Still well short of a stopped car I am going round - in my lane or already across it - is the approach;
+                // close in, only one in my box is the crawl.
+                if (clear > 30f) approachClear = Mathf.Min(approachClear, clear);
+                else if (cHi > boxLo && cLo < boxHi) stoppedClear = Mathf.Min(stoppedClear, clear);
             }
+            else if (clear > 30f) continue;
             else if (cHi > stripLo && cLo < stripHi)
             {
                 movingInWay = true;
@@ -1534,7 +1546,19 @@ public class FormationController : MonoBehaviour
                 followCap = Mathf.Min(followCap, c.SpeedMph + Mathf.Max(0f, clear - 2f));
             }
         }
+        // The pile-up is still ahead but beyond what the planner sees (it looks less far as the car slows): the road left to
+        // run, less the depth of the pile, stands in for the distance to it.
+        if (escapeEarly && approachClear >= float.MaxValue && stoppedClear >= float.MaxValue && _escapeToGo > 70f)
+            approachClear = _escapeToGo - 40f;
         float cap = Mathf.Min(escapeMaxMph, followCap);
+        // Still well short of the wreck: not the crawl yet - the speed a car can brake from to be at the crawl by the time it
+        // is close. The planner's own cap stands too (it is braking for the wreck), so the car never speeds up for this.
+        if (escapeEarly && approachClear < float.MaxValue && stoppedClear >= float.MaxValue)
+        {
+            float approachCap = WreckEscape.ApproachCapMph(approachClear, escapeMaxMph, 30f, es);
+            cmd.CapMph = Mathf.Min(cmd.CapMph, Mathf.Min(approachCap, followCap));
+            return;
+        }
         if (stoppedClear < float.MaxValue)
         {
             // Still getting out from behind a stopped car: a crawl, steering out (SplineDriver.grassEscapePathAngleDeg

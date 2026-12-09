@@ -33,6 +33,33 @@ public class WreckEscapeTests
     }
 
     [Test]
+    public void ACarAtSpeedSeesAWreckFurtherOffThanACrawlingOne()
+    {
+        float crawl = WreckEscape.ReachM(3f, S);
+        float fast = WreckEscape.ReachM(90f, S);   // 40 m/s: 25 + 120 + 114
+        Assert.AreEqual(S.ScanM, crawl, 5f);
+        Assert.Greater(fast, 250f);
+        var cars = new List<WreckEscape.Car> { Car(150f, 0f) };
+        var scan = S;
+        scan.ScanM = fast;
+        Assert.AreEqual(-1, WreckEscape.StoppedBlocker(Me(0f), cars, S), "a crawling car does not look that far");
+        Assert.AreEqual(0, WreckEscape.StoppedBlocker(Me(0f), cars, scan), "a fast one does");
+    }
+
+    [Test]
+    public void TheApproachCapBringsTheCarDownToTheCrawlByTheTimeItIsClose()
+    {
+        float arrive = 20f;
+        float atClose = WreckEscape.ApproachCapMph(30f, arrive, 30f, S);
+        Assert.AreEqual(arrive, atClose, 0.01f, "no room to spare: the arrival speed");
+        float far = WreckEscape.ApproachCapMph(130f, arrive, 30f, S);
+        Assert.Greater(far, arrive);
+        // Braking at BrakeMps2 from the cap, the car is down to the arrival speed in the room it has.
+        float v = far / 2.237f, v1 = arrive / 2.237f;
+        Assert.AreEqual(100f, (v * v - v1 * v1) / (2f * S.BrakeMps2), 0.5f);
+    }
+
+    [Test]
     public void OneStoppedCarIsGoneRoundOnTheNearerSideWithDaylight()
     {
         var cars = new List<WreckEscape.Car> { Car(7f, 0.5f) };
