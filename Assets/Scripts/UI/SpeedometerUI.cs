@@ -72,7 +72,8 @@ public class SpeedometerUI : MonoBehaviour
         // While the Iron Oval HUD is up (always, in practice: it installs itself at boot) its rev counter is the
         // speed readout and this dial never shows. Its own stand-down ran once per app run, so a RaceScene reload
         // (next weekend, back from the title or the garage) brought a fresh dial up beside the rev counter.
-        ShowGauge(target != null && !IronOvalRaceHUD.ReplacesSpeedometer);
+        // Off as well once the race results are up: the race is over and the table has the screen.
+        ShowGauge(target != null && !IronOvalRaceHUD.ReplacesSpeedometer && !RaceDirector.InResults);
 
         if (target == null || needle == null) return;
         var readout = target as IVehicleSpeedReadout;

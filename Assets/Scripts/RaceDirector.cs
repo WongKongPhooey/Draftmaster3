@@ -35,6 +35,16 @@ public class RaceDirector : MonoBehaviour
     // table lays itself out for whichever way up the screen is (DrawResults).
     public static bool InResults => Instance != null && Instance._phase == Phase.Results;
 
+    // The results table is on screen rather than folded away (a one-off race's victory lap folds it). The touch
+    // driving controls stand down for it: the race HUD is already gone for the whole of InResults, but the pedals
+    // come back for the lap.
+    public static bool ResultsOnScreen => InResults && !Instance._panelHidden;
+
+    // IMGUI draws lower depths in front. The results table goes over every race HUD panel and the touch driving
+    // controls (-10) — the race is over, so nothing of it belongs over the classification — but stays under the
+    // phone (-50) and the tutorial popups (-100), which open over anything.
+    const int ResultsDepth = -15;
+
     // The player is classified first: from the moment they take the chequer ahead of everybody (the table holds
     // only finishers until the race is classified), or leading when the race is ended from the pause menu —
     // the same P1 the results headline calls a win. WinnerFanCrowd keys the winner's fans off it.
@@ -671,6 +681,9 @@ public class RaceDirector : MonoBehaviour
         }
         else if (_phase == Phase.Results)
         {
+            // The pause menu has no depth of its own; under the table it would be a menu nobody can see.
+            if (RacePauseMenu.IsPaused) return;
+            GUI.depth = ResultsDepth;
             if (_panelHidden)
             {
                 if (PixelGUI.Button(new Rect(Screen.width - PixelGUI.Px(96f), PixelGUI.Px(38f),

@@ -35,6 +35,7 @@ public class PlayerTelemetryHUD : MonoBehaviour
     void OnGUI()
     {
         if (!visible || target == null) return;
+        if (RaceDirector.InResults) return;   // the race is over; the results table has the screen
 
         // Height is the sum of what goes in it — heading, rule, six data lines, two labelled wear
         // rows — so a face on a bigger cell grows the panel instead of spilling out of it.

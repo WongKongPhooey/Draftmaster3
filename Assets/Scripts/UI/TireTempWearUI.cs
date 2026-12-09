@@ -70,6 +70,7 @@ public class TireTempWearUI : MonoBehaviour
     void OnGUI()
     {
         if (!visible || tires == null) return;
+        if (RaceDirector.InResults) return;   // the race is over; the results table has the screen
 
         // Snapped up to a whole UI pixel: the corner label and the temperature are measured text, so the
         // width they ask for is fractional, and the plate built on it used to put its frame between screen

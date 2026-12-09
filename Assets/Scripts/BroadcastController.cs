@@ -433,6 +433,7 @@ public class BroadcastController : MonoBehaviour
     {
         if (!_active) return;
         if (RacePauseMenu.IsPaused || PhoneUI.IsOpen) return;
+        if (RaceDirector.InResults) return;   // the running-order ticker would sit over the results table
         EnsureStyles();
 
         float scale = Mathf.Max(1, PixelGUI.Scale);

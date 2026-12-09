@@ -301,6 +301,7 @@ public class LapTimingManager : MonoBehaviour
     void OnGUI()
     {
         if (!showPlayerHud || _player == null) return;
+        if (RaceDirector.InResults) return;   // best laps are in the results table now
 
         // The timing strip, Iron Oval: framed plate, the data face so the digits hold their columns as
         // they run, and the invalidation notice in alarm red under it — the one thing here worth shouting.

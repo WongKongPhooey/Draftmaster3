@@ -145,6 +145,9 @@ public class TouchDriveControls : MonoBehaviour
         !InputGlyphs.UsingGamepad &&
         !PadInput.OnFoot &&
         !PadInput.ModalOpen &&
+        // The results table's buttons are the only thing to press while it is up; the controls come back for a
+        // victory lap, which folds it away.
+        !RaceDirector.ResultsOnScreen &&
         (PlayerVehicleController.Human != null || Broadcasting);
 
     // On Auto: the AI has the car, so there is no human car to steer, but the AUTO button has to stay up (as

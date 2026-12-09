@@ -236,6 +236,7 @@ public class TrackMiniMap : MonoBehaviour
         bool stand = WatchingFromStand;
         if (!Visible || _mapTex == null || _builder == null || RacePauseMenu.IsPaused) return;
         if (!stand && !DuringPlayersSession) return;
+        if (RaceDirector.InResults) return;   // the race is over; the results table has the screen
 
         // Sat above the speedometer rather than on top of it. This is IMGUI in raw screen pixels while the
         // dial is on a scaled canvas, so the clearance is converted with the same factor CanvasScaler uses

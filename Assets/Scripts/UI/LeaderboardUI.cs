@@ -66,6 +66,8 @@ public class LeaderboardUI : MonoBehaviour
         // for a good part of the weekend, and their running order is not something to draw over somebody
         // walking across the paddock.
         if (!RaceWeekend.SessionLive) return;
+        // The results table is the finishing order now.
+        if (RaceDirector.InResults) return;
 
         bool byLap = RaceWeekend.IsPracticeLike && BuildFromLapTimes();
         if (!byLap && !BuildFromRunningOrder()) return;

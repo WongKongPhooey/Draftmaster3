@@ -175,7 +175,9 @@ public class IronOvalRaceHUD : MonoBehaviour
 
     void OnGUI()
     {
-        if (!show || _player == null) { MetersBottom = SpeedTop = 0f; DialRect = default; return; }
+        // Once the results are up the race is over, and none of its readouts belong over the classification.
+        if (!show || _player == null || RaceDirector.InResults)
+        { MetersBottom = SpeedTop = 0f; DialRect = default; return; }
         if (RacePauseMenu.IsPaused || PhoneUI.IsOpen) return;
 
         _footDial = _footMeters = default;
