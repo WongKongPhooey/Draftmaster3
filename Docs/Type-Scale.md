@@ -72,8 +72,8 @@ most captions are Title Case and Silkscreen has no lower case. A plain button is
 caption wider than its plate widens the plate; the height never changes.
 
 **Every red button is the pause menu's**: the `buttonRed` plate, never a flat red fill with its own outline and
-shadow. **Its caption is all caps**: write it in Title Case and the button upper-cases it
-(`UIButton.RedCaption`). BACK beside one is `IronOvalUI.GreyButton`, the same button in slate. A panel's confirm button may carry a keycap in front of the caption on a desktop (`ENTER`, or the pad's
+shadow. **Its caption is Title Case** like every other button's ("Race Again", "Confirm"; `UIButton.RedCaption`
+only brings one written in capitals to Title Case). Back beside one is `IronOvalUI.GreyButton`, the same button in slate. A panel's confirm button may carry a keycap in front of the caption on a desktop (`ENTER`, or the pad's
 button; none on a phone): pass `key: InputGlyphs.ConfirmCap` to `IronOvalUI.Button` or `PixelGUI.Button`.
 
 Where to get it, so nothing types its own number:
@@ -119,8 +119,7 @@ Second exception: the satnav's place names (`TravelMapScreen.LabelFor`) are Silk
 on the way to the screen. The board is zoomed by transform scale, which a `Text` does not rasterise at, so
 the names' `fontSize` is their seen size and the label is scaled down by the zoom (2026-10-30).
 
-Third exception: red buttons (2026-12-08) and the grey BACK that goes with them, upper-cased by the button
-itself, see Buttons above. Tabs and other buttons stay Title Case.
+There is no third exception: red buttons were upper-cased on 2026-12-08 and went back to Title Case on 2026-12-09.
 
 Write the text in its case in the source. `UIText.TitleCase(key)` is for text that arrives in capitals
 as a key or an enum name (a stat's sheet key, a `Standing`) and has to be shown; it leaves anything already

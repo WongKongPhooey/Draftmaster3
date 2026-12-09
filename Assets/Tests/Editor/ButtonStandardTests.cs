@@ -83,19 +83,22 @@ public class ButtonStandardTests
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
-    // Red buttons are all caps, and BACK's grey one with them; a tab keeps the case it was written in.
+    // Red buttons are Title Case like the grey Back and the tabs (2026-12-09: the all-caps rule of 2026-12-08 is gone);
+    // one written in capitals is brought to Title Case.
     [Test]
-    public void RedButtonCaptionsAreAllCaps()
+    public void RedButtonCaptionsAreTitleCase()
     {
         var root = new GameObject("Root", typeof(RectTransform));
         try
         {
             string Caption(Button b) => b.GetComponentInChildren<TMP_Text>().text;
-            Assert.AreEqual("QUIT TO TITLE", Caption(KitButton(root.transform, "Quit to Title", new Vector2(60f, 20f))));
+            Assert.AreEqual("Quit to Title", Caption(KitButton(root.transform, "Quit to Title", new Vector2(60f, 20f))));
+            Assert.AreEqual("Race Again", Caption(KitButton(root.transform, "RACE AGAIN", new Vector2(60f, 20f))));
+            Assert.AreEqual("Confirm", Caption(KitButton(root.transform, "Confirm", new Vector2(60f, 20f))));
             var grey = (Button)Call("IronOvalUI", "GreyButton",
                 new[] { typeof(Transform), typeof(string), typeof(string), typeof(Vector2), typeof(string) },
                 root.transform, "Back", "Back", new Vector2(60f, 20f), "ESC");
-            Assert.AreEqual("BACK", Caption(grey));
+            Assert.AreEqual("Back", Caption(grey));
             Assert.AreEqual(UIButton.KitPx, ((RectTransform)grey.transform).sizeDelta.y);
             Assert.AreEqual("Back", Caption(KitTab(root.transform, "Back", new Vector2(56f, 20f))));
         }

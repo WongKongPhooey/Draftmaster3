@@ -8,8 +8,8 @@ namespace Draftmaster.Controls
     //   Labels, headings, buttons, tabs, stat names and names of things are Title Case — "Driver Stats",
     //   "End Session", "Short Tracks".
     //   Sentences — notices, notes, dialogue, hints — are sentence case — "Out for payback. Watch your mirrors."
-    //   Nothing is set in all caps except an acronym ("DNF", "XP", "NASCAR") and a red button's caption, which
-    //   is written in Title Case like any other and upper-cased by the button (UIButton.RedCaption).
+    //   Nothing is set in all caps except an acronym ("DNF", "XP", "NASCAR"). A red button's caption is Title Case
+    //   like any other (UIButton.RedCaption brings one written in capitals to it).
     //
     // Text written in the source is written that way. TitleCase is for text that arrives as a key or an
     // enum name — a stat's sheet key, a Standing — and has to be shown.
