@@ -153,7 +153,7 @@ public class CarSetupPanelUI : MonoBehaviour
     void Update()
     {
         if (_confirmed) return;
-        if (Screen.width != _fitW || Screen.height != _fitH) FitToKit();
+        if (Screen.width != _fitW || Screen.height != _fitH || InputKey() != _fitInput) FitToKit();
         // The button press that closed the crew chief's last line is still "pressed this frame" when the
         // panel opens — without this guard a gamepad player confirms the default setup instantly.
         if (Time.frameCount <= _openFrame) return;
@@ -198,11 +198,18 @@ public class CarSetupPanelUI : MonoBehaviour
     const float MinSliderW = 112f;
     const float SliderH = 8f;
     int _fitW, _fitH;
+    (bool, bool, bool, PadFamily) _fitInput;
+    Button _confirm;
+
+    // What the confirm button's keycap depends on: the panel is laid out again when the player changes device.
+    static (bool, bool, bool, PadFamily) InputKey() =>
+        (PixelGUI.Handheld, InputGlyphs.UsingGamepad, InputGlyphs.UsingTouch, InputGlyphs.Family);
 
     void FitToKit()
     {
         _fitW = Screen.width;
         _fitH = Screen.height;
+        _fitInput = InputKey();
         int scale = PixelGUI.Scale;
 
         var canvas = GetComponent<Canvas>();
@@ -308,17 +315,16 @@ public class CarSetupPanelUI : MonoBehaviour
             y += ry + RowGap;
         }
 
-        // The confirm button is drawn by PixelGUI.ActionButton (OnGUI) — the gold-framed button with the key,
-        // pad button or steering-wheel picture on it that the grandstand and objective strip use — so the
-        // authored uGUI button only holds its place in the layout. The "Enter / A" hint line is what the
-        // button's own glyph now says, so it goes.
-        if (confirmButton != null)
-        {
-            float bh = Mathf.Ceil(PixelGUI.ActionButtonSize(ConfirmKey, ConfirmLabel).y / scale);
-            TopLeft((RectTransform)confirmButton.transform, Pad, y, contentW, bh);
-            confirmButton.gameObject.SetActive(false);
-            y += bh;
-        }
+        // The confirm button is the kit's red button, the pause menu's, built here in place of the authored one.
+        // The "Enter / A" hint line is what the button's own keycap now says, so it goes.
+        if (confirmButton != null) confirmButton.gameObject.SetActive(false);
+        if (_confirm != null) { _confirm.gameObject.SetActive(false); Destroy(_confirm.gameObject); }
+        _confirm = IronOvalUI.Button(panel, "Confirm", "Confirm", new Vector2(contentW, 0f), InputGlyphs.ConfirmCap);
+        _confirm.navigation = new Navigation { mode = Navigation.Mode.None };
+        _confirm.onClick.AddListener(Confirm);
+        var confirmRt = (RectTransform)_confirm.transform;
+        TopLeft(confirmRt, Pad, y, contentW, confirmRt.sizeDelta.y);
+        y += confirmRt.sizeDelta.y;
         var hint = Find<Text>("Panel/ConfirmHint");
         if (hint != null) hint.gameObject.SetActive(false);
         y += Pad;
@@ -330,9 +336,6 @@ public class CarSetupPanelUI : MonoBehaviour
     }
 
     static readonly string[] Rows = { "Tape", "Fuel", "Balance", "Steering" };
-
-    const string ConfirmKey = "Enter";
-    const string ConfirmLabel = "Confirm";
 
     // The box every prompt sits in (PixelGUI.Panel, focused): the gold 9-sliced frame with the kit's dithered
     // blue fill inside its 4 px border, and the text and sliders in the kit's palette. The panel's own Image
@@ -376,24 +379,6 @@ public class CarSetupPanelUI : MonoBehaviour
             if (s.fillRect != null && s.fillRect.TryGetComponent<Image>(out var bar)) bar.color = theme.gold;
             if (s.handleRect != null && s.handleRect.TryGetComponent<Image>(out var knob)) knob.color = theme.text;
         }
-    }
-
-    void OnGUI()
-    {
-        if (_confirmed || confirmButton == null) return;
-        var slot = (RectTransform)confirmButton.transform;
-
-        // An overlay canvas's world space is screen pixels, y up; IMGUI's is y down.
-        var corners = new Vector3[4];
-        slot.GetWorldCorners(corners);
-        float top = Screen.height - corners[1].y;
-        float h = corners[1].y - corners[0].y;
-
-        Vector2 size = PixelGUI.ActionButtonSize(ConfirmKey, ConfirmLabel);
-        float x = Mathf.Round((corners[0].x + corners[2].x - size.x) * 0.5f);
-        if (PixelGUI.ActionButton(new Rect(x, Mathf.Round(top), size.x, Mathf.Round(h)), PixelGUI.ActionIcon.Car,
-                                  ConfirmKey, PadButton.South, ConfirmLabel))
-            Confirm();
     }
 
     IEnumerable<string> ValueSamples()

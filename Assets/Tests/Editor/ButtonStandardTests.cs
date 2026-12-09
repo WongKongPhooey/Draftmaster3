@@ -83,6 +83,25 @@ public class ButtonStandardTests
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
+    // Red buttons are all caps, and BACK's grey one with them; a tab keeps the case it was written in.
+    [Test]
+    public void RedButtonCaptionsAreAllCaps()
+    {
+        var root = new GameObject("Root", typeof(RectTransform));
+        try
+        {
+            string Caption(Button b) => b.GetComponentInChildren<TMP_Text>().text;
+            Assert.AreEqual("QUIT TO TITLE", Caption(KitButton(root.transform, "Quit to Title", new Vector2(60f, 20f))));
+            var grey = (Button)Call("IronOvalUI", "GreyButton",
+                new[] { typeof(Transform), typeof(string), typeof(string), typeof(Vector2), typeof(string) },
+                root.transform, "Back", "Back", new Vector2(60f, 20f), "ESC");
+            Assert.AreEqual("BACK", Caption(grey));
+            Assert.AreEqual(UIButton.KitPx, ((RectTransform)grey.transform).sizeDelta.y);
+            Assert.AreEqual("Back", Caption(KitTab(root.transform, "Back", new Vector2(56f, 20f))));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
     // A button authored in a prefab is brought onto the standard by its binder.
     [Test]
     public void StandardiseButtonFixesAnAuthoredOne()

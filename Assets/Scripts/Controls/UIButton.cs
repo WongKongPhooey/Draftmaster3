@@ -18,6 +18,9 @@ namespace Draftmaster.Controls
         // What the caption is set in.
         public const TypeRole CaptionRole = TypeRole.Data;
 
+        // A red button's caption is all caps (Docs/Type-Scale.md), however the caller wrote it.
+        public static string RedCaption(string caption) => caption?.ToUpperInvariant();
+
         // The plate's height on a canvas authored at `referenceHeight` (1080 or 360).
         public static float CanvasPx(float referenceHeight) => KitPx * referenceHeight / UIType.KitHeight;
 

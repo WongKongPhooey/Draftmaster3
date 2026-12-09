@@ -34,7 +34,6 @@ public partial class MasterDraftUI
         public static readonly Color TraitPanel = Hex(0x101a30ff);
         public static readonly Color Label = Hex(0xb9ae9aff);   // stat names, panel copy, the off button's caption
         public static readonly Color Gold = Hex(0xe8b13cff);
-        public static readonly Color Red = Hex(0xc4452fff);
     }
 
     const float DetailHeaderH = 30f, DetailFooterH = 32f, DetailBodyW = 640f, DetailBodyH = 298f;
@@ -348,41 +347,35 @@ public partial class MasterDraftUI
         bool ok = check == UpgradeCheck.Ok;
         DetailButton(panel, "g.upgrade", caption, new Vector2(12f, -196f), new Vector2(Inner, 36f),
                      ok ? CollectionStyle.Ready : CollectionStyle.Edge, ok ? CollectionStyle.Ink : DetailStyle.Label,
-                     () => UpgradeSelectedCar(), ok, arrow: false);
+                     () => UpgradeSelectedCar(), ok);
 
-        // Set As Race Car, under the panel.
+        // Set as Race Car, under the panel: the game's red button, or a flat plate once it is.
         bool isRaceCar = p.selectedCar == owned.id;
-        DetailButton(body, "g.race", isRaceCar ? "Your race car" : "Set as race car", new Vector2(456f, -260f), new Vector2(W, 28f),
-                     isRaceCar ? CollectionStyle.Edge : DetailStyle.Red, isRaceCar ? DetailStyle.Label : CollectionStyle.Cream,
-                     () => SetGarageRaceCar(), !isRaceCar, arrow: !isRaceCar);
+        var racePos = new Vector2(456f, -260f);
+        if (isRaceCar)
+            DetailButton(body, "g.race", "Your race car", racePos, new Vector2(W, UIButton.KitPx), CollectionStyle.Edge,
+                         DetailStyle.Label, () => SetGarageRaceCar(), enabled: false);
+        else
+            ButtonItem(body, "g.race", "Set as Race Car", racePos, W, () => SetGarageRaceCar());
     }
 
     // A design button: drop shadow 4 px down-right, the plate in a 3 px dark frame, a centred tracked Silkscreen
-    // caption (two lines if it has to), and an optional ▶ after it drawn in pixels.
+    // caption (two lines if it has to).
     void DetailButton(RectTransform parent, string key, string caption, Vector2 pos, Vector2 size, Color plate, Color text,
-                      System.Action confirm, bool enabled, bool arrow)
+                      System.Action confirm, bool enabled)
     {
         Plate(parent, "Shadow_" + key, CollectionStyle.Shadow, pos + new Vector2(4f, -4f), size);
         var rt = Plate(parent, "Button_" + key, plate, pos, size);
         Frame(rt, CollectionStyle.Shadow, 3f, 3f);
         var label = Small(rt, caption, text, Vector2.zero, size, tracked: true);
         label.name = "Caption";
-        float arrowRoom = arrow ? 8f : 0f;
         var lrt = label.rectTransform;
         lrt.anchorMin = Vector2.zero;
         lrt.anchorMax = Vector2.one;
         lrt.offsetMin = new Vector2(8f, 0f);
-        lrt.offsetMax = new Vector2(-8f - arrowRoom, 0f);
+        lrt.offsetMax = new Vector2(-8f, 0f);
         label.alignment = TextAlignmentOptions.Center;
         label.textWrappingMode = TextWrappingModes.Normal;
-        if (arrow)
-        {
-            float textW = Mathf.Min(size.x - 16f - arrowRoom, Mathf.Ceil(label.GetPreferredValues(caption).x));
-            float x = Mathf.Round(8f + (size.x - 16f - arrowRoom + textW) / 2f + 4f);
-            float y = Mathf.Round(-(size.y - 7f) / 2f);
-            for (int i = 0; i < 4; i++)   // ▶
-                Plate(rt, "Arrow", text, new Vector2(x + i, y - i), new Vector2(1f, 7f - 2f * i));
-        }
         AddItem(rt, key, confirm, enabled);
         label.color = text;   // AddItem greys an off button's text; the design keeps its own colour for it
     }

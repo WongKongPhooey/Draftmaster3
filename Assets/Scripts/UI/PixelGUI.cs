@@ -1214,14 +1214,25 @@ public static class PixelGUI
 
     // The red confirm plate. Pressed shifts the label 2px down rather than swapping to a second sprite,
     // so there is only ever one drawing of the button to keep in sync.
-    public static bool Button(Rect r, string label)
+    // `key` puts a keycap naming the key that presses it in front of the label, the two centred as one group.
+    public static bool Button(Rect r, string label, string key = null)
     {
         Ensure();
+        label = UIButton.RedCaption(label);
         bool held = GUI.enabled && Event.current != null && GUIUtility.hotControl != 0 &&
                     r.Contains(Event.current.mousePosition);
         bool clicked = TouchTaps.Button(r, GUIContent.none, _button);
         var labelRect = held ? new Rect(r.x, r.y + Px(2f), r.width, r.height) : r;
         var style = GUI.enabled ? _button : _buttonDisabled;
+        if (!string.IsNullOrEmpty(key))
+        {
+            float capW = SnapUp(_label.CalcSize(new GUIContent(key)).x) + Px(8f), capH = Px(10f);
+            float lead = capW + Px(6f);
+            float textW = style.CalcSize(new GUIContent(label)).x - style.padding.horizontal;
+            Keycap(new Rect(Mathf.Round(labelRect.x + (labelRect.width - lead - textW) * 0.5f),
+                            Mathf.Round(labelRect.y + (labelRect.height - capH) * 0.5f + Px(1f)), capW, capH), key);
+            labelRect.xMin += lead;        // centred in what the cap leaves = the pair is centred
+        }
         var prevAlign = style.alignment;
         var prevBg = style.normal.background;
         style.alignment = TextAnchor.MiddleCenter;
@@ -1230,6 +1241,23 @@ public static class PixelGUI
         style.normal.background = prevBg;
         style.alignment = prevAlign;
         return clicked;
+    }
+
+    // A keycap: the key in the label face, ink on cream, over a 2px slate drop (IronOvalUI's, for IMGUI).
+    static void Keycap(Rect cap, string key)
+    {
+        Fill(new Rect(cap.x, cap.y + Px(2f), cap.width, cap.height), DriveScoutStyle.KeyShadow);
+        Fill(cap, Text);
+        var align = _label.alignment;
+        var colour = _label.normal.textColor;
+        var clip = _label.clipping;
+        _label.alignment = TextAnchor.MiddleCenter;
+        _label.normal.textColor = Ink;
+        _label.clipping = TextClipping.Overflow;   // clipped IMGUI text drops a line taller than its rect
+        GUI.Label(cap, key, _label);
+        _label.alignment = align;
+        _label.normal.textColor = colour;
+        _label.clipping = clip;
     }
 
     // The flat nav tab: solid plate with a 3px hard drop shadow, alarm red when selected. Used for the

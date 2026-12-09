@@ -28,8 +28,8 @@ using UnityEngine.UI;
 // project, so a screen that wires itself at runtime is the more durable option.
 //
 // THE DESIGN, AND WHERE IT IS READ FROM:
-//  * Shared shell: 30 px header bar (title, slate context, BACK with an ESC keycap), a grid of tiles that scrolls
-//    under it, 28 px footer (34 on a phone) with key hints / "TAP A ..." on the left and "9 / 17" + the red
+//  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap), a grid of tiles that scrolls
+//    under it, 34 px footer with key hints / "TAP A ..." on the left and "9 / 17" + the red
 //    confirm button on the right. Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
 //    outline + 4 px ink hard shadow + a blinking gold cursor; PC hover lifts the fill.
 //  * Track tile: blueprint art box with the layout traced off the track's own spline (RaceFlowArt), type tag
@@ -66,7 +66,6 @@ public class SingleRaceUI : MonoBehaviour
         public static readonly Color Sand = RaceFlowArt.Hex(0xb9ae9a);
         public static readonly Color Slate = RaceFlowArt.Hex(0x8b93ad);
         public static readonly Color Gold = RaceFlowArt.Hex(0xe8b13c);
-        public static readonly Color Red = RaceFlowArt.Hex(0xc4452f);
         public static readonly Color RedText = RaceFlowArt.Hex(0xe0604a);
         public static readonly Color ChipOff = RaceFlowArt.Hex(0x12141c);
         public static readonly Color KeyInk = RaceFlowArt.Hex(0x12141c);
@@ -79,15 +78,15 @@ public class SingleRaceUI : MonoBehaviour
     {
         public float tile, tileGap; public int tileCols;
         public float car, carGap; public int carCols;
-        public float footer, button;
+        public float footer;
     }
 
-    static readonly Layout PcLayout = new() { tile = 140, tileGap = 10, tileCols = 4, car = 92, carGap = 8, carCols = 6, footer = 28, button = 20 };
-    static readonly Layout PhoneLayout = new() { tile = 150, tileGap = 10, tileCols = 5, car = 100, carGap = 8, carCols = 7, footer = 34, button = 26 };
+    static readonly Layout PcLayout = new() { tile = 140, tileGap = 10, tileCols = 4, car = 92, carGap = 8, carCols = 6, footer = 34 };
+    static readonly Layout PhoneLayout = new() { tile = 150, tileGap = 10, tileCols = 5, car = 100, carGap = 8, carCols = 7, footer = 34 };
 
-    // The design's boxes are border-box: the header is 30 px in all, 27 of bar over a 3 px ink rule, and the
-    // footer's 28 / 34 includes its 2 px top rule.
-    const float HeaderH = 27f, HeaderBorder = 3f, GridPadY = 8f, Row = 16f;
+    // The design's boxes are border-box: the header is 35 px in all, 32 of bar over a 3 px ink rule, and the
+    // footer's 34 includes its 2 px top rule. (The design's are 30 and 28; the game's 26 px button needs more.)
+    const float HeaderH = 32f, HeaderBorder = 3f, GridPadY = 8f, Row = 16f;
     const float BlinkPeriod = 0.9f;
 
     // ------------------------------------------------------------------ state
@@ -567,11 +566,14 @@ public class SingleRaceUI : MonoBehaviour
         string title = _step switch { Step.Track => "SELECT TRACK", Step.Series => "SELECT SERIES", _ => "SELECT CAR" };
         _title = Mono(bar, "Title", title, Pal.Cream);
         float titleW = Width(_title);
-        Place(_title.rectTransform, 10, 6, titleW, Row);
+        Place(_title.rectTransform, 10, 8, titleW, Row);
 
         // Right-hand side, right to left: BACK, then the filter chips on the track screen.
         float right = _W - 6f;
-        var back = Pill(bar, "Back", ShowKeys ? BackKey : null, "BACK", 2f, 22f, Pal.Line, Pal.Cream, GoBack);
+        var backButton = IronOvalUI.GreyButton(bar, "Back", "Back", new Vector2(64f, 0f), ShowKeys ? BackKey : null);
+        backButton.navigation = new Navigation { mode = Navigation.Mode.None };
+        backButton.onClick.AddListener(() => { Deselect(); if (!_loading) GoBack(); });
+        var back = (RectTransform)backButton.transform;
         right -= back.sizeDelta.x;
         Place(back, right, 3, back.sizeDelta.x, back.sizeDelta.y);
 
@@ -583,11 +585,11 @@ public class SingleRaceUI : MonoBehaviour
             {
                 var f = RaceFlow.Filters[i];
                 bool on = f == _filter;
-                var chip = Pill(bar, "Filter_" + RaceFlow.FilterLabel(f), null, RaceFlow.FilterLabel(f), 1f, 20f,
+                var chip = Pill(bar, "Filter_" + RaceFlow.FilterLabel(f), RaceFlow.FilterLabel(f), 1f, 20f,
                                 on ? Pal.Gold : Pal.ChipOff, on ? Pal.DarkInk : Pal.Sand,
                                 () => SetTrackFilter(f));
                 x -= chip.sizeDelta.x;
-                Place(chip, x, 4, chip.sizeDelta.x, chip.sizeDelta.y);
+                Place(chip, x, 6, chip.sizeDelta.x, chip.sizeDelta.y);
                 x -= 4f;
             }
             contextRight = x + 4f - 8f - 2f;   // clear the chips' outline
@@ -603,7 +605,7 @@ public class SingleRaceUI : MonoBehaviour
         float ctxX = 10f + titleW + 8f;
         float room = Mathf.Max(0f, contextRight - ctxX);
         ctx.text = Fit(ctx, context, room);
-        Place(ctx.rectTransform, ctxX, 6, room, Row);
+        Place(ctx.rectTransform, ctxX, 8, room, Row);
     }
 
     string BackKey => InputGlyphs.UsingGamepad ? InputGlyphs.PadName(PadBindings.Back).ToUpperInvariant() : "ESC";
@@ -619,7 +621,7 @@ public class SingleRaceUI : MonoBehaviour
         float mid = 2f + (h - 2f) / 2f;
 
         // Right: confirm button, then the position counter.
-        string verb = _step == Step.Car ? "RACE" : "NEXT";
+        string verb = _step == Step.Car ? "Race" : "Next";
         var button = ConfirmButton(foot, verb);
         float bx = _W - 10f - button.sizeDelta.x;
         Place(button, bx, Mathf.Floor(mid - button.sizeDelta.y / 2f), button.sizeDelta.x, button.sizeDelta.y);
@@ -1158,9 +1160,9 @@ public class SingleRaceUI : MonoBehaviour
         return x + w;
     }
 
-    // Header pill (BACK, filter chips): fill, 2 px ink outline, optional keycap, Silkscreen caption. The rect
+    // Header pill (the filter chips): fill, 2 px ink outline, Silkscreen caption. The rect
     // returned is the pill without its outline; the outline is drawn outside it, CSS-style.
-    RectTransform Pill(RectTransform parent, string name, string key, string caption, float tracking, float h,
+    RectTransform Pill(RectTransform parent, string name, string caption, float tracking, float h,
                        Color fill, Color text, UnityEngine.Events.UnityAction onPress)
     {
         var rt = NewRect(name, parent);
@@ -1168,10 +1170,6 @@ public class SingleRaceUI : MonoBehaviour
         var face = Box(rt, "Face", 0, 0, 0, h, fill);
         float x = 6f;
         float y = Mathf.Floor((h - 8f) / 2f);
-        if (!string.IsNullOrEmpty(key))
-        {
-            x = Keycap(face, key, x, y - 1f) + 5f;
-        }
         var label = Silk(face, "Caption", caption, text, tracking);
         float lw = Width(label);
         Place(label.rectTransform, x, y, lw, 8);
@@ -1186,37 +1184,18 @@ public class SingleRaceUI : MonoBehaviour
         button.transition = Selectable.Transition.None;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(() => { Deselect(); if (!_loading) onPress(); });
-        face.gameObject.name = name;      // "Back" etc. carries the Button, for tests and taps
+        face.gameObject.name = name;      // "Filter_OVAL" etc. carries the Button, for tests and taps
         rt.gameObject.name = name + "Pill";
         return rt;
     }
 
-    // Footer confirm: red fill, 2 px ink outline, 3 px ink hard shadow, ENTER keycap on a keyboard, monogram caption.
+    // Footer confirm: the kit's red button, the pause menu's, with the confirm key's cap off a phone.
     RectTransform ConfirmButton(RectTransform parent, string verb)
     {
-        float h = _L.button;
-        var rt = NewRect("ConfirmPill", parent);
-        var shadow = Box(rt, "Shadow", 3, 3, 0, h, Pal.Ink);
-        var outline = Box(rt, "Outline", -2, -2, 0, h + 4, Pal.Ink);
-        var face = Box(rt, "Face", 0, 0, 0, h, Pal.Red);
-        float x = 10f;
-        if (ShowKeys) x = Keycap(face, ConfirmKey, x, Mathf.Floor((h - 10f) / 2f)) + 6f;
-        var label = Mono(face, "Caption", verb, Pal.Cream);
-        float lw = Width(label);
-        Place(label.rectTransform, x, Mathf.Floor((h - Row) / 2f) + 1f, lw, Row);
-        float w = x + lw + 10f;
-        Place(face, 0, 0, w, h);
-        Place(outline, -2, -2, w + 4, h + 4);
-        Place(shadow, 3, 3, w, h);
-        rt.sizeDelta = new Vector2(w, h);
-
-        face.GetComponent<Image>().raycastTarget = true;
-        var button = face.gameObject.AddComponent<Button>();
-        button.transition = Selectable.Transition.None;
+        var button = IronOvalUI.Button(parent, verb, verb, new Vector2(64f, 0f), ShowKeys ? ConfirmKey : null);
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(() => { Deselect(); ConfirmSelection(); });
-        face.gameObject.name = verb == "RACE" ? "Race" : "Next";
-        return rt;
+        return (RectTransform)button.transform;
     }
 
     // A clicked Button stays the EventSystem's selection, and Enter would then press it again on top of this

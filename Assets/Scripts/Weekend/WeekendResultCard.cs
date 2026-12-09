@@ -71,21 +71,17 @@ public class WeekendResultCard : MonoBehaviour
     // 2026-11-11), in its kit pixels at the card's scale: a navy body 300 wide (330 on a phone) inside a 3px
     // gold frame, on a hard drop shadow 6px down and right. Across the top a 28px band, a shade lighter, with
     // a 3px dark rule along its foot and the title in cream monogram 10px in. Under it the headline, a 1px
-    // rule, the rows on a 17px pitch (sand label left, coloured value right), and the red confirm plate: 32
-    // tall in a 3px dark outline on a 4px shadow, with the confirm key's cap in front of the caption. Every
-    // word on it is monogram Bold 16; only the keycap's letter is Silkscreen.
+    // rule, the rows on a 17px pitch (sand label left, coloured value right), and the game's red button
+    // (PixelGUI.Button, at the kit's own scale) with the confirm key's cap in front of the caption. Every word on
+    // it is monogram Bold 16; only the keycap's letter is Silkscreen.
     const float CardW = 300f, CardWHandheld = 330f;
     const float FrameW = 3f, ShadowOffset = 6f;
     const float BandH = 28f, BandRuleH = 3f, Inset = 10f;
     const float HeadlineTop = 9f, HeadlineGap = 8f, RuleGap = 7f;
     const float RowH = 16f, RowPitch = 17f, RowsToButton = 11f;
-    const float ButtonH = 32f, ButtonOutline = 3f, ButtonShadow = 4f, Bottom = 10f;
-    const float KeyW = 14f, KeyH = 10f, KeyTop = 11f, KeyShadowDrop = 2f, KeyGap = 8f;
+    const float Bottom = 10f;
 
-    static Color Hex(uint rgba) => new Color32((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8), (byte)rgba);
-    static readonly Color ButtonRed = Hex(0xc4452fff);   // the design's main confirm plate
-
-    static GUIStyle _title, _body, _row, _caption, _key;
+    static GUIStyle _title, _body, _row;
     static int _stylesAtKitScale = -1, _stylesAtCardScale = -1;
 
     // The kit's monogram and Silkscreen faces with their type stepped down to the card's scale. Kit sizes are
@@ -115,8 +111,6 @@ public class WeekendResultCard : MonoBehaviour
         _title = Down(PixelGUI.Data, DriveScoutStyle.Text, TextAnchor.MiddleLeft, false);
         _body = Down(PixelGUI.Data, DriveScoutStyle.Text, TextAnchor.UpperLeft, true);
         _row = Down(PixelGUI.Data, DriveScoutStyle.Label, TextAnchor.MiddleLeft, false);
-        _caption = Down(PixelGUI.Data, DriveScoutStyle.Text, TextAnchor.MiddleLeft, false);
-        _key = Down(PixelGUI.HeadingSmall, DriveScoutStyle.PickerPlate, TextAnchor.MiddleCenter, false);
     }
 
     public static void Show(WeekendActivity a, WeekendOutcome o, bool inWorld = false)
@@ -229,7 +223,7 @@ public class WeekendResultCard : MonoBehaviour
                   + Px(HeadlineTop) + headlineH                     // what the weekend will remember it by
                   + Px(1f) + Px(RuleGap)                            // the rule under it
                   + Px(RowPitch) * (rowCount - 1) + Px(RowH)        // one line per meter that moved
-                  + Px(RowsToButton) + Px(ButtonH) + Px(Bottom);    // and the way out
+                  + Px(RowsToButton) + PixelGUI.MenuButtonH + Px(Bottom);    // and the way out
         float x = Mathf.Round((Screen.width - w) * 0.5f);
         // In the world it sits low, out of the way of whoever is stood in front of you; as a modal it sits
         // where a modal sits.
@@ -283,47 +277,12 @@ public class WeekendResultCard : MonoBehaviour
             _row.alignment = TextAnchor.MiddleLeft;
         }
 
-        var button = new Rect(cx, card.yMax - Px(Bottom) - Px(ButtonH), contentW, Px(ButtonH));
-        if (ConfirmButton(button, _inWorld || _summary || _drove ? "Got It" : "Back to the Schedule") ||
+        var button = new Rect(cx, card.yMax - Px(Bottom) - PixelGUI.MenuButtonH, contentW, PixelGUI.MenuButtonH);
+        bool phone = InputGlyphs.UsingTouch || (PixelGUI.Handheld && !InputGlyphs.UsingGamepad);
+        if (PixelGUI.Button(button, _inWorld || _summary || _drove ? "Got It" : "Back to the Schedule",
+                            phone ? null : InputGlyphs.Confirm) ||
             (Time.unscaledTime - _openedAt > 0.4f && ConfirmPressed()))
             Dismiss();
-    }
-
-    // The design's red plate: a 3px dark outline round it on a 4px hard shadow, and the caption in cream
-    // monogram behind a keycap naming the confirm key - E on a keyboard, the pad's own button with a pad in
-    // hand, and no cap at all on a phone, where the plate is tapped. Cap and caption are centred as one group.
-    // Held, the face drops 2px, the kit's pressed state.
-    static bool ConfirmButton(Rect r, string caption)
-    {
-        float outline = Px(ButtonOutline), drop = Px(ButtonShadow);
-        PixelGUI.Fill(new Rect(r.x + drop, r.y + drop, r.width, r.height), DriveScoutStyle.HeaderRule);
-        PixelGUI.Fill(new Rect(r.x - outline, r.y - outline, r.width + outline * 2f, r.height + outline * 2f),
-                      DriveScoutStyle.HeaderRule);
-        PixelGUI.Fill(r, ButtonRed);
-
-        bool clicked = TouchTaps.Button(r, GUIContent.none, GUIStyle.none);
-        bool held = Event.current != null && GUIUtility.hotControl != 0 && r.Contains(Event.current.mousePosition);
-        float dy = held ? Px(2f) : 0f;
-
-        bool phone = InputGlyphs.UsingTouch || (PixelGUI.Handheld && !InputGlyphs.UsingGamepad);
-        string key = phone ? null : InputGlyphs.Confirm;
-        float captionW = Mathf.Ceil(_caption.CalcSize(new GUIContent(caption)).x);
-        float keyW = 0f;
-        if (!string.IsNullOrEmpty(key))
-            keyW = key == "E" ? Px(KeyW) : Mathf.Ceil(_key.CalcSize(new GUIContent(key)).x / Px(1f)) * Px(1f) + Px(8f);
-        float groupW = captionW + (keyW > 0f ? keyW + Px(KeyGap) : 0f);
-        float gx = Mathf.Round(r.x + (r.width - groupW) * 0.5f);
-
-        if (keyW > 0f)
-        {
-            var cap = new Rect(gx, r.y + Px(KeyTop) + dy, keyW, Px(KeyH));
-            PixelGUI.Fill(new Rect(cap.x, cap.y + Px(KeyShadowDrop), cap.width, cap.height), DriveScoutStyle.KeyShadow);
-            PixelGUI.Fill(cap, DriveScoutStyle.Text);
-            GUI.Label(cap, key, _key);
-            gx += keyW + Px(KeyGap);
-        }
-        GUI.Label(new Rect(gx, r.y + dy, captionW + Px(2f), r.height), caption, _caption);
-        return clicked;
     }
 
     static bool ConfirmPressed()

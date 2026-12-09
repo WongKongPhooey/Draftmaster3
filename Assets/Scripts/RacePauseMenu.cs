@@ -266,7 +266,6 @@ public class RacePauseMenu : MonoBehaviour
                                   PixelGUI.SnapUp(_toggle.CalcHeight(new GUIContent("  Racing line"), w - inset * 2f)));
         float tabH = PixelGUI.MenuButtonH;   // same plate height as the buttons below
         float buttonH = PixelGUI.MenuButtonH;
-        float footer = PixelGUI.LineH;
 
         // What is on the panel right now. END SESSION only appears while a booked session is running, and the
         // steer-buttons toggle only on a phone; counted here from the same conditions the drawing below uses.
@@ -279,7 +278,7 @@ public class RacePauseMenu : MonoBehaviour
                          + toggles * toggleH + gap * 2f                     // toggles, then a breather
                          + tabs * (tabH + gap)
                          + gap                                              // clear of the last tab's shadow
-                         + buttonH * 2f + gap + footer;
+                         + buttonH * 2f + gap;
         float h = contentH + inset * 2f;
         float x = Mathf.Round((Screen.width - w) * 0.5f);
         float y = Mathf.Max(0f, Mathf.Round((Screen.height - h) * 0.5f));
@@ -395,7 +394,7 @@ public class RacePauseMenu : MonoBehaviour
         DrawCoopRow(new Rect(content.x, cy, content.width, row));
         cy += row + gap;
 
-        float resumeY = content.yMax - buttonH - footer;
+        float resumeY = content.yMax - buttonH;
         // The way back to the front of the game. Without it a race is a one-way trip and the only exit
         // from the demo is stopping play mode.
         PadCursor(PadRow.QuitToTitle, new Rect(content.x, resumeY - buttonH - gap, content.width, buttonH));
@@ -403,9 +402,6 @@ public class RacePauseMenu : MonoBehaviour
         if (PixelGUI.Button(new Rect(content.x, resumeY - buttonH - gap, content.width, buttonH), "Quit to Title"))
             QuitToTitle();
         if (PixelGUI.Button(new Rect(content.x, resumeY, content.width, buttonH), "Resume")) Resume();
-        GUI.Label(new Rect(content.x, content.yMax - footer, content.width, footer),
-                  InputGlyphs.Label(toggleKey.ToString().ToUpperInvariant(), PadBindings.Back) + " to Resume",
-                  PixelGUI.Footer);
     }
 
     // What the co-op row says, given the state around it. Split out of the drawing so the order of the

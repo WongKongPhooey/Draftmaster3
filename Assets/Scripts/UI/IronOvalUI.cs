@@ -206,9 +206,15 @@ public static class IronOvalUI
     //
     // Every button is the game's one height (UIButton, the pause menu's) whatever `size.y` asks for — only the
     // width is the caller's, and it grows if the caption needs more — and its caption is ButtonCaption's.
-    public static Button Button(Transform parent, string name, string content, Vector2 size)
+    public static Button Button(Transform parent, string name, string content, Vector2 size) =>
+        Button(parent, name, content, size, null);
+
+    // With `key`, a keycap naming the key that presses it goes in front of the caption (InputGlyphs.ConfirmCap
+    // for a panel's confirm button), the two centred as one group. Null or empty = no keycap.
+    public static Button Button(Transform parent, string name, string content, Vector2 size, string key)
     {
         var t = Theme;
+        content = UIButton.RedCaption(content);
         var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         go.transform.SetParent(parent, false);
         size.y = UIButton.KitPx;
@@ -248,10 +254,102 @@ public static class IronOvalUI
         // A button caption that wraps has outgrown its plate; let it overflow so the mistake is visible
         // at author time rather than silently splitting a word across two lines.
         label.textWrappingMode = TextWrappingModes.NoWrap;
+        bool hasKey = !string.IsNullOrEmpty(key);
+        var cap = hasKey ? Keycap(crt, key) : null;
+        float lead = hasKey ? cap.sizeDelta.x + KeycapGap : 0f;
+        float captionW = Mathf.Ceil(label.GetPreferredValues(content).x);
+        if (hasKey) size.x = Mathf.Max(size.x, lead + captionW + 20f);
         GrowForHandheld((RectTransform)go.transform, label, content, size);
+        if (hasKey)
+        {
+            lrt.offsetMin = new Vector2(lead, 0f);   // centred in what the cap leaves = the pair is centred
+            float plateW = ((RectTransform)go.transform).sizeDelta.x;
+            // The caption's capitals are centred 1px below the plate's middle, and the cap's face 2px above this rect's.
+            cap.anchoredPosition = new Vector2(Mathf.Round((plateW - lead - captionW) * 0.5f), -3f);
+        }
 
         go.AddComponent<IronOvalPressOffset>().content = crt;
         return button;
+    }
+
+    // The same button on a grey plate, for the way back: BACK next to a red NEXT.
+    public static Button GreyButton(Transform parent, string name, string content, Vector2 size, string key = null)
+    {
+        var button = Button(parent, name, content, size, key);
+        var img = button.GetComponent<Image>();
+        img.sprite = GreyPlate;
+        img.color = Color.white;
+        return button;
+    }
+
+    static Sprite _greyPlate;
+
+    // buttonRed's drawing (12x12, border 3: 1px ink outline, 2px highlight along the top, 2px shade along the
+    // foot) in the race-flow design's slate.
+    static Sprite GreyPlate
+    {
+        get
+        {
+            if (_greyPlate != null) return _greyPlate;
+            Color32 ink = new Color32(0x05, 0x06, 0x0a, 0xff), light = new Color32(0x44, 0x4b, 0x66, 0xff),
+                    face = new Color32(0x2c, 0x31, 0x45, 0xff), shade = new Color32(0x1f, 0x23, 0x31, 0xff);
+            const int n = 12;
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)      // y up, as textures are
+                for (int x = 0; x < n; x++)
+                    px[y * n + x] = x == 0 || y == 0 || x == n - 1 || y == n - 1 ? ink
+                                  : y <= 2 ? shade : y >= n - 3 ? light : face;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            tex.SetPixels32(px);
+            tex.Apply();
+            _greyPlate = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0,
+                                       SpriteMeshType.FullRect, new Vector4(3f, 3f, 3f, 3f));
+            _greyPlate.hideFlags = HideFlags.HideAndDontSave;
+            return _greyPlate;
+        }
+    }
+
+    const float KeycapGap = 6f;
+
+    // A keycap: the key in Silkscreen 8, ink on cream, over a 2px slate drop. Anchored to its parent's left edge,
+    // half way up.
+    static RectTransform Keycap(Transform parent, string key)
+    {
+        var t = Theme;
+        RectTransform Box(Transform under, string name, Color colour)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(under, false);
+            var img = go.GetComponent<Image>();
+            img.color = colour;
+            img.raycastTarget = false;
+            return (RectTransform)go.transform;
+        }
+
+        // The drop is the parent, so it draws first; the cap is the same size, 2px higher.
+        var drop = Box(parent, "Key_" + key, DriveScoutStyle.KeyShadow);
+        var face = Box(drop, "Face", t == null ? Color.white : t.text);
+        var label = Label(face, "KeyText", key, Role.HeaderSmall, t == null ? Color.black : t.ink);
+        label.characterSpacing = 0f;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.alignment = TextAlignmentOptions.Center;
+
+        drop.anchorMin = drop.anchorMax = drop.pivot = new Vector2(0f, 0.5f);
+        drop.sizeDelta = new Vector2(Mathf.Ceil(label.GetPreferredValues(key).x) + 8f, 10f);
+        drop.anchoredPosition = Vector2.zero;
+        face.anchorMin = Vector2.zero;
+        face.anchorMax = Vector2.one;
+        face.offsetMin = face.offsetMax = new Vector2(0f, 2f);
+        var lrt = label.rectTransform;
+        lrt.anchorMin = Vector2.zero;
+        lrt.anchorMax = Vector2.one;
+        lrt.offsetMin = lrt.offsetMax = Vector2.zero;
+        return drop;
     }
 
     // The flat tab/nav button from the screen designs: solid plate, hard 1px outline, 3px hard drop
@@ -326,6 +424,13 @@ public static class IronOvalUI
         }
         if (button.transform is RectTransform rt && Mathf.Approximately(rt.anchorMin.y, rt.anchorMax.y))
             rt.sizeDelta = new Vector2(rt.sizeDelta.x, ButtonHeight(referenceHeight));
+        // In a layout group the group sets the height, from this.
+        if (button.TryGetComponent<LayoutElement>(out var le) && le.preferredHeight > 0f)
+            le.minHeight = le.preferredHeight = ButtonHeight(referenceHeight);
+        // The red plate's bevel at the kit's scale, as thick as the pause menu's.
+        if (Theme != null && button.TryGetComponent<Image>(out var plate) && plate.sprite != null
+            && plate.sprite == Theme.buttonRed)
+            plate.pixelsPerUnitMultiplier = UIType.KitHeight / (float)referenceHeight;
 
         var tmp = button.GetComponentInChildren<TMP_Text>(true);
         if (tmp != null)

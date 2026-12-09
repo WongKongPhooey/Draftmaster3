@@ -67,9 +67,14 @@ Every button in the game is one size, taken from the pause menu (`RacePauseMenu`
 | **Caption** | 16 (Data) | 48 | 48 |
 
 The caption is the data face (Fixedsys 16), regular weight, no extra tracking, centred — Fixedsys because
-captions are Title Case and Silkscreen has no lower case. A plain button is the red plate with
+most captions are Title Case and Silkscreen has no lower case. A plain button is the red plate with
 `text`-coloured caption; a tab is the flat plate with a `textDim` caption (gold or white when selected). A
 caption wider than its plate widens the plate; the height never changes.
+
+**Every red button is the pause menu's**: the `buttonRed` plate, never a flat red fill with its own outline and
+shadow. **Its caption is all caps**: write it in Title Case and the button upper-cases it
+(`UIButton.RedCaption`). BACK beside one is `IronOvalUI.GreyButton`, the same button in slate. A panel's confirm button may carry a keycap in front of the caption on a desktop (`ENTER`, or the pad's
+button; none on a phone): pass `key: InputGlyphs.ConfirmCap` to `IronOvalUI.Button` or `PixelGUI.Button`.
 
 Where to get it, so nothing types its own number:
 
@@ -114,9 +119,12 @@ Second exception: the satnav's place names (`TravelMapScreen.LabelFor`) are Silk
 on the way to the screen. The board is zoomed by transform scale, which a `Text` does not rasterise at, so
 the names' `fontSize` is their seen size and the label is scaled down by the zoom (2026-10-30).
 
+Third exception: red buttons (2026-12-08) and the grey BACK that goes with them, upper-cased by the button
+itself, see Buttons above. Tabs and other buttons stay Title Case.
+
 Write the text in its case in the source. `UIText.TitleCase(key)` is for text that arrives in capitals
 as a key or an enum name (a stat's sheet key, a `Standing`) and has to be shown; it leaves anything already
-in mixed case alone. Never `ToUpperInvariant()` text on its way to the screen.
+in mixed case alone. Otherwise never `ToUpperInvariant()` text on its way to the screen.
 
 The fonts carry both cases (`Draftmaster > Art > Bake Pixel Fonts` bakes printable ASCII + Latin-1).
 

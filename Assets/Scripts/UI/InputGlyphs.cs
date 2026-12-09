@@ -121,6 +121,11 @@ public static class InputGlyphs
     // Advance dialogue / dismiss a prompt — E everywhere on keyboard, south face button on a pad.
     public static string Confirm => Label("E", PadBindings.Confirm);
 
+    // The keycap on a panel's red confirm button: ENTER, or the pad button's name with a pad in hand. Null on a
+    // phone, where the button is tapped.
+    public static string ConfirmCap =>
+        PixelGUI.Handheld || UsingTouch ? null : Label("ENTER", PadBindings.Confirm).ToUpperInvariant();
+
     // Backing out of a menu — Esc on keyboard, east face button on a pad.
     public static string Back => Label("Esc", PadBindings.Back);
 

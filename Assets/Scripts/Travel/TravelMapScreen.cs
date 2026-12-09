@@ -179,6 +179,10 @@ public class TravelMapScreen : MonoBehaviour
         BuildEdges();
         EnsureStatsLabel();
 
+        // The footer pair: every screen's button height and caption (UIButton).
+        IronOvalUI.StandardiseButton(actionButton);
+        IronOvalUI.StandardiseButton(walkButton);
+
         closeButton.onClick.AddListener(Close);
         foreach (var m in _markers.Values)
         {
@@ -1146,7 +1150,7 @@ public class TravelMapScreen : MonoBehaviour
     void ShowAction(string label, UnityEngine.Events.UnityAction onClick)
     {
         actionButton.gameObject.SetActive(true);
-        actionButton.GetComponentInChildren<Text>().text = label;
+        actionButton.GetComponentInChildren<Text>().text = Draftmaster.Controls.UIButton.RedCaption(label);
         actionButton.onClick.RemoveAllListeners();
         actionButton.onClick.AddListener(onClick);
     }
