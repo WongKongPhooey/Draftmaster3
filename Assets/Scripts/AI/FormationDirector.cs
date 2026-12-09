@@ -88,7 +88,6 @@ public class FormationDirector : MonoBehaviour
     float _stillFor;
     float _lastToLine;           // the leader's road to the line, a step ago
     float _heldSincePitIn = -1f; // seconds the field has run on since the safety car pitted; -1 = not pitted yet
-    float _greenMsgTimer;
     bool _awaitingThrottle; // player is in the car; the formation lap starts on their first press of the accelerator
 
     // True while the leader has slowed in the close-up zone before the line. FormationControllers read this to
@@ -131,13 +130,12 @@ public class FormationDirector : MonoBehaviour
         (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer);
 
     // Fires on every peer the instant the race goes green (locally in SP / on the host, or via the host's
-    // RPC on a client): release the SP human and flash the banner so all players see GREEN together.
+    // RPC on a client): release the SP human (the green shows as the HUD corner flag, IronOvalRaceHUD).
     void OnPhaseChanged(RaceStart.Phase phase)
     {
         if (phase == RaceStart.Phase.Formation && logFieldAtGreen) StartCoroutine(LogPaceLap());
         if (phase != RaceStart.Phase.Green) return;
         if (playerCar != null) playerCar.speedGovernorMps = Mathf.Infinity;
-        _greenMsgTimer = 3.5f;
         if (logFieldAtGreen)
         {
             LogField("green");
@@ -384,36 +382,11 @@ public class FormationDirector : MonoBehaviour
             if (RaceStart.Current != RaceStart.Phase.PreGrid) _awaitingThrottle = false;
             else if (ThrottleStartsFormation(PlayerCar, throttleToStart)) StartFormation();
         }
-        if (_greenMsgTimer > 0f) _greenMsgTimer -= Time.deltaTime;
     }
 
     void OnGUI()
     {
         if (_awaitingThrottle) DrawThrottlePrompt();
-        if (_greenMsgTimer <= 0f) return;
-
-        // The green flag, in the kit's banner shape: kerb-edged plate across the screen with the call in
-        // Silkscreen. Gain green, which is the palette's "you may go" colour.
-        float alpha = Mathf.Clamp01(_greenMsgTimer);
-        float h = PixelGUI.Px(34f);
-        float y = Mathf.Round(Screen.height * 0.18f);
-        float kerb = PixelGUI.Px(4f);
-
-        var prevGui = GUI.color;
-        GUI.color = new Color(1f, 1f, 1f, alpha);
-        PixelGUI.Fill(new Rect(0f, y, Screen.width, h), PixelGUI.PlateDeep);
-        PixelGUI.Kerb(new Rect(0f, y - kerb, Screen.width, kerb));
-        PixelGUI.Kerb(new Rect(0f, y + h, Screen.width, kerb));
-
-        var style = PixelGUI.Heading;
-        var prevAlign = style.alignment;
-        var prevColour = style.normal.textColor;
-        style.alignment = TextAnchor.MiddleCenter;
-        style.normal.textColor = new Color(PixelGUI.Confirm.r, PixelGUI.Confirm.g, PixelGUI.Confirm.b, alpha);
-        GUI.Label(new Rect(0f, y, Screen.width, h), "Green · go!", style);
-        style.alignment = prevAlign;
-        style.normal.textColor = prevColour;
-        GUI.color = prevGui;
     }
 
     // Nothing moves until the player does, so say so: a slim plate low on screen while the field waits.

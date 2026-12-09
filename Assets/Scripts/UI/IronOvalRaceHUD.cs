@@ -76,6 +76,8 @@ public class IronOvalRaceHUD : MonoBehaviour
     public Color cautionFlagColor = new Color(1f, 0.85f, 0.1f, 1f);
     [Tooltip("Blink period (s) of the caution flag.")]
     public float cautionBlinkSeconds = 0.6f;
+    [Tooltip("Seconds the corner flag shows green after the green flag waves (the start and every restart). It holds steady, fading out over the last second.")]
+    public float greenFlagSeconds = 3.5f;
 
     [Header("Draft meter")]
     [Tooltip("How fast (1/s) the draft bar eases toward the car's tow. Higher is twitchier.")]
@@ -735,15 +737,19 @@ public class IronOvalRaceHUD : MonoBehaviour
         return small >= full ? 1f : (float)small / full;
     }
 
-    // Yellow flag, top right: a stopped car, or one that just hit the wall, within CautionWatch's look-ahead. Placeholder
-    // art — a plain yellow box on the ink shadow the rest of the HUD uses — until the flag sprite exists.
-    // It blinks, because a static square in the corner reads as part of the furniture rather than as a
-    // warning that just came out.
+    // The flag box, top right. Yellow: a stopped car, or one that just hit the wall, within CautionWatch's look-ahead, and
+    // the whole of a full-course caution. Green: for greenFlagSeconds after the green waves, in place of the old
+    // "Green - go!" banner across the screen. Placeholder art - a plain box on the ink shadow the rest of the HUD uses -
+    // until the flag sprite exists. The yellow blinks, because a static square in the corner reads as part of the
+    // furniture rather than as a warning that just came out; the green holds steady.
     void DrawCautionFlag()
     {
         var watch = CautionWatch.Instance;
         // Up for a stopped car ahead (road courses only: CautionWatch), and for the whole of a full-course caution (FullCourseCaution).
-        if (!RaceStart.IsCaution && (watch == null || !watch.CautionAhead)) return;
+        bool yellow = RaceStart.IsCaution || (watch != null && watch.CautionAhead);
+        float sinceGreen = RaceStart.SecondsSinceGreen;
+        bool green = !yellow && sinceGreen >= 0f && sinceGreen < greenFlagSeconds;
+        if (!yellow && !green) return;
 
         float size = PixelGUI.Px(cautionFlagSize);
         float x = Screen.width - size - PixelGUI.Px(8f);
@@ -759,9 +765,18 @@ public class IronOvalRaceHUD : MonoBehaviour
         float b = PixelGUI.Px(1f);
         PixelGUI.Fill(new Rect(x - b, y - b, size + b * 2f, size + b * 2f), PixelGUI.Ink);
 
-        var c = cautionFlagColor;
-        // Two-thirds on, one-third off: an unmistakable blink that still leaves the flag up most of the time.
-        if (Mathf.Repeat(Time.unscaledTime, cautionBlinkSeconds) > cautionBlinkSeconds * 0.66f) c.a *= 0.25f;
+        Color c;
+        if (green)
+        {
+            c = PixelGUI.Confirm;
+            c.a = Mathf.Clamp01(greenFlagSeconds - sinceGreen);
+        }
+        else
+        {
+            c = cautionFlagColor;
+            // Two-thirds on, one-third off: an unmistakable blink that still leaves the flag up most of the time.
+            if (Mathf.Repeat(Time.unscaledTime, cautionBlinkSeconds) > cautionBlinkSeconds * 0.66f) c.a *= 0.25f;
+        }
         PixelGUI.Fill(new Rect(x, y, size, size), c);
     }
 
