@@ -763,9 +763,13 @@ public class RaceDirector : MonoBehaviour
         // Buttons on a phone carry the dialogue-sized face and grow to fit it; the rail they stack in can then
         // outgrow the classification, so the panel is made tall enough for whichever is longer.
         float bh = PixelGUI.MenuButtonH;
+        // A one-off race's rail is its exits and nothing else: there is no Close, because once the race is over
+        // the only reason to be back behind the wheel is a winner's Victory Lap, which folds the table itself.
+        // Master Draft is its coin line over Back to Master Draft; a single race is Race Again over Quit to Title.
+        float oneOffRows = (VictoryLapOffered ? 1f : 0f) + (GameSession.IsMasterDraft ? 1f : 2f);
         float railH = PixelGUI.Px(20f) + (GameSession.CareerActive
             ? PixelGUI.Px(94f) + (bh + PixelGUI.Px(4f))
-            : (VictoryLapOffered ? 4f : 3f) * (bh + PixelGUI.Px(4f)));
+            : oneOffRows * (bh + PixelGUI.Px(4f)) + (GameSession.IsMasterDraft ? PixelGUI.Px(18f) : 0f));
         float h;
         if (upright)
         {
@@ -912,8 +916,6 @@ public class RaceDirector : MonoBehaviour
             VictoryLapButton(rx, ref ry, railW, bh);
             if (PixelGUI.Button(new Rect(rx, ry, railW, bh), "Back to Master Draft"))
                 MasterDraftRaceHost.ReturnToMenu();
-            ry += bh + PixelGUI.Px(4f);
-            if (PixelGUI.Tab(new Rect(rx, ry, railW, bh), "Close", false)) _panelHidden = true;
             return;
         }
 
@@ -928,8 +930,6 @@ public class RaceDirector : MonoBehaviour
             ry += sbh + PixelGUI.Px(4f);
             if (PixelGUI.Tab(new Rect(rx, ry, railW, sbh), "Quit to Title", false))
                 QuitToTitle();
-            ry += sbh + PixelGUI.Px(4f);
-            if (PixelGUI.Tab(new Rect(rx, ry, railW, sbh), "Close", false)) _panelHidden = true;
             return;
         }
 
