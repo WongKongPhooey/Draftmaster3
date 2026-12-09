@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Kinematic collider + post-move overlap resolution. Mobile-friendly: no dynamic rigidbody solver,
@@ -217,6 +218,12 @@ public class VehicleCollision : MonoBehaviour
 
             var otherResponder = other.GetComponent<ICollisionResponder>();
 
+            // The end face of one wall piece pressed flush against the next is not a surface a car can hit: its normal
+            // runs along the track, so a car sliding along the wall into the join at 30 degrees met it head on and was
+            // stopped dead and thrown back at the field (Daytona's lap seam, 2026-12-09). The piece it is flush with
+            // answers for that part of the car.
+            if (otherResponder == null && TouchingBuriedWallEnd(other, d.pointB)) continue;
+
             // People are not walls. Anything carrying its own rigidbody but no vehicle responder — the
             // on-foot player, paddock NPCs, pit crew — would otherwise fall through to the barrier branch
             // below and shove 1.5 tonnes of parked car aside at walking pace. Skipping it leaves the pair
@@ -320,7 +327,7 @@ public class VehicleCollision : MonoBehaviour
             else
             {
                 // Barrier (static): full correction on us. d.pointA is the contact on our body → lever arm for spin.
-                pushWorld = SameSidePush(other, pushWorld);
+                pushWorld = SameSidePush(other, pushWorld, d.pointB);
                 _responder?.ApplyContact(pushWorld, d.pointA, severity);
                 BarrierHit?.Invoke(closingSpeed);
                 AnyBarrierHit?.Invoke(transform, closingSpeed);
@@ -397,19 +404,75 @@ public class VehicleCollision : MonoBehaviour
     // a long curved wall is hundreds of convex slivers, whose seams can answer with a push ALONG the wall that
     // lets the car keep sinking. A car only ever reaches a wall from one side, so it leaves by that side: out of
     // the face nearest where it was last step, far enough for every corner of the box to clear it.
-    Vector2 SameSidePush(Collider2D wall, Vector2 push)
+    Vector2 SameSidePush(Collider2D wall, Vector2 push, Vector2 contact)
     {
         if (!_hasSafePos || _jumped) return push;
         Vector2 surface = wall.ClosestPoint(_safePos);
         Vector2 side = _safePos - surface;
         if (side.sqrMagnitude < 1e-6f) return push;  // it was inside the wall last step: no side to go back to
         side.Normalize();
+        // Where last step's spot is level with the end of this wall piece, its nearest point is the piece's corner and
+        // `side` points back along the track as much as off the wall: pushed that way the car loses its speed along the
+        // wall. Pushed off the face it is touching, it keeps it. (Only when it was in front of that face.)
+        if (NearestWallEdge(wall, contact, out Vector2 faceN, out _)
+            && Vector2.Dot(side, faceN) < 0.95f && Vector2.Dot(_safePos - contact, faceN) > 0f)
+        {
+            side = faceN;
+            surface = contact;
+        }
         Vector2 facePush = side * Mathf.Max(0f, -Clearance(surface, side));
         if (facePush.sqrMagnitude > 1e-8f) return facePush;
         // Touching it somewhere the face through that point doesn't see (an end cap): the overlap's own answer,
         // as long as it doesn't take the car through.
         return Vector2.Dot(push, side) >= 0f ? push : Vector2.zero;
     }
+
+    readonly List<Vector2> _wallPath = new List<Vector2>();
+    readonly Collider2D[] _edgeHits = new Collider2D[8];
+
+    // The edge of a polygon wall nearest `contact`: its unit normal facing out of the wall, and whether other solid
+    // scenery lies hard against it (a flush join between two pieces of the same wall). False for any other collider.
+    bool NearestWallEdge(Collider2D wall, Vector2 contact, out Vector2 outward, out bool buried)
+    {
+        outward = Vector2.zero;
+        buried = false;
+        var poly = wall as PolygonCollider2D;
+        if (poly == null) return false;
+        var t = poly.transform;
+        float best = float.MaxValue;
+        Vector2 bestA = Vector2.zero, bestB = Vector2.zero;
+        for (int p = 0; p < poly.pathCount; p++)
+        {
+            poly.GetPath(p, _wallPath);
+            int n = _wallPath.Count;
+            if (n < 3) continue;
+            Vector2 prev = t.TransformPoint(_wallPath[n - 1] + poly.offset);
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 cur = t.TransformPoint(_wallPath[i] + poly.offset);
+                Vector2 e = cur - prev;
+                float len2 = e.sqrMagnitude;
+                float u = len2 > 1e-10f ? Mathf.Clamp01(Vector2.Dot(contact - prev, e) / len2) : 0f;
+                float d2 = (prev + e * u - contact).sqrMagnitude;
+                if (d2 < best) { best = d2; bestA = prev; bestB = cur; }
+                prev = cur;
+            }
+        }
+        Vector2 edge = bestB - bestA;
+        if (best == float.MaxValue || edge.sqrMagnitude < 1e-10f) return false;
+        Vector2 mid = (bestA + bestB) * 0.5f;
+        Vector2 nrm = new Vector2(edge.y, -edge.x).normalized;
+        const float probe = 0.1f;
+        if (wall.OverlapPoint(mid + nrm * probe)) nrm = -nrm;   // the side that is not the inside of the wall
+        outward = nrm;
+        int hits = Physics2D.OverlapPoint(mid + nrm * probe, _filter, _edgeHits);
+        for (int k = 0; k < hits; k++)
+            if (_edgeHits[k] != wall && IsScenery(_edgeHits[k])) { buried = true; break; }
+        return true;
+    }
+
+    bool TouchingBuriedWallEnd(Collider2D wall, Vector2 contact) =>
+        NearestWallEdge(wall, contact, out _, out bool buried) && buried;
 
     // How far the box's deepest corner is in front of the face through `facePoint` facing `n` (negative = behind it).
     float Clearance(Vector2 facePoint, Vector2 n)
