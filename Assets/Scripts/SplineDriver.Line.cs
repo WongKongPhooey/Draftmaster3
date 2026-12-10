@@ -461,14 +461,15 @@ public partial class SplineDriver
 
     // The minimum-curvature line through the road (less RoadEdgeMargin) for this track, solved once and shared by
     // every car on it: it depends only on the geometry, and each car's own lineFactor is blended on afterwards.
-    // Keyed on the sample count and lap length too, so a regenerated road is solved again.
-    static readonly Dictionary<TrackInfoV2, (int n, float length, float[] ideal)> s_optimisedIdeal = new();
+    // Keyed on the sample count, lap length and racing-line stamp too, so a regenerated road or an edited turn is solved again.
+    static readonly Dictionary<TrackInfoV2, (int n, float length, long stamp, float[] ideal)> s_optimisedIdeal = new();
 
     float[] OptimisedIdeal()
     {
         int n = _mainSamples.Count;
         var info = track.track;
-        if (s_optimisedIdeal.TryGetValue(info, out var hit) && hit.n == n && Mathf.Approximately(hit.length, _mainLength))
+        if (s_optimisedIdeal.TryGetValue(info, out var hit) && hit.n == n && Mathf.Approximately(hit.length, _mainLength)
+            && hit.stamp == info.RacingLineStamp)
             return hit.ideal;
 
         // On an oval the solved line is rounded off in world space afterwards (below), which wants no zero-length
@@ -488,6 +489,13 @@ public partial class SplineDriver
             start[i] = ClampToRoad(info.GetLateralAt(s.distance, 0f, _anchors, _mainLength), s.width);
             lo[i] = _roadLo[i];
             hi[i] = _roadHi[i];
+            // A turn that asks for its apex on the inside (insideApexSpan) narrows the solve to the inside edge
+            // there. Round a long even-radius turn the solver otherwise settles on the outside edge: at Watkins Glen's
+            // Turn 9 it stayed on the outside for 225 m and only reached the middle of the road near the exit (Josh,
+            // 2026-12-10: "too wide of an entry ... can't be near the apex at all until late in the turn").
+            int apexSide = info.InsideApexSideAt(s.distance);
+            if (apexSide > 0) lo[i] = Mathf.Max(lo[i], hi[i] - InsideApexHold);
+            else if (apexSide < 0) hi[i] = Mathf.Min(hi[i], lo[i] + InsideApexHold);
         }
         var solved = Draftmaster.Sim.MinCurvatureLine.Solve(centre, right, lo, hi, start, loop);
         // The least-squares solve leaves a short tight hump where a short sharp bend meets a straight - Texas's
@@ -512,11 +520,12 @@ public partial class SplineDriver
         }
         var ideal = new float[n];
         for (int i = 0; i < n; i++) ideal[i] = solved[i < m ? i : 0];
-        s_optimisedIdeal[info] = (n, _mainLength, ideal);
+        s_optimisedIdeal[info] = (n, _mainLength, info.RacingLineStamp, ideal);
         return ideal;
     }
 
     const int OvalLineRoundingPasses = 200;
+    const float InsideApexHold = 0.5f;   // m off the inside edge (less RoadEdgeMargin) an insideApexSpan holds the line
 
     void TurnOptimisedLineOneWay()
     {
@@ -718,6 +727,9 @@ public partial class SplineDriver
         hi = 0.5f * w;
         return true;
     }
+
+    // This car's racing line (m lateral, + right of travel) at `distance` along the lap: no tactical offset, no smoothing.
+    public float RacingLineLateralAt(float distance) => LateralAt(distance);
 
     float LateralAt(float distance)
     {

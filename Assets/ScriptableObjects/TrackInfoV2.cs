@@ -227,6 +227,8 @@ public class TrackInfoV2 : ScriptableObject
         [Range(-0.5f, 0.5f)]
         [Tooltip("Straights only: shifts the single racing-line anchor along the segment. 0 = exact middle, -0.5 = at segment start, +0.5 = at segment end. Use this to bias the straight's anchor away from a previous turn that forces an unusual exit.")]
         public float straightMidpointOffset;
+        [Tooltip("Turns only: the stretch of the turn (0 = its start, 1 = its end) where the road-course AI's minimum-curvature line is held to the inside edge. Equal values (0, 0) = off, and the solver picks freely. Use it on a long turn of even radius, where hugging the outside scores nearly as well as an out-in-out line. Watkins Glen's 170-degree Turn 9 hugged the outside for half the turn and never got past the middle of the road.")]
+        public Vector2 insideApexSpan;
         [Tooltip("Racing-line lateral offsets. For Turns: entry/apex/exit. For Straights: only the apex values are used (positioned by straightMidpoint).")]
         public SegmentRacingLine racingLine;
     }
@@ -959,6 +961,26 @@ public class TrackInfoV2 : ScriptableObject
         float gap = 0f;
         for (int k = (i + dir + n) % n; k != j; k = (k + dir + n) % n) gap += segments[k].length;
         return gap;
+    }
+
+    // Which inside edge a turn's insideApexSpan holds the line to at this distance: +1 = the right edge (a right
+    // turn), -1 = the left, 0 = no hold here.
+    public int InsideApexSideAt(float distance)
+    {
+        if (segments == null) return 0;
+        float start = 0f;
+        for (int k = 0; k < segments.Length; k++)
+        {
+            var s = segments[k];
+            Vector2 span = s.insideApexSpan;
+            if (s.type == SegmentType.Turn && s.angle != 0f && span.y > span.x)
+            {
+                float a = start + s.length * Mathf.Clamp01(span.x), b = start + s.length * Mathf.Clamp01(span.y);
+                if (distance >= a && distance <= b) return s.angle < 0f ? 1 : -1;
+            }
+            start += s.length;
+        }
+        return 0;
     }
 
     // lineFactor: -1 = leftmost AI line, 0 = ideal, +1 = rightmost. Smoothly blended.
