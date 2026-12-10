@@ -49,6 +49,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WreckEscape.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PitLanes.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WheelHubs.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PlayerLanes.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\BroadcastShots.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\RevDialScale.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\LaneCommit.cs" />
@@ -104,6 +105,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckEscapeTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PitLanesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WheelHubsTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PlayerLanesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\HandheldScaleTests.cs" />
     <Compile Include="HeadlessSetup.cs" />
   </ItemGroup>

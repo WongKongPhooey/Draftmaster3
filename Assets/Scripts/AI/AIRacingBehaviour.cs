@@ -210,7 +210,7 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packLateralAccel = 7f;
 
     [Header("Player's Lane (legacy lane controls)")]
-    [Tooltip("Where the player's lane choice is not an oval lane (road courses, ovals without the lane AI), the left and right lanes sit this far (m) either side of the car's racing line, inside the AI's bounds. The middle lane is the racing line itself. On a superspeedway the lanes are the pack's own grooves.")]
+    [Tooltip("Where the player's lane choice is not an oval lane (road courses, ovals without the lane AI), the left and right lanes sit this far (m) either side of the car's racing line, inside the AI's bounds. The middle lane is the racing line itself, except where the line runs near an edge: there all three slide in together (PlayerLanes). On a superspeedway the lanes are the pack's own grooves.")]
     public float playerLaneOffset = 3.2f;
     [Tooltip("Daylight (m) the player's car needs bumper to bumper, ahead and behind, to move into a lane. The player " +
              "takes any gap the car fits in (Josh, 2026-11-21); the AI's own lane changes keep their wider margins.")]
@@ -2494,7 +2494,8 @@ public class AIRacingBehaviour : MonoBehaviour
 
     // Where across the road (m lateral, + right of travel) a player's lane (-1, 0, +1) is here, when the car is not
     // holding oval lanes. On a superspeedway: the pack's outer grooves and the one nearest the middle. Elsewhere: the
-    // racing line, and playerLaneOffset either side of it. Always inside the AI's bounds.
+    // racing line, and playerLaneOffset either side of it - the set slid in off an edge the line runs near
+    // (PlayerLanes). Always inside the AI's bounds.
     public bool TryPlayerLaneLateral(int lane, out float lateral)
     {
         lateral = 0f;
@@ -2505,7 +2506,9 @@ public class AIRacingBehaviour : MonoBehaviour
             int groove = lane < 0 ? 0 : lane > 0 ? count - 1 : (count - 1) / 2;
             lateral = LaneLateral(groove);
         }
-        else lateral = _spline.UntacticalLateral + lane * playerLaneOffset;
+        // The three move as one set (PlayerLanes): near an edge they slide in together rather than the lane on that
+        // side being squashed onto the middle one.
+        else lateral = Draftmaster.Sim.PlayerLanes.Lateral(lane, _spline.UntacticalLateral, lo, hi, playerLaneOffset);
         lateral = Mathf.Clamp(lateral, lo, hi);
         return true;
     }
