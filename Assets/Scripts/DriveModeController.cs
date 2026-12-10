@@ -22,7 +22,7 @@ using Draftmaster.Controls;
 // as soon as the player is racing it - rolling off pit road, or on the grid before the start - and left / right no
 // longer steer it. Each press moves it a lane across the road (Draftmaster.Controls.LaneSelect): the inside line, the
 // middle line or the outside line, which the AI then drives (AIRacingBehaviour.playerLane), speed and following its
-// own. V and the AUTO button still take the car back (the usual pedal-tap hand-back), and the lanes then leave it
+// own. On a road course the three are Defend, Ideal and Attack instead (Draftmaster.Sim.RoadCourseTactics). V and the AUTO button still take the car back (the usual pedal-tap hand-back), and the lanes then leave it
 // with the player - no re-engaging at speed - until they put it on Auto again.
 public class DriveModeController : MonoBehaviour
 {
@@ -240,8 +240,8 @@ public class DriveModeController : MonoBehaviour
         // outside column the lane it lines up on (the middle where that is the ideal, else the outside) - once per
         // start, so the car is not sent back out wide once it is up to speed. The player can still move it after.
         // Lane-AI ovals say so through the start lanes; pack ovals (Daytona) and road courses only through the
-        // formation's column, read on the grid, the pace lap and while a caution lasts. On a road course the columns
-        // are the left and right lines, so the lane is the column's side.
+        // formation's column, read on the grid, the pace lap and while a caution lasts. On a road course the pick
+        // is a tactic, not a column, and every start is on the Ideal.
         var spline = playerCar.GetComponent<SplineDriver>();
         bool lining = RaceStart.IsPreGrid || RaceStart.IsFormation;
         int startSide = spline != null && (spline.RestartStartLanes || lining) ? spline.StartLaneSide : 0;
@@ -258,7 +258,9 @@ public class DriveModeController : MonoBehaviour
         if (startSide != 0 && startSide != _restartLaneSide)
         {
             int lane;
-            if (!startOval) lane = startSide;
+            // A road course's picks are Defend / Ideal / Attack, not places across the road: the start is on the Ideal,
+            // which holds the car's column until it is up to speed (SplineDriver's start lanes).
+            if (!startOval) lane = Draftmaster.Sim.RoadCourseTactics.Ideal;
             else
             {
                 float infield = spline.LaneInsideSide != 0f ? spline.LaneInsideSide : spline.InfieldSide;

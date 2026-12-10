@@ -1288,6 +1288,7 @@ public class AIRacingBehaviour : MonoBehaviour
     void AimForPlayerLane(ref Step step)
     {
         _playerLaneMove = false;
+        StepAttackLine(step.dt);
         if (HasPlayerLane)
         {
             if (_greenPick == NoPlayerLane) _greenPick = playerLane;
@@ -2506,10 +2507,107 @@ public class AIRacingBehaviour : MonoBehaviour
             int groove = lane < 0 ? 0 : lane > 0 ? count - 1 : (count - 1) / 2;
             lateral = LaneLateral(groove);
         }
+        else if (RoadCourseTacticsOn) lateral = RoadCourseLateral(lane, lo, hi);
         // The three move as one set (PlayerLanes): near an edge they slide in together rather than the lane on that
         // side being squashed onto the middle one.
         else lateral = Draftmaster.Sim.PlayerLanes.Lateral(lane, _spline.UntacticalLateral, lo, hi, playerLaneOffset);
         lateral = Mathf.Clamp(lateral, lo, hi);
+        return true;
+    }
+
+    // ---- Road-course picks: Defend / Ideal / Attack (RoadCourseTactics) ----
+
+    [Tooltip("Road courses, the player's Attack pick: a car this many seconds ahead at the player's speed (never under 20 m) holds the line it is on.")]
+    public float attackLookaheadSeconds = 1f;
+    [Tooltip("Road courses, the player's Attack pick: room (m) either side of a car's width that a line ahead has to have to count as clear.")]
+    public float attackSideGap = 0.6f;
+
+    int _attackLine;            // the line Attack is on: 0 the racing line, else the side (+1 right, -1 left) lane
+    float _attackHeld;          // s on it
+    TrackInfoV2 _cornersFor;
+    Draftmaster.Sim.RoadCourseTactics.Corner[] _corners;
+
+    // On a road course the three picks are what to do, not where to be: Defend, Ideal, Attack. Not on an oval, not in
+    // a pack, not while holding an oval's lanes.
+    bool RoadCourseTacticsOn
+    {
+        get
+        {
+            if (_spline == null || _spline.LaneFollowing || Pack) return false;
+            var info = _spline.track != null ? _spline.track.track : null;
+            return info != null && Draftmaster.Tracks.TrackDimensions.IsRoadCourse(info.name);
+        }
+    }
+
+    Draftmaster.Sim.RoadCourseTactics.Corner[] RoadCorners()
+    {
+        var info = _spline.track.track;
+        if (_corners != null && _cornersFor == info) return _corners;
+        var segs = info.segments;
+        int n = segs != null ? segs.Length : 0;
+        var lengths = new float[n];
+        var angles = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            lengths[i] = segs[i].length;
+            angles[i] = segs[i].type == TrackInfoV2.SegmentType.Turn ? segs[i].angle : 0f;
+        }
+        _cornersFor = info;
+        return _corners = Draftmaster.Sim.RoadCourseTactics.Corners(lengths, angles);
+    }
+
+    float RoadCourseLateral(int pick, float lo, float hi)
+    {
+        float line = _spline.UntacticalLateral;
+        if (pick == Draftmaster.Sim.RoadCourseTactics.Ideal) return line;
+        if (pick == Draftmaster.Sim.RoadCourseTactics.Defend)
+        {
+            float w = Draftmaster.Sim.RoadCourseTactics.DefendWeight(_spline.DistanceOnTrack, RoadCorners(), _spline.TrackLength, out int inside);
+            if (inside == 0 || w <= 0f) return line;
+            return Mathf.Lerp(line, Draftmaster.Sim.PlayerLanes.Lateral(inside, line, lo, hi, playerLaneOffset), w);
+        }
+        return _attackLine == 0 ? line : Draftmaster.Sim.PlayerLanes.Lateral(_attackLine, line, lo, hi, playerLaneOffset);
+    }
+
+    // Attack's line, once a step while the player has it picked: the ideal if nothing is on it in front, else the
+    // next corner's inside, else its outside (RoadCourseTactics.AttackLine).
+    void StepAttackLine(float dt)
+    {
+        if (!(HasPlayerLane && playerLane > 0 && RoadCourseTacticsOn) || !_spline.GetLateralBounds(out float lo, out float hi))
+        {
+            _attackLine = 0;
+            _attackHeld = 0f;
+            return;
+        }
+        float line = _spline.UntacticalLateral;
+        float left = Draftmaster.Sim.PlayerLanes.Lateral(-1, line, lo, hi, playerLaneOffset) - line;
+        float right = Draftmaster.Sim.PlayerLanes.Lateral(1, line, lo, hi, playerLaneOffset) - line;
+        int inside = Draftmaster.Sim.RoadCourseTactics.NextInside(_spline.DistanceOnTrack, RoadCorners(), _spline.TrackLength);
+        int next = Draftmaster.Sim.RoadCourseTactics.AttackLine(_attackLine, _attackHeld, inside,
+            AttackLineClear(0f), AttackLineClear(left), AttackLineClear(right));
+        if (next != _attackLine) { _attackLine = next; _attackHeld = 0f; }
+        else _attackHeld += dt;
+    }
+
+    // Nothing in front on the line `offset` m off the racing line: no car from alongside to attackLookaheadSeconds
+    // ahead whose own offset off that line (at its distance) is within a car's width and attackSideGap of it.
+    bool AttackLineClear(float offset)
+    {
+        float myMps = Mathf.Max(0f, _spline.CurrentMph) * MphToMps;
+        float ahead = Mathf.Max(20f, myMps * attackLookaheadSeconds);
+        float behind = CarLength + playerLaneDaylight;
+        float room = CarWidth + attackSideGap;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var other = drivers[i];
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
+            if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
+            float g = LongitudinalGap(_spline, other);
+            if (g < -behind || g > ahead) continue;
+            float theirs = other.LateralOnTrack - _spline.RacingLineLateralAt(_spline.DistanceOnTrack + g);
+            if (Mathf.Abs(theirs - offset) < room) return false;
+        }
         return true;
     }
 
@@ -2518,6 +2616,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public int NearestPlayerLane()
     {
         if (_spline == null) return 0;
+        // On a road course the picks are not places across the road: taking over starts on the Ideal.
+        if (RoadCourseTacticsOn) return Draftmaster.Sim.RoadCourseTactics.Ideal;
         if (_spline.LaneFollowing)
         {
             var l = _spline.ovalLane;
@@ -2540,9 +2640,10 @@ public class AIRacingBehaviour : MonoBehaviour
         return best;
     }
 
-    // What the player's lane is called here (the HUD): inside / outside on an oval, left / right on a road course.
+    // What the player's lane is called here (the HUD): inside / middle / outside on an oval, Defend / Ideal / Attack on a road course.
     public string PlayerLaneName(int lane)
     {
+        if (RoadCourseTacticsOn) return Draftmaster.Sim.RoadCourseTactics.Name(lane);
         bool insideIsLeft = _spline == null || !_spline.LaneFollowing || _spline.LaneInsideSide < 0f;
         return Draftmaster.Controls.LaneSelect.Name(lane, TrackConditions.AiLanes, insideIsLeft);
     }
