@@ -199,6 +199,8 @@ public partial class SplineDriver
         // the road and the dynamic car cut back into the wreck at speed (WreckEscapeGreenSimTests): the line here instead.
         float lineAt = avoidingStopped && !LaneFollowing ? _distance : d;
         float lat = LateralAt(lineAt) + LaneShiftAt(d) + lateralOffset + TacticalLateral;
+        // A held run-in to pit road (pitApproachHoldMetres): the aim follows it as Place does.
+        if (PitRunInAt(d, s.width, out float runIn, out float runInBlend)) lat = Mathf.Lerp(lat, runIn, runInBlend);
         if (_leftBoundProfile != null && _rightBoundProfile != null)
         {
             BoundsAt(d, out float lo, out float hi);

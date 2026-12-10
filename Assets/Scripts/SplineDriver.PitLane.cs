@@ -88,6 +88,20 @@ public partial class SplineDriver
         // An oval of a mile or more: get down onto the apron first, then slow there (OvalPitApron).
         if (ApronPitRoad) { ApproachOnApron(gap, pitMps, decelMps2); return; }
 
+        // A track that holds the run-in on the inside line from further back (pitApproachHoldMetres): fully on it
+        // from there to the node, and slowed for the path that is.
+        float hold = Mathf.Max(0f, track.track.pitApproachHoldMetres);
+        if (hold > 0f)
+        {
+            if (_pitSide == 0f) _pitSide = MeasurePitSide();
+            _pitRunInHold = hold;   // the aim point (PathPointAhead) reads the run-in from here on
+            if (gap > hold + PitApproachRampMetres) { _pitApproachBlend = 0f; return; }
+            _pitApproachLateral = PitInsideLateral(track.SampleAt(DistanceOnTrack, _mainSamples).width);
+            _pitApproachBlend = PitApproachBlendAt(gap, hold);
+            _pitApproachCapMph = Mathf.Min(_pitApproachCapMph, PitApproachPathCapMph(gap, hold, decelMps2));
+            return;
+        }
+
         if (gap > lateralLeadM) { _pitApproachBlend = 0f; return; }
         if (_pitSide == 0f) _pitSide = MeasurePitSide();
         // Half-way to the pit-side edge (the bounds clamp keeps it on the tarmac): enough to be on the lane's
@@ -96,6 +110,85 @@ public partial class SplineDriver
         _pitApproachLateral = _pitSide * at.width * 0.3f;
         float t = 1f - gap / Mathf.Max(1f, lateralLeadM);
         _pitApproachBlend = t * t * (3f - 2f * t);
+    }
+
+    const float PitApproachRampMetres = 100f;   // m a held run-in eases onto the inside line over
+    float _pitRunInHold;                        // pitApproachHoldMetres while a held run-in is under way, else 0
+
+    // Where a held run-in puts the car at main-spline `distance` (lateral) and how far onto it (0..1): false where it
+    // does not reach. What the dynamic car steers at (PathPointAhead) - the aim used to follow the racing line whatever
+    // the run-in said, so the brain went to the inside and the car itself came out of Watkins Glen's last corner by
+    // the far edge and cut back across the grass to pit road (2026-12-10).
+    bool PitRunInAt(float distance, float roadWidth, out float lateral, out float blend)
+    {
+        lateral = blend = 0f;
+        if (_onPit || !(_pitRunInHold > 0f) || track == null || track.track == null || _mainLength <= 0f) return false;
+        float gap = track.track.PitEntryDistanceOnLap - distance;
+        gap = ((gap % _mainLength) + _mainLength) % _mainLength;
+        if (gap > 0.5f * _mainLength) gap -= _mainLength;          // past the node: negative
+        if (gap < -PitRunInPastNodeMetres || gap > _pitRunInHold + PitApproachRampMetres) return false;
+        lateral = PitInsideLateral(roadWidth);
+        blend = PitApproachBlendAt(Mathf.Max(0f, gap), _pitRunInHold);
+        return true;
+    }
+
+    const float PitRunInPastNodeMetres = 40f;   // m past the entry node an aim point still holds the run-in's line
+
+    // The pit side's inside line: as near that edge as the AI's bounds allow.
+    float PitInsideLateral(float roadWidth) => _pitSide * Mathf.Max(0f, roadWidth * 0.5f - RoadEdgeMargin);
+
+    // How far (0..1) a held run-in is onto the inside line, `gap` m before the entry node.
+    static float PitApproachBlendAt(float gap, float hold)
+    {
+        if (gap <= hold) return 1f;
+        float t = Mathf.Clamp01(1f - (gap - hold) / PitApproachRampMetres);
+        return t * t * (3f - 2f * t);
+    }
+
+    // The fastest (mph) the car can be going now and still take the held run-in's path to the node: each bend of that
+    // path at the sideways grip the car's own speed plan takes the racing line's bends at, plus the braking there. The
+    // plan does not know the path - the inside of Watkins Glen's last corner is ~63 m against the line's ~100 m - and
+    // the car ran wide off it. Grip from the plan, not the corner-speed formula: at the same corner that said 81 mph,
+    // the plan's own pace through the line said ~70, and a car held to 81 ran 3-5 m wide of the inside (2026-12-10).
+    float PitApproachPathCapMph(float gap, float hold, float decelMps2)
+    {
+        const float step = 4f;
+        float here = DistanceOnTrack;
+        float decel = Mathf.Max(0.5f, decelMps2);
+        float pace = Mathf.Max(0.1f, paceMultiplier) / Mathf.Max(0.1f, _profilePace);
+        Vector2 PathPoint(float ahead)
+        {
+            var s = track.SampleAt(here + ahead, _mainSamples);
+            float lat = Mathf.Lerp(LateralAt(here + ahead), PitInsideLateral(s.width), PitApproachBlendAt(gap - ahead, hold));
+            return s.position + new Vector2(s.tangent.y, -s.tangent.x) * lat;
+        }
+
+        // The plan's sideways grip: the least v^2 / r it asks for through the bends of the racing line on the way.
+        float aLat = float.MaxValue;
+        for (float a = 0f; a <= gap; a += step)
+        {
+            float lineKappa = SampleAlongLine(_curvatureProfile, here + a, 0f);
+            if (lineKappa < 0.005f) continue;   // r > 200 m: not the corner
+            float v = ProfileAt(here + a) * pace * MphToMps;
+            aLat = Mathf.Min(aLat, v * v * lineKappa);
+        }
+
+        float best = float.MaxValue;
+        Vector2 p0 = PathPoint(0f), p1 = PathPoint(step);
+        for (float a = step; a + step <= gap; a += step)
+        {
+            Vector2 p2 = PathPoint(a + step);
+            float kappa = MengerCurvature(p0, p1, p2);
+            p0 = p1;
+            p1 = p2;
+            if (kappa < 0.002f) continue;   // r > 500 m: no bend to speak of
+            float vMps = aLat < float.MaxValue
+                ? Mathf.Sqrt(aLat / kappa)
+                : ComputeTargetSpeedForCurvature(kappa, SegmentIndexAt(here + a)) * MphToMps;
+            float allowed = Mathf.Sqrt(vMps * vMps + 2f * decel * a) / MphToMps;
+            if (allowed < best) best = allowed;
+        }
+        return best;
     }
 
     // Hold the run-in to pit road down further, for this tick (ApproachPitEntry sets it afresh every tick): to `mph`,
@@ -110,6 +203,7 @@ public partial class SplineDriver
     {
         _pitApproachCapMph = float.MaxValue;
         _pitApproachBlend = 0f;
+        _pitRunInHold = 0f;
         _apronEntryActive = false;
         _apronWaveOff = false;
     }
@@ -325,6 +419,7 @@ public partial class SplineDriver
         _collisionLateral = _collisionLongitudinal = 0f;
         ClearMerge();
         _pitApproachBlend = 0f;
+        _pitRunInHold = 0f;
         _apronEntryActive = false;
         _apronExitBlend = 0f;
         _hasPrevLateral = false;

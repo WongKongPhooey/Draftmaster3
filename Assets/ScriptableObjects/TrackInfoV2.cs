@@ -86,6 +86,8 @@ public class TrackInfoV2 : ScriptableObject
     public float pitExitLineDistance = 0f;
     [Tooltip("Distance along the PIT LANE (m) of the pit entry line. 0 = the start of the pit lane. The pit boxes can be placed from it (TrackBuilder.pitBoxFirstOffset), and a strip labelled 'PitEntryLine' on the Pit spline is painted from here.")]
     public float pitEntryLineDistance = 0f;
+    [Tooltip("How far (m) before the pit entry node a car coming in is fully on the pit side's inside line, eased onto it over the 100 m before that and slowed for the tighter path it then drives (SplineDriver.ApproachPitEntry). Set it to reach back to the turn-in of a corner just before the entry, so the car takes that corner on the inside instead of running out wide off it. 0 = ease across over the last stretch to the node only. Watkins Glen: 150, from the last corner's turn-in; before, every car came out of that corner by the left edge and cut back across the grass to pit road (2026-12-10).")]
+    public float pitApproachHoldMetres = 0f;
 
     void OnValidate()
     {
