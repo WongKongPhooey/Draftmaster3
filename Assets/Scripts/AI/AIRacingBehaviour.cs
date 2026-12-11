@@ -18,6 +18,10 @@ public class AIRacingBehaviour : MonoBehaviour
     TireModel _tyres;
     [Tooltip("Per-second probability of a small mistake at consistency=0. Decays toward zero as consistency rises.")]
     public float mistakeProbabilityPerSecond = 0.06f;
+    [Tooltip("Multiplies mistakeProbabilityPerSecond: the single race's difficulty (RaceDifficultyRules.MistakeScale), set by AIDriverBinding. 1 = as the driver is.")]
+    public float mistakeScale = 1f;
+    [Tooltip("Multiplies the pace this driver carries: the single race's difficulty (RaceDifficultyRules.PaceScale), set by AIDriverBinding. Applied after the plate-pack spread, so it bites on a superspeedway too, and left out of the pace edge between two cars. 1 = as the driver is.")]
+    public float difficultyPace = 1f;
     [Tooltip("Length of a single mistake event (sec).")]
     public float mistakeDurationSeconds = 0.7f;
     [Tooltip("Pace multiplier applied during a mistake (e.g. 0.85 = 15% slower). Cars on the dynamic model lift instead (mistakeIsALift).")]
@@ -1606,7 +1610,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float perSecond = RaceCraft.MistakeChancePerSecond(
                 // Not in a plate pack: there the extra slips broke up the three-wide rows (Talladega 3-wide 34-41% ->
                 // 9-20%, Daytona passes 229 -> 123 on one roster), and holding the pack is the point.
-                mistakeProbabilityPerSecond * (Pack ? 1f : AIRatings.MistakeScale(TrackConditions.AiCautionProneness)),
+                mistakeProbabilityPerSecond * mistakeScale * (Pack ? 1f : AIRatings.MistakeScale(TrackConditions.AiCautionProneness)),
                 consistency01, PressureFromBehind(), 1f - grip);
             if (Random.value < perSecond * dt)
             {
@@ -1626,7 +1630,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // On a plated superspeedway every car has the same plate: a weaker driver asking for less everywhere just fell
         // out of the draft and never came back, and the pack strung out. Keep only platePaceSpread of the difference.
         float basePace = TrackConditions.AiParity ? 1f + (_basePaceMultiplier - 1f) * platePaceSpread : _basePaceMultiplier;
-        float effectivePace = basePace * TrackConditions.AiPaceMultiplier * grip * step.blueFlagLiftFactor;
+        float effectivePace = basePace * difficultyPace * TrackConditions.AiPaceMultiplier * grip * step.blueFlagLiftFactor;
         if (_input == null) _input = GetComponent<SplineInputDriver>();
         bool lapse = _mistakeTimer > 0f && !MistakeFadesBrakes;
         bool lift = lapse && mistakeIsALift && _input != null && _input.enabled;

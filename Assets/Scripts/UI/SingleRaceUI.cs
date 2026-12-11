@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Draftmaster.Controls;
 using Draftmaster.Data;
+using Draftmaster.Sim;
 using Draftmaster.Tracks;
 using Draftmaster.Weekend;
 using TMPro;
@@ -11,7 +12,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// SINGLE RACE: pick a track, a championship and a car, then go racing. Three screens in one scene, built to the
+// SINGLE RACE: pick a track, a championship and a car, set the race up, then go racing. Four screens in one scene, built to the
 // race-flow design handoff (Designs/draftmaster3_race_flow_unity_handoff: README.md, data.json and the
 // track/series/car_select_{pc,mobile} references).
 //
@@ -42,9 +43,12 @@ using UnityEngine.UI;
 //  * Canvas: Constant Pixel Size at a whole-number factor (RaceFlow.ScaleFactor); PC tiles 4 x 140 / cars
 //    6 x 92, phone 5 x 150 / 7 x 100, fewer when the canvas is narrower.
 //  * Tapping a tile selects it; tapping the selected tile again (or the confirm button) moves on.
+//  * Race settings (not in the handoff; built from the same parts): the car picked, the team-mates the player can
+//    take over in the race (TeamSwitchController), and the AI difficulty for this race, 50-100% in 5% steps
+//    (RaceDifficultyRules) - left / right or a tap on a bar. Only the AI change; the player's car never does.
 public class SingleRaceUI : MonoBehaviour
 {
-    public enum Step { Track, Series, Car }
+    public enum Step { Track, Series, Car, Settings }
 
     [Tooltip("Scene the flow ends in. Must be in the build settings.")]
     public string raceSceneName = "RaceScene";
@@ -99,6 +103,8 @@ public class SingleRaceUI : MonoBehaviour
     int _carIndex = -1;                       // highlighted car
     Driver _driver;
     bool _loading, _opened;
+    int _difficulty = -1;                     // race settings: held here, saved only when RACE is pressed
+    List<Driver> _mates = new();              // race settings: the chosen car's team-mates
 
     // Option sources.
     readonly List<Track> _allTracks = new();
@@ -146,7 +152,12 @@ public class SingleRaceUI : MonoBehaviour
 
     public Step CurrentStep => _step;
     public string StepName => _step.ToString();
-    public int OptionCount => _step switch { Step.Track => _tracks.Count, Step.Series => _allSeries.Count, _ => CarCount };
+    public int OptionCount => _step switch
+    {
+        Step.Track => _tracks.Count, Step.Series => _allSeries.Count, Step.Car => CarCount, _ => 0,
+    };
+    public int Difficulty => _difficulty;
+    public int TeammateCount => _mates.Count;
     public int SelectedIndex => _index;
     public int Columns => _cols;
     public string FilterName => RaceFlow.FilterLabel(_filter);
@@ -303,6 +314,12 @@ public class SingleRaceUI : MonoBehaviour
                 }
                 _index = _carIndex;
                 break;
+
+            case Step.Settings:
+                _mates = Teammates(_drivers, _driver);
+                if (_difficulty < 0) _difficulty = RaceDifficulty.Percent;
+                _index = 0;
+                break;
         }
         Rebuild();
     }
@@ -311,7 +328,9 @@ public class SingleRaceUI : MonoBehaviour
 
     public void MoveCursor(int dx, int dy)
     {
-        if (_loading || OptionCount == 0) return;
+        if (_loading) return;
+        if (_step == Step.Settings) { if (dx != 0) StepDifficulty(dx); return; }
+        if (OptionCount == 0) return;
         int next = RaceFlow.Move(_index, OptionCount, _cols, dx, dy);
         if (next != _index) Select(next);
     }
@@ -368,9 +387,23 @@ public class SingleRaceUI : MonoBehaviour
             case Step.Car:
                 _carIndex = _index;
                 _driver = _index < _drivers.Count ? _drivers[_index] : null;
+                EnterStep(Step.Settings);
+                break;
+
+            case Step.Settings:
                 Go();
                 break;
         }
+    }
+
+    // Race settings: the difficulty a step down or up (left / right), or straight to a value (a tap on its bar).
+    public void StepDifficulty(int dir) => SetDifficulty(RaceDifficultyRules.StepBy(_difficulty, dir));
+
+    public void SetDifficulty(int percent)
+    {
+        if (_loading || _step != Step.Settings) return;
+        _difficulty = RaceDifficultyRules.Clamp(percent);
+        RefreshDifficulty();
     }
 
     public void GoBack()
@@ -396,6 +429,10 @@ public class SingleRaceUI : MonoBehaviour
             case Step.Car:
                 _carIndex = _index;
                 EnterStep(Step.Series);
+                break;
+
+            case Step.Settings:
+                EnterStep(Step.Car);
                 break;
         }
     }
@@ -425,6 +462,7 @@ public class SingleRaceUI : MonoBehaviour
 
         string problem = Launch(_trackId, _series, _driver, raceSceneName);
         if (problem != null) { SetStatus(problem); return; }
+        RaceDifficulty.Percent = _difficulty;
         _loading = true;
     }
 
@@ -563,7 +601,10 @@ public class SingleRaceUI : MonoBehaviour
         var bar = Box(_root, "Header", 0, 0, _W, HeaderH + HeaderBorder, Pal.Ink);
         Box(bar, "Bar", 0, 0, _W, HeaderH, Pal.Bar);
 
-        string title = _step switch { Step.Track => "SELECT TRACK", Step.Series => "SELECT SERIES", _ => "SELECT CAR" };
+        string title = _step switch
+        {
+            Step.Track => "SELECT TRACK", Step.Series => "SELECT SERIES", Step.Car => "SELECT CAR", _ => "RACE SETTINGS",
+        };
         _title = Mono(bar, "Title", title, Pal.Cream);
         float titleW = Width(_title);
         Place(_title.rectTransform, 10, 8, titleW, Row);
@@ -599,7 +640,8 @@ public class SingleRaceUI : MonoBehaviour
         {
             Step.Track => $"{_tracks.Count} TRACKS",
             Step.Series => TrackCatalog.DisplayName(_trackId),
-            _ => TrackCatalog.DisplayName(_trackId) + " > " + SeriesRoster.Label(_series),
+            Step.Car => TrackCatalog.DisplayName(_trackId) + " > " + SeriesRoster.Label(_series),
+            _ => TrackCatalog.DisplayName(_trackId) + " > " + SeriesRoster.Label(_series) + " > #" + SettingsNumber,
         };
         var ctx = Mono(bar, "Context", "", Pal.Slate);
         float ctxX = 10f + titleW + 8f;
@@ -621,7 +663,7 @@ public class SingleRaceUI : MonoBehaviour
         float mid = 2f + (h - 2f) / 2f;
 
         // Right: confirm button, then the position counter.
-        string verb = _step == Step.Car ? "Race" : "Next";
+        string verb = _step == Step.Settings ? "Race" : "Next";
         var button = ConfirmButton(foot, verb);
         float bx = _W - 10f - button.sizeDelta.x;
         Place(button, bx, Mathf.Floor(mid - button.sizeDelta.y / 2f), button.sizeDelta.x, button.sizeDelta.y);
@@ -639,7 +681,7 @@ public class SingleRaceUI : MonoBehaviour
             if (InputGlyphs.UsingGamepad)
             {
                 x = Keycap(left, "D-PAD", x, y) + 8f;
-                x = Hint(left, "MOVE", x, y) + 6f + 8f;
+                x = Hint(left, _step == Step.Settings ? "DIFFICULTY" : "MOVE", x, y) + 6f + 8f;
                 if (_step == Step.Track)
                 {
                     x = Keycap(left, InputGlyphs.PadName(PadButton.LeftShoulder).ToUpperInvariant(), x, y) + 8f;
@@ -649,8 +691,9 @@ public class SingleRaceUI : MonoBehaviour
             }
             else
             {
-                foreach (var k in new[] { "W", "A", "S", "D" }) x = Keycap(left, k, x, y) + 8f;
-                x = Hint(left, "MOVE", x, y) + 6f + 8f;
+                foreach (var k in _step == Step.Settings ? new[] { "A", "D" } : new[] { "W", "A", "S", "D" })
+                    x = Keycap(left, k, x, y) + 8f;
+                x = Hint(left, _step == Step.Settings ? "DIFFICULTY" : "MOVE", x, y) + 6f + 8f;
                 if (_step == Step.Track)
                 {
                     x = Keycap(left, "Q", x, y) + 8f;
@@ -665,7 +708,8 @@ public class SingleRaceUI : MonoBehaviour
             {
                 Step.Track => "TAP A TRACK · SWIPE FOR MORE",
                 Step.Series => "TAP A SERIES",
-                _ => "TAP A CAR · SWIPE FOR MORE",
+                Step.Car => "TAP A CAR · SWIPE FOR MORE",
+                _ => "TAP A BAR TO SET THE DIFFICULTY",
             };
             Hint(left, tap, 0, Mathf.Floor(mid - 4f));
         }
@@ -679,7 +723,7 @@ public class SingleRaceUI : MonoBehaviour
     void RefreshPosition()
     {
         var pos = _root != null ? _root.Find("Footer/Position")?.GetComponent<TextMeshProUGUI>() : null;
-        if (pos != null) pos.text = RaceFlow.Position(_index, OptionCount);
+        if (pos != null) pos.text = _step == Step.Settings ? "" : RaceFlow.Position(_index, OptionCount);
     }
 
     void SetStatus(string message)
@@ -717,6 +761,8 @@ public class SingleRaceUI : MonoBehaviour
         _scroll.viewport = _viewport;
         _scroll.content = _content;
 
+        if (_step == Step.Settings) { BuildSettings(); return; }
+
         bool cars = _step == Step.Car;
         float tile = cars ? _L.car : _L.tile, gap = cars ? _L.carGap : _L.tileGap;
         int max = cars ? _L.carCols : _L.tileCols;
@@ -746,6 +792,163 @@ public class SingleRaceUI : MonoBehaviour
             };
             Place(t.rect, x, y, tile, tile);
             _tiles.Add(t);
+        }
+    }
+
+    // ------------------------------------------------------------------ race settings
+
+    // The chosen car's team-mates: the rest of its real team in this field - the cars GridSpawner puts in the player's
+    // team (team 0) and TeamSwitchController offers to take over. Empty with no field, or for a one-car team.
+    public static List<Driver> Teammates(List<Driver> field, Driver me)
+    {
+        var mates = new List<Driver>();
+        if (field == null || me == null || string.IsNullOrEmpty(me.TeamName)) return mates;
+        foreach (var d in field)
+            if (d != null && d.CarNumber != me.CarNumber && d.TeamName == me.TeamName) mates.Add(d);
+        return mates;
+    }
+
+    int SettingsNumber => _driver != null ? _driver.CarNumber : PlayerDriver.CarNumber;
+
+    readonly List<Image> _difficultyBars = new();
+    TextMeshProUGUI _difficultyValue, _difficultyNote;
+
+    // One column, top to bottom: the car, the team-mates, the difficulty. Scrolls when the canvas is too short.
+    void BuildSettings()
+    {
+        _difficultyBars.Clear();
+        float w = Mathf.Min(_W - 24f, 460f), x0 = Mathf.Floor((_W - w) / 2f), y = GridPadY + 4f;
+
+        // The car.
+        y = SettingsTag("YOUR CAR", x0, y);
+        const float artW = 72f, artH = 36f;
+        var art = ArtBox(_content, x0 + 2f, y + 2f, artW, artH);
+        LiveryArt(art, SettingsNumber, artW, artH);
+        float tx = x0 + artW + 14f, tw = w - artW - 14f;
+        var name = Mono(_content, "CarName", "", Pal.Cream);
+        name.text = Fit(name, _driver != null ? SeriesRoster.Label(_driver) : PlayerDriver.CareerName, tw);
+        Place(name.rectTransform, tx, y + 2f, tw, Row);
+        var number = Mono(_content, "CarNumber", "#" + SettingsNumber, Pal.RedText);
+        float nw = Width(number);
+        Place(number.rectTransform, tx, y + 2f + Row, nw, Row);
+        var team = Mono(_content, "CarTeam", "", Pal.Slate);
+        team.text = Fit(team, _driver != null ? _driver.TeamName ?? "" : "No field entered", tw - nw - 6f);
+        Place(team.rectTransform, tx + nw + 6f, y + 2f + Row, tw - nw - 6f, Row);
+        y += artH + 4f + 14f;
+
+        // The team-mates: livery, number and surname, as many to a row as fit.
+        y = SettingsTag(_mates.Count > 0 ? "TEAMMATES YOU CAN TAKE OVER" : "TEAMMATES", x0, y);
+        if (_mates.Count == 0)
+        {
+            string none = _driver == null ? "Your team-mates come from the field on the grid."
+                : "A one-car team: no team-mates to take over.";
+            var line = Mono(_content, "NoTeammates", "", Pal.Slate);
+            line.text = Fit(line, none, w);
+            Place(line.rectTransform, x0, y, w, Row);
+            y += Row + 14f;
+        }
+        else
+        {
+            const float cardW = 104f, cardH = 32f + 4f + Row, mateArtW = 64f, mateArtH = 32f;
+            int perRow = Mathf.Max(1, Mathf.FloorToInt((w + 8f) / (cardW + 8f)));
+            for (int i = 0; i < _mates.Count; i++)
+            {
+                var m = _mates[i];
+                float cx = x0 + (i % perRow) * (cardW + 8f), cy = y + (i / perRow) * (cardH + 8f);
+                var card = NewRect("Teammate_" + m.CarNumber, _content);
+                Place(card, cx, cy, cardW, cardH);
+                var mateArt = ArtBox(card, 2f, 2f, mateArtW, mateArtH);
+                LiveryArt(mateArt, m.CarNumber, mateArtW, mateArtH);
+                var num = Mono(card, "Number", "#" + m.CarNumber, Pal.RedText);
+                float mnw = Width(num);
+                Place(num.rectTransform, 0f, mateArtH + 4f, mnw, Row);
+                var surname = Mono(card, "Name", "", Pal.Sand);
+                string label = SeriesRoster.Label(m);
+                surname.text = Fit(surname, RaceFlow.Surname(m.FirstName, m.LastName, label), cardW - mnw - 4f);
+                Place(surname.rectTransform, mnw + 4f, mateArtH + 4f, cardW - mnw - 4f, Row);
+            }
+            int rows = (_mates.Count + perRow - 1) / perRow;
+            y += rows * (cardH + 8f) + 6f;
+        }
+
+        // The difficulty: < [eleven bars] > 85%, what it means, and that only the AI change.
+        y = SettingsTag("AI DIFFICULTY", x0, y);
+        const float barW = 14f, barH = 16f, barGap = 3f, pillH = 20f;
+        var down = Pill(_content, "DifficultyDown", "<", 0f, pillH, Pal.ChipOff, Pal.Sand, () => StepDifficulty(-1));
+        Place(down, x0 + 2f, y + 2f, down.sizeDelta.x, pillH);
+        float bx = x0 + 2f + down.sizeDelta.x + 10f;
+        int bars = (RaceDifficultyRules.Max - RaceDifficultyRules.Min) / RaceDifficultyRules.Step + 1;
+        for (int i = 0; i < bars; i++)
+        {
+            int value = RaceDifficultyRules.Min + i * RaceDifficultyRules.Step;
+            var outline = Box(_content, "BarOutline_" + value, bx - 1f, y + 2f + (pillH - barH) / 2f - 1f, barW + 2f, barH + 2f, Pal.Ink);
+            var face = Box(outline, "Bar_" + value, 1f, 1f, barW, barH, Pal.ChipOff);
+            var img = face.GetComponent<Image>();
+            img.raycastTarget = true;
+            var button = face.gameObject.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => { Deselect(); SetDifficulty(value); });
+            _difficultyBars.Add(img);
+            bx += barW + barGap;
+        }
+        var up = Pill(_content, "DifficultyUp", ">", 0f, pillH, Pal.ChipOff, Pal.Sand, () => StepDifficulty(1));
+        Place(up, bx - barGap + 10f, y + 2f, up.sizeDelta.x, pillH);
+        _difficultyValue = Mono(_content, "DifficultyValue", "", Pal.Cream);
+        Place(_difficultyValue.rectTransform, bx - barGap + 10f + up.sizeDelta.x + 10f, y + 4f, 48f, Row);
+        y += pillH + 8f;
+
+        _difficultyNote = Mono(_content, "DifficultyNote", "", Pal.Slate);
+        Place(_difficultyNote.rectTransform, x0, y, w, Row);
+        y += Row + 2f;
+        var only = Mono(_content, "DifficultyOnlyAI", "", Pal.Slate);
+        only.text = Fit(only, "Only the AI change: your own car is the same at any difficulty.", w);
+        Place(only.rectTransform, x0, y, w, Row);
+        y += Row;
+
+        _content.sizeDelta = new Vector2(0f, y + GridPadY * 2f);
+        RefreshDifficulty();
+    }
+
+    void RefreshDifficulty()
+    {
+        if (_difficultyValue == null) return;
+        for (int i = 0; i < _difficultyBars.Count; i++)
+        {
+            int value = RaceDifficultyRules.Min + i * RaceDifficultyRules.Step;
+            _difficultyBars[i].color = value <= _difficulty ? Pal.Gold : Pal.ChipOff;
+        }
+        _difficultyValue.text = RaceDifficultyRules.Format(_difficulty);
+        _difficultyNote.text = Fit(_difficultyNote, RaceDifficultyRules.Describe(_difficulty),
+                                   _difficultyNote.rectTransform.sizeDelta.x);
+    }
+
+    // A small gold Silkscreen heading; returns the y below it.
+    float SettingsTag(string text, float x, float y)
+    {
+        var tag = Silk(_content, "Tag_" + text, text, Pal.Gold, 1f);
+        Place(tag.rectTransform, x, y, Width(tag), 8f);
+        return y + 8f + 6f;
+    }
+
+    // Asphalt with the car's livery at native size, centred; its number when it has no paint.
+    void LiveryArt(RectTransform art, int number, float w, float h)
+    {
+        var asphalt = Raw(art, "Asphalt", RaceFlowArt.Asphalt((int)w, (int)h));
+        Place(asphalt.rectTransform, 0, 0, w, h);
+        string name = LiveryName(_carset ?? CupRoster2026.CarsetPrefix, number);
+        var livery = name != null ? Resources.Load<Sprite>(name) : null;
+        if (livery != null)
+        {
+            var img = Img(art, "Livery", livery, Color.white);
+            float lw = livery.rect.width, lh = livery.rect.height;
+            Place(img.rectTransform, Mathf.Floor((w - lw) / 2f), Mathf.Floor((h - lh) / 2f), lw, lh);
+        }
+        else
+        {
+            var num = Mono(art, "NoPaint", "#" + number, Pal.Slate);
+            float nw = Width(num);
+            Place(num.rectTransform, Mathf.Floor((w - nw) / 2f), Mathf.Floor((h - Row) / 2f), nw, Row);
         }
     }
 

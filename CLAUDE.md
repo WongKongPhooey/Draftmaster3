@@ -128,7 +128,7 @@ both confused "which scene do I open" and could never load a package. Watkins Gl
 ### Demo flow
 
 `TitleScreen` (build index 0) → `RaceScene` (builds whatever `TrackSelection` names), or
-TitleScreen → **SingleRace** → RaceScene (pick track, series and driver — `SingleRaceUI`, the only
+TitleScreen → **SingleRace** → RaceScene (pick track, series and driver, then RACE SETTINGS — team-mates and an AI-only difficulty, 50–100%, `RaceDifficulty` — `SingleRaceUI`, the only
 in-game way to reach the other 37 venues), or TitleScreen → TeamGarage ("Team Factory"). The garage
 sheet (`Assets/Scenes/GarageScreen.unity`) is **not** on the title menu — a `LaptopInteractable` in
 the RV interior or the factory opens it, and `GarageScreenLoader` remembers which scene to return to.

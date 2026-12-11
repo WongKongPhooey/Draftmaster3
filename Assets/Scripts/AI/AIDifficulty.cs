@@ -29,6 +29,9 @@ public static class AIDifficulty
     // On top of AIPaceCalibration.ApplyFor: the field's grip and power, together.
     public static void ApplyStrength()
     {
+        // A single race has its own difficulty (RACE SETTINGS: RaceDifficulty, applied per AI car); this setting is
+        // the career's.
+        if (GameSession.IsSingleRace) return;
         float s = GameSession.IsMasterDraft && MasterDraftStrengthScale > 0f
             ? MasterDraftStrengthScale
             : AIDifficultyRules.StrengthScale(StrengthPercent);

@@ -76,6 +76,13 @@ public class AIDriverBinding : MonoBehaviour
             // The maths is AIRatings', shared with the headless pack sim so it races the same field.
             // The player's AI AGGRESSION setting scales the rolled temperament (OPTIONS > AI DRIVERS).
             ratings.aggression01 = AIDifficultyRules.Aggression(ratings.aggression01, AIDifficulty.AggressionPercent);
+            // A single race's difficulty (RACE SETTINGS, RaceDifficultyRules): every AI car, the teammates too, never
+            // the player's own - slower, more forgiving and more error-prone together. 100% outside a single race.
+            int difficulty = RaceDifficulty.InForcePercent;
+            float difficultyPace = RaceDifficultyRules.PaceScale(difficulty);
+            ratings.aggression01 = Mathf.Clamp01(ratings.aggression01 * RaceDifficultyRules.AggressionScale(difficulty));
+            racing.mistakeScale = RaceDifficultyRules.MistakeScale(difficulty);
+            racing.difficultyPace = difficultyPace;
             _spline.lineFactor = AIRatings.LineFactor(ratings.aggression01);
             racing.aggression01 = ratings.aggression01;
             racing.consistency01 = ratings.consistency01;
@@ -97,7 +104,7 @@ public class AIDriverBinding : MonoBehaviour
             _spline.cornerCommitment = AIRatings.CornerCommitment(ratings.strength01, ratings.consistency01, Random.value,
                                                                 TrackConditions.AiSpreadScale,
                                                                 Mathf.Clamp01(aptitude / (float)Driver.StatMax));
-            _spline.driverGrip = AIRatings.DriverGrip(ratings.strength01);
+            _spline.driverGrip = AIRatings.DriverGrip(ratings.strength01) * difficultyPace;
 
             gameObject.name = $"AI_{driver.LastName}_{driver.Id}";
         }

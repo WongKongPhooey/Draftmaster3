@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-// SINGLE RACE's three screens (SingleRaceUI, built to Designs/draftmaster3_race_flow_unity_handoff) opened in the
+// SINGLE RACE's four screens (SingleRaceUI, built to Designs/draftmaster3_race_flow_unity_handoff) opened in the
 // editor with no scene: the track grid with its filters, the series grid, the car grid, the cursor, taps and BACK.
 // SingleRaceUI lives in Assembly-CSharp, which an asmdef can't reference, so it is reached by reflection.
 public class SingleRaceScreenTests
@@ -108,17 +108,22 @@ public class SingleRaceScreenTests
     {
         int cols = Get<int>("Columns");
         Assert.GreaterOrEqual(cols, 1);
-        Call("TapTile", 0);
+        // The screen opens on the selected track; a tap on that tile would confirm it, so only tap when it is another.
+        if (Index != 0) Call("TapTile", 0);
         Assert.AreEqual(0, Index);
+        Assert.AreEqual("Track", Step);
         Call("MoveCursor", 1, 0);
         Assert.AreEqual(1, Index);
         Call("MoveCursor", 0, 1);
         Assert.AreEqual(1 + cols, Index);
 
-        Call("TapTile", 2);
-        Assert.AreEqual(2, Index, "A tap on another tile selects it.");
+        // Back to the first tile, a built track the cursor has left (with one column, a narrow Game view, it now
+        // sits on tile 2, so tapping 2 would confirm).
+        int other = 0;
+        Call("TapTile", other);
+        Assert.AreEqual(other, Index, "A tap on another tile selects it.");
         Assert.AreEqual("Track", Step, "The first tap only selects.");
-        Call("TapTile", 2);
+        Call("TapTile", other);
         Assert.AreEqual("Series", Step, "Tapping the selected tile moves on.");
     }
 
@@ -150,7 +155,7 @@ public class SingleRaceScreenTests
         Assert.AreEqual("Car", Step);
         Assert.AreEqual("SELECT CAR", Get<string>("TitleText"));
         Assert.Greater(Count, 20, "The Cup field should be on the car screen.");
-        Assert.IsNotNull(Find("Race")?.GetComponent<Button>(), "No RACE button on the last screen.");
+        Assert.IsNotNull(Find("Next")?.GetComponent<Button>(), "No NEXT button on the car screen.");
         StringAssert.Contains(" > ", Text(Find("Context")), "No Track > Series breadcrumb.");
         Assert.IsNotNull(Find("You"), "The player's car has no YOU chip.");
         Assert.IsNotNull(Find("Tile_0").Find("Art/Livery")?.GetComponent<Image>()?.sprite,
@@ -160,6 +165,45 @@ public class SingleRaceScreenTests
         Assert.AreEqual("Series", Step, "BACK from cars goes to series.");
         Call("GoBack");
         Assert.AreEqual("Track", Step, "BACK from series goes to tracks.");
+    }
+
+    [Test]
+    public void RaceSettingsShowTheCarItsTeamAndTheDifficulty()
+    {
+        Call("ConfirmSelection");   // track
+        Call("ConfirmSelection");   // series: the Cup
+        Call("ConfirmSelection");   // car
+        Assert.AreEqual("Settings", Step);
+        Assert.AreEqual("RACE SETTINGS", Get<string>("TitleText"));
+        Assert.IsNotNull(Find("Race")?.GetComponent<Button>(), "No RACE button on the last screen.");
+        StringAssert.Contains(" > #", Text(Find("Context")), "No Track > Series > #number breadcrumb.");
+        StringAssert.StartsWith("#", Text(Find("CarNumber")));
+        Assert.IsFalse(string.IsNullOrEmpty(Text(Find("CarName"))), "The chosen car has no driver name.");
+
+        // Every team-mate gets a card, or the screen says there are none.
+        int mates = Get<int>("TeammateCount"), cards = 0;
+        foreach (var t in _go.GetComponentsInChildren<Transform>(false))
+            if (t.name.StartsWith("Teammate_")) cards++;
+        Assert.AreEqual(mates, cards);
+        if (mates == 0) Assert.IsNotNull(Find("NoTeammates"));
+
+        // Left / right step the difficulty; a bar sets it outright; it stops at 50% and 100%.
+        Call("SetDifficulty", 100);
+        Call("MoveCursor", 1, 0);
+        Assert.AreEqual(100, Get<int>("Difficulty"));
+        Call("MoveCursor", -1, 0);
+        Assert.AreEqual(95, Get<int>("Difficulty"));
+        Assert.AreEqual("95%", Text(Find("DifficultyValue")));
+        Find("Bar_60").GetComponent<Button>().onClick.Invoke();
+        Assert.AreEqual(60, Get<int>("Difficulty"));
+        for (int i = 0; i < 3; i++) Find("DifficultyDown").GetComponent<Button>().onClick.Invoke();
+        Assert.AreEqual(50, Get<int>("Difficulty"));
+
+        // BACK goes to the cars, and coming back in keeps the setting.
+        Find("Back").GetComponent<Button>().onClick.Invoke();
+        Assert.AreEqual("Car", Step);
+        Call("ConfirmSelection");
+        Assert.AreEqual(50, Get<int>("Difficulty"));
     }
 
     // The Challenger Series fields the xfi25 cars: every tile a car with that carset's paint and a driver's name.
