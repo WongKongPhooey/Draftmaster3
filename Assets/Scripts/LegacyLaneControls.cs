@@ -8,7 +8,11 @@ public static class LegacyLaneControls
     const string PrefKey = "LegacyLaneControls";
     static int _enabled = -1;   // cached pref: -1 unread
 
-    public static bool Enabled
+    // Whether the lanes are in play: the setting, or a race holding them on (Forced).
+    public static bool Enabled => Forced || Setting;
+
+    // The OPTIONS setting as the player left it, which a forced race does not change.
+    public static bool Setting
     {
         get
         {
@@ -21,4 +25,8 @@ public static class LegacyLaneControls
             PlayerPrefs.SetInt(PrefKey, _enabled);
         }
     }
+
+    // Held on for one race whatever the setting says, without saving anything: the TUTORIAL race teaches the lanes
+    // (RaceTutorialDirector sets it for its race and clears it when it goes).
+    public static bool Forced { get; set; }
 }

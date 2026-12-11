@@ -248,9 +248,10 @@ public class OptionsUI : MonoBehaviour
             heading = "Your Car",
             gapBefore = 34f,
             hint = "Draftmaster 2's controls: inside, middle or outside line.",
-            read = () => LaneSelect.Label(LegacyLaneControls.Enabled),
-            describe = () => LaneSelect.Describe(LegacyLaneControls.Enabled),
-            step = _ => LegacyLaneControls.Enabled = !LegacyLaneControls.Enabled,
+            // The setting itself: the TUTORIAL race holds the lanes on (LegacyLaneControls.Forced) without changing it.
+            read = () => LaneSelect.Label(LegacyLaneControls.Setting),
+            describe = () => LaneSelect.Describe(LegacyLaneControls.Setting),
+            step = _ => LegacyLaneControls.Setting = !LegacyLaneControls.Setting,
         });
 
         _rows.Add(new MenuRow { label = "Back", kind = RowKind.Back, gapBefore = 26f });

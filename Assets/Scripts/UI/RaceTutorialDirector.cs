@@ -18,8 +18,12 @@ using UnityEngine.SceneManagement;
 // is the crew chief's welcome, and PitLaneStart does not hand the car over until it is read (HoldingStart). The
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
 //
-// It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and on Lanes the moment it hits the wall the
-// wreck's prompts (RaceTutorialScript.Wreck - take the wheel) go up over whatever step is showing.
+// The lane controls are held on for the tutorial's race (LegacyLaneControls.Forced), whatever OPTIONS says and
+// without changing it: the car starts on Auto, the player learns to drive it on the pace lap, and hands it back to
+// Auto as the field closes up for the start (RaceTutorialInput.closingUp, TutorialCloseUp).
+//
+// It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and if the car is on Auto the moment it hits
+// the wall the wreck's prompts (RaceTutorialScript.Wreck - take the wheel) go up over whatever step is showing.
 // Under the caution that follows, as the car runs up to the pit entry with pit road open, it goes on Auto and the
 // pit-stop prompt goes up (UpdatePitCall).
 //
@@ -42,7 +46,7 @@ public class RaceTutorialDirector : MonoBehaviour
     TurnTwoWindow _turnTwo;
     bool _hasTurnTwo;
     TutorialLeaderCrash _wreck;
-    bool _wreckSeen;       // the wreck's prompts have been offered (put up, or left out on Manual)
+    bool _wreckSeen;       // the wreck's prompts have been offered (put up, or left out for a player driving)
 
     // The pit stop under the first caution (UpdatePitCall).
     enum PitCall { Waiting, Called, Done }
@@ -93,6 +97,7 @@ public class RaceTutorialDirector : MonoBehaviour
         Current = this;
         _sequence = new RaceTutorialSequence(RaceTutorialScript.Default());
         _wreck = gameObject.AddComponent<TutorialLeaderCrash>();
+        LegacyLaneControls.Forced = true;
     }
 
     void OnDisable() => ApplyFreeze(false, force: true);
@@ -100,6 +105,7 @@ public class RaceTutorialDirector : MonoBehaviour
     void OnDestroy()
     {
         ApplyFreeze(false, force: true);
+        LegacyLaneControls.Forced = false;
         if (Current == this) Current = null;
         if (_shown != null) ControlHints.Hide(HintPrefix + _shown.id);
     }
@@ -111,9 +117,9 @@ public class RaceTutorialDirector : MonoBehaviour
         if (!_wreckSeen && _wreck != null && _wreck.Crashed)
         {
             _wreckSeen = true;
-            // Left out on Manual (they are steering already), and for a player not on Auto it is done on its
-            // first frame and never shows.
-            _sequence.Interject(RaceTutorialScript.Wreck());
+            // Only for a car on Auto: a player driving it themselves is steering already, with nothing to take over.
+            var drive = DriveModeController.Current;
+            if (drive != null && drive.AutoCar != null) _sequence.Interject(RaceTutorialScript.Wreck());
         }
         UpdatePitCall();
 
@@ -123,7 +129,7 @@ public class RaceTutorialDirector : MonoBehaviour
         var input = Read();
         _tapped = false;
         _clicked = -1;
-        if (_sequence.Tick(input) && before != null && before.check == TutorialCheck.Choose) Apply(_sequence.Choice);
+        _sequence.Tick(input);
 
         // A control prompt waits for the setup sheet to close; there is nothing to drive behind it.
         var step = _sequence.Current;
@@ -198,7 +204,7 @@ public class RaceTutorialDirector : MonoBehaviour
             if (!booked && !_sequence.Interject(RaceTutorialScript.PitStop())) return;
 
             _pitCall = PitCall.Called;
-            _pitTookWheel = drive.IsDriving && !LegacyLaneControls.Enabled;
+            _pitTookWheel = drive.IsDriving;
             if (drive.IsDriving || drive.HandBackPending) drive.SetDriving(false);   // Auto makes the stop
             Debug.Log($"[TutorialPit] caution pit call {toEntry:0} m from the pit entry" +
                       (_pitTookWheel ? " - car put on Auto" : "") + (booked ? " - stop already booked" : ""));
@@ -268,8 +274,8 @@ public class RaceTutorialDirector : MonoBehaviour
 
     // ------------------------------------------------------------------ questions
 
-    // Left / right (keys, d-pad, a push of the stick) walk the answers. The highlight starts on whatever the
-    // setting already is, so a player who has been here before sees their own answer.
+    // For a step that asks the player to choose (TutorialCheck.Choose; the shipped script has none since the drive-style
+    // question went): left / right (keys, d-pad, a push of the stick) walk the answers, from the first.
     void StepSelection(TutorialStep step)
     {
         int n = step.choices != null ? step.choices.Length : 0;
@@ -277,7 +283,7 @@ public class RaceTutorialDirector : MonoBehaviour
         if (_selectedFor != step)
         {
             _selectedFor = step;
-            _selected = Mathf.Max(0, IndexOf(step, CurrentSetting(step)));
+            _selected = 0;
         }
 
         int move = 0;
@@ -298,25 +304,6 @@ public class RaceTutorialDirector : MonoBehaviour
             _lastStickX = x;
         }
         if (move != 0) _selected = Mathf.Clamp(_selected + move, 0, n - 1);
-    }
-
-    static int IndexOf(TutorialStep step, string id)
-    {
-        for (int i = 0; i < step.choices.Length; i++) if (step.choices[i].id == id) return i;
-        return -1;
-    }
-
-    // Which answer the game is already set to, for the questions that are a setting.
-    static string CurrentSetting(TutorialStep step) =>
-        step.id == "drivestyle" ? (LegacyLaneControls.Enabled ? RaceTutorialScript.Lanes : RaceTutorialScript.Manual) : null;
-
-    // Act on an answer. "How do you want to drive?" IS the OPTIONS > Controls setting, so it is written there and
-    // the race drives that way from now on, tutorial or not.
-    static void Apply(string choice)
-    {
-        if (choice == RaceTutorialScript.Lanes) LegacyLaneControls.Enabled = true;
-        else if (choice == RaceTutorialScript.Manual) LegacyLaneControls.Enabled = false;
-        PlayerPrefs.Save();
     }
 
     RaceTutorialInput Read()
@@ -349,7 +336,20 @@ public class RaceTutorialDirector : MonoBehaviour
             inTurnTwo = RaceStart.IsGreen && !_sequence.ReachedTurnTwo && InTurnTwo(mine),
             pitBooked = drive != null && drive.PitBooked,
             eventsOver = EventsOver(),
+            closingUp = ClosingUp(),
         };
+    }
+
+    // The pace lap's field is closing up for the start, or about to (TutorialCloseUp): the driving lessons end and the
+    // car goes back to Auto. Only on the pace lap - a caution's close-up is not the start.
+    static bool ClosingUp()
+    {
+        if (!RaceStart.IsFormation) return false;
+        var formation = FormationDirector.Instance;
+        if (formation == null) return false;
+        var sc = formation.SafetyCarInstance;
+        return TutorialCloseUp.Due(formation.FieldClosingUp, sc != null ? sc.MetresToPitIn : -1f,
+                                   formation.closeUpDistanceM);
     }
 
     // How long after the wreck a caution has to come for its pit stop to be waited for.

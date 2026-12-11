@@ -82,7 +82,10 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   race (`OneOffRacePrefs`). No setup sheet: the crew chief's welcome comes up sat in the box, then
   `RaceTutorialDirector` walks the controls step by step (script: `RaceTutorialScript.Default`), every prompt and
   crew chief line drawn mid-screen (`PixelGUI.Centre`, `ControlHints.Show(mustRead: true)`), not in the bottom strip,
-  and a kit scale step up on a phone or tablet (`PixelGUI.MustRead()`, `HandheldType.MustReadScale`: 3 → 4). The leader is
+  and a kit scale step up on a phone or tablet (`PixelGUI.MustRead()`, `HandheldType.MustReadScale`: 3 → 4). No
+  Auto-or-Manual question: the lane controls are held on for the race (`LegacyLaneControls.Forced`, the OPTIONS setting
+  untouched), the car drives out of its box on Auto, the player takes the wheel on pit road and steers out onto the
+  track, learns the pedals on the pace lap, and hands it back to Auto just before the field closes up for the start (`TutorialCloseUp`). The leader is
   wrecked on lap 2 (`TutorialLeaderCrash`); under that first caution, on the pits-open run in to the pit entry, the
   car goes on Auto and the pit prompt (`RaceTutorialScript.PitStop`) asks for PIT / `P` — booked for the player just
   before the car decides if they don't (`TutorialPitCall`), handed back after the stop if they were driving. Rows are added,

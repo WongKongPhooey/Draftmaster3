@@ -34,7 +34,7 @@ namespace Draftmaster.Controls
     // One answer to a question step.
     public sealed class TutorialChoice
     {
-        public string id;       // what `onlyFor` names, and what the director acts on ("lanes", "manual")
+        public string id;       // what `onlyFor` names
         public string label;    // the card's heading
         public string text;     // what it means, under the heading
     }
@@ -56,10 +56,13 @@ namespace Draftmaster.Controls
         public bool holdsStart;          // the car is not handed over in the pit box until this step is done
         public TutorialChoice[] choices; // Choose: the answers, drawn as cards under the line
         public string onlyFor;           // left out unless this choice was picked; null = everyone gets it
-        public bool doneIfAuto;          // also done once the AI has the car: on Lanes it takes over out of the box,
+        public bool doneIfAuto;          // also done once the AI has the car: with the lanes on it takes over out of the box,
                                          // and a pedal lesson must not wait for a player who no longer has pedals
         public bool afterTurnTwo;        // not shown until the race is green and the car has got to turn 2
         public bool afterRaceEvents;     // not shown until the tutorial's wreck and the caution's pit stop are done
+        public bool untilCloseUp;        // a pace-lap lesson: done once the field starts closing up for the start,
+                                         // whether or not the player got to it - the start does not wait for it
+        public bool atCloseUp;           // not shown until the field starts closing up for the start
         public float timeout;            // > 0: moves on after this many seconds whether or not it was done
         public bool silent;              // nothing on screen: the script just waits here until the step is done
         public bool pauses;              // the race stands still while it is up, until the player starts doing it:
@@ -84,6 +87,7 @@ namespace Draftmaster.Controls
         public bool inTurnTwo;      // the player's car is in turn 2 (TurnTwoWindow); the director reads it from the green
         public bool pitBooked;      // a stop is booked for the player's car, or it is on its way in / in its box
         public bool eventsOver;     // the staged wreck and the caution's pit stop are behind the player (or never coming)
+        public bool closingUp;      // the pace lap's field is closing up for the start, or about to (TutorialCloseUp)
     }
 
     public sealed class RaceTutorialSequence
@@ -124,6 +128,8 @@ namespace Draftmaster.Controls
         public bool ReachedTurnTwo { get; private set; }
         // The wreck and the pit stop under its caution are done. Latched, as ReachedTurnTwo is.
         public bool EventsOver { get; private set; }
+        // The pace lap's field has started closing up for the start. Latched, as ReachedTurnTwo is.
+        public bool ClosingUp { get; private set; }
         // The step on screen; null between steps, while the next one waits for turn 2, on a silent step, and once
         // finished.
         public TutorialStep Current =>
@@ -147,7 +153,7 @@ namespace Draftmaster.Controls
         }
 
         bool Waiting(TutorialStep step) =>
-            (step.afterTurnTwo && !ReachedTurnTwo) || (step.afterRaceEvents && !EventsOver);
+            (step.afterTurnTwo && !ReachedTurnTwo) || (step.afterRaceEvents && !EventsOver) || (step.atCloseUp && !ClosingUp);
 
         // The race should stand still: a pausing step is on screen and the player has not started on it yet. The
         // director freezes the clock on this, so the step's timers stand still with it (dt arrives as 0).
@@ -193,6 +199,7 @@ namespace Draftmaster.Controls
             if (Finished) return false;
             if (input.green && input.inTurnTwo) ReachedTurnTwo = true;
             if (input.eventsOver) EventsOver = true;
+            if (input.closingUp) ClosingUp = true;
 
             // The frame the gap runs out puts the next prompt up; it does not count towards it.
             if (_gap > 0f)
@@ -257,6 +264,7 @@ namespace Draftmaster.Controls
         bool Done(TutorialStep step, RaceTutorialInput input, ref float held, float onStep)
         {
             if (step.doneIfAuto && input.auto) return true;
+            if (step.untilCloseUp && ClosingUp) return true;
             if (step.timeout > 0f && onStep >= step.timeout) return true;
             switch (step.check)
             {
@@ -296,10 +304,6 @@ namespace Draftmaster.Controls
         // tutorial on the title screen, or an impatient double-tap, would otherwise wave it away unread.
         public const float ConfirmDelay = 0.75f;
 
-        // The answers to "how do you want to drive?" — the OPTIONS > Controls setting (LegacyLaneControls).
-        public const string Lanes = "lanes";
-        public const string Manual = "manual";
-
         static string Pad(PadButton b) => PadGlyphs.Name(b, PadFamily.Xbox);
 
         // The keyboard is taught on the arrow keys (WASD drives too). Spelled out: the keycap font has no arrows.
@@ -307,10 +311,13 @@ namespace Draftmaster.Controls
         public const string ArrowDown = "DOWN";
         public const string ArrowsLeftRight = "LEFT / RIGHT";
 
-        // The single race at Daytona in the #89, in the order things happen: the crew chief says hello and asks
-        // how the player wants to drive while they sit in the car in the box (no setup sheet in the tutorial),
-        // then pull out of the box on the pit limiter, drive the formation lap behind the pace car, and race —
-        // taught for whichever way of driving they picked.
+        // The single race at Daytona in the #89, in the order things happen. The crew chief says hello while the
+        // player sits in the car in the box (no setup sheet in the tutorial). The car is on Auto from the box - the
+        // lanes are held on for this race (LegacyLaneControls.Forced) - and drives itself out of it. On pit road the
+        // player takes the wheel, steers out onto the track and learns the pedals behind the pace car, where nothing
+        // is racing them; as the field starts closing up for the start they hand it back to Auto, and the race
+        // teaches the lanes, the draft and the rest. Auto and the wheel can be swapped any time in a race, so there is
+        // no question up front about which to use.
         public static List<TutorialStep> Default() => new()
         {
             new TutorialStep
@@ -319,132 +326,91 @@ namespace Draftmaster.Controls
                 text = "Welcome to the world of Draftmaster! I'll be your crew chief as you learn how to race with the best.",
                 check = TutorialCheck.Confirm, amount = ConfirmDelay,
             },
+
+            // Out of the box on Auto: nothing to press, so it is read while the car rolls out.
             new TutorialStep
             {
-                id = "drivestyle", speaker = "headset", holdsStart = true,
-                text = "First things first: how do you want to drive? You can change this any time in OPTIONS.",
-                check = TutorialCheck.Choose, amount = ConfirmDelay,
-                choices = new[]
-                {
-                    new TutorialChoice
-                    {
-                        id = Lanes, label = "Automatic (Lanes)",
-                        text = "The classic Draftmaster experience. The car drives itself, you control which racing line.",
-                    },
-                    new TutorialChoice
-                    {
-                        id = Manual, label = "Manual",
-                        text = "You control the gas, brake and steering. Best suited to controllers and steering wheels.",
-                    },
-                },
+                id = "autoout",
+                text = "You're on Auto - the car drives itself out of your pit box",
+                check = TutorialCheck.Seconds, amount = 4f,
             },
 
-            // Manual: out of the box on the player's own pedals. On Lanes the car is on Auto from the box
-            // (DriveModeController puts it there before the green), so there is nothing to pull away with.
+            // Then the player takes the wheel on pit road: the end of it has to be steered out of onto the track
+            // anyway, so that is where the driving starts. Every driving lesson is left behind once the field starts
+            // closing up: the start does not wait for one.
             new TutorialStep
             {
-                id = "throttle", onlyFor = Manual, keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
-                text = "Hold the throttle to pull out of your pit box",
-                touchText = "Hold the right pedal to pull out of your pit box",
-                check = TutorialCheck.HoldThrottle, amount = 1.5f, doneIfAuto = true, pauses = true,
-            },
-
-            // Manual: steering, and the limiter down pit road.
-            new TutorialStep
-            {
-                id = "steer", onlyFor = Manual, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
-                text = "Steer down pit road", touchText = "Steer with the left side of the screen",
-                check = TutorialCheck.Steer, amount = 1f, pauses = true,
+                id = "takeover", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
+                text = "Try driving it yourself before the end of pit road. Press it, then tap the gas to take the wheel",
+                touchText = "Try driving it yourself before the end of pit road. Tap DRIVE, then a pedal, to take the wheel",
+                check = TutorialCheck.AutoOff, pauses = true, untilCloseUp = true,
             },
             new TutorialStep
             {
-                id = "limiter", onlyFor = Manual, keyLabel = "L", padLabel = Pad(PadBindings.PitLimiter),
+                id = "throttle", keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
+                text = "Hold the throttle to get going",
+                touchText = "Hold the right pedal to get going",
+                check = TutorialCheck.HoldThrottle, amount = 1.5f, pauses = true, untilCloseUp = true,
+            },
+            new TutorialStep
+            {
+                id = "steer", keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
+                text = "Steer down pit road and out onto the track", touchText = "Steer with the left side of the screen",
+                check = TutorialCheck.Steer, amount = 1f, pauses = true, untilCloseUp = true,
+            },
+            new TutorialStep
+            {
+                id = "limiter", keyLabel = "L", padLabel = Pad(PadBindings.PitLimiter),
                 text = "The pit limiter holds you to pit speed - it lets go at the end of pit road",
-                check = TutorialCheck.LeavePitRoad, amount = 4f,
+                check = TutorialCheck.LeavePitRoad, amount = 4f, untilCloseUp = true,
             },
 
-            // Manual: the brake, before the pace lap bunches up.
+            // Out on the pace lap.
             new TutorialStep
             {
-                id = "brake", onlyFor = Manual, keyLabel = ArrowDown, padLabel = Pad(PadBindings.Brake),
+                id = "brake", keyLabel = ArrowDown, padLabel = Pad(PadBindings.Brake),
                 text = "Brake to keep your place behind the car in front",
                 touchText = "Hold the left pedal to brake",
-                check = TutorialCheck.Brake, amount = 0.5f, pauses = true,
+                check = TutorialCheck.Brake, amount = 0.5f, pauses = true, untilCloseUp = true,
             },
-
-            // Lanes: the car takes itself out of the box, and left / right pick the lane.
             new TutorialStep
             {
-                id = "lanesauto", onlyFor = Lanes,
-                text = "The car drives itself out of the box - you don't need the pedals",
-                check = TutorialCheck.AutoOn,
+                id = "follow",
+                text = "Follow the car in front round to the start",
+                check = TutorialCheck.Seconds, amount = 6f, untilCloseUp = true,
             },
 
-            // The pace lap: nothing to say, but the green-flag prompts wait for the green.
+            // The field starts closing up for the start: back to Auto for it. Done at once for a car already on Auto.
+            new TutorialStep
+            {
+                id = "handback", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
+                text = "The field is bunching up for the start - press it to hand the car back to Auto",
+                touchText = "The field is bunching up for the start - tap AUTO to hand the car back",
+                check = TutorialCheck.AutoOn, atCloseUp = true, pauses = true,
+            },
+
+            // The rest of the pace lap: nothing to say, but the green-flag prompts wait for the green.
             new TutorialStep { id = "formation", check = TutorialCheck.Green, silent = true },
 
             new TutorialStep
             {
-                id = "green", onlyFor = Manual, keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
-                text = "Green flag! Flat out", touchText = "Green flag! Hold the right pedal flat out",
-                check = TutorialCheck.Seconds, amount = 5f,
-            },
-            new TutorialStep
-            {
-                id = "greenlanes", onlyFor = Lanes,
+                id = "green",
                 text = "Green flag! The car goes flat out for you - you just pick the lanes",
                 check = TutorialCheck.Seconds, amount = 5f,
             },
-            // The lane pick waits for the race: on the pace lap there is nothing to pick a lane for, and the
-            // first time it matters is down the back straight, so it comes up as the car gets to turn 2.
+            // The lane pick waits for the race: the first time it matters is down the back straight, so it comes up as
+            // the car gets to turn 2.
             new TutorialStep
             {
-                id = "lanepick", onlyFor = Lanes, keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
+                id = "lanepick", keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
                 text = "Steer left or right to pick your lane", touchText = "Tap left or right to pick your lane",
                 check = TutorialCheck.LanePick, amount = 0.15f, afterTurnTwo = true, pauses = true,
             },
             new TutorialStep
             {
-                id = "draft", onlyFor = Manual,
-                text = "Tuck in behind a car - the draft pulls you along and sets up a pass",
-                check = TutorialCheck.Seconds, amount = 8f,
-            },
-            new TutorialStep
-            {
-                id = "draftlanes", onlyFor = Lanes,
+                id = "draft",
                 text = "Pick the lane behind a car to ride its draft - it pulls you along and sets up a pass",
                 check = TutorialCheck.Seconds, amount = 8f,
-            },
-
-            // Manual: Auto, and taking the car back.
-            new TutorialStep
-            {
-                id = "auto", onlyFor = Manual, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Auto - let the AI drive your car for a while", touchText = "Tap AUTO to let the AI drive your car",
-                check = TutorialCheck.AutoOn, pressKey = "Tab", pressPad = PadBindings.DriveBroadcast, pauses = true,
-            },
-            new TutorialStep
-            {
-                id = "takeback", onlyFor = Manual, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Take the wheel back - press it again, then tap the gas or brake",
-                touchText = "Tap DRIVE, then a pedal, to take the wheel back",
-                check = TutorialCheck.AutoOff, pauses = true,
-            },
-
-            // Lanes: driving it yourself for a while, and handing it back.
-            new TutorialStep
-            {
-                id = "lanetakeover", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Want the wheel? Press it, then tap the gas - you're driving",
-                touchText = "Tap DRIVE, then a pedal, to drive it yourself",
-                check = TutorialCheck.AutoOff, pauses = true,
-            },
-            new TutorialStep
-            {
-                id = "lanegiveback", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Press it again to hand the car back to the lanes",
-                touchText = "Tap AUTO to hand the car back to the lanes",
-                check = TutorialCheck.AutoOn, pauses = true,
             },
 
             new TutorialStep
@@ -466,23 +432,24 @@ namespace Draftmaster.Controls
             },
         };
 
-        // On lap 2 the leader puts it in the outside wall down the back straight (TutorialLeaderCrash), and on Lanes
-        // these come up over whatever the script is showing (RaceTutorialSequence.Interject). The first stops the race
-        // until the player has taken the wheel; the hand-back line does not, it comes up while they are steering round. The second line comes up
-        // only for a player who did take the wheel, to hand it back - on Auto it is done before it is shown. Manual
-        // drivers are steering already: nothing to take over, so neither line is for them.
+        // On lap 2 the leader puts it in the outside wall down the back straight (TutorialLeaderCrash), and for a car on
+        // Auto these come up over whatever the script is showing (RaceTutorialSequence.Interject); a player driving it
+        // themselves is steering already, with nothing to take over, and the director leaves them out. The first stops
+        // the race until the player has taken the wheel; the hand-back line does not, it comes up while they are
+        // steering round. The second line comes up only for a player who did take the wheel, to hand it back - left on
+        // Auto it is done before it is shown.
         public static TutorialStep[] Wreck() => new[]
         {
             new TutorialStep
             {
-                id = "wreck", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "wreck", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Wreck ahead! Press it, then tap the gas, to take the wheel and steer round it",
                 touchText = "Wreck ahead! Tap AUTO, then a pedal, to take the wheel",
                 check = TutorialCheck.AutoOff, timeout = WreckPromptSeconds, pauses = true,
             },
             new TutorialStep
             {
-                id = "wreckhandback", onlyFor = Lanes, keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
+                id = "wreckhandback", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
                 text = "Clear of it? Press it to hand the car back to the lanes",
                 touchText = "Clear of it? Tap AUTO to hand the car back to the lanes",
                 check = TutorialCheck.AutoOn, timeout = 15f,
@@ -495,7 +462,7 @@ namespace Draftmaster.Controls
         // Under the first caution, on the pass with pit road open, as the player's car runs up to the pit entry
         // (TutorialPitCall): the director has put the car on Auto, and this asks for the stop. It goes the moment a
         // stop is booked - by the player, or by the director for them just before the car has to decide
-        // (TutorialPitCall.MustBook). For everyone, Lanes or Manual: on Auto both have the same PIT button.
+        // (TutorialPitCall.MustBook).
         public static TutorialStep PitStop() => new TutorialStep
         {
             id = "pitstop", keyLabel = "P", padLabel = Pad(PadBindings.Pit),
@@ -506,6 +473,20 @@ namespace Draftmaster.Controls
 
         // Longest the pit prompt stays up, should the stop never be booked (no pit brain on the car, say).
         public const float PitPromptSeconds = 30f;
+    }
+
+    // When the pace lap's hand-back to Auto goes up: a little before the field starts closing up for the start, so the
+    // player has the car back on Auto before the rows bunch. The field closes up once the pace car is within its
+    // close-up distance of the pit entry it will take (SafetyCar.ClosingUp, FormationDirector.FieldClosingUp).
+    public static class TutorialCloseUp
+    {
+        // Road (m) ahead of the close-up the prompt goes up: about ten seconds at formation pace.
+        public const float LeadM = 300f;
+
+        // `closingUp`: the field is closing up already. `paceCarToPitInM`: how far the pace car has to run to the pit
+        // entry it will take (SafetyCar.MetresToPitIn), < 0 when that is not known. `closeUpM`: its close-up distance.
+        public static bool Due(bool closingUp, float paceCarToPitInM, float closeUpM) =>
+            closingUp || (paceCarToPitInM >= 0f && paceCarToPitInM <= closeUpM + LeadM);
     }
 
     // The tutorial's pit stop under its first caution: when the prompt goes up and when the director books the stop
