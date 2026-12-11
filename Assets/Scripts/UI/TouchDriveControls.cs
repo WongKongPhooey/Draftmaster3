@@ -154,8 +154,8 @@ public class TouchDriveControls : MonoBehaviour
     // DRIVE) or a phone could never take the car back.
     static bool Broadcasting => DriveModeController.Current != null && !DriveModeController.Current.IsDriving;
 
-    // Draftmaster 2's lane controls have the car on Auto: the steer buttons stay up to pick the lane, the pedals fade,
-    // and the AUTO button's place shows the lane (still the AUTO button: tapping it takes the car back).
+    // Draftmaster 2's lane controls have the car on Auto: the steer buttons stay up to pick the lane, with the lane
+    // shown on a plate over them, the pedals fade, and the AUTO button reads Auto, lit (tapping it takes the car back).
     static bool LaneSteering => DriveModeController.Current != null && DriveModeController.Current.LaneSteering;
 
     // The limiter button only while there is something to toggle: in the pit lane, with a hand toggle allowed.
@@ -277,16 +277,15 @@ public class TouchDriveControls : MonoBehaviour
             bool booked = DriveModeController.Current != null && DriveModeController.Current.PitBooked;
             DrawTopButton(_layout.limiter, booked ? "IN" : "PIT", booked, PixelGUI.Gold);
         }
-        // Held upright the lane goes in the row just above the steering, as wide as the left/right buttons that pick
-        // it, as it stands over the AUTO button on PC; the button itself then reads Auto, lit. Landscape keeps it on
-        // the button.
-        bool upright = _state.UprightRowShown;
+        // Upright or landscape, the lane goes in the row just above the steering, as wide as the left/right buttons
+        // that pick it, as it stands over the AUTO button on PC; the button itself then reads Auto, lit. In landscape
+        // that corner is free: the headset, TV and teammates stand over the pedals on the right.
         if (_state.BroadcastShown)
         {
-            string label = lanes && !upright ? DriveModeController.Current.LaneName : _state.ButtonsOnly && !lanes ? "Drive" : "Auto";
+            string label = _state.ButtonsOnly && !lanes ? "Drive" : "Auto";
             DrawTopButton(_layout.broadcast, label, lanes, PixelGUI.Confirm);
         }
-        if (upright && lanes) DrawLane(_layout.UprightLane(_state.SteerMode), DriveModeController.Current.LaneName);
+        if (lanes) DrawLane(_layout.UprightLane(_state.SteerMode), DriveModeController.Current.LaneName);
     }
 
     // The lane pick as the PC HUD shows it over the AUTO button: "< INSIDE >", on a plate so it reads over the track.

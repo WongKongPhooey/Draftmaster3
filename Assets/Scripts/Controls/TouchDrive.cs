@@ -168,6 +168,8 @@ namespace Draftmaster.Controls
         // Where the lowest row stands: its foot, in screen pixels from the top.
         public float UprightRowBottom(TouchSteerMode mode) => SteerTop(mode) - Slop * unit;
 
+        // The lane pick's plate, just over the steering. Landscape draws it in the same place (TouchDriveControls), with
+        // no rows over it: the headset, TV and teammates stand over the pedals there.
         public TouchRect UprightLane(TouchSteerMode mode)
         {
             float p = PauseSize * unit, left = SteerLeft(mode);
