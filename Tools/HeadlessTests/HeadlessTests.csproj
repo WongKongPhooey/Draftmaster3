@@ -61,6 +61,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\PadGlyphs.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\PadBindings.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\HandheldScale.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\HandheldType.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\DriveOrientation.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Controls\TouchDrive.cs" />
   </ItemGroup>
@@ -111,6 +112,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\RoadCourseTacticsTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\RaceDifficultyRulesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\HandheldScaleTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\HandheldTypeTests.cs" />
     <Compile Include="HeadlessSetup.cs" />
   </ItemGroup>
 

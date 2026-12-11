@@ -63,7 +63,10 @@ public static class PixelGUI
     // size of the Canvas UI around it — and the gap widened with the display, because the two rounded to
     // whole numbers at different rates: at 1080p the canvas ran at 3x against IMGUI's 2x, at 1440p 4x
     // against 2x, at 4K 6x against 4x. The pause menu on a big monitor was the visible end of that.
-    public static int Scale
+    public static int Scale => _scaleOverride > 0 ? _scaleOverride : KitScale;
+
+    // The kit's own scale for this screen, whatever a MustRead scope has it drawing at.
+    public static int KitScale
     {
         get
         {
@@ -75,6 +78,28 @@ public static class PixelGUI
             // phone's size in the hand (HandheldDpi, Draftmaster.Controls.HandheldScale).
             return Draftmaster.Controls.DriveOrientation.KitScale(Screen.width, Screen.height, DesignHeight, HandheldDpi);
         }
+    }
+
+    // While a MustRead scope is open, everything PixelGUI draws - plates, type, keycaps, icons - is drawn at this
+    // scale instead of the kit's. 0 = none open.
+    static int _scaleOverride;
+
+    // Draw a plate the player must not miss bigger on a phone or tablet (HandheldType.MustReadScale); on a
+    // desktop it changes nothing. Everything drawn through PixelGUI inside the scope is at the bigger scale:
+    //     using (PixelGUI.MustRead()) PixelGUI.Speech(...);
+    // `on` false leaves the scale as it is, for a caller that only sometimes wants it.
+    public static ScaleScope MustRead(bool on = true) =>
+        new ScaleScope(on ? Draftmaster.Controls.HandheldType.MustReadScale(Handheld, KitScale) : _scaleOverride);
+
+    public readonly struct ScaleScope : System.IDisposable
+    {
+        readonly int _previous;
+        public ScaleScope(int scale)
+        {
+            _previous = _scaleOverride;
+            _scaleOverride = scale;
+        }
+        public void Dispose() => _scaleOverride = _previous;
     }
 
     // The screen's dots per inch on a phone or tablet, for HandheldScale's tablet cap; 0 anywhere else, which
@@ -211,6 +236,21 @@ public static class PixelGUI
         int scale = Scale;
         bool handheld = Handheld;
         if (_window != null && _builtFor == t && _builtAtScale == scale && _builtHandheld == handheld) return;
+
+        // A MustRead plate drawn over the HUD flips the scale back and forth every GUI pass: keep each scale's
+        // styles and swap them in, rather than building twenty GUIStyles on every flip.
+        if (_window != null && (!_styleSets.TryGetValue(_builtAtScale, out var was)
+                                || was.window != _window || was.focusedWindow != _focusedWindow))
+            _styleSets[_builtAtScale] = Capture();
+        if (_styleSets.TryGetValue(scale, out var kept) && kept.theme == t && kept.handheld == handheld)
+        {
+            Restore(kept);
+            _builtFor = t;
+            _builtAtScale = scale;
+            _builtHandheld = handheld;
+            return;
+        }
+
         _builtFor = t;
         _builtAtScale = scale;
         _builtHandheld = handheld;
@@ -292,6 +332,37 @@ public static class PixelGUI
         // Measured, not fontSize: clipped IMGUI text drops any line that does not fit its rect whole, and a
         // line needs ~1.28x its font size.
         _buttonLineH = Mathf.Ceil(_tab.CalcSize(new GUIContent("Ag")).y);
+    }
+
+    // One scale's worth of built styles, kept by Ensure.
+    sealed class StyleSet
+    {
+        public PixelUITheme theme;
+        public bool handheld;
+        public float buttonLineH;
+        public GUIStyle display, window, focusedWindow, heading, headingSmall, row, rowSelected, footer, cursor,
+                        body, data, dataDim, button, buttonDisabled, tab, tabSelected, label, labelDim;
+    }
+
+    static readonly Dictionary<int, StyleSet> _styleSets = new Dictionary<int, StyleSet>();
+
+    static StyleSet Capture() => new StyleSet
+    {
+        theme = _builtFor, handheld = _builtHandheld, buttonLineH = _buttonLineH,
+        display = _display, window = _window, focusedWindow = _focusedWindow, heading = _heading,
+        headingSmall = _headingSmall, row = _row, rowSelected = _rowSelected, footer = _footer, cursor = _cursor,
+        body = _body, data = _data, dataDim = _dataDim, button = _button, buttonDisabled = _buttonDisabled,
+        tab = _tab, tabSelected = _tabSelected, label = _label, labelDim = _labelDim,
+    };
+
+    static void Restore(StyleSet s)
+    {
+        _buttonLineH = s.buttonLineH;
+        _display = s.display; _window = s.window; _focusedWindow = s.focusedWindow; _heading = s.heading;
+        _headingSmall = s.headingSmall; _row = s.row; _rowSelected = s.rowSelected; _footer = s.footer;
+        _cursor = s.cursor; _body = s.body; _data = s.data; _dataDim = s.dataDim; _button = s.button;
+        _buttonDisabled = s.buttonDisabled; _tab = s.tab; _tabSelected = s.tabSelected; _label = s.label;
+        _labelDim = s.labelDim;
     }
 
     // The pixel cell a bitmap face is drawn for, exposed so a panel that wants a *smaller* face than the
@@ -570,6 +641,46 @@ public static class PixelGUI
     // they are the same box in the same place rather than each screen inventing its own.
     public const float PromptBottomMargin = 12f;
 
+    // Pass as `bottomMargin` to put a prompt or speech plate in the middle of the screen instead of the bottom
+    // strip: for a prompt the player must not miss (the TUTORIAL race's). Centred across, and a little above the
+    // middle down, so a plate up while the race runs sits over the road ahead rather than on the player's car.
+    public const float Centre = -1f;
+    // Where a centred plate's middle sits, as a share of the screen height from the top.
+    const float CentreHeight = 0.4f;
+
+    static float _centreStack;
+
+    // Where a prompt-strip plate of this size goes. Two up at once (a control hint while the grandstand seat is
+    // still telling you how to leave) stack instead of drawing on top of each other: upwards from the bottom
+    // strip, downwards from a centred one. The stacks are cleared per event pass, not per frame: OnGUI runs
+    // Layout and Repaint separately and both draw every prompt.
+    static Rect PromptRect(float w, float h, float bottomMargin)
+    {
+        var ev = Event.current != null ? Event.current.type : EventType.Ignore;
+        if (Time.frameCount != _promptFrame || ev != _promptEvent)
+        {
+            _promptFrame = Time.frameCount;
+            _promptEvent = ev;
+            _promptStack = 0f;
+            _centreStack = 0f;
+        }
+
+        float x = Mathf.Round((Screen.width - w) * 0.5f);
+        if (bottomMargin < 0f)
+        {
+            // Held on screen: a tall plate (a question with its answer cards, at MustRead's size on a short phone)
+            // slides up off the middle rather than running off the bottom.
+            float margin = Px(8f);
+            float top = Mathf.Clamp(Screen.height * CentreHeight - h * 0.5f + _centreStack,
+                                    margin, Mathf.Max(margin, Screen.height - h - margin));
+            _centreStack += h + Px(4f);
+            return new Rect(x, Mathf.Round(top), w, h);
+        }
+        var box = new Rect(x, Mathf.Round(Screen.height - h - Px(bottomMargin) - _promptStack), w, h);
+        _promptStack += h + Px(4f);
+        return box;
+    }
+
     // Button icons are 16x16 Kenney tiles, drawn pixel for pixel at the kit's scale.
     const float IconPx = 16f;
 
@@ -625,27 +736,21 @@ public static class PixelGUI
                    : string.IsNullOrEmpty(key) ? 0f : Mathf.Ceil(_label.CalcSize(keyContent).x) + Px(10f);
         float capH = pictures || drawn ? iconSize : _label.fontSize + Px(6f);
         float textW = Mathf.Ceil(body.CalcSize(new GUIContent(text)).x);
-        float rowH = Mathf.Max(capH, body.fontSize + Px(4f));
         float gap = capW > 0f ? Px(8f) : 0f;
 
         float inset = Px(8f);
-        float w = Mathf.Min(capW + gap + textW + inset * 2f + Px(8f), Screen.width - Px(16f));
+        float chrome = capW + gap + inset * 2f + Px(8f);
+        float w = Mathf.Min(chrome + textW, Screen.width - Px(16f));
+        // A line too long for the screen (a phone held upright, or a MustRead plate's bigger type) wraps onto
+        // more lines - Body wraps - and the plate grows to hold them, rather than the text spilling off it.
+        // lineW is the width the line is drawn in below: the plate's content (PanelContent's inset) less the keycap.
+        float lineW = w - inset * 2f - capW - gap;
+        bool wraps = textW > lineW;
+        float textH = wraps ? Mathf.Ceil(body.CalcHeight(new GUIContent(text), lineW)) : body.fontSize + Px(4f);
+        float rowH = Mathf.Max(capH, textH);
         float h = rowH + inset * 2f;
 
-        // Two prompts up at once (a control hint while the grandstand seat is still telling you how to
-        // leave) stack instead of drawing on top of each other. The stack is cleared per event pass, not
-        // per frame: OnGUI runs Layout and Repaint separately and both draw every prompt.
-        var ev = Event.current != null ? Event.current.type : EventType.Ignore;
-        if (Time.frameCount != _promptFrame || ev != _promptEvent)
-        {
-            _promptFrame = Time.frameCount;
-            _promptEvent = ev;
-            _promptStack = 0f;
-        }
-
-        var box = new Rect(Mathf.Round((Screen.width - w) * 0.5f),
-                           Mathf.Round(Screen.height - h - Px(bottomMargin) - _promptStack), w, h);
-        _promptStack += h + Px(4f);
+        var box = PromptRect(w, h, bottomMargin);
 
         Panel(box, focused: true);
         var c = PanelContent(box, 4f);
@@ -705,21 +810,9 @@ public static class PixelGUI
         _speechBodySize = _body.fontSize;
     }
 
-    // Speech plates share the prompt strip: bottom-centre, stacked over any prompt already drawn this pass.
-    static Rect SpeechBox(float w, float h, float bottomMargin)
-    {
-        var ev = Event.current != null ? Event.current.type : EventType.Ignore;
-        if (Time.frameCount != _promptFrame || ev != _promptEvent)
-        {
-            _promptFrame = Time.frameCount;
-            _promptEvent = ev;
-            _promptStack = 0f;
-        }
-        var box = new Rect(Mathf.Round((Screen.width - w) * 0.5f),
-                           Mathf.Round(Screen.height - h - Px(bottomMargin) - _promptStack), w, h);
-        _promptStack += h + Px(4f);
-        return box;
-    }
+    // Speech plates share the prompt strip (or the middle of the screen, with Centre): stacked with any prompt
+    // already drawn there this pass.
+    static Rect SpeechBox(float w, float h, float bottomMargin) => PromptRect(w, h, bottomMargin);
 
     const float SpeakerButtonPx = 32f, SpeakerShadowPx = 3f, SpeakerGapPx = 10f;
 

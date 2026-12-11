@@ -39,5 +39,18 @@ namespace Draftmaster.Controls
             float fit = System.MathF.Ceiling((linePx + padPx * 2f) / scale) * scale;
             return fit > desktopPx ? fit : desktopPx;
         }
+
+        // The kit scale a must-read plate (the TUTORIAL race's prompts and crew chief lines) is drawn at. On a
+        // desktop it is the kit's own: a monitor's plates are big enough. On a handheld the kit scale gives the
+        // same pixel size as a 1080p monitor on glass a few centimetres tall, so these go up about a third - one
+        // whole step at the usual phone scale of 3 (3 -> 4), more on denser screens - and stay on whole numbers so
+        // the pixel faces keep their cells.
+        public static int MustReadScale(bool handheld, int kitScale)
+        {
+            if (kitScale < 1) kitScale = 1;
+            if (!handheld) return kitScale;
+            int step = kitScale / 3;
+            return kitScale + (step < 1 ? 1 : step);
+        }
     }
 }

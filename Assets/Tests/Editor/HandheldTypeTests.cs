@@ -10,6 +10,25 @@ public class HandheldTypeTests
     const float BodyLinePx = 53f;
 
     [Test]
+    public void MustReadPlatesKeepTheKitScaleOnADesktop()
+    {
+        Assert.That(HandheldType.MustReadScale(false, 2), Is.EqualTo(2));
+        Assert.That(HandheldType.MustReadScale(false, 3), Is.EqualTo(3));
+        Assert.That(HandheldType.MustReadScale(false, 6), Is.EqualTo(6));
+    }
+
+    [Test]
+    public void MustReadPlatesGoUpAboutAThirdOnAHandheld()
+    {
+        Assert.That(HandheldType.MustReadScale(true, 1), Is.EqualTo(2));
+        Assert.That(HandheldType.MustReadScale(true, 2), Is.EqualTo(3));   // a 720-line phone, or a capped tablet
+        Assert.That(HandheldType.MustReadScale(true, 3), Is.EqualTo(4));   // the usual 1080-line phone
+        Assert.That(HandheldType.MustReadScale(true, 4), Is.EqualTo(5));
+        Assert.That(HandheldType.MustReadScale(true, 6), Is.EqualTo(8));
+        Assert.That(HandheldType.MustReadScale(true, 0), Is.EqualTo(2));   // a bad scale is read as 1
+    }
+
+    [Test]
     public void LineFillsTheSameShareOfTheScreenAsTheHudLine()
     {
         const float screenH = 1080f, ortho = 3.5f;

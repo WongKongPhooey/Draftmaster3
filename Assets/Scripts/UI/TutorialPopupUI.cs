@@ -129,6 +129,7 @@ public class TutorialPopupUI : MonoBehaviour
         if (!_open || RacePauseMenu.IsPaused) return;
 
         GUI.depth = -100;   // in front of every other IMGUI panel in the scene
+        using var big = PixelGUI.MustRead();   // a size up on a phone or tablet, as the TUTORIAL race's prompts are
 
         if (dimAlpha > 0f) PixelGUI.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0f, 0f, 0f, dimAlpha));
 

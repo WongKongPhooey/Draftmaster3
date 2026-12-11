@@ -36,6 +36,9 @@ public class ControlHintUI : MonoBehaviour
         // does. Null for hints that teach a held or continuous control (run, throttle), which stay plain.
         public System.Action onPress;
         public PixelGUI.ActionIcon icon;
+        // A prompt the player must not miss: drawn in the middle of the screen (PixelGUI.Centre) rather than the
+        // bottom strip, and bigger on a phone or tablet (PixelGUI.MustRead).
+        public bool mustRead;
     }
 
     readonly List<Hint> _queue = new();
@@ -74,20 +77,21 @@ public class ControlHintUI : MonoBehaviour
     // would otherwise hold it back for ever.
     public void Push(string id, string keyboardLabel, string gamepadLabel, string text, float seconds, bool urgent = false,
                      System.Action onPress = null, PixelGUI.ActionIcon icon = PixelGUI.ActionIcon.Next,
-                     string touchText = null)
+                     string touchText = null, bool mustRead = false)
     {
         // Re-showing a live hint just refreshes its timer rather than queueing a duplicate.
         if (_current != null && _current.id == id)
         {
             _current.secondsLeft = seconds;
             _current.onPress = onPress; _current.icon = icon; _current.touchText = touchText;
+            _current.mustRead = mustRead;
             return;
         }
 
         var hint = new Hint
         {
             id = id, keyboardLabel = keyboardLabel, gamepadLabel = gamepadLabel, text = text, secondsLeft = seconds,
-            onPress = onPress, icon = icon, touchText = touchText,
+            onPress = onPress, icon = icon, touchText = touchText, mustRead = mustRead,
         };
         if (urgent)
         {
@@ -99,6 +103,7 @@ public class ControlHintUI : MonoBehaviour
                     id = _current.id, keyboardLabel = _current.keyboardLabel, gamepadLabel = _current.gamepadLabel,
                     text = _current.text, secondsLeft = _current.secondsLeft,
                     onPress = _current.onPress, icon = _current.icon, touchText = _current.touchText,
+                    mustRead = _current.mustRead,
                 });
                 _current.secondsLeft = 0f;
             }
@@ -166,13 +171,17 @@ public class ControlHintUI : MonoBehaviour
 
         var prev = GUI.color;
         GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * _alpha);
-        if (_current.onPress == null) PixelGUI.Prompt(key, text, _icons);
-        else
+        float place = _current.mustRead ? PixelGUI.Centre : PixelGUI.PromptBottomMargin;
+        using (PixelGUI.MustRead(_current.mustRead))
         {
-            // Pressable only while it is properly on screen, not in the tail of its fade.
-            var hint = _current;
-            if (PixelGUI.PromptButton(key, text, _icons, hint.icon) && _alpha > 0.5f && hint.secondsLeft > 0f)
-                _pressed = hint;
+            if (_current.onPress == null) PixelGUI.Prompt(key, text, _icons, place);
+            else
+            {
+                // Pressable only while it is properly on screen, not in the tail of its fade.
+                var hint = _current;
+                if (PixelGUI.PromptButton(key, text, _icons, hint.icon, place) && _alpha > 0.5f && hint.secondsLeft > 0f)
+                    _pressed = hint;
+            }
         }
         GUI.color = prev;
     }
@@ -203,16 +212,18 @@ public static class ControlHints
     //
     // `onPress` makes the hint a button as well (see ControlHintUI.Hint.onPress): give it whenever the hint says
     // "press X to do Y" and Y is one press — a touch screen has no X, and that button is its only way to do Y.
-    // `icon` is the picture it wears on a touch screen.
+    // `icon` is the picture it wears on a touch screen. `mustRead` draws it in the middle of the screen instead of
+    // the bottom strip (PixelGUI.Centre), and bigger on a phone or tablet (PixelGUI.MustRead), for a prompt that
+    // must not be missed.
     public static void Show(string id, string keyboardLabel, string gamepadLabel, string text,
                             float seconds = 5f, bool once = true, bool urgent = false,
                             System.Action onPress = null, PixelGUI.ActionIcon icon = PixelGUI.ActionIcon.Next,
-                            string touchText = null)
+                            string touchText = null, bool mustRead = false)
     {
         if (once && AlreadyTaught(id)) return;
         var ui = ControlHintUI.Instance;
         if (ui == null) return;
-        ui.Push(id, keyboardLabel, gamepadLabel, text, seconds, urgent, onPress, icon, touchText);
+        ui.Push(id, keyboardLabel, gamepadLabel, text, seconds, urgent, onPress, icon, touchText, mustRead);
         if (once) MarkTaught(id);
     }
 

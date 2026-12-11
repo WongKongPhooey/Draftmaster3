@@ -12,7 +12,9 @@ using UnityEngine.SceneManagement;
 //
 // Each frame it reads the car and the keys into a RaceTutorialInput, steps the pure sequence, and keeps the
 // current step on screen: a control prompt through ControlHints (the same plate, keycaps and pad icons as every
-// other prompt in the game), or a line from the crew chief as a PixelGUI.Speech plate drawn here. The first step
+// other prompt in the game), or a line from the crew chief as a PixelGUI.Speech plate drawn here - both in the
+// middle of the screen (PixelGUI.Centre), not the bottom strip other prompts use, and a size up on a phone or
+// tablet (PixelGUI.MustRead). The first step
 // is the crew chief's welcome, and PitLaneStart does not hand the car over until it is read (HoldingStart). The
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
 //
@@ -246,18 +248,21 @@ public class RaceTutorialDirector : MonoBehaviour
         GUI.depth = -10;   // over the race HUD
         var theme = PixelUITheme.Instance;
         var icon = theme != null ? theme.Icon(step.speaker) : null;
+        // Bigger on a phone or tablet, as the control prompts are (ControlHints' mustRead).
+        using var big = PixelGUI.MustRead();
         if (step.check == TutorialCheck.Choose && step.choices != null)
         {
             if (_selectedFor != step) return;   // Update sets the selection up first
             var labels = new string[step.choices.Length];
             var details = new string[step.choices.Length];
             for (int i = 0; i < labels.Length; i++) { labels[i] = step.choices[i].label; details[i] = step.choices[i].text; }
-            PixelGUI.SpeechChoice(icon, step.text, labels, details, _selected, out int clicked, "ENTER", PadBindings.Confirm);
+            PixelGUI.SpeechChoice(icon, step.text, labels, details, _selected, out int clicked, "ENTER", PadBindings.Confirm,
+                                  PixelGUI.Centre);
             if (clicked >= 0) { _selected = clicked; _clicked = clicked; }
             return;
         }
 
-        var box = PixelGUI.Speech(icon, step.text, "ENTER", PadBindings.Confirm);
+        var box = PixelGUI.Speech(icon, step.text, "ENTER", PadBindings.Confirm, PixelGUI.Centre);
         if (box.width > 0f && TouchTaps.Button(box, GUIContent.none, GUIStyle.none)) _tapped = true;
     }
 
@@ -447,8 +452,10 @@ public class RaceTutorialDirector : MonoBehaviour
         if (step == null) return;
 
         // On a touch screen there is no keycap to show, so every step has phone text (its own, else the same line).
+        // Centred and, on a phone, bigger: the tutorial's prompts are the point of the race, not a side note.
         ControlHints.Show(HintPrefix + step.id, step.keyLabel, step.padLabel, step.text,
                           seconds: Mathf.Infinity, once: false, urgent: true,
-                          touchText: string.IsNullOrEmpty(step.touchText) ? step.text : step.touchText);
+                          touchText: string.IsNullOrEmpty(step.touchText) ? step.text : step.touchText,
+                          mustRead: true);
     }
 }
