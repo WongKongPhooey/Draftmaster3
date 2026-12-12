@@ -37,7 +37,7 @@ public class ControlHintUI : MonoBehaviour
         public System.Action onPress;
         public PixelGUI.ActionIcon icon;
         // A prompt the player must not miss: drawn in the middle of the screen (PixelGUI.Centre) rather than the
-        // bottom strip, and bigger on a phone or tablet (PixelGUI.MustRead).
+        // bottom strip. (Every hint is a size up on a phone or tablet, must-read or not.)
         public bool mustRead;
     }
 
@@ -172,7 +172,8 @@ public class ControlHintUI : MonoBehaviour
         var prev = GUI.color;
         GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * _alpha);
         float place = _current.mustRead ? PixelGUI.Centre : PixelGUI.PromptBottomMargin;
-        using (PixelGUI.MustRead(_current.mustRead))
+        // Every hint a size up on a phone or tablet (PixelGUI.MustRead); a must-read one also goes mid-screen.
+        using (PixelGUI.MustRead())
         {
             if (_current.onPress == null) PixelGUI.Prompt(key, text, _icons, place);
             else
@@ -213,8 +214,7 @@ public static class ControlHints
     // `onPress` makes the hint a button as well (see ControlHintUI.Hint.onPress): give it whenever the hint says
     // "press X to do Y" and Y is one press — a touch screen has no X, and that button is its only way to do Y.
     // `icon` is the picture it wears on a touch screen. `mustRead` draws it in the middle of the screen instead of
-    // the bottom strip (PixelGUI.Centre), and bigger on a phone or tablet (PixelGUI.MustRead), for a prompt that
-    // must not be missed.
+    // the bottom strip (PixelGUI.Centre), for a prompt that must not be missed.
     public static void Show(string id, string keyboardLabel, string gamepadLabel, string text,
                             float seconds = 5f, bool once = true, bool urgent = false,
                             System.Action onPress = null, PixelGUI.ActionIcon icon = PixelGUI.ActionIcon.Next,

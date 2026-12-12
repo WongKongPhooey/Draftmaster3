@@ -36,6 +36,7 @@ public static class OutOfPositionBox
     // Draws the box and returns the rect it covers, border included.
     public static Rect Draw(string instruction)
     {
+        using var big = PixelGUI.MustRead();   // a size up on a phone or tablet, as every prompt is
         EnsureStyles();
         instruction ??= "";
 

@@ -84,8 +84,10 @@ public static class PixelGUI
     // scale instead of the kit's. 0 = none open.
     static int _scaleOverride;
 
-    // Draw a plate the player must not miss bigger on a phone or tablet (HandheldType.MustReadScale); on a
-    // desktop it changes nothing. Everything drawn through PixelGUI inside the scope is at the bigger scale:
+    // Draw a prompt bigger on a phone or tablet (HandheldType.MustReadScale); on a desktop it changes nothing. Every
+    // prompt the player reads while racing or on foot is drawn in one - control hints, the TUTORIAL's plates, Skip the
+    // pace lap, the pace-lap / caution box, out of position, the grandstand and the fuel man's prompts. Everything drawn
+    // through PixelGUI inside the scope is at the bigger scale:
     //     using (PixelGUI.MustRead()) PixelGUI.Speech(...);
     // `on` false leaves the scale as it is, for a caller that only sometimes wants it.
     public static ScaleScope MustRead(bool on = true) =>

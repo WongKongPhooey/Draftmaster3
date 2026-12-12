@@ -24,6 +24,7 @@ public static class RacePromptBox
     // red); null keeps the heading's colour.
     public static Rect Draw(string title, Color titleColour, string detail, string status, Color? statusColour = null)
     {
+        using var big = PixelGUI.MustRead();   // a size up on a phone or tablet, as every prompt is
         EnsureStyles();
         string footer = status;
         Color? footerColour = statusColour;

@@ -169,6 +169,7 @@ public class FormationSkip : MonoBehaviour
     void OnGUI()
     {
         if (!OfferedNow() || PadInput.ModalOpen || RacePauseMenu.IsPaused) return;
+        using var big = PixelGUI.MustRead();   // a size up on a phone or tablet, as every prompt is
 
         string what = RaceStart.IsCaution ? "the caution" : "the pace lap";
         string text = _skipping ? $"Skipping {what}..." : $"Skip {what}";

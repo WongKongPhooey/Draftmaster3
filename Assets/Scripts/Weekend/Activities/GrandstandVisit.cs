@@ -294,6 +294,7 @@ public class GrandstandVisit : MonoBehaviour
         if (NPCInteractable.AnyConversationActive || DialogueChoiceUI.IsOpen ||
             WeekendScheduleUI.IsOpen || WeekendModal.AnyOpen) return;
         if (ScreenFade.Busy) return;
+        using var big = PixelGUI.MustRead();   // a size up on a phone or tablet, as every prompt is
 
         // Two buttons rather than a line naming two keys: a phone has neither key, and the stand used to
         // be somewhere a touch player could sit down in and never get up from. Same two on every device —
