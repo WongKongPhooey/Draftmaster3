@@ -271,8 +271,8 @@ public class RaceDirector : MonoBehaviour
         if (TryLeaderLaps(rt, out float laps)) RaceProgress01 = Mathf.Clamp01(laps / raceLaps);
     }
 
-    // Racing laps the leader has run, plus its share of the current one: 0..1 on the first lap after the green,
-    // 1..2 on the second. False with nobody in the running order. (The tutorial's staged wreck waits on lap 2.)
+    // Racing laps the leader has run, plus its share of the current one: 0..1 on lap one (from the start crossing),
+    // 1..2 on lap two. False with nobody in the running order. (The tutorial's staged wreck waits on lap 2.)
     public bool TryLeaderLaps(out float laps)
     {
         laps = 0f;
@@ -290,8 +290,26 @@ public class RaceDirector : MonoBehaviour
         if (leader == null || leader.tf == null) return false;
         float len = rt.TrackLength;
         float frac = len > 0f ? Mathf.Clamp01((leader.progress - leader.lap * len) / len) : 0f;
-        laps = RacingLaps(leader) + frac;
+        laps = Mathf.Max(0f, RacingLaps(leader) + frac);   // -1 + frac short of the line at the start
         return true;
+    }
+
+    // The lap number the player's lap readout shows: 1 from the start crossing to the end of lap one, never past the
+    // race distance. False before the green, when no racing lap has begun (the readout shows "-"), and with the
+    // player not in the running order.
+    public bool TryPlayerLapNumber(out int lap)
+    {
+        lap = 0;
+        var rt = RacePositionTracker.Instance;
+        if (_phase == Phase.Waiting || rt == null) return false;
+        for (int i = 0; i < rt.Order.Count; i++)
+        {
+            var e = rt.Order[i];
+            if (e == null || e.tf == null || !e.isPlayer) continue;
+            lap = Draftmaster.Sim.RaceLaps.LapNumber(RacingLaps(e), raceLaps);
+            return true;
+        }
+        return false;
     }
 
     // Overtime. A caution out with fewer than two laps left (and no overtime run yet) makes this an overtime
@@ -705,16 +723,7 @@ public class RaceDirector : MonoBehaviour
 
     void DrawLapCounter()
     {
-        var rt = RacePositionTracker.Instance;
-        int lap = 1;
-        if (rt != null)
-        {
-            for (int i = 0; i < rt.Order.Count; i++)
-            {
-                var e = rt.Order[i];
-                if (e != null && e.tf != null && e.isPlayer) { lap = Mathf.Clamp(RacingLaps(e) + 1, 1, raceLaps); break; }
-            }
-        }
+        if (!TryPlayerLapNumber(out int lap)) lap = 1;
         // Sits above LeaderboardUI, which would otherwise draw straight over it.
         var box = new Rect(PixelGUI.Px(8f), PixelGUI.Px(14f), PixelGUI.Px(80f), PixelGUI.Px(20f));
         PixelGUI.Panel(box);

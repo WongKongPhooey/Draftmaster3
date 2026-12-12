@@ -55,12 +55,14 @@ public class RaceLapsTests
     }
 
     [Test]
-    public void TheStartCrossingIsLapOneWhenTheLeaderIsStillShortOfTheLine()
+    public void TheStartCrossingBeginsLapOneWhenTheLeaderIsStillShortOfTheLine()
     {
         int leaderLap = 0;
         int baseLap = RaceLaps.StartBaseline(leaderLap, Lap - 37f, Lap);
-        // The leader takes the green 37 m short of the line and crosses it: lap one.
-        Assert.AreEqual(1, (leaderLap + 1) - baseLap);
+        // The leader takes the green 37 m short of the line and crosses it: lap one is under way, none run.
+        Assert.AreEqual(0, (leaderLap + 1) - baseLap);
+        // One more crossing completes lap one.
+        Assert.AreEqual(1, (leaderLap + 2) - baseLap);
     }
 
     [Test]
@@ -72,6 +74,17 @@ public class RaceLapsTests
         int leaderRacing = leaderLap - baseLap;
         int behindAfterCrossing = (behindLap + 1) - baseLap;
         Assert.AreEqual(leaderRacing, behindAfterCrossing, "both on the same racing lap once the field is over the line");
-        Assert.AreEqual(1, leaderRacing);
+        Assert.AreEqual(0, leaderRacing, "lap one has only just begun");
+    }
+
+    [Test]
+    public void TheReadoutShowsLapOneFromTheStartToTheDistance()
+    {
+        Assert.AreEqual(1, RaceLaps.LapNumber(-1, 10), "short of the line at the start");
+        Assert.AreEqual(1, RaceLaps.LapNumber(0, 10), "over the start line");
+        Assert.AreEqual(2, RaceLaps.LapNumber(1, 10));
+        Assert.AreEqual(10, RaceLaps.LapNumber(9, 10), "the last lap");
+        Assert.AreEqual(10, RaceLaps.LapNumber(10, 10), "held at the distance past the flag");
+        Assert.AreEqual(14, RaceLaps.LapNumber(13, 0), "no distance");
     }
 }

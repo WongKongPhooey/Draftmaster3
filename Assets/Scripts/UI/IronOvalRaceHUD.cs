@@ -205,11 +205,13 @@ public class IronOvalRaceHUD : MonoBehaviour
     }
 
     // The lap, in the position block's own layout directly under it: small "LAP", the lap in the big numerals,
-    // "/200" beside it. Practice and open-ended sessions have no total, so just the lap.
+    // "/200" beside it. Practice and open-ended sessions have no total, so just the lap. A race reads "-" until the
+    // green: the pace lap is not lap one.
     void DrawLapBlock()
     {
         int lap = CurrentLap(out int total);
-        if (lap <= 0) return;
+        if (lap < 0) { DrawReadoutBlock(1, "LAP", "-", total > 0 ? "/" + total : null); return; }
+        if (lap == 0) return;
         DrawReadoutBlock(1, "LAP", lap.ToString(), total > 0 ? "/" + total : null);
     }
 
@@ -792,10 +794,12 @@ public class IronOvalRaceHUD : MonoBehaviour
         int lap = Mathf.Max(1, tracker.LapOf(_player) + 1);
 
         var director = RaceDirector.Instance;
-        int laps = director != null ? director.raceLaps : 0;
+        int laps = director != null && director.isActiveAndEnabled ? director.raceLaps : 0;
         if (RaceWeekend.IsPracticeLike || laps <= 0) return lap;
         total = laps;
-        return Mathf.Min(lap, total);
+        // A race counts from the green (RaceDirector's racing laps), not the tracker's line crossings, which
+        // include the pace lap's: -1 (drawn "-") before it.
+        return director.TryPlayerLapNumber(out int racing) ? racing : -1;
     }
 
     // The car's speed from whatever is moving it. On Auto behind the safety car FormationController switches the

@@ -20,12 +20,23 @@ namespace Draftmaster.Sim
             => lapLength > 0f && distFromLine > lapLength * 0.5f ? -1 : 0;
 
         // The lap the race is counted from, taken off the leader at the green. The crossing the field makes
-        // on the start counts as lap one: a leader still approaching the line has that crossing to come, a
-        // leader already over it has made it. The same baseline is used for every car, so a car's racing laps
-        // only ever differ from another's by the line crossings between them — the same order the running
-        // positions show. (Each car taking its own lap as the baseline gave every car short of the line a
-        // free lap whenever the leader was already over it at the green.)
+        // on the start begins lap one; it does not complete it: a leader still approaching the line has that
+        // crossing to come (and is on -1 racing laps until it makes it), a leader already over it has made it.
+        // Racing laps are laps COMPLETED, so the field is on 0 for all of lap one and a 10-lap race is ten
+        // laps from the start crossing. (Until 2026-12-11 the start crossing counted as a lap run: the HUD read
+        // "Lap 2" from the green and every race was a lap short.) The same baseline is used for every car, so a
+        // car's racing laps only ever differ from another's by the line crossings between them — the same order
+        // the running positions show. (Each car taking its own lap as the baseline gave every car short of the
+        // line a free lap whenever the leader was already over it at the green.)
         public static int StartBaseline(int leaderLap, float leaderDistFromLine, float lapLength)
-            => lapLength > 0f && leaderDistFromLine > lapLength * 0.5f ? leaderLap : leaderLap - 1;
+            => lapLength > 0f && leaderDistFromLine > lapLength * 0.5f ? leaderLap + 1 : leaderLap;
+
+        // The lap a car is on, as its lap readout shows it, from the racing laps it has completed: lap one until
+        // the line completes it, held at the race distance once it is past it (raceLaps <= 0: no distance).
+        public static int LapNumber(int lapsCompleted, int raceLaps)
+        {
+            int lap = System.Math.Max(1, lapsCompleted + 1);
+            return raceLaps > 0 ? System.Math.Min(lap, raceLaps) : lap;
+        }
     }
 }
