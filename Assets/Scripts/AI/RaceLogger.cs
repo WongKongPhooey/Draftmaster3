@@ -137,7 +137,11 @@ public class RaceLogger : MonoBehaviour
     {
         foreach (var pvc in FindObjectsByType<PlayerVehicleController>(FindObjectsSortMode.None))
         {
-            if (pvc == null || pvc.track == null) continue;
+            if (pvc == null) continue;
+            // The car's own road, else its spline's, else the race's.
+            var spline = pvc.GetComponent<SplineDriver>();
+            var road = pvc.track != null ? pvc.track : spline != null && spline.track != null ? spline.track : TrackPackage.ActiveTrack;
+            if (road == null) continue;
             bool known = false;
             foreach (var c in _cars) if (c.pvc == pvc) { known = true; break; }
             if (known) continue;
@@ -145,16 +149,19 @@ public class RaceLogger : MonoBehaviour
             {
                 name = pvc.externalInput ? pvc.gameObject.name : "PLAYER_" + pvc.gameObject.name,
                 pvc = pvc,
-                spline = pvc.GetComponent<SplineDriver>(),
+                spline = spline,
                 input = pvc.GetComponent<SplineInputDriver>(),
                 racing = pvc.GetComponent<AIRacingBehaviour>(),
             });
-            if (_track == null || _track != pvc.track)
-            {
-                _track = pvc.track;
-                var samples = _track.SampleCenterline();
-                _trackLength = samples.Count > 0 ? samples[samples.Count - 1].distance : 0f;
-            }
+            if (_track == null) _track = road;
+        }
+        // Measured until the road has been built: a track package is dropped in and built after the cars are
+        // found, and a length of 0 read off the empty road stopped the log opening for the whole race (nothing
+        // was written from 2026-12-07 to 12-11).
+        if (_track != null && _trackLength <= 0f)
+        {
+            var samples = _track.SampleCenterline();
+            _trackLength = samples.Count > 0 ? samples[samples.Count - 1].distance : 0f;
         }
         _cars.RemoveAll(c => c.pvc == null);
         if (_cars.Count == 0) Close();
