@@ -86,7 +86,7 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   Auto-or-Manual question: the lane controls are held on for the race (`LegacyLaneControls.Forced`, the OPTIONS setting
   untouched), the car drives out of its box on Auto, the player takes the wheel on pit road and steers out onto the
   track, learns the pedals on the pace lap, and hands it back to Auto just before the field closes up for the start (`TutorialCloseUp`). The leader is
-  wrecked on lap 2 (`TutorialLeaderCrash`); under that first caution, on the pits-open run in to the pit entry, the
+  wrecked at the start of turn 2 on lap 2 (`TutorialLeaderCrash`), a lap after the lane-pick and draft lines came up there; under that first caution, on the pits-open run in to the pit entry, the
   car goes on Auto and the pit prompt (`RaceTutorialScript.PitStop`) asks for PIT / `P` — booked for the player just
   before the car decides if they don't (`TutorialPitCall`), handed back after the stop if they were driving. Rows are added,
   renamed or rewired by the `Draftmaster > UI` title-row items (`TitleScreenRowEditor`), which edit the

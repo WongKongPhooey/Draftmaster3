@@ -499,31 +499,27 @@ public class RaceTutorialTests
     }
 
     [Test]
-    public void TheWreckWaitsForLapTwoDownTheBackStraight()
+    public void TheWreckWaitsForTheStartOfTurnTwoOnLapTwo()
     {
-        const float straight = 937f;
-        Assert.IsTrue(TutorialWreck.ShouldFire(1.4f, true, 100f, straight));
-        Assert.IsFalse(TutorialWreck.ShouldFire(0.4f, true, 100f, straight), "Fired on lap 1.");
-        Assert.IsFalse(TutorialWreck.ShouldFire(2.4f, true, 100f, straight), "Fired on lap 3.");
-        Assert.IsFalse(TutorialWreck.ShouldFire(1.4f, false, 100f, straight), "Fired under caution.");
-        Assert.IsFalse(TutorialWreck.ShouldFire(1.4f, true, -1f, straight), "Fired off the back straight.");
-        Assert.IsFalse(TutorialWreck.ShouldFire(1.6f, true, 700f, straight), "Fired too late to reach the wall before the turn.");
+        const float turn = 400f;
+        Assert.IsTrue(TutorialWreck.ShouldFire(1.4f, true, 50f, turn));
+        Assert.IsFalse(TutorialWreck.ShouldFire(0.4f, true, 50f, turn), "Fired on lap 1, before the draft line has been read.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(2.4f, true, 50f, turn), "Fired on lap 3.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(1.4f, false, 50f, turn), "Fired under caution.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(1.4f, true, -1f, turn), "Fired out of turn 2.");
+        Assert.IsFalse(TutorialWreck.ShouldFire(1.6f, true, 300f, turn), "Fired late in turn 2, not at its start.");
     }
 
-    // Daytona's back straight runs over the end of its segment list: "Back Stretch 1/3" is the last segment.
+    // The wreck is placed with turn 2's own window, measured in from where it begins, and round the end of the lap.
     [Test]
-    public void TheBackStraightIsFoundWhereItWrapsTheLap()
+    public void TurnTwoMeasuresHowFarIntoItACarIs()
     {
-        var labels = new[] { "Back Stretch 2/3", "Back Stretch 3/3", "Turns 3-4 · 1/2", "Front Stretch 1/1", "Turns 1-2 · 1/1", "Back Stretch 1/3" };
-        var lengths = new[] { 767f, 42f, 900f, 1000f, 900f, 128f };
-        Assert.IsTrue(TutorialWreck.FindBackStraight(labels, lengths, out var back));
-        Assert.AreEqual(3609f, back.start, 0.01f);
-        Assert.AreEqual(937f, back.length, 0.01f);
-        Assert.AreEqual(0f, back.Into(3609f), 0.01f);
-        Assert.AreEqual(228f, back.Into(100f), 0.01f, "Not counted on round the end of the lap.");
-        Assert.Less(back.Into(1000f), 0f, "Turn 3 counted as the back straight.");
-
-        Assert.IsFalse(TutorialWreck.FindBackStraight(new[] { "Straight", "Turn 1" }, new[] { 1f, 1f }, out _));
+        var w = new TurnTwoWindow { start = 3900f, length = 300f, lap = 4000f };
+        Assert.AreEqual(0f, w.Into(3900f), 0.01f);
+        Assert.AreEqual(150f, w.Into(50f), 0.01f, "Not counted on round the end of the lap.");
+        Assert.Less(w.Into(300f), 0f, "Past turn 2 counted as in it.");
+        Assert.IsTrue(w.Contains(3950f));
+        Assert.IsFalse(w.Contains(1000f));
     }
 
     // Under the caution: the pit prompt goes up at once, names the Pit key and the phone's PIT button, and goes the

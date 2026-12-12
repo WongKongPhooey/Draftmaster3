@@ -362,7 +362,7 @@ public class RaceTutorialDirector : MonoBehaviour
     {
         if (_pitCall == PitCall.Done || _wreck == null) return true;
         if (_pitCall == PitCall.Called || !_wreck.Over) return false;
-        if (!_wreck.Crashed) return true;   // the wreck was never staged (no leader, no back straight)
+        if (!_wreck.Crashed) return true;   // the wreck was never staged (no leader, no turn 2)
         if (RaceStart.IsCaution) return false;   // the pit call follows on the run to the entry
         if (_wreckOverAt < 0f) _wreckOverAt = Time.unscaledTime;
         return Time.unscaledTime - _wreckOverAt >= CautionWaitSeconds;

@@ -331,7 +331,7 @@ namespace Draftmaster.Controls
             new TutorialStep
             {
                 id = "autoout",
-                text = "You're on Auto - the car drives itself out of your pit box",
+                text = "In Draftmaster 3, you can switch between Auto and Manual driving whenever!",
                 check = TutorialCheck.Seconds, amount = 4f,
             },
 
@@ -341,8 +341,7 @@ namespace Draftmaster.Controls
             new TutorialStep
             {
                 id = "takeover", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Try driving it yourself before the end of pit road. Press it, then tap the gas to take the wheel",
-                touchText = "Try driving it yourself before the end of pit road. Tap DRIVE, then a pedal, to take the wheel",
+                text = "Try taking over for a moment. Tap Auto, then either the Gas or Brake to take full control.",
                 check = TutorialCheck.AutoOff, pauses = true, untilCloseUp = true,
             },
             new TutorialStep
@@ -432,8 +431,9 @@ namespace Draftmaster.Controls
             },
         };
 
-        // On lap 2 the leader puts it in the outside wall down the back straight (TutorialLeaderCrash), and for a car on
-        // Auto these come up over whatever the script is showing (RaceTutorialSequence.Interject); a player driving it
+        // On lap 2 the leader puts it in the outside wall at the start of turn 2 (TutorialLeaderCrash), a lap after the
+        // lane pick and the draft have come up there, and for a car
+        // on Auto these come up over whatever the script is showing (RaceTutorialSequence.Interject); a player driving it
         // themselves is steering already, with nothing to take over, and the director leaves them out. The first stops
         // the race until the player has taken the wheel; the hand-back line does not, it comes up while they are
         // steering round. The second line comes up only for a player who did take the wheel, to hand it back - left on
@@ -519,65 +519,14 @@ namespace Draftmaster.Controls
     public static class TutorialWreck
     {
         public const int Lap = 2;
-        // Share of the back straight the leader may be into and still be sent at the wall.
-        public const float FireWithin = 0.4f;
-        // What the back straight is called in a track's segment labels.
-        public static readonly string[] BackStraightNames = { "Back Stretch", "Backstretch", "Back Straight" };
+        // Share of turn 2 the leader may be into and still be sent at the wall: the start of the corner.
+        public const float FireWithin = 0.25f;
 
         // leaderLaps: racing laps the leader has run, plus its share of the current one (RaceDirector.TryLeaderLaps).
-        // intoStraight: metres the leader is into the back straight, < 0 when it is not on it.
-        public static bool ShouldFire(float leaderLaps, bool green, float intoStraight, float straightLength) =>
+        // intoTurnTwo: metres the leader is into turn 2 (TurnTwoWindow.Into), < 0 when it is not in it.
+        public static bool ShouldFire(float leaderLaps, bool green, float intoTurnTwo, float turnTwoLength) =>
             green && leaderLaps >= Lap - 1 && leaderLaps < Lap
-            && straightLength > 0f && intoStraight >= 0f && intoStraight <= straightLength * FireWithin;
-
-        public static bool FindBackStraight(IList<string> labels, IList<float> lengths, out TrackStretch stretch)
-        {
-            foreach (var name in BackStraightNames)
-                if (TrackStretch.Find(labels, lengths, name, out stretch)) return true;
-            stretch = default;
-            return false;
-        }
-    }
-
-    // A named run of a track's segments ("Back Stretch 1/3" .. "3/3"), which may wrap past the end of the segment
-    // list. Distances are along the spline from the first segment, as in TurnTwoWindow.
-    public struct TrackStretch
-    {
-        public float start;     // where it begins
-        public float length;    // how far it runs
-        public float lap;       // the lap length
-
-        // Metres into the stretch, or -1 when `distance` is not on it.
-        public float Into(float distance)
-        {
-            if (lap <= 0f || length <= 0f) return -1f;
-            float d = (distance - start) % lap;
-            if (d < 0f) d += lap;
-            return d < length ? d : -1f;
-        }
-
-        // The run of segments whose label starts with `name`. False when none does, or every segment does.
-        public static bool Find(IList<string> labels, IList<float> lengths, string name, out TrackStretch stretch)
-        {
-            stretch = default;
-            int n = labels == null || lengths == null ? 0 : System.Math.Min(labels.Count, lengths.Count);
-            if (n == 0 || string.IsNullOrEmpty(name)) return false;
-
-            bool Is(int i) => labels[i] != null && labels[i].StartsWith(name, System.StringComparison.OrdinalIgnoreCase);
-            var starts = new float[n];
-            float lap = 0f;
-            for (int i = 0; i < n; i++) { starts[i] = lap; lap += System.Math.Max(0f, lengths[i]); }
-
-            int first = -1;
-            for (int i = 0; i < n && first < 0; i++)
-                if (Is(i) && !Is((i - 1 + n) % n)) first = i;
-            if (first < 0) return false;
-
-            float length = 0f;
-            for (int k = 0; k < n && Is((first + k) % n); k++) length += System.Math.Max(0f, lengths[(first + k) % n]);
-            stretch = new TrackStretch { start = starts[first], length = length, lap = lap };
-            return length > 0f && lap > 0f;
-        }
+            && turnTwoLength > 0f && intoTurnTwo >= 0f && intoTurnTwo <= turnTwoLength * FireWithin;
     }
 
     // Where turn 2 is, read off a track's segment labels: "Turn 2" names it outright, and a combined corner such
@@ -590,12 +539,15 @@ namespace Draftmaster.Controls
         public float length;    // how far it runs
         public float lap;       // the lap length, for a window that wraps past the end of the segment list
 
-        public bool Contains(float distance)
+        public bool Contains(float distance) => Into(distance) >= 0f;
+
+        // Metres into turn 2, or -1 when `distance` is not in it.
+        public float Into(float distance)
         {
-            if (lap <= 0f || length <= 0f) return false;
+            if (lap <= 0f || length <= 0f) return -1f;
             float d = (distance - start) % lap;
             if (d < 0f) d += lap;
-            return d < length;
+            return d < length ? d : -1f;
         }
 
         // False when no segment names turn 2.

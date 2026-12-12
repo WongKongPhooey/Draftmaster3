@@ -1,16 +1,17 @@
 using Draftmaster.Controls;
 using UnityEngine;
 
-// The TUTORIAL race's staged wreck. On lap 2, early down the back straight (TutorialWreck.ShouldFire), the race
-// leader is driven into the outside wall on purpose: flat out, aimed at a point past the wall a little up the road,
+// The TUTORIAL race's staged wreck. On lap 2, at the start of turn 2 (TutorialWreck.ShouldFire), the race leader is
+// driven into the outside wall on purpose: flat out, aimed at a point past the wall a little up the road,
 // then on the brakes against it once it has hit, until it has stopped. The stopped car is what the rest of the race
 // already knows how to handle - the field steers round it, CautionWatch sees a stopped car and the caution comes
 // out, AIRetirement deals with it if it is too bent to go on. Nothing else about the car is changed.
 //
 // It only ever takes one car, once, and only one the AI is racing on its own dynamic model (SplineInputDriver on,
 // PlayerVehicleController taking its inputs): never the player's, not even on Auto, and not a car the caution's
-// queue is driving. If the leader is the player, or the leader laps 2 past the back straight before it can be
-// sent, there is no wreck.
+// queue is driving. If the leader is the player, or the leader laps 2 past turn 2 before it can be sent, there
+// is no wreck. Turn 2 on lap 2 is a lap after the tutorial's lane pick and draft lines came up there, so they are read
+// before the wreck.
 //
 // Crashed is the cue for the tutorial's prompt (RaceTutorialDirector): the moment the leader hits the wall.
 // Added by RaceTutorialDirector beside itself, so it lives and dies with the tutorial race.
@@ -38,9 +39,9 @@ public class TutorialLeaderCrash : MonoBehaviour
     SplineInputDriver _input;
     float _outside;         // lateral sign (along TrackBuilder.Sample.normal) of the outside of the track
 
-    TrackBuilder _road;     // the road _back was read off
-    TrackStretch _back;
-    bool _hasBack;
+    TrackBuilder _road;     // the road _turnTwo was read off
+    TurnTwoWindow _turnTwo;
+    bool _hasTurnTwo;
 
     // The leader has hit the wall (or been driving at it aimSeconds without, and gone for the brakes).
     public bool Crashed { get; private set; }
@@ -77,17 +78,17 @@ public class TutorialLeaderCrash : MonoBehaviour
         }
 
         var road = TrackPackage.ActiveTrack;
-        if (!BackStraight(road))
+        if (!TurnTwo(road))
         {
-            Debug.Log("[TutorialWreck] no back straight named on this track - no wreck");
+            Debug.Log("[TutorialWreck] no turn 2 named on this track - no wreck");
             _state = State.Over;
             return;
         }
 
         var leader = tracker.Order[0];
         if (leader == null || leader.tf == null || leader.isPlayer) return;
-        float into = _back.Into(road.NearestCenterlineDistance(leader.tf.position));
-        if (!TutorialWreck.ShouldFire(laps, RaceStart.IsGreen, into, _back.length)) return;
+        float into = _turnTwo.Into(road.NearestCenterlineDistance(leader.tf.position));
+        if (!TutorialWreck.ShouldFire(laps, RaceStart.IsGreen, into, _turnTwo.length)) return;
 
         var car = leader.tf.GetComponent<PlayerVehicleController>();
         var input = leader.tf.GetComponent<SplineInputDriver>();
@@ -100,7 +101,7 @@ public class TutorialLeaderCrash : MonoBehaviour
         _outside = spline.InfieldSide > 0f ? -1f : 1f;
         _state = State.Aiming;
         _since = 0f;
-        Debug.Log($"[TutorialWreck] lap {laps + 1f:0.00}: {_leader.name} (leader) sent at the outside wall, {into:0} m into the back straight");
+        Debug.Log($"[TutorialWreck] lap {laps + 1f:0.00}: {_leader.name} (leader) sent at the outside wall, {into:0} m into turn 2");
     }
 
     void FixedUpdate()
@@ -156,7 +157,7 @@ public class TutorialLeaderCrash : MonoBehaviour
         return -Mathf.Clamp(error * steerPerDegree, -maxSteer, maxSteer);
     }
 
-    bool BackStraight(TrackBuilder road)
+    bool TurnTwo(TrackBuilder road)
     {
         if (road == null || road.track == null || road.track.segments == null) return false;
         if (road != _road)
@@ -165,9 +166,10 @@ public class TutorialLeaderCrash : MonoBehaviour
             var segs = road.track.segments;
             var labels = new string[segs.Length];
             var lengths = new float[segs.Length];
-            for (int i = 0; i < segs.Length; i++) { labels[i] = segs[i].label; lengths[i] = segs[i].length; }
-            _hasBack = TutorialWreck.FindBackStraight(labels, lengths, out _back);
+            var angles = new float[segs.Length];
+            for (int i = 0; i < segs.Length; i++) { labels[i] = segs[i].label; lengths[i] = segs[i].length; angles[i] = segs[i].angle; }
+            _hasTurnTwo = TurnTwoWindow.Find(labels, lengths, angles, out _turnTwo);
         }
-        return _hasBack;
+        return _hasTurnTwo;
     }
 }
