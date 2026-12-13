@@ -14,7 +14,6 @@ using UnityEngine;
 public static class OutOfPositionBox
 {
     // The design's measurements, in kit pixels.
-    const float Top = 12f;          // from the top of the screen to the plate
     const float H = 39f;            // plate height (38.91 in the export)
     const float MinW = 172f;        // the design's plate, for its sample line
     const float PadX = 9f;          // instruction inset either side
@@ -46,7 +45,9 @@ public static class OutOfPositionBox
         w = PixelGUI.Px(Mathf.Ceil(w / PixelGUI.Px(1f)));   // whole kit pixels, so the centring stays on the grid
         float h = PixelGUI.Px(H);
 
-        var plate = new Rect(Mathf.Round((Screen.width - w) * 0.5f), PixelGUI.Px(Top), w, h);
+        // The pace-lap box's top (RacePromptBox.TopPx), so the two swap in place - under the touch controls' top row
+        // while they are up on a phone. The border sits Px(Border) above it, inside that gap.
+        var plate = new Rect(Mathf.Round((Screen.width - w) * 0.5f), RacePromptBox.TopPx, w, h);
         bool lit = Mathf.Repeat(Time.unscaledTime, BlinkSeconds * 2f) < BlinkSeconds;
         Color frame = lit ? Alarm : AlarmDim;
 

@@ -13,6 +13,23 @@ public static class RacePromptBox
     // Kit pixels from the top of the screen to the panel: the out-of-position box's top, so the two prompts
     // swap in place rather than jumping as the player drifts in and out of line.
     const float Top = 12f;
+    // Kit pixels between the foot of the touch controls' top row and the panel.
+    const float UnderTopRowGap = 6f;
+
+    // Screen pixels from the top of the screen to the panel, at the current PixelGUI scale. On a phone, upright or
+    // landscape, the touch controls' top row (PIT / LIMIT, pause, Auto, TV) is centred right where the panel would go,
+    // and the prompt covered the buttons it is often telling the player to press: the panel drops to just under that
+    // row. With no touch controls up (desktop, a pad on a phone) it stays at the top.
+    public static float TopPx
+    {
+        get
+        {
+            float top = PixelGUI.Px(Top);
+            if (TouchDriveControls.Active)
+                top = Mathf.Max(top, Mathf.Ceil(TouchDriveControls.TvSlot.yMax + PixelGUI.Px(UnderTopRowGap)));
+            return top;
+        }
+    }
 
     static GUIStyle _title, _detail, _footer;
     static Color _footerDefault;
@@ -55,7 +72,7 @@ public static class RacePromptBox
         w = PixelGUI.Px(Mathf.Ceil(w / PixelGUI.Px(1f)));   // whole kit pixels, so the centring stays on the grid
         float h = textH + inset * 2f;
 
-        var box = new Rect(Mathf.Round((Screen.width - w) * 0.5f), PixelGUI.Px(Top), w, h);
+        var box = new Rect(Mathf.Round((Screen.width - w) * 0.5f), TopPx, w, h);
         PixelGUI.Panel(box, focused: false);
         var c = PixelGUI.PanelContent(box, 4f);
 
