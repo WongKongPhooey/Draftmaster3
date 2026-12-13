@@ -312,8 +312,9 @@ namespace Draftmaster.Controls
         public const string ArrowsLeftRight = "LEFT / RIGHT";
 
         // The single race at Daytona in the #89, in the order things happen. The crew chief says hello while the
-        // player sits in the car in the box (no setup sheet in the tutorial). The car is on Auto from the box - the
-        // lanes are held on for this race (LegacyLaneControls.Forced) - and drives itself out of it. On pit road the
+        // player sits in the car in the box (no setup sheet in the tutorial). The car is handed over with Auto off, and
+        // the first task is switching it on - the lanes are held on for this race (LegacyLaneControls.Forced) - so it
+        // drives itself out of the box. On pit road the
         // player takes the wheel, steers out onto the track and learns the pedals behind the pace car, where nothing
         // is racing them; as the field starts closing up for the start they hand it back to Auto, and the race
         // teaches the lanes, the draft and the rest. Auto and the wheel can be swapped any time in a race, so there is
@@ -325,6 +326,16 @@ namespace Draftmaster.Controls
                 id = "welcome", speaker = "headset", holdsStart = true,
                 text = "Welcome to the world of Draftmaster! I'll be your crew chief as you learn how to race with the best.",
                 check = TutorialCheck.Confirm, amount = ConfirmDelay,
+            },
+
+            // The car is handed over in its box with Auto off (LegacyLaneControls.WaitForAuto), and the race stands
+            // still until the player switches Auto on: that is what gets the car out of the box.
+            new TutorialStep
+            {
+                id = "autoon", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
+                text = "The classic way to play Draftmaster is letting the game control the speed and steering. Switch it on and the car will start driving for you.",
+                touchText = "The classic way to play Draftmaster is letting the game control the speed and steering. Tap AUTO to switch it on and the car will start driving for you.",
+                check = TutorialCheck.AutoOn, pauses = true,
             },
 
             // Out of the box on Auto: nothing to press, so it is read while the car rolls out.

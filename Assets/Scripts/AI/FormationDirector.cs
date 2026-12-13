@@ -384,28 +384,6 @@ public class FormationDirector : MonoBehaviour
         }
     }
 
-    void OnGUI()
-    {
-        if (_awaitingThrottle) DrawThrottlePrompt();
-    }
-
-    // Nothing moves until the player does, so say so: a slim plate low on screen while the field waits.
-    void DrawThrottlePrompt()
-    {
-        float h = PixelGUI.Px(22f);
-        float y = Mathf.Round(Screen.height * 0.72f);
-        PixelGUI.Fill(new Rect(0f, y, Screen.width, h), PixelGUI.PlateDeep);
-
-        var style = PixelGUI.Heading;
-        var prevAlign = style.alignment;
-        var prevColour = style.normal.textColor;
-        style.alignment = TextAnchor.MiddleCenter;
-        style.normal.textColor = PixelGUI.Confirm;
-        GUI.Label(new Rect(0f, y, Screen.width, h), "Accelerate to start the pace lap", style);
-        style.alignment = prevAlign;
-        style.normal.textColor = prevColour;
-    }
-
     static void DisableIfPresent<T>(GameObject go, string typeName) where T : Behaviour
     {
         foreach (var c in go.GetComponentsInChildren<T>(true))

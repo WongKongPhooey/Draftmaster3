@@ -149,7 +149,7 @@ public class RaceTutorialTests
     }
 
     // No question up front about Auto or driving it yourself: the two swap any time in a race, and the tutorial teaches
-    // both. After the welcome the car is on Auto out of the box.
+    // both. After the welcome the player switches Auto on to get out of the box.
     [Test]
     public void ThereIsNoDriveStyleQuestion()
     {
@@ -159,7 +159,29 @@ public class RaceTutorialTests
             Assert.AreNotEqual(TutorialCheck.Choose, s.check, $"'{s.id}' still asks the player to choose.");
             Assert.IsNull(s.onlyFor, $"'{s.id}' is still for one answer only.");
         }
-        Assert.AreEqual("autoout", steps[1].id, "The step after the welcome is not the car going out on Auto.");
+        Assert.AreEqual("autoon", steps[1].id, "The step after the welcome is not switching Auto on.");
+    }
+
+    // The car is handed over in its box with Auto off. The first task is switching it on - TAB, the pad's Auto button or
+    // the AUTO button on a phone - and the race stands still until the player does: nothing leaves the box before it.
+    [Test]
+    public void TheFirstTaskIsSwitchingAutoOnToLeaveThePitBox()
+    {
+        var steps = RaceTutorialScript.Default();
+        var on = steps[1];
+        Assert.AreEqual(TutorialCheck.AutoOn, on.check);
+        Assert.AreEqual("TAB", on.keyLabel);
+        Assert.IsTrue(on.pauses, "The race does not wait for Auto to be switched on.");
+        Assert.IsFalse(on.untilCloseUp, "Switching Auto on can be skipped by the pace lap.");
+        Assert.IsNull(on.speaker, "Switching Auto on is a crew chief line, not a control prompt.");
+        StringAssert.Contains("AUTO", on.touchText);
+
+        var seq = new RaceTutorialSequence(new List<TutorialStep> { on });
+        var off = new RaceTutorialInput { dt = Dt, driving = true, throttle = 1f, brake = 1f };
+        for (int i = 0; i < 100; i++) seq.Tick(off);
+        Assert.AreEqual("autoon", seq.Current?.id, "Moved on with Auto still off.");
+        Assert.IsTrue(seq.Frozen, "The race ran with Auto still off - the pedals let it go.");
+        Assert.IsTrue(seq.Tick(new RaceTutorialInput { dt = Dt, auto = true }), "Switching Auto on did not finish it.");
     }
 
     // A player who does what each prompt asks sees every step that says something, and the script reaches its end.
@@ -188,6 +210,7 @@ public class RaceTutorialTests
             Assert.GreaterOrEqual(i, 0, $"No '{id}' step.");
             return i;
         }
+        Assert.Less(At("autoon"), At("autoout"), "The car goes out on Auto before Auto is switched on.");
         Assert.Less(At("autoout"), At("takeover"), "The wheel is offered before the car has left its box on Auto.");
         Assert.Less(At("takeover"), At("throttle"));
         Assert.Less(At("throttle"), At("steer"));
@@ -596,7 +619,7 @@ public class RaceTutorialTests
 
         seq = new RaceTutorialSequence(steps);
         var walked = new List<string>();
-        bool auto = true, closingUp = false, green = false;
+        bool auto = false, closingUp = false, green = false;   // handed over in the box with Auto off
         for (int frame = 0; frame < 20000 && !seq.Finished; frame++)
         {
             var step = seq.Current;

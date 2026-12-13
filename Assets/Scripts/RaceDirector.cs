@@ -21,8 +21,6 @@ public class RaceDirector : MonoBehaviour
     public int raceLaps = 5;
     [Tooltip("Seconds after the checkered flag before still-running cars are classified where they are.")]
     public float stragglerTimeout = 45f;
-    [Tooltip("Seconds the CHECKERED FLAG banner stays up.")]
-    public float bannerSeconds = 4f;
     [Tooltip("Draw the small lap counter. Off when IronOvalRaceHUD is running — it draws its own.")]
     public bool drawLapCounter = true;
 
@@ -700,8 +698,6 @@ public class RaceDirector : MonoBehaviour
         if (_phase == Phase.Racing || _phase == Phase.Checkered)
         {
             if (drawLapCounter && !IronOvalRaceHUD.DrawsLapCount) DrawLapCounter();
-            if (_phase == Phase.Checkered && Time.time - _checkeredTime < bannerSeconds)
-                DrawBanner("Checkered Flag");
         }
         else if (_phase == Phase.Results)
         {
@@ -731,25 +727,6 @@ public class RaceDirector : MonoBehaviour
         var prevAlign = style.alignment;
         style.alignment = TextAnchor.MiddleCenter;
         GUI.Label(box, $"Lap {lap}/{raceLaps}", style);
-        style.alignment = prevAlign;
-    }
-
-    // Full-width announcement. The kerb band above and below is the kit's own way of marking a race
-    // moment, and it keeps the banner from reading as just another panel that happens to be wide.
-    void DrawBanner(string text)
-    {
-        float h = PixelGUI.Px(34f);
-        float y = Mathf.Round(Screen.height * 0.2f);
-        float kerb = PixelGUI.Px(4f);
-
-        PixelGUI.Fill(new Rect(0f, y, Screen.width, h), PixelGUI.PlateDeep);
-        PixelGUI.Kerb(new Rect(0f, y - kerb, Screen.width, kerb));
-        PixelGUI.Kerb(new Rect(0f, y + h, Screen.width, kerb));
-
-        var style = PixelGUI.Heading;
-        var prevAlign = style.alignment;
-        style.alignment = TextAnchor.MiddleCenter;
-        GUI.Label(new Rect(0f, y, Screen.width, h), text, style);
         style.alignment = prevAlign;
     }
 

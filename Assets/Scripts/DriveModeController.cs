@@ -207,9 +207,13 @@ public class DriveModeController : MonoBehaviour
         // The player asked for the car back: while the AI waits for the pedal tap it drives its own line, and once the
         // player has it the lanes leave it alone.
         if (_laneOptOut) { StopLanes(); return; }
+        // On Auto from the seat: whatever the lanes were waiting for (LegacyLaneControls.WaitForAuto), it has happened.
+        if (!_driving && InSeat) LegacyLaneControls.WaitForAuto = false;
         if (_driving)
         {
             StopLanes();
+            // The tutorial's car sits in its box with Auto off until the player switches it on.
+            if (LegacyLaneControls.WaitForAuto) return;
             // Racing it: put it on Auto, and not over a menu. Before the green that is straight away, from the pit
             // box too - Lanes means the car drives itself, and FormationController files it out of the pits onto
             // the pace lap. Under green, not on pit road or at a crawl: the player is in charge of a stop they
@@ -391,6 +395,29 @@ public class DriveModeController : MonoBehaviour
     TMP_Text _hintText;
     int _chipShowsAuto = -1;   // -1 = not painted yet, else 0 / 1
     Button _autoButton;
+    Image[] _border;           // the AUTO button's green border, pulsed while HighlightAuto is set
+    bool _borderPulsing;
+
+    // Draw the eye to the AUTO button: its green border pulses, on PC and on the phone's top row (TouchDriveControls).
+    // The TUTORIAL race sets it while it asks the player to switch Auto on (RaceTutorialDirector).
+    public static bool HighlightAuto { get; set; }
+
+    // The AUTO button's border colour while HighlightAuto is set: the green swinging up towards white and back. On the
+    // unscaled clock, as the tutorial stops the race (timeScale 0) while it waits for the press.
+    public static Color AutoPulse(Color green)
+    {
+        float t = 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f * AutoPulseHz);
+        return Color.Lerp(green, Color.white, t * 0.8f);
+    }
+    const float AutoPulseHz = 1.25f;
+
+    void UpdateBorderPulse()
+    {
+        if (_border == null || (!HighlightAuto && !_borderPulsing)) return;
+        _borderPulsing = HighlightAuto;
+        var c = HighlightAuto ? AutoPulse(DriveScoutStyle.Good) : DriveScoutStyle.Good;
+        foreach (var img in _border) if (img != null) img.color = c;
+    }
 
     void BuildButton()
     {
@@ -412,10 +439,13 @@ public class DriveModeController : MonoBehaviour
         root.anchoredPosition = buttonMarginLeft;
 
         // The border as four strips: the plate is see-through, so a solid green fill under it would tint it.
-        Strip(root, "BorderTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -b), Vector2.zero);
-        Strip(root, "BorderBottom", Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, b));
-        Strip(root, "BorderLeft", Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, b), new Vector2(b, -b));
-        Strip(root, "BorderRight", new Vector2(1f, 0f), Vector2.one, new Vector2(-b, b), new Vector2(0f, -b));
+        _border = new[]
+        {
+            Strip(root, "BorderTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -b), Vector2.zero),
+            Strip(root, "BorderBottom", Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, b)),
+            Strip(root, "BorderLeft", Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, b), new Vector2(b, -b)),
+            Strip(root, "BorderRight", new Vector2(1f, 0f), Vector2.one, new Vector2(-b, b), new Vector2(0f, -b)),
+        };
 
         var face = new GameObject("Face", typeof(RectTransform), typeof(Image), typeof(Button));
         face.transform.SetParent(root, false);
@@ -663,7 +693,7 @@ public class DriveModeController : MonoBehaviour
         return pit.StopRequested;
     }
 
-    static void Strip(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+    static Image Strip(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));
         go.transform.SetParent(parent, false);
@@ -675,6 +705,7 @@ public class DriveModeController : MonoBehaviour
         var img = go.GetComponent<Image>();
         img.color = DriveScoutStyle.Good;
         img.raycastTarget = false;
+        return img;
     }
 
     // Up while the player is sat in their car (or has handed it to the AI) with nothing modal over the race — the
@@ -690,6 +721,7 @@ public class DriveModeController : MonoBehaviour
         if (_buttonRoot.activeSelf != show) _buttonRoot.SetActive(show);
         if (_autoButton != null && _autoButton.interactable == broughtIn) _autoButton.interactable = !broughtIn;
         UpdatePitButton(show && !broughtIn);
+        UpdateBorderPulse();
         bool hintShown = _handBack.Waiting || _laneActive || broughtIn;
         if (_hint != null)
         {

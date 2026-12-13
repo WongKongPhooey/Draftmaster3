@@ -656,6 +656,9 @@ public static class PixelGUI
     // still telling you how to leave) stack instead of drawing on top of each other: upwards from the bottom
     // strip, downwards from a centred one. The stacks are cleared per event pass, not per frame: OnGUI runs
     // Layout and Repaint separately and both draw every prompt.
+    // Widest a mid-screen prompt plate grows (kit px) before its line wraps.
+    const float CentrePromptMaxW = 360f;
+
     static Rect PromptRect(float w, float h, float bottomMargin)
     {
         var ev = Event.current != null ? Event.current.type : EventType.Ignore;
@@ -743,6 +746,9 @@ public static class PixelGUI
         float inset = Px(8f);
         float chrome = capW + gap + inset * 2f + Px(8f);
         float w = Mathf.Min(chrome + textW, Screen.width - Px(16f));
+        // A mid-screen prompt (the tutorial's) keeps to a readable column: a long line wraps rather than stretching
+        // the plate into a strip across the screen.
+        if (bottomMargin < 0f) w = Mathf.Min(w, Px(CentrePromptMaxW));
         // A line too long for the screen (a phone held upright, or a MustRead plate's bigger type) wraps onto
         // more lines - Body wraps - and the plate grows to hold them, rather than the text spilling off it.
         // lineW is the width the line is drawn in below: the plate's content (PanelContent's inset) less the keycap.

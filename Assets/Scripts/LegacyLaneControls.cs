@@ -29,4 +29,9 @@ public static class LegacyLaneControls
     // Held on for one race whatever the setting says, without saving anything: the TUTORIAL race teaches the lanes
     // (RaceTutorialDirector sets it for its race and clears it when it goes).
     public static bool Forced { get; set; }
+
+    // The lanes leave a car the player is driving alone until the player has put it on Auto themselves: they do not
+    // switch Auto on for them. The TUTORIAL race starts the car in its pit box with Auto off, and switching it on is
+    // the first thing it teaches (RaceTutorialDirector sets it; DriveModeController clears it once the car is on Auto).
+    public static bool WaitForAuto { get; set; }
 }

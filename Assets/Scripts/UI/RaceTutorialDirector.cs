@@ -19,8 +19,10 @@ using UnityEngine.SceneManagement;
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
 //
 // The lane controls are held on for the tutorial's race (LegacyLaneControls.Forced), whatever OPTIONS says and
-// without changing it: the car starts on Auto, the player learns to drive it on the pace lap, and hands it back to
-// Auto as the field closes up for the start (RaceTutorialInput.closingUp, TutorialCloseUp).
+// without changing it. The car starts in its box with Auto off (LegacyLaneControls.WaitForAuto keeps the lanes from
+// switching it on), and the first prompt has the player switch Auto on to get out of the box; the race stands still
+// until they do. They then learn to drive it on the pace lap, and hand it back to Auto as the field closes up for the
+// start (RaceTutorialInput.closingUp, TutorialCloseUp).
 //
 // It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and if the car is on Auto the moment it hits
 // the wall the wreck's prompts (RaceTutorialScript.Wreck - take the wheel) go up over whatever step is showing.
@@ -98,6 +100,7 @@ public class RaceTutorialDirector : MonoBehaviour
         _sequence = new RaceTutorialSequence(RaceTutorialScript.Default());
         _wreck = gameObject.AddComponent<TutorialLeaderCrash>();
         LegacyLaneControls.Forced = true;
+        LegacyLaneControls.WaitForAuto = true;
     }
 
     void OnDisable() => ApplyFreeze(false, force: true);
@@ -106,13 +109,15 @@ public class RaceTutorialDirector : MonoBehaviour
     {
         ApplyFreeze(false, force: true);
         LegacyLaneControls.Forced = false;
+        LegacyLaneControls.WaitForAuto = false;
+        DriveModeController.HighlightAuto = false;
         if (Current == this) Current = null;
         if (_shown != null) ControlHints.Hide(HintPrefix + _shown.id);
     }
 
     void Update()
     {
-        if (!TutorialRace.Active) { Show(null); enabled = false; return; }
+        if (!TutorialRace.Active) { Show(null); DriveModeController.HighlightAuto = false; enabled = false; return; }
 
         if (!_wreckSeen && _wreck != null && _wreck.Crashed)
         {
@@ -137,10 +142,13 @@ public class RaceTutorialDirector : MonoBehaviour
         bool prompt = step != null && step.speaker == null && !sheetUp;
         Show(prompt ? step : null);
         ApplyFreeze(prompt && _sequence.Frozen);
+        // A step asking for Auto on lights the AUTO button up: its border pulses until the car is on Auto.
+        DriveModeController.HighlightAuto = prompt && step.check == TutorialCheck.AutoOn;
         // Through the script, but the wreck - and the caution's pit stop - may still be to come: stay up for them.
         if (_sequence.Finished && (_wreckSeen || _wreck == null || _wreck.Over) && _pitCall == PitCall.Done)
         {
             Show(null);
+            DriveModeController.HighlightAuto = false;
             enabled = false;
         }
     }

@@ -284,6 +284,9 @@ public class TouchDriveControls : MonoBehaviour
         {
             string label = _state.ButtonsOnly && !lanes ? "Drive" : "Auto";
             DrawTopButton(_layout.broadcast, label, lanes, PixelGUI.Confirm);
+            // The tutorial asking for Auto: a pulsing green frame round the button (DriveModeController.HighlightAuto).
+            if (DriveModeController.HighlightAuto)
+                PixelGUI.Frame(ToRect(_layout.broadcast), DriveModeController.AutoPulse(PixelGUI.Confirm), 2f);
         }
         if (lanes) DrawLane(_layout.UprightLane(_state.SteerMode), DriveModeController.Current.LaneName);
     }
