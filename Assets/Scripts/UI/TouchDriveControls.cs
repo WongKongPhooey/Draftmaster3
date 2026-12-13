@@ -25,8 +25,8 @@ public class TouchDriveControls : MonoBehaviour
     static TouchLayout _layout;
 
     readonly List<TouchPoint> _touches = new List<TouchPoint>();
-    GUIStyle _label;
-    GUIStyle _labelFrom;
+    GUIStyle _label, _bigLabel;
+    GUIStyle _labelFrom, _bigLabelFrom;
 
     // The wheel: a round rim with a crossbar and a red top-centre stripe, so the lock reads at a glance. All of
     // it shows, standing on the bottom margin beside the pedals. Loaded from Resources because this
@@ -295,7 +295,7 @@ public class TouchDriveControls : MonoBehaviour
         if (string.IsNullOrEmpty(lane)) return;
         var rect = ToRect(r);
         PixelGUI.Fill(rect, Fade(PixelGUI.PlateDeep, 0.55f));
-        Label(rect, "< " + lane.ToUpperInvariant() + " >", 1f);
+        Label(rect, "< " + lane.ToUpperInvariant() + " >", 1f, big: true);
     }
 
     void DrawTopButton(TouchRect r, string text, bool on, Color tint)
@@ -332,7 +332,11 @@ public class TouchDriveControls : MonoBehaviour
         GUI.matrix = saved;
 
         if (!_state.Steering && !disabled)
-            Label(new Rect(wheel.x, wheel.y - PixelGUI.LineH, wheel.width, PixelGUI.LineH), "Steer", 0.7f);
+        {
+            float lineH;
+            using (PixelGUI.MustRead()) lineH = PixelGUI.LineH;   // the label's own line, a size up as it is
+            Label(new Rect(wheel.x, wheel.y - lineH, wheel.width, lineH), "Steer", 0.7f, big: true);
+        }
     }
 
     // How strongly a control Auto has taken off the player still shows: there, but plainly not live.
@@ -346,12 +350,12 @@ public class TouchDriveControls : MonoBehaviour
             // Grey frame instead of the pedal's colour, so it doesn't read as live at a glance.
             PixelGUI.Fill(rect, Fade(PixelGUI.PlateDeep, 0.2f));
             PixelGUI.Frame(rect, Fade(PixelGUI.Text, DisabledAlpha));
-            Label(rect, text, DisabledAlpha + 0.05f);
+            Label(rect, text, DisabledAlpha + 0.05f, big: true);
             return;
         }
         PixelGUI.Fill(rect, pressed ? Fade(tint, 0.75f) : Fade(PixelGUI.PlateDeep, 0.45f));
         PixelGUI.Frame(rect, pressed ? Fade(PixelGUI.Text, 0.9f) : Fade(tint, 0.7f));
-        Label(rect, text, pressed ? 1f : 0.8f);
+        Label(rect, text, pressed ? 1f : 0.8f, big: true);
     }
 
     void DrawPause()
@@ -368,18 +372,23 @@ public class TouchDriveControls : MonoBehaviour
         PixelGUI.Fill(new Rect(rect.center.x + 1.5f * u, y, barW, barH), Fade(PixelGUI.Text, 0.85f));
     }
 
-    void Label(Rect r, string text, float alpha)
+    void Label(Rect r, string text, float alpha, bool big = false)
     {
         // A centred copy of the kit's data face — the size dialogue and quest text are set in, which every
         // button on a phone matches — remade whenever the kit rebuilds its styles (scale change).
-        var from = PixelGUI.Data;
-        if (_label == null || _labelFrom != from)
+        // `big`: a size up, as every prompt is (PixelGUI.MustRead) - the steer buttons, pedals, wheel and lane pick,
+        // read at a glance mid-corner. Not the top row's LIMIT / PIT / Auto: LIMIT would overrun its button.
+        GUIStyle from;
+        using (PixelGUI.MustRead(big)) from = PixelGUI.Data;
+        ref var style = ref big ? ref _bigLabel : ref _label;
+        ref var styleFrom = ref big ? ref _bigLabelFrom : ref _labelFrom;
+        if (style == null || styleFrom != from)
         {
-            _label = new GUIStyle(from) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow };
-            _labelFrom = from;
+            style = new GUIStyle(from) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow };
+            styleFrom = from;
         }
-        _label.normal.textColor = Fade(PixelGUI.Text, alpha);
-        GUI.Label(r, text, _label);
+        style.normal.textColor = Fade(PixelGUI.Text, alpha);
+        GUI.Label(r, text, style);
     }
 
     static Rect ToRect(TouchRect r) => new Rect(r.x, r.y, r.width, r.height);
