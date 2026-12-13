@@ -224,6 +224,12 @@ public class PaceLapAssist : MonoBehaviour
         // SplineDriver is in the order too).
         var member = pvc.GridPosition >= 0 ? FormationOrder.RowAhead(pvc.GridPosition, gameObject) : null;
         var sdMember = member as SplineDriver;
+        // The front row's car a row ahead is the safety car. Once it has gone in and been put away (inactive, out of
+        // the order) there is nobody to follow: the player leads the field to the green. The fallback below would
+        // otherwise pick the nearest car "ahead" round the lap - the tail of the field - and say close up behind it.
+        var director = FormationDirector.Instance;
+        bool frontRowLeads = sdMember == null && pvc.GridPosition >= 0 && pvc.GridPosition <= 1
+                             && director != null && director.FieldClosingUp;
         if (sdMember != null)
         {
             float g = sdMember.DistanceOnTrack - playerDist;
@@ -236,7 +242,7 @@ public class PaceLapAssist : MonoBehaviour
             leaderMph = sdMember.CurrentMph;
             leaderOnPit = PitRoad.IsDrivingDown(sdMember);
         }
-        else
+        else if (!frontRowLeads)
         {
             // Fallback: nearest car ahead in track order.
             SplineDriver leader = null;
@@ -260,13 +266,21 @@ public class PaceLapAssist : MonoBehaviour
         }
 
         float gov = Mathf.Infinity;
+        // The pace car peeling off for the pit in the close-up, or gone in: the player on the front row leads the field
+        // to the line. It drops off the racing line, slows into the pit entry and its distance turns into a pit-lane
+        // value, so it reads "behind" the player - which is right, not out of position, and no reason to hold the
+        // player down at the let-by pace to bring it back past.
+        bool paceCarLeaving = frontRowLeads
+                              || (leaderPaceCar != null && (leaderPaceCar.ClosingUp || leaderPaceCar.Pitted));
+        if (frontRowLeads && director != null)
+            gov = director.CloseUpLeaderMph * MphToMps;
         if (leaderT != null)
         {
             float aheadMps = leaderMph * MphToMps;
             // A pace car down the pit lane is no longer on the road: its distance is a pit-lane value, not a gap.
             // Nor is a car still filing out of the pit lane ahead of the player.
             bool scInPit = leaderPaceCar != null && leaderPaceCar.Pitted;
-            bool noGap = scInPit || leaderOnPit;
+            bool noGap = scInPit || leaderOnPit || (paceCarLeaving && gap < 0f);
             // The car we should be behind is behind us (we came out of the pit lane ahead of it). It is following us,
             // so a cap scaled off its speed fed back into itself - Texas, out of the pit exit: player at 0.8x the car
             // behind, that car slowing to stay behind the player, round and round to a standstill on the track. Hold a
@@ -293,6 +307,16 @@ public class PaceLapAssist : MonoBehaviour
         }
         pvc.speedGovernorMps = gov;
 
+        _outOfPosition = false;
+        if (paceCarLeaving && (frontRowLeads || gap < 0f))
+        {
+            _leader = null;
+            _showPrompt = true;
+            _promptTitle = "Pace lap, lead the field to the green";
+            _promptText = null;
+            _promptColor = new Color(0.55f, 1f, 0.55f);
+            return;
+        }
         if (leaderT == null) { _showPrompt = false; return; }
         string who = _leaderIsSafety ? "the safety car" : $"car #{_leaderNumber}";
         _showPrompt = true;

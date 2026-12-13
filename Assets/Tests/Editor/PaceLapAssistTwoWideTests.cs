@@ -171,4 +171,72 @@ public class PaceLapAssistTwoWideTests
             $"In Auto with the formation right, the player was told: {Get(assist, "_promptText")}");
         Assert.AreSame(rowAhead.transform, Get(assist, "_leader"), "Under Auto the hold did not follow the car a row ahead.");
     }
+
+    // The front row follows the safety car. When it peels off for the pit before the green it drops behind the pole
+    // car, then goes down pit road and is put away: the "out of position, drop in behind the safety car" box flashed
+    // on pole, and with it gone the hold picked the tail of the field round the lap as the car to close up on.
+    Component AddSafetyCar(float distance)
+    {
+        var spline = AddAI("SafetyCar", -1000, distance);
+        Assert.AreEqual(-1000, (int)Runtime("FormationOrder").GetField("SafetyCarGrid").GetValue(null));
+        return spline.gameObject.AddComponent(Runtime("SafetyCar"));
+    }
+
+    static float GovernorMph(Component pvc) => (float)pvc.GetType().GetField("speedGovernorMps").GetValue(pvc) * 2.237f;
+
+    [TestCase(0, TestName = "Pole_SafetyCarPittedBehind_IsNotOutOfPosition")]
+    [TestCase(1, TestName = "OutsidePole_SafetyCarPittedBehind_IsNotOutOfPosition")]
+    public void Pole_SafetyCarGoneIn_IsNotOutOfPosition(int slot)
+    {
+        var sc = AddSafetyCar(985f);
+        Set(sc, "_pitting", true);
+        var (player, pvc) = AddPlayer(slot, 1000f, 1000f);
+
+        var assist = Assist(player, pvc);
+
+        Assert.IsFalse((bool)Get(assist, "_outOfPosition"), "With the safety car gone in, the front row was told it was out of position.");
+        StringAssert.Contains("lead", (string)Get(assist, "_promptTitle"));
+    }
+
+    [Test]
+    public void Pole_SafetyCarPeelingOffBehind_IsNotHeldToLetItBy()
+    {
+        var sc = AddSafetyCar(995f);
+        Set(sc, "<ClosingUp>k__BackingField", true);
+        var (player, pvc) = AddPlayer(0, 1000f, 1000f);
+
+        var assist = Assist(player, pvc);
+
+        Assert.IsFalse((bool)Get(assist, "_outOfPosition"), "Past the safety car diving for the pit, pole was told it was out of position.");
+        Assert.That(GovernorMph(pvc), Is.GreaterThan(46f), "Pole was slowed to let the departing safety car back past.");
+    }
+
+    [Test]
+    public void Pole_SafetyCarPutAway_LeadsTheField_NotTheTailCar()
+    {
+        var sc = AddSafetyCar(985f);
+        Set(sc, "_pitting", true);
+        sc.gameObject.SetActive(false);
+        AddAI("Tail", 5, 950f);
+        var directorGo = new GameObject("FormationDirector");
+        _cars.Add(directorGo);
+        var director = directorGo.AddComponent(Runtime("FormationDirector"));
+        Set(director, "_safetyCar", sc);
+        var instance = director.GetType().GetField("<Instance>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.IsNotNull(instance, "FormationDirector.Instance backing field is gone.");
+        instance.SetValue(null, director);
+        try
+        {
+            var (player, pvc) = AddPlayer(0, 1000f, 1000f);
+
+            var assist = Assist(player, pvc);
+
+            Assert.IsFalse((bool)Get(assist, "_outOfPosition"));
+            Assert.IsNull(Get(assist, "_leader") as Transform, "With the safety car put away, pole was held behind a car round the lap.");
+            StringAssert.Contains("lead", (string)Get(assist, "_promptTitle"));
+            float closeUp = (float)director.GetType().GetProperty("CloseUpLeaderMph").GetValue(director);
+            Assert.That(GovernorMph(pvc), Is.EqualTo(closeUp).Within(0.1f), "Leading to the green, pole was not held at the close-up pace.");
+        }
+        finally { instance.SetValue(null, null); }
+    }
 }
