@@ -631,8 +631,18 @@ public class IronOvalRaceHUD : MonoBehaviour
         // narrower than the rows drawn inside it.
         float inset = PixelGUI.Px(4f) + PixelGUI.Px(6f);
         float w = MeterPlateWidth();
+        // The row labels a size up on a phone or tablet, as every prompt is (PixelGUI.MustRead); the plate and its
+        // cells stay at the HUD's own scale. The style is the bigger scale's own GUIStyle, kept by PixelGUI, so it
+        // holds its size once the scope closes. Desktop: the same style and line as ever.
+        GUIStyle label;
+        float labelH;
+        using (PixelGUI.MustRead())
+        {
+            label = PixelGUI.HeadingSmall;
+            labelH = PixelGUI.LineH;
+        }
         // Four label + row sections, a Px(4) gap between each, and the same Px(2) of slack at the foot.
-        float h = inset * 2f + 4f * PixelGUI.LineH + 4f * PixelGUI.CellsHeight + PixelGUI.Px(14f);
+        float h = inset * 2f + 4f * labelH + 4f * PixelGUI.CellsHeight + PixelGUI.Px(14f);
         float x = Screen.width - w - PixelGUI.Px(8f);
         float y = PixelGUI.Px(96f);
         // Held upright (swing camera), lower: the touch controls' top row runs above this corner.
@@ -659,7 +669,6 @@ public class IronOvalRaceHUD : MonoBehaviour
         var c = PixelGUI.PanelContent(new Rect(x, y, w, h), 6f);
 
         float cy = c.y;
-        var label = PixelGUI.HeadingSmall;
         var prev = label.normal.textColor;
         // The rows are the authored ten-cell width or whatever the plate has room for, whichever is
         // smaller — never simply the content box, which would stretch a row past its own boxes the day
@@ -667,16 +676,16 @@ public class IronOvalRaceHUD : MonoBehaviour
         float rowW = Mathf.Min(c.width, PixelGUI.CellsWidth(10));
 
         label.normal.textColor = PixelGUI.Danger;
-        GUI.Label(new Rect(c.x, cy, c.width, PixelGUI.LineH), "Tire", label);
-        cy += PixelGUI.LineH;
+        GUI.Label(new Rect(c.x, cy, c.width, labelH), "Tire", label);
+        cy += labelH;
         float life = _tires != null ? 1f - Mathf.Clamp01(Mathf.Max(_tires.FrontWear, _tires.RearWear)) : 1f;
         PixelGUI.Cells(new Rect(c.x, cy, rowW, PixelGUI.CellsHeight), Mathf.RoundToInt(life * 10f), 10,
                        life > 0.66f ? PixelGUI.Confirm : life > 0.33f ? PixelGUI.Gold : PixelGUI.Danger);
         cy += PixelGUI.CellsHeight + PixelGUI.Px(4f);
 
         label.normal.textColor = PixelGUI.Info;
-        GUI.Label(new Rect(c.x, cy, c.width, PixelGUI.LineH), "Draft", label);
-        cy += PixelGUI.LineH;
+        GUI.Label(new Rect(c.x, cy, c.width, labelH), "Draft", label);
+        cy += labelH;
         PixelGUI.Cells(new Rect(c.x, cy, rowW, PixelGUI.CellsHeight),
                        Mathf.RoundToInt(Draft01() * 10f), 10, PixelGUI.Info);
         cy += PixelGUI.CellsHeight + PixelGUI.Px(4f);
@@ -687,8 +696,8 @@ public class IronOvalRaceHUD : MonoBehaviour
         // The litres beside the word: a practice load (CarSetup) can be only a cell or two of the 76 L tank,
         // and the number is what visibly counts down.
         string fuelCaption = _fuel != null ? $"Fuel {Mathf.CeilToInt(_fuel.fuelLitres)} L" : "Fuel";
-        GUI.Label(new Rect(c.x, cy, c.width, PixelGUI.LineH), fuelCaption, label);
-        cy += PixelGUI.LineH;
+        GUI.Label(new Rect(c.x, cy, c.width, labelH), fuelCaption, label);
+        cy += labelH;
         float fuel = _fuel != null ? _fuel.Fraction : 1f;
         // A cell stays lit while any of its tenth is left, so the last one goes out when the tank is dry.
         int fuelCells = Mathf.Clamp(Mathf.CeilToInt(fuel * 10f - 1e-3f), 0, 10);
@@ -714,8 +723,8 @@ public class IronOvalRaceHUD : MonoBehaviour
                        : tempC >= Draftmaster.Sim.EngineTemp.HotC ? PixelGUI.Gold : PixelGUI.Confirm;
         bool flashOff = pinned && Mathf.Repeat(Time.unscaledTime, 0.4f) >= 0.2f;
         label.normal.textColor = tempColour;
-        GUI.Label(new Rect(c.x, cy, c.width, PixelGUI.LineH), blown ? "Blown" : "Temp", label);
-        cy += PixelGUI.LineH;
+        GUI.Label(new Rect(c.x, cy, c.width, labelH), blown ? "Blown" : "Temp", label);
+        cy += labelH;
         int tempCells = blown ? 10 : Mathf.RoundToInt(Draftmaster.Sim.EngineTemp.Gauge01(tempC) * 10f);
         PixelGUI.Cells(new Rect(c.x, cy, rowW, PixelGUI.CellsHeight), flashOff ? 0 : tempCells, 10, tempColour);
 
