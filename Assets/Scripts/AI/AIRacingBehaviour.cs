@@ -397,6 +397,7 @@ public class AIRacingBehaviour : MonoBehaviour
     SplineDriver _leaderMoveSeen;   // the leader whose current lane change we have already decided about
     int _leaderMoveLane = -1;
     PlayerVehicleController _pvc;
+    float _towCarryMph;   // the tow's speed ask (mph), worn away over DraftCarry.Seconds once the tow is gone (TakeTow)
     // The slipstream this car's dynamic model is catching. Looked up late: GridSpawner adds the brain (via
     // AIDriverBinding.Apply) before the dynamic model, so at Awake there is no car to ask yet and the tow read 0.
     float Tow
@@ -1004,15 +1005,34 @@ public class AIRacingBehaviour : MonoBehaviour
         {
             DraftAero.Compute(_spline.track, _spline.TrackLength, _spline.DistanceOnTrack, _spline.LateralOnTrack,
                 _spline.CurrentMph, gameObject, vinfo, out float towFactor, out var towSource, out _, out float straight);
+            float towBoost = 0f;
             if (towFactor > 0f)
             {
                 // Down a straight the tow is worth more, as the physics has it (DraftAero.TowWorthScale).
-                step.speedBoost = Mathf.Max(step.speedBoost, vinfo.draftingMaxBonus * towFactor * TrackConditions.DraftScale
-                                                   * DraftAero.SpeedShare(_spline.CurrentMph * MphToMps)
-                                                   * DraftAero.TowWorthScale(straight));
+                towBoost = vinfo.draftingMaxBonus * towFactor * TrackConditions.DraftScale
+                           * DraftAero.SpeedShare(_spline.CurrentMph * MphToMps)
+                           * DraftAero.TowWorthScale(straight);
+                step.speedBoost = Mathf.Max(step.speedBoost, towBoost);
                 if (towSource != null) AccumulateDraftBond(DriverRelationships.NameOf(towSource), step.dt);
             }
+            // Out of the tow with a run: keep asking for it while it lasts. The ask used to drop back to clean-air pace
+            // the step the tow went, so a car that pulled out to pass was suddenly over its plan, lifted, and threw the
+            // run away before it was alongside. Now the tow's ask wears away over Draftmaster.Sim.DraftCarry.Seconds, as
+            // the physics wears away a run carried past top speed (PlayerVehicleController.DraftCarryMps) - and goes
+            // at once when the car has no run left (back to its clean pace) or the corner ahead wants the brake at the
+            // speed it is doing, so the brake point is the clean one.
+            if (_pvc == null) _pvc = GetComponent<PlayerVehicleController>();
+            bool dynamic = _pvc != null && _pvc.enabled;
+            float speedMph = dynamic ? _pvc.SpeedMph : _spline.CurrentMph;
+            float cleanMph = _spline.DesiredMph - _spline.aiSpeedBoostMph;
+            _towCarryMph = speedMph > cleanMph
+                ? Mathf.Max(towBoost, _towCarryMph * Mathf.Exp(-step.dt / DraftCarry.Seconds))
+                : towBoost;
+            float carry = Mathf.Max(_towCarryMph, dynamic ? _pvc.DraftCarryMps / MphToMps : 0f);
+            if (carry > step.speedBoost && _spline.BrakeMph - _spline.aiSpeedBoostMph >= speedMph)
+                step.speedBoost = carry;
         }
+        else _towCarryMph = 0f;
     }
 
     // Under yellow we know exactly where the stopped car is, so we don't wait to see it. The avoidance above

@@ -375,6 +375,12 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // Grip left to the tyres in the wake of the car ahead (Draftmaster.Sim.DirtyAir): 1 in clean air.
     public float DirtyAirGrip { get; private set; } = 1f;
     public float PushFactor { get; private set; }       // pushed along by a line of cars nose to tail behind us (DraftAero.Push)  // side draft suffered from a rival's nose on our quarter
+    // Speed (m/s) the car is carrying over its own top speed from a draft it has just left (Draftmaster.Sim.DraftCarry):
+    // 0 unless it pulled out of a tow (or lost a push) with a run, then worn away over a few seconds. The AI asks for
+    // it (AIRacingBehaviour.TakeTow), or it would lift the moment the tow went and throw the run away itself.
+    public float DraftCarryMps => Draftmaster.Sim.DraftCarry.Surplus(_carriedMps, _lastTopMps);
+    float _carriedMps;   // forward-speed ceiling carried into the next substep (DraftCarry.Carried)
+    float _lastTopMps;   // this step's own top speed, with whatever tow/push the car has now
     // Engine temperature (°C, Draftmaster.Sim.EngineTemp) and how much of the grille the car ahead covers this step.
     public float EngineTempC { get; private set; } = Draftmaster.Sim.EngineTemp.NormalC;
     public float RadiatorCover { get; private set; }
@@ -616,6 +622,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     {
         _headingDeg = transform.eulerAngles.z + (spriteFacesUp ? 90f : 0f) - angleOffsetDeg;
         _vx = 0f; _vy = 0f; _r = 0f;
+        _carriedMps = 0f;
         _spinSliding = false; _spinArmTimer = 0f;
         RecomputeGeometry();
         if (track == null) track = FindFirstObjectByType<TrackBuilder>();
@@ -638,6 +645,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         _headingDeg = headingDeg;
         _started = true;   // seeded: trust the state from here, even before Start
         _vx = forwardSpeedMps;
+        _carriedMps = 0f;   // placed, not driven there: no run to carry
         _vy = _r = 0f;
         _spinSliding = false; _spinArmTimer = 0f;
         transform.rotation = Quaternion.Euler(0, 0, (spriteFacesUp ? _headingDeg - 90f : _headingDeg) + angleOffsetDeg);
@@ -842,6 +850,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // stretched to match so the raised ceiling can be reached (as aiStretch does).
         float tapeSpeed = Draftmaster.Sim.GrilleTape.TopSpeedFactor(grilleTape);
         topMps *= tapeSpeed;
+        _lastTopMps = topMps;
         float accel = SampleAccel(_vx / (aiStretch * Mathf.Max(1f, tapeSpeed))) * TrackConditions.EffectivePower * aiPower * pkgSpeed * cardPowerScale * enginePower * throttleIn;
         // Tow = less drag to push against: extra accel under throttle (the accel curve alone dies at vmax,
         // so without this additive term the raised ceiling would never be reached).
@@ -1026,18 +1035,23 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             // Spun (sliding after a hit, or turned well across its travel): the engine only gets what the rear tyres
             // have left after holding the slide, nothing at all fully sideways - not a free shove along the nose.
             bool spun = _spinSliding || Draftmaster.Sim.SpinSlide.TravelAngleDeg(_vx, _vy) >= spunDriveAngleDeg;
+            // Forward ceiling: top speed, or the run carried out of a draft just left wearing back down to it
+            // (Draftmaster.Sim.DraftCarry). Was a hard clamp to topMps, so pulling out of a tow to pass lost every mph of
+            // the run in one step. Never more than the car was doing coming into this substep (a hit, a wall).
+            float ceilingMps = Draftmaster.Sim.DraftCarry.Ceiling(topMps, Mathf.Min(_carriedMps, _vx), h);
             _vx += (spun ? accel * rearDriveShare : accel) * h;
             _vx += reverseDrive * h;
             float resist = decel * h;
             if (_vx > 0f) _vx = Mathf.Max(0f, _vx - resist);
             else if (_vx < 0f) _vx = Mathf.Min(0f, _vx + resist);
-            _vx = Mathf.Clamp(_vx, -topMps, topMps);
+            _vx = Mathf.Clamp(_vx, -topMps, ceilingMps);
             if (reversing) _vx = Mathf.Max(_vx, -reverseMaxSpeed); // cap input-driven reverse, not spin momentum
             // Formation/caution pace cap: held at once. Forward only — reverse and slides untouched.
             if (_vx > speedGovernorMps) _vx = speedGovernorMps;
             // Pit limiter: brakes the car down to the limit at pitLimiterBrakeMps2, not to it in one step (crossing
             // the pit speed line hot cut 180 mph to 45 in a frame - Josh, 2026-11-28).
             if (_vx > pitLimiterMps) _vx = Mathf.Max(pitLimiterMps, _vx - Mathf.Max(0.1f, pitLimiterBrakeMps2) * h);
+            _carriedMps = Draftmaster.Sim.DraftCarry.Carried(ceilingMps, _vx);
 
             // Integrate heading by yaw rate.
             _headingDeg += _r * Mathf.Rad2Deg * h;
