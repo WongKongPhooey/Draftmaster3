@@ -1003,11 +1003,13 @@ public class AIRacingBehaviour : MonoBehaviour
         if (vinfo != null && !PitRoad.IsDrivingDown(_spline))
         {
             DraftAero.Compute(_spline.track, _spline.TrackLength, _spline.DistanceOnTrack, _spline.LateralOnTrack,
-                _spline.CurrentMph, gameObject, vinfo, out float towFactor, out var towSource, out _);
+                _spline.CurrentMph, gameObject, vinfo, out float towFactor, out var towSource, out _, out float straight);
             if (towFactor > 0f)
             {
+                // Down a straight the tow is worth more, as the physics has it (DraftAero.TowWorthScale).
                 step.speedBoost = Mathf.Max(step.speedBoost, vinfo.draftingMaxBonus * towFactor * TrackConditions.DraftScale
-                                                   * DraftAero.SpeedShare(_spline.CurrentMph * MphToMps));
+                                                   * DraftAero.SpeedShare(_spline.CurrentMph * MphToMps)
+                                                   * DraftAero.TowWorthScale(straight));
                 if (towSource != null) AccumulateDraftBond(DriverRelationships.NameOf(towSource), step.dt);
             }
         }

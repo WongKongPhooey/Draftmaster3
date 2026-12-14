@@ -59,13 +59,23 @@ public static class DraftAero
     public static void Compute(TrackBuilder track, float trackLen, float myDist, float myLat, float mySpeedMph,
                                GameObject self, VehicleInfo vi,
                                out float tow, out GameObject towSource, out float sideDraft)
+        => Compute(track, trackLen, myDist, myLat, mySpeedMph, self, vi, out tow, out towSource, out sideDraft, out _);
+
+    // ...and how much of a straight the car is on (0..1, StraightShare): down a straight the tow reaches further
+    // back (folded into tow here) and is worth more - TowWorthScale(straight), for the consumer to multiply in.
+    public static void Compute(TrackBuilder track, float trackLen, float myDist, float myLat, float mySpeedMph,
+                               GameObject self, VehicleInfo vi,
+                               out float tow, out GameObject towSource, out float sideDraft, out float straight)
     {
-        tow = 0f; sideDraft = 0f; towSource = null;
+        tow = 0f; sideDraft = 0f; towSource = null; straight = 0f;
         if (track == null || trackLen <= 0f || vi == null) return;
 
         // Aero only matters at speed: ramp in just under draftingMinSpeed so the effect doesn't pop on.
         float speed01 = Mathf.Clamp01((mySpeedMph - (vi.draftingMinSpeed - SpeedRampMph)) / SpeedRampMph);
         if (speed01 <= 0f) return;
+
+        straight = StraightShare(track, trackLen, myDist);
+        float maxGap = vi.draftingMaxGap * TrackConditions.DraftRangeScale * Draftmaster.Sim.StraightDraft.RangeScale(straight);
 
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
@@ -73,7 +83,7 @@ public static class DraftAero
             var d = drivers[i];
             if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
             if (d.track != track || d.TrackLength <= 0f) continue;
-            Accumulate(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, vi, d.gameObject,
+            Accumulate(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, maxGap, d.gameObject,
                        ref tow, ref towSource, ref sideDraft);
         }
 
@@ -83,12 +93,67 @@ public static class DraftAero
         {
             var p = obstacles[i];
             if (p == null || p.gameObject == self || p.ObstacleTrack != track) continue;
-            Accumulate(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, vi, p.gameObject,
+            Accumulate(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, maxGap, p.gameObject,
                        ref tow, ref towSource, ref sideDraft);
         }
 
         tow *= speed01;
         sideDraft = Mathf.Clamp01(sideDraft) * speed01;
+    }
+
+    // How much of a straight the road is (0..1) at this distance round the lap (Draftmaster.Sim.StraightDraft): 1 down
+    // a straight, where the tow reaches further and is worth more; 0 through a turn, where it is as it always was.
+    // Always 0 on a plate track, whose pack racing was tuned on the tow as it stands and whose turns are drafted flat
+    // out like the straights anyway.
+    public static float StraightShare(TrackBuilder track, float trackLen, float myDist)
+    {
+        if (TrackConditions.PlateMph > 0f || TrackConditions.AiPackRacing) return 0f;
+        if (track == null || trackLen <= 0f) return 0f;
+        var info = track.track;
+        if (info == null || info.segments == null || info.segments.Length == 0) return 0f;
+        // The spline's distance (chords of the sampled centreline) against the segments' own arc lengths.
+        return StraightShareOn(info, myDist / trackLen);
+    }
+
+    // The road's geometry alone, at `lapFraction` (0..1) of the way round the segments - no plate gate.
+    public static float StraightShareOn(TrackInfoV2 info, float lapFraction)
+    {
+        if (info == null || info.segments == null || info.segments.Length == 0) return 0f;
+        var prof = ProfileFor(info);
+        if (prof.lapLength <= 0f) return 0f;
+        return Draftmaster.Sim.StraightDraft.Share(prof.lengths, prof.cumTurn, prof.lapLength, lapFraction * prof.lapLength);
+    }
+
+    // What a tow is worth here against what it is worth through a turn: multiplies the tow's extra acceleration, its
+    // raised top speed and the AI's ask for them.
+    public static float TowWorthScale(float straight) => Draftmaster.Sim.StraightDraft.TowScale(straight);
+
+    sealed class TurnProfile
+    {
+        public TrackInfoV2.TrackSegment[] segments;
+        public float[] lengths;
+        public float[] cumTurn;
+        public float lapLength;
+    }
+    static readonly System.Collections.Generic.Dictionary<TrackInfoV2, TurnProfile> _turnProfiles =
+        new System.Collections.Generic.Dictionary<TrackInfoV2, TurnProfile>();
+
+    static TurnProfile ProfileFor(TrackInfoV2 info)
+    {
+        var segs = info.segments;
+        if (_turnProfiles.TryGetValue(info, out var prof) && prof.segments == segs && prof.lengths.Length == segs.Length)
+            return prof;
+        prof = new TurnProfile { segments = segs, lengths = new float[segs.Length] };
+        var angles = new float[segs.Length];
+        for (int i = 0; i < segs.Length; i++)
+        {
+            prof.lengths[i] = Mathf.Max(0f, segs[i].length);
+            prof.lapLength += prof.lengths[i];
+            angles[i] = segs[i].type == TrackInfoV2.SegmentType.Turn ? Mathf.Abs(segs[i].angle) * Mathf.Deg2Rad : 0f;
+        }
+        prof.cumTurn = Draftmaster.Sim.StraightDraft.CumulativeTurn(prof.lengths, angles);
+        _turnProfiles[info] = prof;
+        return prof;
     }
 
     public const float PushLateral = 1.4f;     // |lateral delta| (m) for a car behind to count as in our line
@@ -183,7 +248,7 @@ public static class DraftAero
     }
 
     static void Accumulate(float trackLen, float myDist, float myLat, float otherDist, float otherLat,
-                           VehicleInfo vi, GameObject other,
+                           float maxGap, GameObject other,
                            ref float tow, ref GameObject towSource, ref float sideDraft)
     {
         float g = otherDist - myDist; // + = other car ahead of us
@@ -192,8 +257,8 @@ public static class DraftAero
         float latDelta = Mathf.Abs(otherLat - myLat);
 
         // Slipstream: behind them, aligned. Strongest bumper-to-bumper on their line. How far back it reaches is the
-        // car's own range times the track's (TrackConditions.DraftRangeScale).
-        float maxGap = vi.draftingMaxGap * TrackConditions.DraftRangeScale;
+        // car's own range times the track's (TrackConditions.DraftRangeScale), and further down a straight
+        // (Draftmaster.Sim.StraightDraft) - worked out once per car in Compute.
         if (g > 0f && g <= maxGap && latDelta <= TowLateralHalfWidth)
         {
             float f = (1f - g / Mathf.Max(maxGap, 0.1f)) * (1f - latDelta / TowLateralHalfWidth);

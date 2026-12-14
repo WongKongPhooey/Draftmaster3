@@ -521,16 +521,16 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // Track-space pose for the draft field: an AI-driven car reads its (enabled) SplineDriver brain; the
     // free-driven player reads the obstacle projection it already maintains. The player's lap length comes
     // from the AI field — no AI on the track also means nobody to draft, so zero either way.
-    void ComputeDraft(out float tow, out float sideDraft, out float push)
+    void ComputeDraft(out float tow, out float sideDraft, out float push, out float straight)
     {
-        tow = 0f; sideDraft = 0f; push = 0f;
+        tow = 0f; sideDraft = 0f; push = 0f; straight = 0f;
         if (vehicleInfo == null) return;
         bool pushing = TrackConditions.PushScale > 0f;
         if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
         {
             if (PitRoad.IsDrivingDown(_brainSpline)) return; // no aero games on the pit lane
             DraftAero.Compute(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
-                _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo, out tow, out _, out sideDraft);
+                _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo, out tow, out _, out sideDraft, out straight);
             if (pushing)
                 push = DraftAero.Push(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
                     _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo);
@@ -540,7 +540,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             float len = DraftAero.TrackLengthFor(track);
             if (len <= 0f) return;
             DraftAero.Compute(track, len, TrackDistance, TrackLateral, SpeedMph, gameObject, vehicleInfo,
-                out tow, out _, out sideDraft);
+                out tow, out _, out sideDraft, out straight);
             if (pushing) push = DraftAero.Push(track, len, TrackDistance, TrackLateral, SpeedMph, gameObject, vehicleInfo);
         }
     }
@@ -777,8 +777,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // --- Aero draft. Tow: tucked behind a car, the hole in the air frees up drag → extra accel + a raised
         // top-speed ceiling (the slingshot run). Side draft: a rival's nose beside OUR rear quarter steals air
         // off the spoiler → extra drag + a top-speed cut. Both 0..1 from the shared DraftAero field geometry.
-        float tow = 0f, sideDraft = 0f, push = 0f;
-        if (enableDraft) ComputeDraft(out tow, out sideDraft, out push);
+        float tow = 0f, sideDraft = 0f, push = 0f, straight = 0f;
+        if (enableDraft) ComputeDraft(out tow, out sideDraft, out push, out straight);
         TowFactor = tow; SideDraftFactor = sideDraft; PushFactor = push;
         // The same wake that tows the car down the straight takes downforce off it in the corner (NR2003).
         DirtyAirGrip = Draftmaster.Sim.DirtyAir.GripFactor(tow, speedNow, TrackConditions.DirtyAirLoss);
@@ -827,7 +827,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // What the tow and the push are worth go with the drag they save, so with speed (DraftAero.SpeedShare; on a
         // plate track NR2003's (v / plate)^10, so a field getting going off the green gets nothing from either).
         float draftShare = DraftAero.SpeedShare(speedNow);
-        float towWorth = tow * draftShare;
+        // Down a straight a tow is worth more than through a turn (DraftAero.TowWorthScale, Draftmaster.Sim.StraightDraft).
+        float towWorth = tow * draftShare * DraftAero.TowWorthScale(straight);
         float pushWorth = push * draftShare;
         // Pushed by a line of cars behind: a little less drag at the head of it (DraftAero.Push).
         if (pushWorth > 0f) topMps *= 1f + RestrictorPlate.PushTopSpeedGain * pushWorth * TrackConditions.PushScale;
