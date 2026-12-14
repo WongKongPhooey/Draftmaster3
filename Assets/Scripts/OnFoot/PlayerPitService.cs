@@ -194,9 +194,9 @@ public class PlayerPitService : MonoBehaviour
         if (_autoStop != null)
             DrawAutoStop();
         else if (_timer > 0f && !_serviced && _repair.Running)
-            RepairReadout.Working(CalloutY, _repair);
+            RepairReadout.Working(RepairReadout.Y, _repair);
         else if (_timer > 0f && !_serviced && !_tyresOn && repairDamage && RepairReadout.WorthSaying(_bodywork))
-            RepairReadout.ToCome(CalloutY, PittingText(), _bodywork.DamageLevel);
+            RepairReadout.ToCome(RepairReadout.Y, PittingText(), _bodywork.DamageLevel);
         else if (_timer > 0f && !_serviced)
             Callout(PittingText(), PixelGUI.Gold, 1f);
         else if (_msgTimer > 0f)
@@ -210,9 +210,9 @@ public class PlayerPitService : MonoBehaviour
     void DrawAutoStop()
     {
         if (RacePauseMenu.IsPaused || PhoneUI.IsOpen || BroadcastController.IsBroadcasting) return;
-        float y = CalloutY;
-        // The fuel man's own callout has that spot; the chief's consoles are in the middle of the screen.
-        if (PitFuelMan.Current != null) y += PixelGUI.Px(CalloutH + 4f);
+        float y = RepairReadout.Y;
+        // The fuel man's own callout has the strip above it; the chief's consoles are in the middle of the screen.
+        if (PitFuelMan.Current != null) y = Mathf.Max(y, CalloutY + PixelGUI.Px(CalloutH + 4f));
         else if (CrewChiefController.IsCrewChief) y = PixelGUI.Px(40f);
 
         var job = PitBodyRepair.On(_autoStop.transform);

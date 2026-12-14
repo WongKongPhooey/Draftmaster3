@@ -9,6 +9,10 @@ public static class RepairReadout
     // Damage a stop charges time for. Less goes with the tyres and needs no telling.
     public static bool WorthSaying(VehicleDamage body) => body != null && body.DamageLevel >= PitRepair.FreeBelow;
 
+    // Where the panel's top edge sits: 30% down the screen, centred across it, so on a landscape screen and on a phone
+    // held upright alike it lands just above the parked car the camera has in the middle.
+    public static float Y => Mathf.Round(Screen.height * 0.30f);
+
     // The crew are on the bodywork.
     public static void Working(float y, PitBodyRepair job) => Working(y, job.Repaired01, job.Damage, job.SecondsLeft);
 
@@ -25,7 +29,12 @@ public static class RepairReadout
     static void Draw(float y, string title, float repaired01, float damage01, string time)
     {
         if (Event.current.type != EventType.Repaint) return;
+        // A size up on a phone or tablet, as every other prompt is (PixelGUI.MustRead); desktop unchanged.
+        using (PixelGUI.MustRead()) DrawPanel(y, title, repaired01, damage01, time);
+    }
 
+    static void DrawPanel(float y, string title, float repaired01, float damage01, string time)
+    {
         string damage = $"Damage {PitRepair.DamagePercent(damage01)}%";
         GUIStyle head = PixelGUI.Heading, label = PixelGUI.Label;
         float inset = PixelGUI.Px(4f + 6f), gap = PixelGUI.Px(4f);

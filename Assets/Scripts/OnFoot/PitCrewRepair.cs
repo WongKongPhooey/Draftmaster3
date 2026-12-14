@@ -187,12 +187,12 @@ public class PitCrewRepair : MonoBehaviour
         {
             int s = Mathf.CeilToInt(left);
             string text = $"Towed in - car held for {s / 60}:{s % 60:00}";
-            if (damaged) RepairReadout.ToCome(PixelGUI.Px(40f), text, DamageLeft, SecondsLeft);
+            if (damaged) RepairReadout.ToCome(RepairReadout.Y, text, DamageLeft, SecondsLeft);
             else DrawStrip(text);
         }
         // Not while the driver is back in it: the work has stopped (Update).
         else if (damaged && !(pauseWhileDriven && _car != null && _car.enabled && !_handBackWhenDone))
-            RepairReadout.Working(PixelGUI.Px(40f), Progress01, DamageLeft, SecondsLeft);
+            RepairReadout.Working(RepairReadout.Y, Progress01, DamageLeft, SecondsLeft);
     }
 
     // One line top centre on a deep plate: the hold on an undamaged car, the session-clock notice.
