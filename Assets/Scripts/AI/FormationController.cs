@@ -897,8 +897,13 @@ public class FormationController : MonoBehaviour
                                                       _spline.track, cautionYieldLookBehindM);
             if (step.yielding)
             {
-                // Down to the let-by pace at the caution's gentle lift, not all at once from racing speed.
-                float yieldCap = Mathf.Max(minCapMph, step.cruise - cautionYieldSlowMph);
+                // Down to the let-by pace at the caution's gentle lift, not all at once from racing speed: cautionYieldSlowMph
+                // under what the car would run here - the train's cruise once it is at the train, but while it is still
+                // driving on round to it, its approach speed (CautionYieldBaseMph). Held to cruise less the margin wherever
+                // it was, a car letting another by led everything behind it round at 45 mph and the lot never got to the
+                // train: Daytona went green with ten cars 2.7 km back behind a yielding car with 1.5 km of clear road in
+                // front of it (phone, 2026-12-14).
+                float yieldCap = Mathf.Max(minCapMph, CautionYieldBaseMph(in step) - cautionYieldSlowMph);
                 yieldCap = Mathf.Max(yieldCap, _spline.CurrentMph - cautionEaseDecelMps2 * PackAvoidance.MpsToMph * step.dt);
                 step.baseCap = Mathf.Min(step.baseCap, yieldCap);
                 if (infield != 0f && !float.IsInfinity(step.boundLo) && !float.IsInfinity(step.boundHi))
@@ -928,6 +933,15 @@ public class FormationController : MonoBehaviour
         }
         CautionLineup.SetYielding(transform, step.yielding);
     }
+
+    // The speed (mph) a yielding car lets the field by from: the train's cruise, or - on its caution approach, still
+    // driving on round to the train - its approach speed here: the approach cap (step.baseCap, off the car it is closing
+    // on) and its speed plan at the eased caution pace, whichever is lower; never under cruise. The cars due ahead of it
+    // run the same approach and go by; everything due behind it follows it in to the train rather than being held
+    // down to the let-by pace a lap away from it.
+    float CautionYieldBaseMph(in Step step) =>
+        CautionRules.YieldFromMph(step.cautionApproach, step.cruise, step.baseCap,
+                                  step.cautionApproach ? _spline.RacePaceMphAt(_spline.DistanceOnTrack) * _cautionPaceNow : 0f);
 
     void KeepColumnOnRoad(ref Step step)
     {
@@ -1183,15 +1197,18 @@ public class FormationController : MonoBehaviour
         int count = 0;
 
         // Under a caution a car moving over to let me by (one due behind me) is not the car I close up on - the one
-        // beyond it is.
+        // beyond it is. Nor, while I am letting cars by myself, is another car doing the same: each of us runs our let-by
+        // pace off the road to the train (CautionYieldBaseMph), not off one another's - off the car ahead's, every
+        // yielding car in a line of them ran its margin slower than the last, down to the old 45 mph at the back.
         bool passCaught = RaceStart.IsCaution;
+        bool iYield = passCaught && CautionLineup.IsYielding(transform);
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
             var d = drivers[i];
             if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
-            if (passCaught && LettingMeBy(d.transform)) continue;
+            if (passCaught && (LettingMeBy(d.transform) || (iYield && CautionLineup.IsYielding(d.transform)))) continue;
             bool pace = d.qualifyingPosition == FormationOrder.SafetyCarGrid;
             if (pace && d == _passSc) continue;   // picking up the leader: driven past, not closed up on
             if (!pace && DueBehindMe(SlotOf(d), d.CentreDistanceOnTrack)) continue;

@@ -60,6 +60,17 @@ namespace Draftmaster.Sim
             return UnityEngine.Mathf.Sqrt(v * v + 2f * UnityEngine.Mathf.Max(0.01f, decelMps2) * room);
         }
 
+        // The speed (mph) a car letting others by under a caution runs its let-by margin under (FormationController.MakeWay): the
+        // train's `cruiseMph` once it is in the train; still on its approach - driving on round to the train - its approach
+        // speed there, the approach cap off the car it is closing on (`approachCapMph`) or its speed plan at the caution's
+        // pace (`planMph`, 0 with none), whichever is lower. Never under cruise. Off the cruise wherever it was, a yielding
+        // car a lap from the train led everything behind it round at 45 mph and they never got there (Daytona, 2026-12-14).
+        public static float YieldFromMph(bool onApproach, float cruiseMph, float approachCapMph, float planMph)
+        {
+            if (!onApproach || !(planMph > 0f)) return cruiseMph;
+            return UnityEngine.Mathf.Max(cruiseMph, UnityEngine.Mathf.Min(approachCapMph, planMph));
+        }
+
         // A cap `dt` seconds on from `previous`, heading for `target`: it may rise at once, but falls no faster than
         // `easeMps2`. Infinity (no cap last step) takes the target straight away.
         public static float EaseDown(float previous, float target, float easeMps2, float dt)

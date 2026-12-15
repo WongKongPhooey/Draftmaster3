@@ -274,9 +274,14 @@ public class FormationLapSimTests
     // `late` cars come off pit road half a lap up the road from the leader as the safety car goes in (two-minute repairs,
     // Texas on the phone, 2026-12-07). They were taken for the front of the field: the leader chased them past the line at
     // 85 mph, and the green waved on the back straight when the clock ran out on it.
+    // `knot` cars limp round together at the back instead of the one straggler, and the last of them on the road is due
+    // ahead of the rest in the restart order: they let it by on the way round to the train (CautionLineup.ShouldYield),
+    // and must still close up on it. Daytona on the phone, 2026-12-14: a knot like it let its car by at 45 mph - cruise
+    // less the let-by margin - a lap from the train, and went green 2.7 km behind it.
     [TestCase("Daytona", 0)]
     [TestCase("FortWorth", 6)]
-    public void ACautionRunsAPitsOpenLapThenGoesGreenTheNextTimeBy(string trackId, int late)
+    [TestCase("Daytona", 0, 6)]
+    public void ACautionRunsAPitsOpenLapThenGoesGreenTheNextTimeBy(string trackId, int late, int knot = 0)
     {
         var r = Run(trackId, 20);
         Assert.IsTrue(r.wentGreen, Report($"{trackId}: the formation lap never went green", r, 5));
@@ -315,7 +320,7 @@ public class FormationLapSimTests
         // stacked each row's two cars on top of each other in one lane - no race ever looks like that.
         for (int i = 1; i < n; i++)
         {
-            Set(cars[i], "aiMaxSpeedMph", i == n - 1 ? 60f : 200f);
+            Set(cars[i], "aiMaxSpeedMph", i >= n - Mathf.Max(1, knot) ? 60f : 200f);
             int slot = (int)splineType.GetField("qualifyingPosition").GetValue(cars[i]);
             Set(cars[i], "tacticalLateralOffset", (slot & 1) == 0 ? -2.2f : 2.2f);
         }
@@ -381,6 +386,22 @@ public class FormationLapSimTests
             behindLeader.Sort((a, b) => a.behind.CompareTo(b.behind));
             foreach (var e in behindLeader) running.Add(e.tf);
         }
+        // The knot: its last car on the road is due ahead of the rest of it.
+        Transform knotFirst = null;
+        var knotBehind = new List<Transform>();
+        if (knot > 1)
+        {
+            var inKnot = new HashSet<Transform>();
+            for (int i = n - knot; i < n; i++) inKnot.Add(cars[i].transform);
+            int front = running.FindIndex(inKnot.Contains), back = running.FindLastIndex(inKnot.Contains);
+            Assert.GreaterOrEqual(front, 0);
+            knotFirst = running[back];
+            running.RemoveAt(back);
+            running.Insert(front, knotFirst);
+            for (int k = front + 1; k < running.Count; k++) if (inKnot.Contains(running[k])) knotBehind.Add(running[k]);
+        }
+        var queueAt = new Dictionary<Transform, int>();
+        for (int k = 0; k < running.Count; k++) queueAt[running[k]] = k;
         lineupType.GetMethod("Begin", new[] { typeof(IList<Transform>), typeof(IEnumerable<Transform>), typeof(float), typeof(float) })
                   .Invoke(null, new object[] { running, new List<Transform>(), 3f, 30f });
         var doubleUp = lineupType.GetMethod("UpdateDoubleFile");
@@ -609,7 +630,10 @@ public class FormationLapSimTests
                         // Lining up two-wide in the restart order (frozen at the flag): a car that lost a place filing
                         // into single file - the field was racing side by side - is put back in front of the car it is
                         // due ahead of. Not a pass.
-                        if (doubledAt >= 0f && slotNow[i] >= 0 && slotNow[j] >= 0 && slotNow[i] < slotNow[j])
+                        // Nor, with a knot, a car going by one it is due ahead of in the restart order.
+                        if ((doubledAt >= 0f && slotNow[i] >= 0 && slotNow[j] >= 0 && slotNow[i] < slotNow[j])
+                            || (knot > 1 && queueAt.TryGetValue(cars[i].transform, out int qi)
+                                && queueAt.TryGetValue(cars[j].transform, out int qj) && qi < qj))
                             lineUpMoves.Add($"t{t:0.0} {cars[i].name} (slot {slotNow[i]}) back ahead of {cars[j].name} (slot {slotNow[j]})");
                         else
                             passes.Add($"t{t:0.0} {cars[i].name} passed {cars[j].name}");
@@ -653,6 +677,18 @@ public class FormationLapSimTests
                          "\n  " + string.Join("\n  ", contacts);
         summary = $"green with the leader {leaderToLine:0} m from the line at {leaderMphAtGreen:0} mph; late cars up to {lateMph:0} mph. " + summary;
         summary = $"the skip stops {t - skipEndsAt:0.0} s before the green, the close-up began {t - closeUpAt:0.0} s before it; " + summary;
+        // The knot's first car against the cars it is due ahead of, at the green: metres ahead of the nearest of them.
+        float knotLead = float.MaxValue;
+        if (knotFirst != null)
+        {
+            int fi = cars.FindIndex(c => c.transform == knotFirst);
+            foreach (var b in knotBehind)
+            {
+                int bi = cars.FindIndex(c => c.transform == b);
+                knotLead = Mathf.Min(knotLead, Progress(fi) - Progress(bi));
+            }
+            summary = $"knot of {knot}: {knotFirst.name} {knotLead:0.0} m ahead of the nearest car it is due ahead of at the green. " + summary;
+        }
         Debug.Log(summary);
         Assert.That(t - skipEndsAt, Is.InRange(8f, 20f), summary);
         // At the line, with the leader at the restart pace.
@@ -699,6 +735,8 @@ public class FormationLapSimTests
         Assert.GreaterOrEqual(pairsAtGreen, (n - 1) / 2 - 1, summary);
         Assert.Less(meanPairStagger, 3f, summary);
         Assert.Greater(minPairSide, 2.5f, summary);
+        // The knot's first car got by the rest of it (its row partner may be level with it).
+        if (knotFirst != null) Assert.Greater(knotLead, -6f, summary);
     }
 
     // Auto under a caution (DriveModeController.EnterAuto): the human is pacing in the train behind the safety car and

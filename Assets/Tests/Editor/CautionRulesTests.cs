@@ -32,6 +32,23 @@ public class CautionRulesTests
         Assert.GreaterOrEqual(CautionRules.ApproachCapMps(15f, 20f, 70f, 2f), 70f);
     }
 
+    // A car letting others by under a caution runs its let-by margin under this. Daytona, 2026-12-14: ten cars went green
+    // 2.7 km behind the train, all at 45 mph behind a yielding car with 1.5 km of empty road ahead of it - the let-by
+    // pace was cruise (60) less 15 wherever the car was.
+    [Test]
+    public void YieldFrom_TheTrainsCruiseInTheTrain_TheApproachSpeedOnTheWayToIt()
+    {
+        // In the train: the cruise, whatever the plan says.
+        Assert.AreEqual(60f, CautionRules.YieldFromMph(false, 60f, 999f, 160f), 1e-4f);
+        // A lap back with the road clear to the train: the speed plan at the caution pace (the approach cap is open).
+        Assert.AreEqual(160f, CautionRules.YieldFromMph(true, 60f, 999f, 160f), 1e-4f);
+        // Closing on the back of the train: the approach cap coming down onto it.
+        Assert.AreEqual(85f, CautionRules.YieldFromMph(true, 60f, 85f, 160f), 1e-4f);
+        // Never under cruise, and with no speed plan to read, the cruise as before.
+        Assert.AreEqual(60f, CautionRules.YieldFromMph(true, 60f, 40f, 160f), 1e-4f);
+        Assert.AreEqual(60f, CautionRules.YieldFromMph(true, 60f, 999f, 0f), 1e-4f);
+    }
+
     [Test]
     public void EaseDown_RisesAtOnce_FallsNoFasterThanTheEase()
     {
