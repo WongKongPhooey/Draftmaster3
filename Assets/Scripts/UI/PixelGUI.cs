@@ -689,6 +689,15 @@ public static class PixelGUI
     // Button icons are 16x16 Kenney tiles, drawn pixel for pixel at the kit's scale.
     const float IconPx = 16f;
 
+    // The gold-framed prompt and speech plates' padding (kit px). PlateMarginPx is what PanelContent takes off inside
+    // the frame's 4 px border, so the content sits PlateInsetPx in from the plate's edge - 3 px of blue between the
+    // gold line and the text. It was 4 (8 in from the edge), which with the line's own leading read as a fat empty
+    // border round a one-line prompt. PromptSlackPx is spare width past a measured line, so a rounding difference
+    // never wraps it; it was 8, all of it showing as extra blue down the right-hand side.
+    const float PlateMarginPx = 2f;
+    const float PlateInsetPx = 4f + PlateMarginPx;
+    const float PromptSlackPx = 2f;
+
     static readonly List<Sprite> _promptIcons = new List<Sprite>();
 
     public static Rect Prompt(string key, string text, float bottomMargin = PromptBottomMargin)
@@ -745,7 +754,7 @@ public static class PixelGUI
         float line = Draftmaster.Controls.TouchPromptPlace.TwoLineWidth(text, s => body.CalcSize(new GUIContent(s)).x);
         // A space's width of slack, so the wrap never pushes the break's last word down for the space after it.
         line = Mathf.Ceil(line + body.CalcSize(new GUIContent(" ")).x);
-        return Mathf.Min(m.w, m.chrome - Px(8f) + line);
+        return Mathf.Min(m.w, m.chrome - Px(PromptSlackPx) + line);
     }
 
     // A prompt plate's measurements: what stands in the keycap's place, the line beside it, and the plate round both.
@@ -779,8 +788,8 @@ public static class PixelGUI
         float textW = Mathf.Ceil(body.CalcSize(new GUIContent(text)).x);
         m.gap = m.capW > 0f ? Px(8f) : 0f;
 
-        m.inset = Px(8f);
-        m.chrome = m.capW + m.gap + m.inset * 2f + Px(8f);
+        m.inset = Px(PlateInsetPx);
+        m.chrome = m.capW + m.gap + m.inset * 2f + Px(PromptSlackPx);
         float w = Mathf.Min(m.chrome + textW, Screen.width - Px(16f));
         // A mid-screen prompt (the tutorial's) keeps to a readable column: a long line wraps rather than stretching
         // the plate into a strip across the screen.
@@ -812,7 +821,7 @@ public static class PixelGUI
         var box = PromptRect(m.w, m.h, bottomMargin);
 
         Panel(box, focused: true);
-        var c = PanelContent(box, 4f);
+        var c = PanelContent(box, PlateMarginPx);
 
         float x = c.x;
         if (pictures)
@@ -940,7 +949,7 @@ public static class PixelGUI
         Ensure();
         EnsureSpeechStyles();
 
-        float inset = Px(8f);
+        float inset = Px(PlateInsetPx);
         float w = Mathf.Min(SnapUp(Px(400f)), Screen.width - Px(16f));
         float textX = Px(SpeakerButtonPx) + Px(SpeakerShadowPx) + Px(SpeakerGapPx);
         float textW = w - inset * 2f - textX;
@@ -950,7 +959,7 @@ public static class PixelGUI
 
         var box = SpeechBox(w, contentH + inset * 2f, bottomMargin);
         Panel(box, focused: true);
-        var c = PanelContent(box, 4f);
+        var c = PanelContent(box, PlateMarginPx);
         SpeakerButton(c.position, speaker);
         GUI.Label(new Rect(c.x + textX, c.y, textW, textH), text, _speechBody);
         MoveOnRow(new Rect(c.x, c.yMax - rowH, c.width, rowH), "Continue", continueKey, continuePad, measureOnly: false);
@@ -970,7 +979,7 @@ public static class PixelGUI
         Ensure();
         EnsureSpeechStyles();
 
-        float inset = Px(8f), cardGap = Px(8f), cardPad = Px(4f) + Px(6f);
+        float inset = Px(PlateInsetPx), cardGap = Px(8f), cardPad = Px(4f) + Px(6f);
         float w = Mathf.Min(SnapUp(Px(440f)), Screen.width - Px(16f));
         float textX = Px(SpeakerButtonPx) + Px(SpeakerShadowPx) + Px(SpeakerGapPx);
         float textW = w - inset * 2f - textX;
@@ -993,7 +1002,7 @@ public static class PixelGUI
 
         var box = SpeechBox(w, contentH + inset * 2f, bottomMargin);
         Panel(box, focused: true);
-        var c = PanelContent(box, 4f);
+        var c = PanelContent(box, PlateMarginPx);
         SpeakerButton(c.position, speaker);
         float x0 = c.x + textX;
         GUI.Label(new Rect(x0, c.y, textW, textH), text, _speechBody);
