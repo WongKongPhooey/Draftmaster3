@@ -86,4 +86,26 @@ public class LaneSelectTests
         Assert.AreEqual("Left", LaneSelect.Name(LaneSelect.Left, oval: false));
         Assert.AreEqual("Right", LaneSelect.Name(LaneSelect.Right, oval: false));
     }
+
+    [Test]
+    public void HudLabel_ArrowsOnlyPointWhereAPressCanGo()
+    {
+        Assert.AreEqual("INSIDE >", LaneSelect.HudLabel("Inside", LaneSelect.Left, 0, 0f));
+        Assert.AreEqual("< MIDDLE >", LaneSelect.HudLabel("Middle", LaneSelect.Middle, 0, 0f));
+        Assert.AreEqual("< OUTSIDE", LaneSelect.HudLabel("Outside", LaneSelect.Right, 0, 0f));
+        Assert.AreEqual("", LaneSelect.HudLabel("", LaneSelect.Middle, 0, 0f), "lane controls off");
+    }
+
+    [Test]
+    public void HudLabel_WaitingForAGap_CyclesOneToThreeArrowsTheWayItWaits()
+    {
+        float t = LaneSelect.WaitStepSeconds;
+        Assert.AreEqual("< MIDDLE", LaneSelect.HudLabel("Middle", LaneSelect.Middle, -1, 0f));
+        Assert.AreEqual("<< MIDDLE", LaneSelect.HudLabel("Middle", LaneSelect.Middle, -1, t * 1.5f));
+        Assert.AreEqual("<<< MIDDLE", LaneSelect.HudLabel("Middle", LaneSelect.Middle, -1, t * 2.5f));
+        Assert.AreEqual("< MIDDLE", LaneSelect.HudLabel("Middle", LaneSelect.Middle, -1, t * 3.5f), "and round again");
+        Assert.AreEqual("OUTSIDE >", LaneSelect.HudLabel("Outside", LaneSelect.Right, 1, 0f));
+        Assert.AreEqual("OUTSIDE >>", LaneSelect.HudLabel("Outside", LaneSelect.Right, 1, t * 1.5f));
+        Assert.AreEqual("OUTSIDE >>>", LaneSelect.HudLabel("Outside", LaneSelect.Right, 1, t * 5.5f));
+    }
 }

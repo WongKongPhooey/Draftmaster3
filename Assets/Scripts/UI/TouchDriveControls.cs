@@ -288,17 +288,18 @@ public class TouchDriveControls : MonoBehaviour
             if (DriveModeController.HighlightAuto)
                 PixelGUI.Frame(ToRect(_layout.broadcast), DriveModeController.AutoPulse(PixelGUI.Confirm), 2f);
         }
-        if (lanes) DrawLane(_layout.UprightLane(_state.SteerMode), DriveModeController.Current.LaneName);
+        if (lanes) DrawLane(_layout.UprightLane(_state.SteerMode), DriveModeController.Current.LaneLabel);
     }
 
-    // The lane pick as the PC HUD shows it over the AUTO button: "< INSIDE >", on a plate so it reads over the track.
-    // Not a button - the steer buttons under it pick the lane.
-    void DrawLane(TouchRect r, string lane)
+    // The lane pick as the PC HUD shows it over the AUTO button: "INSIDE >", "< MIDDLE >", or "<<< MIDDLE" while it
+    // waits for a gap (DriveModeController.LaneLabel), on a plate so it reads over the track. Not a button - the steer
+    // buttons under it pick the lane.
+    void DrawLane(TouchRect r, string label)
     {
-        if (string.IsNullOrEmpty(lane)) return;
+        if (string.IsNullOrEmpty(label)) return;
         var rect = ToRect(r);
         PixelGUI.Fill(rect, Fade(PixelGUI.PlateDeep, 0.55f));
-        Label(rect, "< " + lane.ToUpperInvariant() + " >", 1f, big: true);
+        Label(rect, label, 1f, big: true);
     }
 
     void DrawTopButton(TouchRect r, string text, bool on, Color tint)

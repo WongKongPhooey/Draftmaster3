@@ -66,6 +66,28 @@ namespace Draftmaster.Controls
             return left == insideIsLeft ? "Inside" : "Outside";
         }
 
+        // How long each frame of the waiting arrows (<, <<, <<<) is up, in seconds.
+        public const float WaitStepSeconds = 0.3f;
+
+        // The lane as the HUD shows it. Settled, an arrow for each way a press can still move it: the left-hand lane
+        // (Inside on an oval) "INSIDE >", the middle "< MIDDLE >", the right-hand lane "< OUTSIDE". Picked but still
+        // waiting for a gap to move into it (waitingToward -1 left, +1 right; 0 not waiting): just that way's arrow,
+        // counting 1, 2, 3, 1, 2, 3... one every WaitStepSeconds of `time` - "<<< MIDDLE", "MIDDLE >>".
+        public static string HudLabel(string name, int lane, int waitingToward, float time)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            name = name.ToUpperInvariant();
+            if (waitingToward != 0)
+            {
+                int step = (int)System.Math.Floor(time / WaitStepSeconds);
+                int count = 1 + ((step % 3) + 3) % 3;
+                if (waitingToward < 0) return new string('<', count) + " " + name;
+                return name + " " + new string('>', count);
+            }
+            lane = Clamp(lane);
+            return (lane > Left ? "< " : "") + name + (lane < Right ? " >" : "");
+        }
+
         // The OPTIONS row.
         public static string Label(bool lanes) => lanes ? "Lanes" : "Steer";
 

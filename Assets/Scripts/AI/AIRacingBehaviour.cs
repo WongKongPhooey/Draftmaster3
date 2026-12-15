@@ -366,6 +366,8 @@ public class AIRacingBehaviour : MonoBehaviour
     int _greenPick = NoPlayerLane;   // the lane pick the car came to the green on; holding it is holding the formation
     bool _pickedSinceGreen;          // the player has picked another lane since: the pick is live, up to speed or not
     bool _playerLaneMove;            // this step the player's lane pick sets the target (player's Auto car only)
+    int _playerLaneBlockedToward;    // ...and a car alongside holds it short of the lane: the way it waits to go (-1 left, +1 right), else 0
+    const float PlayerLaneBlockedMetres = 0.25f;   // held short by more than this counts as waiting
     float _alongsidePinnedToward;    // ...and which way it was held back from (+1/-1)
     // The pass under way, in lanes: who is being passed, which lane we are passing in, and for how long.
     SplineDriver _passCar;
@@ -666,6 +668,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // Under a caution FormationController drives the car, and its own way round a wreck on the grass with it.
         if (!RaceStart.IsCaution) _spline.allowGrass = false;
         _grassHold = 0f; _escapeGrass = false; _recoveryAroundStopped = false; _prevUntactical = float.NaN;
+        _playerLaneBlockedToward = 0;
         if (_input != null) _input.mistakeLiftShare = 1f;
     }
 
@@ -1334,8 +1337,15 @@ public class AIRacingBehaviour : MonoBehaviour
     void KeepOffCarAlongside(ref Step step)
     {
         _alongsidePinned = false;
+        _playerLaneBlockedToward = 0;
         if (alongsideIsWall && !PaybackActive && !PitRoad.IsDrivingDown(_spline))
+        {
+            float wanted = step.desiredTactical;
             step.desiredTactical = AlongsideWallClamp(step.desiredTactical);
+            // The player's pick held short of its lane by a car in the way: waiting for the gap (the HUD's arrows).
+            float shortBy = wanted - step.desiredTactical;
+            if (_playerLaneMove && Mathf.Abs(shortBy) > PlayerLaneBlockedMetres) _playerLaneBlockedToward = shortBy < 0f ? -1 : 1;
+        }
     }
 
     // Side-by-side repulsion + contact response.
@@ -2664,6 +2674,27 @@ public class AIRacingBehaviour : MonoBehaviour
             if (gap < bestGap - 0.01f) { bestGap = gap; best = lane; }
         }
         return best;
+    }
+
+    // Which way the player's lane pick is waiting to move the car (-1 left, +1 right, as the lane controls count them),
+    // 0 when it is in its lane, on its way there, or the pick is not a place across the road (a road course's tactics).
+    // Holding oval lanes, it waits on the corner and the room (SplineDriver.ChosenLaneWaitSeconds); otherwise on a car
+    // alongside in the way (KeepOffCarAlongside). For the HUD's waiting arrows (LaneSelect.HudLabel).
+    public int PlayerLaneWaitingToward
+    {
+        get
+        {
+            if (!HasPlayerLane || _spline == null || RoadCourseTacticsOn) return 0;
+            if (_spline.LaneFollowing)
+            {
+                var target = _spline.forcedOvalLane;
+                if (_spline.ChosenLaneWaitSeconds <= 0f || target == Draftmaster.Tracks.OvalLanes.Lane.None) return 0;
+                float d = _spline.CentreDistanceOnTrack;
+                float off = _spline.LaneLateralAt(target, d) - _spline.LaneLateralAt(_spline.ovalLane, d);
+                return Mathf.Abs(off) < 0.05f ? 0 : off < 0f ? -1 : 1;
+            }
+            return _playerLaneBlockedToward;
+        }
     }
 
     // What the player's lane is called here (the HUD): inside / middle / outside on an oval, Defend / Ideal / Attack on a road course.

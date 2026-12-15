@@ -93,6 +93,15 @@ public class DriveModeController : MonoBehaviour
     public bool LaneSteering => _laneActive;
     // The lane they have it in, by name (Inside / Middle / Outside, or Left / Right on a road course). "" when off.
     public string LaneName => _laneActive && _laneBrain != null ? _laneBrain.PlayerLaneName(_laneSelect.Lane) : "";
+    // ...as the HUD shows it, with arrows for the way(s) a press can move it, or cycling <, <<, <<< the way the car is
+    // waiting for a gap to move (LaneSelect.HudLabel). "" when off.
+    public string LaneLabel => LaneSelect.HudLabel(LaneName, _laneSelect.Lane, _laneWaitToward, Time.time - _laneWaitSince);
+
+    // The way the lane pick is waiting for a gap (-1 left, +1 right, 0 not), held LaneWaitHoldSeconds past the last
+    // step the brain said so, so a car alongside that blocks one step and not the next does not blink the arrows.
+    int _laneWaitToward;
+    float _laneWaitSince, _laneWaitSeen;
+    const float LaneWaitHoldSeconds = 0.3f;
 
     // The scene's one auto-drive switch, for the touch controls' AUTO button (a phone has no V).
     public static DriveModeController Current { get; private set; }
@@ -285,6 +294,19 @@ public class DriveModeController : MonoBehaviour
         if (RaceStart.IsCaution || lining)
             brain.playerStartLane = _restartLaneSide != 0 ? _startLanePick : AIRacingBehaviour.NoPlayerLane;
         brain.playerLane = _laneSelect.Lane;
+        UpdateLaneWait(brain.PlayerLaneWaitingToward);
+    }
+
+    void UpdateLaneWait(int toward)
+    {
+        float now = Time.time;
+        if (toward != 0)
+        {
+            // A new wait starts its arrows from one.
+            if (toward != _laneWaitToward) { _laneWaitToward = toward; _laneWaitSince = now; }
+            _laneWaitSeen = now;
+        }
+        else if (_laneWaitToward != 0 && now - _laneWaitSeen > LaneWaitHoldSeconds) _laneWaitToward = 0;
     }
 
     int _startLanePick;     // ...and the lane that was
@@ -295,6 +317,7 @@ public class DriveModeController : MonoBehaviour
     {
         if (!_laneActive) return;
         _laneActive = false;
+        _laneWaitToward = 0;
         if (_laneBrain != null) _laneBrain.playerLane = AIRacingBehaviour.NoPlayerLane;
         _laneBrain = null;
     }
@@ -748,10 +771,11 @@ public class DriveModeController : MonoBehaviour
         if (_hint != null)
         {
             if (_hint.activeSelf != hintShown) _hint.SetActive(hintShown);
-            // Over the button: what takes the car back, with the lane controls on the lane it is in, or that the
-            // AI is taking it home.
+            // Over the button: what takes the car back, with the lane controls on the lane it is in (an arrow each
+            // way a press can move it, or the arrows counting up the way it is waiting to go), or that the AI is
+            // taking it home.
             string hintText = broughtIn ? "BRINGING YOU IN"
-                            : _laneActive ? "< " + LaneName.ToUpperInvariant() + " >" : "TAP GAS OR BRAKE";
+                            : _laneActive ? LaneLabel : "TAP GAS OR BRAKE";
             if (_hintText != null && _hintText.text != hintText) _hintText.text = hintText;
         }
         // AUTO ON while the AI has the car: the green chip. Driving, the chip goes dark and reads OFF.
