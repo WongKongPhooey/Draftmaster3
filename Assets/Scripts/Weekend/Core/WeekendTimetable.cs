@@ -307,7 +307,7 @@ namespace Draftmaster.Weekend
 
         // ---------------------------------------------------------------- the demo's quests, a day at a time
 
-        // How many demo rounds have their own share of the quests: Watkins Glen, Daytona, Texas, Martinsville.
+        // How many demo rounds have their own share of the quests: Daytona, Texas, Watkins Glen, Martinsville.
         public const int DemoRounds = 4;
 
         // One quest per day of a demo round, on top of the sessions, the team meetings and the race-day
@@ -316,10 +316,14 @@ namespace Draftmaster.Weekend
         // least one media appearance in it, so no venue is all sponsor or all microphones:
         //
         //   round             Friday               Saturday             Sunday
-        //   0 Watkins Glen    sponsor photo shoot  press conference     VIP grid walk
-        //   1 Daytona         signing session      suite meet & greet   broadcast hit
-        //   2 Texas           pit-stop challenge   radio row            grid walk interview
+        //   0 Daytona         sponsor photo shoot  press conference     VIP grid walk
+        //   1 Texas           pit-stop challenge   radio row            grid walk interview
+        //   2 Watkins Glen    signing session      suite meet & greet   broadcast hit
         //   3 Martinsville    media availability   new livery reveal    podcast taping
+        //
+        // The opener's three (photo shoot, press conference, VIP grid walk) open the demo wherever it starts:
+        // when Daytona took Watkins Glen's place as round 0, they moved with it and Daytona's old three went
+        // to Watkins Glen; Texas and Martinsville kept their own.
         //
         // Times are picked clear of a Cup driver's own practice, qualifying, debrief, drivers meeting and
         // intros, because the day's one quest should not be a straight choice against the car. The VIP grid
@@ -335,16 +339,16 @@ namespace Draftmaster.Weekend
                     BuildGridWalk();
                     break;
                 case 1:
-                    SigningSession();
-                    SuiteMeetAndGreet();
-                    BroadcastHit();
-                    break;
-                case 2:
                     BuildPitChallenge();
                     RadioRow();
                     // Between the drivers meeting (12:00) and the intros (13:30) of a Cup race day, rather than
                     // the generated sheet's 13:30, which sits on top of the intros.
                     GridWalkInterview(13 * 60);
+                    break;
+                case 2:
+                    SigningSession();
+                    SuiteMeetAndGreet();
+                    BroadcastHit();
                     break;
                 default:
                     // Before the truck qualifying at 13:00, rather than the generated 14:15, which sits on top

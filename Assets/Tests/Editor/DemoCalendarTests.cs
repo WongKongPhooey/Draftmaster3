@@ -6,26 +6,26 @@ using UnityEngine;
 public class DemoCalendarTests
 {
     [Test]
-    public void Rounds_RunWatkinsGlen_Daytona_Texas_Martinsville()
+    public void Rounds_RunDaytona_Texas_WatkinsGlen_Martinsville()
     {
-        CollectionAssert.AreEqual(new[] { "WatkinsGlen", "Daytona", "FortWorth", "Martinsville" }, DemoCalendar.Rounds);
-        Assert.AreEqual("WatkinsGlen", DemoCalendar.Opener);
+        CollectionAssert.AreEqual(new[] { "Daytona", "FortWorth", "WatkinsGlen", "Martinsville" }, DemoCalendar.Rounds);
+        Assert.AreEqual("Daytona", DemoCalendar.Opener);
     }
 
     [Test]
     public void After_WalksTheCalendarInOrder_AndWrapsAtTheEnd()
     {
-        Assert.AreEqual("Daytona", DemoCalendar.After("WatkinsGlen"));
         Assert.AreEqual("FortWorth", DemoCalendar.After("Daytona"));
-        Assert.AreEqual("Martinsville", DemoCalendar.After("FortWorth"));
-        Assert.AreEqual("WatkinsGlen", DemoCalendar.After("Martinsville"));
+        Assert.AreEqual("WatkinsGlen", DemoCalendar.After("FortWorth"));
+        Assert.AreEqual("Martinsville", DemoCalendar.After("WatkinsGlen"));
+        Assert.AreEqual("Daytona", DemoCalendar.After("Martinsville"));
     }
 
     [Test]
     public void After_AnOffCalendarTrack_RejoinsAtTheOpener()
     {
-        Assert.AreEqual("WatkinsGlen", DemoCalendar.After("Bristol"));
-        Assert.AreEqual("WatkinsGlen", DemoCalendar.After(null));
+        Assert.AreEqual("Daytona", DemoCalendar.After("Bristol"));
+        Assert.AreEqual("Daytona", DemoCalendar.After(null));
     }
 
     [Test]

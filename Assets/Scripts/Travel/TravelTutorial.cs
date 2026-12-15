@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using Draftmaster.Tracks;
 using UnityEngine;
 
-// Progress through the travel map's tutorial leg (Watkins Glen -> Daytona via Team HQ — see
+// Progress through the travel map's tutorial leg (Daytona -> Texas via Team HQ — see
 // TravelTutorialRoute for the rules). PlayerPrefs-backed under "travel." like the rest of TravelState, so a
 // mid-trip quit, a walk round a landmark or CareerReset all do the right thing.
 //
-// While the leg is on, the map only offers Daytona as the destination, budgets enough stops for the
+// While the leg is on, the map only offers Texas as the destination, budgets enough stops for the
 // detour, and tells the player to stop off at Team HQ. The car does not move until HQ has been tapped onto
 // the drawn route (TravelRoute), HQ cannot be taken off it again, any hop that would leave it out of reach
 // is refused, and START RACE WEEKEND is held back until it has been visited.
@@ -22,7 +22,7 @@ public static class TravelTutorial
     public static bool LegBooked => PlayerPrefs.GetInt(LegKey, 0) == 1;
 
     // The tutorial is in charge of the map: either the trip is booked under it, or the player is parked at
-    // Watkins Glen with the next leg still to plan.
+    // Daytona (the demo's opener) with the next leg still to plan.
     public static bool Active =>
         !Done && (LegBooked || (!TravelState.HasDestination && TravelState.CurrentNodeId == TravelTutorialRoute.From));
 

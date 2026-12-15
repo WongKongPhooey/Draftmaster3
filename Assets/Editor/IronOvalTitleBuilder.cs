@@ -176,8 +176,8 @@ public static class IronOvalTitleBuilder
         var ui = canvasGo.AddComponent<TitleScreenUI>();
         ui.raceSceneName = "RaceScene";
         // The shared race scene builds whichever track is selected, so "new season" is a track id rather
-        // than a scene: the reference track, which is the one with a finished layout to race on.
-        ui.newSeasonTrackId = TrackCatalog.DefaultTrackId;
+        // than a scene: the demo calendar's opening round.
+        ui.newSeasonTrackId = Draftmaster.Tracks.DemoCalendar.Opener;
         ui.rows.Clear();
 
         var entries = new[]

@@ -17,11 +17,12 @@ the game); junkyard **stock rerolls weekly**. All code in `Assets/Scripts/Travel
    walk to the motorhome, then the satnav in its cab opens the fullscreen map — an authored Canvas prefab
    (`Assets/Resources/UI/TravelMap.prefab`) with the `TravelMapScreen` binder on its root.
    The sheet's START NEXT WEEKEND jumps straight to the next round of the demo
-   calendar — `Draftmaster.Tracks.DemoCalendar`: Watkins Glen → Daytona → Texas (`FortWorth`) → Martinsville, then back round.
+   calendar — `Draftmaster.Tracks.DemoCalendar`: Daytona → Texas (`FortWorth`) → Watkins Glen → Martinsville, then back round.
+   A fresh save starts at the opener (Daytona): `TitleScreenUI.newSeasonTrackId` and `TravelState`'s default node both read `DemoCalendar.Opener`.
    Arriving at a circuit on the map selects that circuit (`TrackSelection.Select`) instead.
-   **Tutorial leg** (Watkins Glen → Daytona, once per save): the prompt "Stop off at Team HQ to apply new
+   **Tutorial leg** (Daytona → Texas, once per save): the prompt "Stop off at Team HQ to apply new
    parts and sponsors." comes up (notice line + sticky control hint). The car will not move until Team HQ
-   (`team_factory`) has been tapped onto the route, HQ cannot be taken off it again, Daytona is the only
+   (`team_factory`) has been tapped onto the route, HQ cannot be taken off it again, Texas is the only
    destination offered, the budget is the shortest route through HQ + `DetourAllowance`, a hop that would
    leave HQ out of reach is refused, and START RACE WEEKEND waits for it. Rules in
    `Draftmaster.Tracks.TravelTutorialRoute` (pure, tested); progress in `TravelTutorial` (`travel.tutorial.*`

@@ -98,8 +98,8 @@ else's practice and qualifying are optional** (`ActivityKinds.IsOptional`): stil
 but `WeekendSchedulePlan.NextWorthDoing` never routes you to one, and they carry no penalty for not going.
 Their race is still routed as before.
 
-**The demo spreads the quests out (2026-11-17).** The four demo-calendar venues — Watkins Glen, Daytona,
-Texas (`FortWorth`), Martinsville, in that order (`Draftmaster.Tracks.DemoCalendar`) — do not each run the
+**The demo spreads the quests out (2026-11-17).** The four demo-calendar venues — Daytona, Texas
+(`FortWorth`), Watkins Glen, Martinsville, in that order since 2026-12-15 (Daytona took over as the opener) (`Draftmaster.Tracks.DemoCalendar`) — do not each run the
 whole generated sheet. Each round keeps every session (yours and the two championships you watch), the team
 meetings (briefing, debrief, race plan) and the race-day drivers meeting and intros, and carries **one quest
 a day** on top (`WeekendTimetable.BuildRoundQuests`, picked by the `demoRound` argument `WeekendDirector`
@@ -107,12 +107,13 @@ passes from `DemoCalendar.RoundOf`):
 
 | Round | Friday | Saturday | Sunday |
 |---|---|---|---|
-| Watkins Glen | Sponsor Photo Shoot | Press Conference | VIP Grid Walk |
-| Daytona | Signing Session | Suite Meet & Greet | Broadcast Hit |
+| Daytona | Sponsor Photo Shoot | Press Conference | VIP Grid Walk |
 | Texas | Pit-Stop Challenge | Radio Row | Grid Walk Interview |
+| Watkins Glen | Signing Session | Suite Meet & Greet | Broadcast Hit |
 | Martinsville | Media Availability | New Livery Reveal | Podcast Taping |
 
-No quest repeats across the four, each round has one sponsor duty and at least one media appearance, and
+The opener's three moved to Daytona with the opener slot (Watkins Glen took Daytona's old three); Texas and
+Martinsville kept theirs. No quest repeats across the four, each round has one sponsor duty and at least one media appearance, and
 times sit clear of a Cup driver's own sessions and meetings (the VIP grid walk follows the player's race
 morning, so a truck or National driver has it on Friday or Saturday). Any other track — a travel-map detour —
 still gets the full generated weekend. With fewer bookings a round with no shoot reads as "never had one"

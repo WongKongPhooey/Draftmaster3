@@ -70,7 +70,7 @@ public class TitleScreenUI : MonoBehaviour
     [Tooltip("Opening round of the calendar: where a fresh career starts, and the fallback when the " +
              "saved track has no layout. Empty = the first calendar track that has geometry, which is " +
              "wherever the season's schedule happens to start.")]
-    public string newSeasonTrackId = TrackCatalog.DefaultTrackId;
+    public string newSeasonTrackId = Draftmaster.Tracks.DemoCalendar.Opener;
 
     int _index;
     float _statusUntil;

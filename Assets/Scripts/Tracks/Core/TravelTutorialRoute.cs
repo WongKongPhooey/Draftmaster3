@@ -3,14 +3,14 @@ using System.Collections.Generic;
 
 namespace Draftmaster.Tracks
 {
-    // The demo's first road trip, Watkins Glen to Daytona, is the travel map's tutorial: the route comes up
-    // drawn straight to Daytona, and the player is told to stop off at the team's HQ on the way — the car
+    // The demo's first road trip, Daytona to Texas (FortWorth), is the travel map's tutorial: the route comes up
+    // drawn straight to Texas, and the player is told to stop off at the team's HQ on the way — the car
     // will not move until they have tapped HQ onto the route. This is the pure half — which places, and
     // whether a route can still take them all in. TravelTutorial (runtime) holds the progress and asks these.
     public static class TravelTutorialRoute
     {
-        public const string From = "WatkinsGlen";
-        public const string To = "Daytona";
+        public const string From = "Daytona";
+        public const string To = "FortWorth";
 
         // Travel-graph node ids the leg has to call in at.
         public const string TeamHQ = "team_factory";

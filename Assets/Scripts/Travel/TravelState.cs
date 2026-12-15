@@ -20,8 +20,9 @@ public static class TravelState
     {
         get
         {
-            var id = PlayerPrefs.GetString(NodeKey, "WatkinsGlen");
-            return TravelGraph.Get(id) != null ? id : "WatkinsGlen";
+            // A fresh save is parked at the demo's opening round, which is where its career starts.
+            var id = PlayerPrefs.GetString(NodeKey, DemoCalendar.Opener);
+            return TravelGraph.Get(id) != null ? id : DemoCalendar.Opener;
         }
         set { PlayerPrefs.SetString(NodeKey, value); PlayerPrefs.Save(); }
     }

@@ -40,10 +40,13 @@ public class TravelTutorialRouteTests
     static readonly string[] Both = { "H", "C" };
 
     [Test]
-    public void Waypoint_IsTeamHQ_OnTheWayToDaytona()
+    public void Waypoint_IsTeamHQ_OnTheWayToTexas()
     {
-        Assert.AreEqual("WatkinsGlen", TravelTutorialRoute.From);
-        Assert.AreEqual("Daytona", TravelTutorialRoute.To);
+        // The demo's first leg: the opener to the round after it.
+        Assert.AreEqual(DemoCalendar.Opener, TravelTutorialRoute.From);
+        Assert.AreEqual(DemoCalendar.After(DemoCalendar.Opener), TravelTutorialRoute.To);
+        Assert.AreEqual("Daytona", TravelTutorialRoute.From);
+        Assert.AreEqual("FortWorth", TravelTutorialRoute.To);
         CollectionAssert.AreEqual(new[] { "team_factory" }, TravelTutorialRoute.Waypoints);
         Assert.AreEqual("Stop off at Team HQ to apply new parts and sponsors.", TravelTutorialRoute.Prompt);
     }

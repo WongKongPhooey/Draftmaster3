@@ -26,7 +26,25 @@ public class DemoRoundQuestsTests
     {
         Assert.AreEqual(DemoCalendar.Rounds.Count, WeekendTimetable.DemoRounds,
                         "every demo round needs a quest list, and only demo rounds have one");
-        CollectionAssert.AreEqual(new[] { "WatkinsGlen", "Daytona", "FortWorth", "Martinsville" }, DemoCalendar.Rounds);
+        CollectionAssert.AreEqual(new[] { "Daytona", "FortWorth", "WatkinsGlen", "Martinsville" }, DemoCalendar.Rounds);
+    }
+
+    // The opener's quests open the demo: Daytona took over Watkins Glen's three when it became round 0, and
+    // Watkins Glen took Daytona's. Texas and Martinsville kept their own.
+    [TestCase("Daytona", "Sponsor Photo Shoot", "Press Conference", "VIP Grid Walk")]
+    [TestCase("FortWorth", "Pit-Stop Challenge", "Radio Row", "Grid Walk Interview")]
+    [TestCase("WatkinsGlen", "Signing Session", "Suite Meet & Greet", "Broadcast Hit")]
+    [TestCase("Martinsville", "Media Availability", "New Livery Reveal", "Podcast Taping")]
+    public void EachVenue_RunsItsOwnQuests(string trackId, string friday, string saturday, string sunday)
+    {
+        int round = DemoCalendar.RoundOf(trackId);
+        Assert.GreaterOrEqual(round, 0, $"{trackId} is not on the demo calendar");
+        var quests = Quests(Round(round));
+        string Day(WeekendSlot morning) =>
+            string.Join(", ", quests.Where(q => WeekendSlots.MorningOf(q.slot) == morning).Select(q => q.title));
+        Assert.AreEqual(friday, Day(WeekendSlot.FridayAM), $"{trackId} Friday");
+        Assert.AreEqual(saturday, Day(WeekendSlot.SaturdayAM), $"{trackId} Saturday");
+        Assert.AreEqual(sunday, Day(WeekendSlot.SundayAM), $"{trackId} Sunday");
     }
 
     [Test]
