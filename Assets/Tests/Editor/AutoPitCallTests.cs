@@ -31,8 +31,9 @@ public class AutoPitCallTests
     const BindingFlags Inst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     // A car with a pit brain, bodywork bent to `damage` and a planned race tank holding `litres`, asked under green
-    // whether it wants to pit.
-    static bool WantsPitUnderGreen(float damage, Action<Type, Component> configure, float litres = 50f)
+    // whether it wants to pit. `engineBlown`: the car's engine has let go (PlayerVehicleController.EngineBlown).
+    static bool WantsPitUnderGreen(float damage, Action<Type, Component> configure, float litres = 50f,
+                                   bool engineBlown = false)
     {
         var pitType = Runtime("PitStopController");
         var damageType = Runtime("VehicleDamage");
@@ -56,6 +57,13 @@ public class AutoPitCallTests
             pitType.GetField("_spline", Inst).SetValue(pit, go.GetComponent(Runtime("SplineDriver")));
             pitType.GetField("_bodywork", Inst).SetValue(pit, body);
             pitType.GetField("_fuel", Inst).SetValue(pit, fuel);
+            if (engineBlown)
+            {
+                var carType = Runtime("PlayerVehicleController");
+                var car = go.AddComponent(carType);
+                carType.GetProperty("EngineBlown").GetSetMethod(true).Invoke(car, new object[] { true });
+                pitType.GetField("_car", Inst).SetValue(pit, car);
+            }
 
             return (bool)pitType.GetMethod("WantsPit", Inst).Invoke(pit, null);
         }
@@ -90,6 +98,59 @@ public class AutoPitCallTests
         Assert.IsFalse(WantsPitUnderGreen(0.6f, bentAndCalling), "Badly bent: still the player's call.");
         Assert.IsFalse(WantsPitUnderGreen(0f, AutoCar, litres: 0.5f), "Nearly dry is not dry: still the player's call.");
         Assert.IsTrue(WantsPitUnderGreen(0f, AutoCar, litres: 0f), "Completely dry: Auto brings it in.");
+    }
+
+    // The engine has quit - dry, or blown - and the car can only coast: Auto brings it in unasked (the PIT call).
+    [Test]
+    public void AutoCar_ComesIn_WhenTheEngineBlows()
+    {
+        Assert.IsTrue(WantsPitUnderGreen(0f, AutoCar, engineBlown: true), "Engine blown: Auto brings it in.");
+        Assert.IsFalse(WantsPitUnderGreen(0f, (t, c) => { }, engineBlown: true),
+            "The AI field's own pit brain is not what decides a blown engine (AIRetirement breaks it down).");
+    }
+
+    // Leader on the last lap of a known-length race: no stop, a dead engine's included.
+    [TestCase(0.5f, false)]
+    [TestCase(0.85f, false)]
+    [TestCase(0.95f, true)]
+    public void LastLapOfRace_HoldsOffTheDeadEngineStop(float progress, bool lastLap)
+    {
+        var directorType = Runtime("RaceDirector");
+        var instanceProp = directorType.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
+        object before = instanceProp.GetValue(null);
+        var go = new GameObject("RaceDirector");
+        try
+        {
+            var director = go.AddComponent(directorType);
+            directorType.GetField("raceLaps").SetValue(director, 10);
+            var phase = directorType.GetField("_phase", Inst);
+            phase.SetValue(director, Enum.Parse(phase.FieldType, "Racing"));
+            directorType.GetProperty("RaceProgress01").GetSetMethod(true).Invoke(director, new object[] { progress });
+            instanceProp.GetSetMethod(true).Invoke(null, new object[] { director });
+
+            var pitType = Runtime("PitStopController");
+            Assert.AreEqual(lastLap, (bool)pitType.GetProperty("LastLapOfRace").GetValue(null));
+            Assert.AreEqual(!lastLap, WantsPitUnderGreen(0f, AutoCar, litres: 0f), "Dry tank.");
+            Assert.AreEqual(!lastLap, WantsPitUnderGreen(0f, AutoCar, engineBlown: true), "Blown engine.");
+        }
+        finally
+        {
+            instanceProp.GetSetMethod(true).Invoke(null, new object[] { before });
+            UnityEngine.Object.DestroyImmediate(go);
+        }
+    }
+
+    // In the seat, the dead engine presses PIT for the player (once, not on the last lap), and the stop changes a blown
+    // engine so the car can leave its box.
+    [Test]
+    public void DeadEngine_PressesPit_AndTheStopChangesABlownEngine()
+    {
+        string drive = Source("Scripts/DriveModeController.cs");
+        StringAssert.Contains("UpdateDeadEnginePitCall();", drive, "The dead-engine PIT call must run every frame.");
+        StringAssert.Contains("_pvc.FuelDry || _pvc.EngineBlown", drive, "Dry or blown both press PIT.");
+        StringAssert.Contains("PitStopController.LastLapOfRace", drive, "Not on the last lap.");
+        StringAssert.Contains("_car.RepairEngine();", Source("Scripts/AI/PitStopController.cs"),
+            "A blown engine brought in must be changed at the stop, or the car never leaves its box.");
     }
 
     // A badly damaged car pits before it takes a caution's restart - any AI car, but never the player's on Auto.

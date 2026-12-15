@@ -139,6 +139,7 @@ public class DriveModeController : MonoBehaviour
         UpdateAutoAfterTow();
         UpdateHandBack();
         UpdateChiefFuelCall();
+        UpdateDeadEnginePitCall();
         // Lanes put the car on Auto on the grid, before GridSpawner has published the player's pit box, and the one try
         // at fitting the pit brain then gave up for the race (Daytona, 2026-11-21). Tried again until it sticks; once
         // fitted this returns at once.
@@ -171,11 +172,11 @@ public class DriveModeController : MonoBehaviour
     // back from the repair under the player's controls while the HUD, the touch controls (pedals hidden) and the
     // lane controls all still read it as Auto. A car that was on Auto goes back on Auto once the driver is back in
     // it (UpdateAutoAfterTow), lane controls and all. A car the player had asked to take back (hand-back waiting)
-    // stays theirs.
+    // stays theirs, and so does one PIT put on Auto from the wheel (a dead engine coasting in, stranded on the way).
     public void TowedToPits(GameObject car)
     {
         if (car == null || car != playerCar) return;
-        _autoAfterTow = !_driving && !_handBack.Waiting && InSeat;
+        _autoAfterTow = !_driving && !_handBack.Waiting && !_pitHandBack && InSeat;
         SetDriving(true);
     }
 
@@ -678,6 +679,27 @@ public class DriveModeController : MonoBehaviour
         float progress = RaceDirector.Progress01;
         float lapsLeft = rd != null && rd.raceLaps > 0 && progress >= 0f ? rd.raceLaps * (1f - progress) : -1f;
         if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(tank.fuelLitres, tank.LitresPerLapFull, lapsLeft)) pit.RequestStop();
+    }
+
+    // The engine has quit - the race tank run dry (PlayerVehicleController.FuelDry) or the engine blown (EngineBlown) -
+    // with the player in the seat: PIT is pressed for them, once, as the button would be (PressPit). From the wheel the
+    // car goes on Auto to coast in for the stop, and is handed back once it is out again; on Auto the stop is booked.
+    // Not on the last lap (PitStopController.LastLapOfRace), where a stop wins nothing back, and not twice for the same
+    // failure: a player who calls the stop off or takes the car back keeps it that way. Out of the seat (the pit wall,
+    // on foot) the Auto pit brain makes the same call itself (PitStopController.driverCallsStops).
+    GameObject _deadEnginePitCalledFor;
+
+    void UpdateDeadEnginePitCall()
+    {
+        bool dead = _pvc != null && (_pvc.FuelDry || _pvc.EngineBlown);
+        if (!dead) { _deadEnginePitCalledFor = null; return; }
+        if (_deadEnginePitCalledFor == playerCar || !PitButtonShown) return;
+        _deadEnginePitCalledFor = playerCar;
+        if (PitStopController.LastLapOfRace) return;
+        if (_driving) { PressPit(); return; }
+        EnsureAutoPitBrain();
+        var pit = playerCar.GetComponent<PitStopController>();
+        if (pit != null && pit.enabled && !PitRoad.IsStopping(pit)) pit.RequestStop();
     }
 
     // The fuel man's CALL IN (CrewChiefController): with the player out of the seat working the pit box and the car on

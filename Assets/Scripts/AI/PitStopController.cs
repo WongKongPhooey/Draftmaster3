@@ -12,8 +12,9 @@ using UnityEngine;
 //
 // The player's car carries one while Auto drives it (DriveModeController.EnsureAutoPitBrain): the stops are the
 // player's to call (driverCallsStops) - it comes in when they book a stop on the PIT button, and unasked only once the
-// tank has run completely dry - and stops in the player's box. A booked stop can be called off until the car turns in
-// at the pit entry (CancelStop). Handing the car back mid-stop calls ReleaseForHuman.
+// engine has quit: the tank run completely dry, or the engine blown (EngineDead; the stop changes a blown engine) - and
+// stops in the player's box. Nobody comes in on the last lap (LastLapOfRace). A booked stop can be called off until
+// the car turns in at the pit entry (CancelStop). Handing the car back mid-stop calls ReleaseForHuman.
 //
 // When the race is over (RaceDirector.TookChequer) the car runs its cool-down lap, then comes in the same way
 // and parks in its box for good — no service, no rejoin.
@@ -216,6 +217,7 @@ public class PitStopController : MonoBehaviour
     TireModel _tires;
     VehicleDamage _bodywork;
     FuelTank _fuel;
+    PlayerVehicleController _car;
     float _serviceElapsed;
     bool _tyresOn;      // this stop's tyres are done; the rest of it is bodywork
     float _bentIn;      // how damaged the car was when they were
@@ -377,6 +379,7 @@ public class PitStopController : MonoBehaviour
         if (_bodywork == null) _bodywork = GetComponentInChildren<VehicleDamage>();
         if (_fuel == null) _fuel = GetComponent<FuelTank>();
         if (_ai == null) _ai = GetComponent<AIRacingBehaviour>();
+        if (_car == null) _car = GetComponent<PlayerVehicleController>();
     }
 
     // One physics step of the race, under green or a caution: keep the books, then do what this part of the stop does.
@@ -790,6 +793,8 @@ public class PitStopController : MonoBehaviour
                           $"damage {_bentIn:0.00} -> {_bodywork.DamageLevel:0.00}, dents now {_bodywork.DentAmount:0.00}, wheels off {_bodywork.WheelsOff}");
             PitRestartLog.Stopped(transform);
             if (refuel && _fuel != null && !playerFuels && !_playerFuelled) _fuel.FillFull();
+            // A car brought in with its engine blown (EngineDead) gets a new one, or it could never leave the box.
+            if (_car != null && _car.EngineBlown) _car.RepairEngine();
             _playerFuelled = false;
             if (_crew != null) _crew.EndService();
             _crew = null;
@@ -1678,6 +1683,22 @@ public class PitStopController : MonoBehaviour
         hist.Record(lap);
     }
 
+    // A race of known length, with the leader on its last lap: nobody comes in now - the stop costs more than it can
+    // win back. The PIT call a dead engine makes (DriveModeController) holds off then too.
+    public static bool LastLapOfRace
+    {
+        get
+        {
+            var director = RaceDirector.Instance;
+            return director != null && director.isActiveAndEnabled && director.raceLaps > 0
+                   && RaceDirector.Progress01 >= 1f - 1f / director.raceLaps;
+        }
+    }
+
+    // The engine has quit: the race tank run completely dry (PlayerVehicleController.FuelDry), or the engine blown
+    // (PlayerVehicleController.EngineBlown). Either way the car can only coast, and the player's car on Auto comes in.
+    bool EngineDead => (_fuel != null && _fuel.Planned && _fuel.IsEmpty) || (_car != null && _car.EngineBlown);
+
     bool WantsPit()
     {
         if (PitRoad.IsDrivingDown(_spline)) return false;
@@ -1692,7 +1713,7 @@ public class PitStopController : MonoBehaviour
         var director = RaceDirector.Instance;
         bool knownRace = director != null && director.isActiveAndEnabled && director.raceLaps > 0;
         bool repairs = damaged || (caution && WantsCautionRepair);
-        if (knownRace && !repairs && RaceDirector.Progress01 >= 1f - 1f / director.raceLaps) return false;
+        if (!repairs && LastLapOfRace) return false;
 
         // Around a caution (CautionPitGate): under it, only with pit road open, on a pass of the entry made before it
         // shuts, and once per caution; nobody from the green being signalled until over the restart line. A badly damaged
@@ -1706,8 +1727,8 @@ public class PitStopController : MonoBehaviour
 
         if (repairs || StopRequested) return true;
 
-        // The player's car on Auto: their stops are theirs to call. Unasked, it comes in only once it has run dry.
-        if (driverCallsStops) return _fuel != null && _fuel.Planned && _fuel.IsEmpty;
+        // The player's car on Auto: their stops are theirs to call. Unasked, it comes in only once its engine has quit.
+        if (driverCallsStops) return EngineDead;
 
         // Fuel: in once the tank is down to the last lap or so and won't make the finish - the same call the crew chief
         // makes for the player's car (FuelPlan.ChiefCallsStop). With a stop required (TrackConditions.FuelRequiredStops)
