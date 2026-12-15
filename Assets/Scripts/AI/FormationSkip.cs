@@ -181,6 +181,55 @@ public class FormationSkip : MonoBehaviour
             if (icon != null) _icons.Add(icon);
             else key = InputGlyphs.PadName(PadBindings.SkipPaceLap);
         }
-        if (PixelGUI.PromptButton(key, text, _icons, PixelGUI.ActionIcon.Next)) _pressed = true;
+        float bottomMargin = PixelGUI.PromptBottomMargin, maxWidth = 0f;
+        if (TouchDriveControls.Active) PlaceClearOfTouchControls(key, text, out bottomMargin, out maxWidth);
+        if (PixelGUI.PromptButton(key, text, _icons, PixelGUI.ActionIcon.Next, bottomMargin, maxWidth)) _pressed = true;
+    }
+
+    // Kit px between the plate and anything it steps up over.
+    const float ClearGap = 6f;
+    readonly List<Draftmaster.Controls.TouchRect> _obstacles = new List<Draftmaster.Controls.TouchRect>();
+
+    // On a phone the prompt strip along the foot of the screen is the touch controls': the plate sat across the faded
+    // wheel and pedals and, upright, the lane pick and the headset / TV / teammates buttons over the steering. Held
+    // landscape it keeps to the gap between the steering and the pedals (wrapping if it has to); held upright that
+    // gap is too narrow for it, so it is squeezed onto two lines. Either way it then stands clear above every control
+    // and foot-of-screen readout its span crosses (TouchPromptPlace). Called inside OnGUI's MustRead scope, so the
+    // plate is measured at the size it is drawn.
+    void PlaceClearOfTouchControls(string key, string text, out float bottomMargin, out float maxWidth)
+    {
+        float gap = PixelGUI.Px(ClearGap);
+        bool upright = Screen.height > Screen.width;
+        if (upright)
+            maxWidth = PixelGUI.PromptButtonTwoLineWidth(key, text, _icons, PixelGUI.ActionIcon.Next);
+        else
+        {
+            float room = Draftmaster.Controls.TouchPromptPlace.LandscapeMaxWidth(
+                Screen.width, TouchDriveControls.SteerControlsRight, TouchDriveControls.BrakeRect.x, gap);
+            // Too square a screen for the plate to fit the gap even on two lines: full width, and it steps up over the
+            // controls instead.
+            float twoLines = PixelGUI.PromptButtonTwoLineWidth(key, text, _icons, PixelGUI.ActionIcon.Next);
+            maxWidth = room >= twoLines ? room : 0f;
+        }
+
+        var size = PixelGUI.PromptButtonSize(key, text, _icons, PixelGUI.ActionIcon.Next, maxWidth);
+        float xMin = Mathf.Round((Screen.width - size.x) * 0.5f), xMax = xMin + size.x;
+
+        _obstacles.Clear();
+        TouchDriveControls.BottomControls(_obstacles);
+        // The rev counter: over the pedals upright, beside them landscape.
+        var dial = IronOvalRaceHUD.DialRect;
+        if (dial.width > 0f) _obstacles.Add(new Draftmaster.Controls.TouchRect(dial.x, dial.y, dial.width, dial.height));
+        // The lap timing strip, centred along the foot: under any centred plate.
+        var strip = LapTimingManager.StripTop;
+        if (strip.HasValue) _obstacles.Add(new Draftmaster.Controls.TouchRect(0f, strip.Value, Screen.width, Screen.height - strip.Value));
+
+        float bottom = Screen.height - PixelGUI.Px(PixelGUI.PromptBottomMargin);
+        bottom = Draftmaster.Controls.TouchPromptPlace.Bottom(xMin, xMax, bottom, gap, _obstacles);
+        // Landscape, the rev counter and the meter plate at the foot beside the controls.
+        var foot = IronOvalRaceHUD.FootReadoutTop(xMin - gap, xMax + gap);
+        if (foot.HasValue) bottom = Mathf.Min(bottom, foot.Value - gap);
+
+        bottomMargin = (Screen.height - bottom) / PixelGUI.Scale;
     }
 }

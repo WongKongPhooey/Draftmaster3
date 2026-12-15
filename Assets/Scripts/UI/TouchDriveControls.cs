@@ -111,6 +111,22 @@ public class TouchDriveControls : MonoBehaviour
         _state.SteerMode == TouchSteerMode.Buttons ? _layout.steerRight.xMax : _layout.wheel.xMax;
     public static Rect SafeRect => ToRect(_layout.safe);
 
+    // Everything the controls stand along the foot of the screen, for a prompt that has to keep off them
+    // (TouchPromptPlace): the steering (wheel, or left/right buttons), the brake and gas, the lane pick while the lane
+    // controls are on and, held upright, the band of headset / TV / teammates rows over the steering. Drawn faded on
+    // Auto, but drawn. Screen pixels, top-left origin; adds nothing while the controls are put away.
+    public static void BottomControls(List<TouchRect> into)
+    {
+        if (!Active) return;
+        var mode = _state.SteerMode;
+        if (mode == TouchSteerMode.Buttons) { into.Add(_layout.steerLeft); into.Add(_layout.steerRight); }
+        else into.Add(_layout.wheel);
+        into.Add(_layout.brake);
+        into.Add(_layout.throttle);
+        if (LaneSteering || UprightLaneRow) into.Add(_layout.UprightLane(mode));
+        if (Upright) into.Add(_layout.UprightRow(mode, UprightLaneRow, UprightTeammatesOpen));
+    }
+
     // A device the player drives with their thumbs: a phone or tablet, or the editor's Device Simulator
     // pretending to be one.
     public static bool TouchPlatform =>

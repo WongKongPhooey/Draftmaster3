@@ -716,49 +716,100 @@ public static class PixelGUI
     // printed on it, and on a touch screen — where there is no E — it has to be one: tapping it does what the
     // key does. `touchIcon` is the picture drawn in the keycap's place on a touch screen; the keycap stays on
     // a keyboard and the pad's button icon on a pad. True on the frame it is pressed.
+    //
+    // `maxWidth` (screen px, 0 for none) narrows the plate further than the screen does, the line wrapping to fit:
+    // a caller that has to keep the plate out of something's way (FormationSkip, between a phone's touch controls).
     public static bool PromptButton(string key, string text, IList<Sprite> icons, ActionIcon touchIcon,
-                                    float bottomMargin = PromptBottomMargin)
+                                    float bottomMargin = PromptBottomMargin, float maxWidth = 0f)
     {
-        var box = Prompt(key, text, icons, touchIcon, bottomMargin);
+        var box = Prompt(key, text, icons, touchIcon, bottomMargin, maxWidth);
         return box.width > 0f && TouchTaps.Button(box, GUIContent.none, GUIStyle.none);
     }
 
-    static Rect Prompt(string key, string text, IList<Sprite> icons, ActionIcon? touchIcon, float bottomMargin)
+    // The size (screen px) PromptButton would draw this plate at, measured without drawing it - at the scale in force,
+    // so measure inside the same MustRead scope the prompt is drawn in. Zero for no text.
+    public static Vector2 PromptButtonSize(string key, string text, IList<Sprite> icons, ActionIcon touchIcon,
+                                           float maxWidth = 0f)
     {
-        if (string.IsNullOrEmpty(text)) return default;
+        if (!MeasurePrompt(key, text, icons, touchIcon, PromptBottomMargin, maxWidth, out var m)) return Vector2.zero;
+        return new Vector2(m.w, m.h);
+    }
+
+    // The plate width (screen px) at which this prompt's line breaks over two lines as evenly as its words allow:
+    // pass it as PromptButton's maxWidth to squeeze a prompt into a narrower column (a phone held upright). Zero for
+    // no text; a single word can't break, so it is the one-line width.
+    public static float PromptButtonTwoLineWidth(string key, string text, IList<Sprite> icons, ActionIcon touchIcon)
+    {
+        if (!MeasurePrompt(key, text, icons, touchIcon, PromptBottomMargin, 0f, out var m)) return 0f;
+        var body = Body;
+        float line = Draftmaster.Controls.TouchPromptPlace.TwoLineWidth(text, s => body.CalcSize(new GUIContent(s)).x);
+        // A space's width of slack, so the wrap never pushes the break's last word down for the space after it.
+        line = Mathf.Ceil(line + body.CalcSize(new GUIContent(" ")).x);
+        return Mathf.Min(m.w, m.chrome - Px(8f) + line);
+    }
+
+    // A prompt plate's measurements: what stands in the keycap's place, the line beside it, and the plate round both.
+    struct PromptMetrics
+    {
+        public bool pictures, drawn;
+        public string key;
+        public float iconSize, iconGap, capW, capH, gap, inset, chrome, w, h;
+    }
+
+    static bool MeasurePrompt(string key, string text, IList<Sprite> icons, ActionIcon? touchIcon, float bottomMargin,
+                              float maxWidth, out PromptMetrics m)
+    {
+        m = default;
+        if (string.IsNullOrEmpty(text)) return false;
         Ensure();
 
-        bool pictures = icons != null && icons.Count > 0;
-        if (pictures) key = null;
-        bool drawn = !pictures && touchIcon.HasValue && InputGlyphs.UsingTouch;
-        if (drawn) key = null;
+        m.pictures = icons != null && icons.Count > 0;
+        if (m.pictures) key = null;
+        m.drawn = !m.pictures && touchIcon.HasValue && InputGlyphs.UsingTouch;
+        if (m.drawn) key = null;
+        m.key = key;
         var keyContent = new GUIContent((key ?? "").ToUpperInvariant());
         var body = Body;
 
-        float iconSize = Px(IconPx), iconGap = Px(2f);
-        float capW = pictures ? icons.Count * iconSize + (icons.Count - 1) * iconGap
-                   : drawn ? iconSize
-                   : string.IsNullOrEmpty(key) ? 0f : Mathf.Ceil(_label.CalcSize(keyContent).x) + Px(10f);
-        float capH = pictures || drawn ? iconSize : _label.fontSize + Px(6f);
+        m.iconSize = Px(IconPx); m.iconGap = Px(2f);
+        m.capW = m.pictures ? icons.Count * m.iconSize + (icons.Count - 1) * m.iconGap
+               : m.drawn ? m.iconSize
+               : string.IsNullOrEmpty(key) ? 0f : Mathf.Ceil(_label.CalcSize(keyContent).x) + Px(10f);
+        m.capH = m.pictures || m.drawn ? m.iconSize : _label.fontSize + Px(6f);
         float textW = Mathf.Ceil(body.CalcSize(new GUIContent(text)).x);
-        float gap = capW > 0f ? Px(8f) : 0f;
+        m.gap = m.capW > 0f ? Px(8f) : 0f;
 
-        float inset = Px(8f);
-        float chrome = capW + gap + inset * 2f + Px(8f);
-        float w = Mathf.Min(chrome + textW, Screen.width - Px(16f));
+        m.inset = Px(8f);
+        m.chrome = m.capW + m.gap + m.inset * 2f + Px(8f);
+        float w = Mathf.Min(m.chrome + textW, Screen.width - Px(16f));
         // A mid-screen prompt (the tutorial's) keeps to a readable column: a long line wraps rather than stretching
         // the plate into a strip across the screen.
         if (bottomMargin < 0f) w = Mathf.Min(w, Px(CentrePromptMaxW));
+        // The caller's own cap, never so narrow the keycap has no line beside it.
+        if (maxWidth > 0f) w = Mathf.Min(w, Mathf.Max(maxWidth, m.chrome + Px(16f)));
+        m.w = Mathf.Ceil(w);
         // A line too long for the screen (a phone held upright, or a MustRead plate's bigger type) wraps onto
         // more lines - Body wraps - and the plate grows to hold them, rather than the text spilling off it.
         // lineW is the width the line is drawn in below: the plate's content (PanelContent's inset) less the keycap.
-        float lineW = w - inset * 2f - capW - gap;
+        float lineW = m.w - m.inset * 2f - m.capW - m.gap;
         bool wraps = textW > lineW;
         float textH = wraps ? Mathf.Ceil(body.CalcHeight(new GUIContent(text), lineW)) : body.fontSize + Px(4f);
-        float rowH = Mathf.Max(capH, textH);
-        float h = rowH + inset * 2f;
+        float rowH = Mathf.Max(m.capH, textH);
+        m.h = rowH + m.inset * 2f;
+        return true;
+    }
 
-        var box = PromptRect(w, h, bottomMargin);
+    static Rect Prompt(string key, string text, IList<Sprite> icons, ActionIcon? touchIcon, float bottomMargin,
+                       float maxWidth = 0f)
+    {
+        if (!MeasurePrompt(key, text, icons, touchIcon, bottomMargin, maxWidth, out var m)) return default;
+        key = m.key;
+        bool pictures = m.pictures, drawn = m.drawn;
+        var keyContent = new GUIContent((key ?? "").ToUpperInvariant());
+        var body = Body;
+        float iconSize = m.iconSize, iconGap = m.iconGap, capW = m.capW, capH = m.capH, gap = m.gap;
+
+        var box = PromptRect(m.w, m.h, bottomMargin);
 
         Panel(box, focused: true);
         var c = PanelContent(box, 4f);
