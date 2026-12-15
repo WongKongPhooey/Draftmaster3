@@ -4,6 +4,8 @@ using RevDialScale = Draftmaster.Sim.RevDialScale;
 // The in-race HUD from the Iron Oval design file's RACE HUD screen: position ("POS 7 /40") and lap ("LAP 12 /200")
 // stacked top left in big numerals with a hard shadow and a smaller suffix, all white, a rev counter scaled to the car's rev range
 // bottom right (with road speed under the hub), and a tyre/draft/fuel meter plate on the right under the track map.
+// A phone held upright stacks LAP over POS, draws the flag as a frame round the LAP, and puts the plate in the top-right
+// corner.
 //
 // It replaces three older readouts rather than sitting on top of them — the authored speedometer dial,
 // the "P x / N" position panel and RaceDirector's own lap counter all stand down while this is running,
@@ -70,7 +72,7 @@ public class IronOvalRaceHUD : MonoBehaviour
     static int _footDrawnFrame = -10;
 
     [Header("Caution flag")]
-    [Tooltip("Side (design px) of the yellow flag box drawn in the top-right corner.")]
+    [Tooltip("Side (design px) of the yellow flag box drawn in the top-right corner. Upright on a phone the flag is a frame round the LAP readout instead.")]
     public float cautionFlagSize = 28f;
     [Tooltip("Placeholder flag colour — swap for the flag sprite when it exists.")]
     public Color cautionFlagColor = new Color(1f, 0.85f, 0.1f, 1f);
@@ -183,6 +185,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         if (RacePauseMenu.IsPaused || PhoneUI.IsOpen) return;
 
         _footDial = _footMeters = default;
+        _lapRect = _posRect = default;
         if (LandscapeTouchLayout) _footDrawnFrame = Time.frameCount;
 
         DrawPositionBlock();
@@ -201,30 +204,41 @@ public class IronOvalRaceHUD : MonoBehaviour
         int field = tracker != null ? tracker.FieldSize : 0;
         if (pos <= 0) return;
 
-        DrawReadoutBlock(0, "POS", pos.ToString(), "/" + Mathf.Max(field, pos));
+        _posRect = DrawReadoutBlock(UprightPhone ? 1 : 0, "POS", pos.ToString(), "/" + Mathf.Max(field, pos));
     }
 
     // The lap, in the position block's own layout directly under it: small "LAP", the lap in the big numerals,
     // "/200" beside it. Practice and open-ended sessions have no total, so just the lap. A race reads "-" until the
-    // green: the pace lap is not lap one.
+    // green: the pace lap is not lap one. Held upright on a phone it goes over the position instead, with the flag
+    // drawn round it (DrawCautionFlag).
     void DrawLapBlock()
     {
         int lap = CurrentLap(out int total);
-        if (lap < 0) { DrawReadoutBlock(1, "LAP", "-", total > 0 ? "/" + total : null); return; }
+        int row = UprightPhone ? 0 : 1;
+        if (lap < 0) { _lapRect = DrawReadoutBlock(row, "LAP", "-", total > 0 ? "/" + total : null); return; }
         if (lap == 0) return;
-        DrawReadoutBlock(1, "LAP", lap.ToString(), total > 0 ? "/" + total : null);
+        _lapRect = DrawReadoutBlock(row, "LAP", lap.ToString(), total > 0 ? "/" + total : null);
     }
 
-    // One of the two top-left readouts (row 0 = POS, row 1 = LAP). Caption, numerals and suffix are all pure white
-    // (not the theme's cream text or its dim beige), each on the ink hard shadow so the small text still reads
-    // over pale concrete.
+    // Where the LAP and POS readouts were drawn this frame (screen px; zero-sized when not drawn). The flag frames the
+    // LAP upright, and RacePromptBox clears the pair (UprightTopBottom).
+    Rect _lapRect, _posRect;
+
+    // A phone held upright (the swing camera): LAP over POS down the left under the touch controls' top row, the flag
+    // round the LAP rather than in the top-right corner, and the tyre/draft/fuel/temp plate up in that corner.
+    static bool UprightPhone => PixelGUI.Handheld && Screen.height > Screen.width;
+
+    // One of the two top-left readouts (row 0 = POS, row 1 = LAP; upright on a phone the other way round). Caption,
+    // numerals and suffix are all pure white (not the theme's cream text or its dim beige), each on the ink hard shadow
+    // so the small text still reads over pale concrete. Returns the block's rect, caption to suffix.
     //
     // Desktop: the caption sits in a column to the left, level with the numerals' cap tops.
     // Phone (PixelGUI.Handheld): everything is bigger — the 8 px Silkscreen caption was unreadable in the hand —
     // so the caption goes ABOVE the numerals instead of beside them. Side by side at the phone sizes the LAP row
-    // ran ~140 kit px wide; stacked, the POS row stays under ~100 kit px, clear of the pit limiter / PIT button
-    // that starts ~112 kit px in on an upright phone (TouchLayout.limiter), and the LAP row is below that button row.
-    static void DrawReadoutBlock(int row, string caption, string numeral, string suffix)
+    // ran ~140 kit px wide; stacked, the POS row stays under ~100 kit px. Upright, the pit limiter / PIT button starts
+    // ~112 kit px in (TouchLayout.limiter) and a three-digit lap with its "/200" runs past that, so both rows start
+    // under the touch controls' top row (UprightReadoutsTop) - room for the flag's frame round the LAP as well.
+    static Rect DrawReadoutBlock(int row, string caption, string numeral, string suffix)
     {
         float x = PixelGUI.Px(10f);
         if (!PixelGUI.Handheld)
@@ -234,14 +248,33 @@ public class IronOvalRaceHUD : MonoBehaviour
             float y = PixelGUI.Px(row == 0 ? 8f : 44f);
             Shadowed(x, y, caption, PixelGUI.HeadingSmall, PixelGUI.Px(1f));
             NumeralWithSuffix(x + LabelColumnW, y, numeral, suffix);
-            return;
+            return default;   // only a phone's blocks are framed or cleared
         }
 
         EnsureHandheldStyles();
-        float top = PixelGUI.Px(8f + row * HandheldRowPitch);
+        bool upright = UprightPhone;
+        float top = upright ? UprightReadoutsTop + PixelGUI.Px(row * UprightRowPitch)
+                            : PixelGUI.Px(8f + row * HandheldRowPitch);
         Shadowed(x, top, caption, _phoneCaption, PixelGUI.Px(2f));
         NumeralWithSuffix(x, top + PixelGUI.Px(HandheldNumeralDrop), numeral, suffix,
                           _phoneNumerals, _phoneSuffix, HandheldSuffixDrop, 3f);
+        float w = Mathf.Max(Measure(_phoneCaption, caption) + PixelGUI.Px(2f),
+                            Measure(_phoneNumerals, numeral) + PixelGUI.Px(3f)
+                            + (string.IsNullOrEmpty(suffix) ? 0f : PixelGUI.Px(2f) + Measure(_phoneSuffix, suffix)));
+        return new Rect(x, top, w, PixelGUI.Px(HandheldBlockH));
+    }
+
+    // Upright on a phone: the top of the readout column, in screen px. Under the touch controls' top row while it is up
+    // (which also keeps it under a notch, as the row is laid inside the safe area); Px(8) without it.
+    static float UprightReadoutsTop
+    {
+        get
+        {
+            float top = PixelGUI.Px(8f);
+            if (TouchDriveControls.Active)
+                top = Mathf.Max(top, Mathf.Ceil(TouchDriveControls.TvSlot.yMax + PixelGUI.Px(UprightUnderRowGap)));
+            return top;
+        }
     }
 
     // POS and LAP share one column, as wide as the wider of the two plus a gap, so the two numbers start at the
@@ -260,6 +293,14 @@ public class IronOvalRaceHUD : MonoBehaviour
     const float HandheldNumeralDrop = 12f;
     const float HandheldSuffixDrop = 16f;
     const float HandheldRowPitch = 52f;
+    // Kit px from a phone block's top to the foot of its suffix and shadows (numeral baseline ~44, shadow 3 under it),
+    // plus a little: the flag's frame round the LAP runs along it.
+    const float HandheldBlockH = 50f;
+    // Upright the rows stand a few px further apart than HandheldRowPitch, so the flag's frame round the LAP (drawn
+    // Px(FlagFramePad) outside the block) keeps clear of the POS caption under it.
+    const float UprightRowPitch = 60f;
+    // Kit px between the foot of the touch controls' top row and the upright readout column (and the frame round it).
+    const float UprightUnderRowGap = 8f;
 
     static void EnsureHandheldStyles()
     {
@@ -645,10 +686,20 @@ public class IronOvalRaceHUD : MonoBehaviour
         float h = inset * 2f + 4f * labelH + 4f * PixelGUI.CellsHeight + PixelGUI.Px(14f);
         float x = Screen.width - w - PixelGUI.Px(8f);
         float y = PixelGUI.Px(96f);
+        bool inCorner = false;
         // Held upright (swing camera), lower: the touch controls' top row runs above this corner.
         if (Screen.height > Screen.width)
             y = Mathf.Round(Draftmaster.Controls.DriveOrientation.UprightMetersTop(
                 y, TouchDriveControls.Active ? TouchDriveControls.TvSlot.yMax : 0f, PixelGUI.Scale));
+        // On a phone, up in the top-right corner instead - the flag that held it now frames the LAP readout - level with
+        // the top row beside Auto wherever the plate clears it, and under the row where it would not.
+        if (UprightPhone)
+        {
+            bool controls = TouchDriveControls.Active;
+            var row = controls ? TouchDriveControls.TvSlot : default;
+            y = Mathf.Round(Draftmaster.Controls.DriveOrientation.UprightCornerMetersTop(
+                PixelGUI.Px(8f), x, controls, row.y, row.x, y, out inCorner));
+        }
         // Landscape phone: at the foot of the screen just right of the steering (wheel or left/right buttons), its
         // bottom level with the pedals', leaving the top-right corner to the track map. A phone draws it at full
         // size (MeterScale 1), so nothing below scales it away from this spot.
@@ -664,6 +715,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         var savedMatrix = GUI.matrix;
         if (k < 1f) GUIUtility.ScaleAroundPivot(new Vector2(k, k), new Vector2(x + w, y));
         MetersBottom = y + h * k;
+        if (UprightPhone) MarkUprightTop(inCorner ? MetersBottom : 0f);
 
         PixelGUI.Panel(new Rect(x, y, w, h));
         var c = PixelGUI.PanelContent(new Rect(x, y, w, h), 6f);
@@ -732,6 +784,23 @@ public class IronOvalRaceHUD : MonoBehaviour
         GUI.matrix = savedMatrix;
     }
 
+    // Upright on a phone with the meter plate up in the top-right corner: the foot (screen px from the top) of the HUD's
+    // top band - that plate and the LAP / POS column down the left - as last drawn; null otherwise. A race prompt
+    // (RacePromptBox) is centred just under the touch controls' top row, and upright most of them run nearly the
+    // screen's width, so it drops under the band rather than across the plate. Where the plate stays under the row
+    // (it would have run under Auto) it is null and the prompts keep their place, which clears that plate.
+    public static float? UprightTopBottom =>
+        Time.frameCount - _uprightTopFrame <= 1 ? _uprightTop : (float?)null;
+    static float _uprightTop;
+    static int _uprightTopFrame = -10;
+
+    void MarkUprightTop(float cornerMetersBottom)
+    {
+        if (cornerMetersBottom <= 0f) return;
+        _uprightTop = Mathf.Max(cornerMetersBottom, Mathf.Max(_lapRect.yMax, _posRect.yMax));
+        _uprightTopFrame = Time.frameCount;
+    }
+
     // Litres in the tank at or under which the fuel row flashes.
     const float FuelFlashLitres = 10f;
 
@@ -748,7 +817,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         return small >= full ? 1f : (float)small / full;
     }
 
-    // The flag box, top right. Yellow: a stopped car, or one that just hit the wall, within CautionWatch's look-ahead, and
+    // The flag box, top right (upright on a phone, a frame round the LAP readout). Yellow: a stopped car, or one that just hit the wall, within CautionWatch's look-ahead, and
     // the whole of a full-course caution. Green: for greenFlagSeconds after the green waves, in place of the old
     // "Green - go!" banner across the screen. Placeholder art - a plain box on the ink shadow the rest of the HUD uses -
     // until the flag sprite exists. The yellow blinks, because a static square in the corner reads as part of the
@@ -762,20 +831,6 @@ public class IronOvalRaceHUD : MonoBehaviour
         bool green = !yellow && sinceGreen >= 0f && sinceGreen < greenFlagSeconds;
         if (!yellow && !green) return;
 
-        float size = PixelGUI.Px(cautionFlagSize);
-        float x = Screen.width - size - PixelGUI.Px(8f);
-        float y = PixelGUI.Px(8f);
-        // The track map holds the top-right corner on a landscape phone: the flag flies just left of it.
-        var map = TrackMiniMap.TopRightRect;
-        if (map.HasValue)
-        {
-            x = Mathf.Round(map.Value.x - PixelGUI.Px(8f) - size);
-            y = map.Value.y;
-        }
-
-        float b = PixelGUI.Px(1f);
-        PixelGUI.Fill(new Rect(x - b, y - b, size + b * 2f, size + b * 2f), PixelGUI.Ink);
-
         Color c;
         if (green)
         {
@@ -788,8 +843,45 @@ public class IronOvalRaceHUD : MonoBehaviour
             // Two-thirds on, one-third off: an unmistakable blink that still leaves the flag up most of the time.
             if (Mathf.Repeat(Time.unscaledTime, cautionBlinkSeconds) > cautionBlinkSeconds * 0.66f) c.a *= 0.25f;
         }
+
+        float b = PixelGUI.Px(1f);
+        // A phone held upright: the flag is a frame in its colour round the LAP readout down the left (Josh, 2026-12-15),
+        // which leaves the top-right corner to the tyre/draft/fuel/temp plate. On the ink hard edge inside and out, as
+        // the square was, so yellow still reads over pale concrete. No LAP drawn: the square stands in its place.
+        if (UprightPhone && _lapRect.width > 0f)
+        {
+            float pad = PixelGUI.Px(FlagFramePad);
+            var frame = new Rect(_lapRect.x - pad, _lapRect.y - PixelGUI.Px(2f),
+                                 _lapRect.width + pad * 2f, _lapRect.height + PixelGUI.Px(4f));
+            PixelGUI.Frame(new Rect(frame.x - b, frame.y - b, frame.width + b * 2f, frame.height + b * 2f), PixelGUI.Ink,
+                           FlagFrameKit + 2f);
+            PixelGUI.Frame(frame, c, FlagFrameKit);
+            return;
+        }
+
+        float size = PixelGUI.Px(cautionFlagSize);
+        float x = Screen.width - size - PixelGUI.Px(8f);
+        float y = PixelGUI.Px(8f);
+        if (UprightPhone)
+        {
+            x = PixelGUI.Px(10f);
+            y = UprightReadoutsTop;
+        }
+        // The track map holds the top-right corner on a landscape phone: the flag flies just left of it.
+        var map = TrackMiniMap.TopRightRect;
+        if (map.HasValue && !UprightPhone)
+        {
+            x = Mathf.Round(map.Value.x - PixelGUI.Px(8f) - size);
+            y = map.Value.y;
+        }
+
+        PixelGUI.Fill(new Rect(x - b, y - b, size + b * 2f, size + b * 2f), PixelGUI.Ink);
         PixelGUI.Fill(new Rect(x, y, size, size), c);
     }
+
+    // Kit px: how far the flag's frame stands outside the LAP readout either side, and how thick its colour is.
+    const float FlagFramePad = 4f;
+    const float FlagFrameKit = 2f;
 
     // ------------------------------------------------------------------ data
 

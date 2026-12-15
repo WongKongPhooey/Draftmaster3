@@ -95,6 +95,22 @@ namespace Draftmaster.Controls
             float clear = topRowBottom > 0f ? topRowBottom + UprightMetersGap * kitScale : 0f;
             return dropped > clear ? dropped : clear;
         }
+
+        // Where the plate starts on a phone held upright, in screen pixels (Josh, 2026-12-15: the caution flag moved
+        // off the top-right corner onto the lap counter, which freed the corner for the plate). `controls`: the touch
+        // controls are up, so their top row (PIT / LIMIT, pause, Auto) is centred across the top, from `rowTop`.
+        // `rowClearX` is where the row stops needing room - the TV slot's left edge, a gap past Auto. A plate whose left
+        // edge `plateLeft` is at or right of that stands level with the row's top; one that would run under Auto (a
+        // narrow phone, or one whose controls are a size up on the HUD) keeps `fallbackTop`, its spot under the row
+        // (UprightMetersTop). With no controls up (a pad) it takes the corner at `cornerTop`. `inCorner` says
+        // whether it went up there.
+        public static float UprightCornerMetersTop(float cornerTop, float plateLeft, bool controls, float rowTop,
+                                                   float rowClearX, float fallbackTop, out bool inCorner)
+        {
+            if (!controls) { inCorner = true; return cornerTop; }
+            inCorner = plateLeft >= rowClearX;
+            return inCorner ? rowTop : fallbackTop;
+        }
     }
 
     // Catches a screen left upright that nobody asked to be: every scene outside the car is landscape.

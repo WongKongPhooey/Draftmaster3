@@ -27,6 +27,10 @@ public static class RacePromptBox
             float top = PixelGUI.Px(Top);
             if (TouchDriveControls.Active)
                 top = Mathf.Max(top, Mathf.Ceil(TouchDriveControls.TvSlot.yMax + PixelGUI.Px(UnderTopRowGap)));
+            // Upright, the HUD's tyre/draft/fuel/temp plate can stand in the top-right corner beside that row, running
+            // well below it, with LAP over POS down the left: the panel goes under them rather than across them.
+            var hud = IronOvalRaceHUD.UprightTopBottom;
+            if (hud.HasValue) top = Mathf.Max(top, Mathf.Ceil(hud.Value + PixelGUI.Px(UnderTopRowGap)));
             return top;
         }
     }

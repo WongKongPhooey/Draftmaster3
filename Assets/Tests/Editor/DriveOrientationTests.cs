@@ -255,4 +255,33 @@ public class DriveOrientationTests
         Assert.That(DriveOrientation.UprightMetersTop(192f, 0f, 2f),
                     Is.EqualTo(192f + DriveOrientation.UprightMetersDrop * 2f));
     }
+
+    // --- the meter plate in the top-right corner -------------------------------------------------------------
+
+    [Test]
+    public void UprightTheMeterPlateGoesUpBesideTheTopRowWhenItClearsAuto()
+    {
+        // Josh's 1060 px phone: kit 2, touch unit 3. Plate 236 px wide at x 808; the TV slot (a gap past Auto) starts
+        // at 758, so the plate stands level with the row's top at 18 px.
+        float top = DriveOrientation.UprightCornerMetersTop(16f, 808f, true, 18f, 758f, 224f, out bool corner);
+        Assert.IsTrue(corner);
+        Assert.That(top, Is.EqualTo(18f));
+    }
+
+    [Test]
+    public void UprightTheMeterPlateStaysUnderTheRowWhereItWouldRunUnderAuto()
+    {
+        // 1080 px phone, kit and touch unit both 3: plate at x 702 against a TV slot at 768 - it would cover Auto.
+        float top = DriveOrientation.UprightCornerMetersTop(24f, 702f, true, 18f, 768f, 336f, out bool corner);
+        Assert.IsFalse(corner);
+        Assert.That(top, Is.EqualTo(336f));
+    }
+
+    [Test]
+    public void UprightWithTheControlsAwayTheMeterPlateTakesTheCorner()
+    {
+        float top = DriveOrientation.UprightCornerMetersTop(24f, 702f, false, 0f, 0f, 336f, out bool corner);
+        Assert.IsTrue(corner);
+        Assert.That(top, Is.EqualTo(24f));
+    }
 }
