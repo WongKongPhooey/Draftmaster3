@@ -193,10 +193,7 @@ public class TeamSwitchController : MonoBehaviour
     public void SwitchTo(GameObject target)
     {
         if (target == null || target == _current || !enabled) return;
-        if (!RaceStart.IsGreen) return;   // pre-green the formation logic owns every car
-
-        var targetSpline = target.GetComponent<SplineDriver>();
-        if (targetSpline != null && targetSpline.enabled && PitRoad.IsDrivingDown(targetSpline)) return; // not mid-pit-lane
+        if (!CanSwitchInto(target)) return;
 
         // The car being left: already on Auto, the AI simply keeps it. Handing it back to the human first, to "leave
         // Auto", took off the input driver Auto had added - with Destroy, at the end of the frame, after HandToAI
@@ -246,6 +243,23 @@ public class TeamSwitchController : MonoBehaviour
         FormationController.TakeOver(spline, pvc != null ? pvc.GridPosition : 0, dynamicModel: true);
     }
 
+    // A team car the player can take over now: racing, under green or a caution (before the green the formation owns
+    // every car), not partway down pit road, and not caught up in a crash - still spinning or sliding, stopped on the
+    // road, or under a caution not yet back up to speed to rejoin the queue.
+    static bool CanSwitchInto(GameObject car)
+    {
+        if (car == null || !RaceStart.IsRunning) return false;
+        var spline = car.GetComponent<SplineDriver>();
+        if (spline != null && spline.enabled && PitRoad.IsDrivingDown(spline)) return false;
+        return !Recovering(car);
+    }
+
+    static bool Recovering(GameObject car)
+    {
+        var t = car.transform;
+        return (CautionWatch.Instance != null && CautionWatch.Instance.IsWrecking(t)) || CautionLineup.IsDropped(t);
+    }
+
     // Hand the car the human is leaving to the AI, without a teleport: the spline brain re-engages at the
     // car's current pose, then SplineInputDriver drives the same dynamic model the human was just using.
     bool HandToAI(GameObject car) => AIHandover.ToAI(car, aiSteerGain, aiSpeedGain);
@@ -254,12 +268,18 @@ public class TeamSwitchController : MonoBehaviour
     // registration on so the rest of the field brakes for it like they do for any human.
     static void TakeControl(GameObject car) => AIHandover.ToHuman(car);
 
-    // A team car mid-race is the AI's: spline brain engaged and its input driver feeding the dynamic model.
+    // A team car mid-race is the AI's: spline brain engaged, with its input driver feeding the dynamic model under
+    // green, or its FormationController placing it kinematically behind the safety car (input driver off) under a
+    // caution. Read as the human's under a caution, an Auto car was handed back to the human on the way out - the
+    // input-driver Destroy above - and the teammate taken over was woken onto its dynamic model under its formation brain.
     static bool AIDriving(GameObject car)
     {
         var spline = car.GetComponent<SplineDriver>();
+        if (spline == null || !spline.enabled) return false;
         var input = car.GetComponent<SplineInputDriver>();
-        return spline != null && spline.enabled && input != null && input.enabled;
+        if (input != null && input.enabled) return true;
+        var formation = car.GetComponent<FormationController>();
+        return formation != null && formation.enabled;
     }
 
     // The human's name rides with the human; number + livery stay with the chassis.
@@ -597,14 +617,12 @@ public class TeamSwitchController : MonoBehaviour
             if (_teamToggleIcon != null && _teamToggleIcon.color != ink) _teamToggleIcon.color = ink;
         }
 
-        bool green = RaceStart.IsGreen;
         for (int i = 0; i < _hudButtons.Count && i < _teamCars.Count; i++)
         {
             var car = _teamCars[i];
             var btn = _hudButtons[i];
             if (car == null || btn == null || car == _current) continue;
-            var spline = car.GetComponent<SplineDriver>();
-            bool can = green && !(spline != null && spline.enabled && PitRoad.IsDrivingDown(spline));
+            bool can = CanSwitchInto(car);
             if (btn.interactable != can) btn.interactable = can;
             var text = i < _hudLabels.Count ? _hudLabels[i] : null;
             var colour = text is Image ? (can ? Color.white : new Color(0.5f, 0.5f, 0.5f, 0.6f))

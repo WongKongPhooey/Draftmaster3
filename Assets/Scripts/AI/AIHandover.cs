@@ -95,6 +95,11 @@ public static class AIHandover
         if (racing != null) racing.enabled = false;
         var pit = car.GetComponent<PitStopController>();
         if (pit != null) pit.enabled = false;  // the human decides when to pit
+        // A team car's formation brain (GridSpawner fits every field car one) goes off with the rest: left on, the next
+        // caution switched the human's car to kinematic under them (PlayerVehicleController off) and the green after it
+        // gave the car back to the AI's input driver. Handed back to the AI, it comes on again (FormationController.TakeOver).
+        var formation = car.GetComponent<FormationController>();
+        if (formation != null) formation.enabled = false;
 
         float mph = pvc.SpeedMph;
         float heading = pvc.HeadingDeg;

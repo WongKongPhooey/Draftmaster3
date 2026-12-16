@@ -396,6 +396,9 @@ public static class CautionLineup
         return e.speedMps;
     }
 
+    // Stopped on the road under this caution and not yet back up to speed: out of the queue until it is.
+    public static bool IsDropped(Transform t) => Active && t != null && _order.IsDropped(t.GetInstanceID());
+
     // Stopped under this caution and not since placed by a pit exit: dropped, or at the back of the queue it rejoined.
     public static bool IsCaught(Transform t) => Active && t != null && _order.IsCaught(t.GetInstanceID());
 
