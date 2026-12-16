@@ -55,7 +55,10 @@ public static class DraftmasterLogoBuilder
     static readonly Vector2 BoltTopAt = new Vector2(193f, 55f);
     static readonly Vector2 BoltBottomAt = new Vector2(94f, 96f);
     static readonly Rect RuleRect = new Rect(146f, 145f, 30f, 3f);
-    static readonly Vector2 ThreeAt = new Vector2(372f, 12f);
+    // The 3: the red-and-white badge (dm3-10x, also the Android app icon), 160 px drawn at 0.8. It replaced the handoff's
+    // cream digit3_7x on the title screen (2026-09-26) and in this prefab (2026-12-16).
+    static readonly Vector2 ThreeAt = new Vector2(380f, 20f);
+    const float ThreeScale = 0.8f;
     static readonly Vector2 Shadow = new Vector2(4f, 4f);     // right and down
 
     // Where it goes on the title screen, inside Column: the D's ink on the column's 26 px margin, the
@@ -75,7 +78,7 @@ public static class DraftmasterLogoBuilder
     public static string BuildPrefab()
     {
         Directory.CreateDirectory(Dir);
-        var three = ImportSprite("digit3_7x.png");
+        var three = ImportSprite("dm3-10x.png");
         var boltTop = ImportSprite("bolt_top_3x.png");
         var boltBottom = ImportSprite("bolt_bottom_3x.png");
         if (three == null || boltTop == null || boltBottom == null)
@@ -120,6 +123,7 @@ public static class DraftmasterLogoBuilder
             Text(tag, "Text", "A PHOOEY GAME", tagFont, TagSize, 37.5f, Gold, TagInk);
 
             Picture(rt, "Three", three, ThreeAt);
+            rt.Find("Three").localScale = new Vector3(ThreeScale, ThreeScale, 1f);
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
