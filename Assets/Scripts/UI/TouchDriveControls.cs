@@ -83,6 +83,9 @@ public class TouchDriveControls : MonoBehaviour
     // The top row's last spot, right of the Auto button and the size of pause: its foot is the top row's, which the
     // HUD under it clears. Screen pixels, top-left origin; only meaningful while Active.
     public static Rect TvSlot => ToRect(_layout.tv);
+    // The top row's left edge (the pit limiter's spot, which the PIT button takes in turn): a HUD readout up in the
+    // top-left corner keeps left of it. Screen pixels; only meaningful while Active.
+    public static float TopRowLeft => ToRect(_layout.limiter).x;
 
     // Held upright for the swing camera, with the controls up, the bottom-left corner above the steering stacks
     // (TouchLayout's upright rows): the lane pick as wide as the steering, then the headset, the TV and the
