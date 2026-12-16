@@ -51,6 +51,8 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     public float grassEscapeMetres = 15f;
     [Tooltip("Steepest angle (deg) to the road a placed (kinematic) car may travel at while it is getting round a wreck on the grass (allowGrass) - in place of maxPathAngleDeg. A car queued nose to tail behind a pile-up has a metre or two to get out from behind it: at 30 degrees it could never get across, and sat there.")]
     [Range(0f, 80f)] public float grassEscapePathAngleDeg = 75f;
+    [Tooltip("Fastest (m/s) a placed (kinematic) car may move sideways while it is getting round a wreck on the grass (allowGrass). grassEscapePathAngleDeg is only for the crawl out from behind a pile-up: at any speed, 75 degrees let the car slide several metres in a few steps without turning (Texas caution, phone 0.8.115: two queued cars jumped onto the infield grass). Just above FormationController.escapeSlewPerSec, so the placed car keeps up with the escape it was planned to drive. 0 = no cap.")]
+    public float grassEscapeLateralMaxMps = 4f;
     [Tooltip("Per-pass relaxation factor. 0 = no movement, 1 = full averaging. ~0.3 is stable.")]
     [Range(0f, 1f)]
     public float smoothingRelaxation = 0.3f;

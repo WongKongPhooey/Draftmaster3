@@ -340,6 +340,11 @@ public partial class SplineDriver
         {
             float pathAngle = allowGrass ? Mathf.Max(maxPathAngleDeg, grassEscapePathAngleDeg) : maxPathAngleDeg;
             float maxStep = Mathf.Abs(speed) * Time.fixedDeltaTime * Mathf.Tan(pathAngle * Mathf.Deg2Rad);
+            // The steep grass angle is for the crawl out from behind a pile-up. At speed it let a queued car slide
+            // metres across in a few steps - and the moment allowGrass widened the bounds, whatever the road edge had
+            // been holding back went in one go - onto the grass without turning: a teleport (Texas caution, 0.8.115).
+            if (allowGrass && grassEscapeLateralMaxMps > 0f)
+                maxStep = Mathf.Min(maxStep, grassEscapeLateralMaxMps * Time.fixedDeltaTime);
             totalLateral = _prevLateral + Mathf.Clamp(totalLateral - _prevLateral, -maxStep, maxStep);
         }
         _prevPlacedOnPit = _onPit;
