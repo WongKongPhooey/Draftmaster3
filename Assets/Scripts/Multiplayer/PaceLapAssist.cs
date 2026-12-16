@@ -435,9 +435,9 @@ public class PaceLapAssist : MonoBehaviour
         {
             // The columns as on the formation lap (FormationLanes.Column): even slots at -lateral, odd at +lateral.
             bool minusSide = (mySlot & 1) == 0;
-            string line = infield == 0f ? "your" : (infield < 0f) == minusSide ? "the inside" : "the outside";
-            _promptText = partner != null ? $"Double up: {line} line, beside car #{CarNumberOf(partner.transform)}"
-                                          : $"Double up: {line} line";
+            string line = infield == 0f ? "Your" : (infield < 0f) == minusSide ? "The inside" : "The outside";
+            _promptText = partner != null ? $"{line} line, beside car #{CarNumberOf(partner.transform)}"
+                                          : $"{line} line";
             return;
         }
         if (ahead == null) { _promptText = "Hold your position"; return; }
