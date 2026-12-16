@@ -415,7 +415,7 @@ public class FullCourseCaution : MonoBehaviour
             var sc = director != null ? director.SafetyCarInstance : null;
             return sc != null && (sc.ClosingUp || sc.Pitted) ? "Green at the Line"
                  : sc == null || sc.PitRoadOpen ? PitRoadOpenText
-                 : sc.PickingUp || !sc.OneToGo ? PitRoadClosedText
+                 : sc.PickingUp || !sc.GreenNextTimeBy ? PitRoadClosedText
                  : "Green Next Time By";
         }
     }

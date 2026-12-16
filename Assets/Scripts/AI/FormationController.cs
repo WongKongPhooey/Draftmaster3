@@ -173,6 +173,9 @@ public class FormationController : MonoBehaviour
     [Tooltip("Lining up two-wide for the restart, a car further than this (m) behind its place in the line-up drives on round as it does before the field doubles up (at cautionApproachPace, off the car ahead's own speed) until it is back within half of it. Held to the line-up's own catch-up (15-30 mph over the safety car) a car that came off pit road late never got to the train: Texas went green with its last cars a kilometre back (2026-12-06).")]
     public float cautionStrungOutM = 80f;
     bool _strungOut;   // well short of its restart slot (cautionStrungOutM)
+    [Tooltip("Lining up two-wide for the restart, a car with the next car ahead closer than this (m) is queued in the field, not strung out behind it, however far short of its place it is: it doubles up with the rest rather than following single file (cautionStrungOutM is for a car with open road to drive on round).")]
+    public float cautionQueuedGapM = 40f;
+    float _aheadGapLast = float.MaxValue;   // the road to the next car ahead at the last step (LookUpTheRoad)
 
     // Caution approach state: the racing pace the car had when the flag came out (-1 = not under a caution), the pace
     // its speed plan runs at now (eased down from that), and the caution's own speed cap (mph, eased).
@@ -643,7 +646,13 @@ public class FormationController : MonoBehaviour
         // ...unless it is still a long way back from its slot: then it carries on closing up on the train first.
         // In the close-up too, where the safety car has gone in: short of its row behind the leader.
         step.fieldClosingUp = FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
-        _strungOut = step.doubled && !PitRoad.IsDrivingDown(_spline)
+        // ...and only with open road in front of it to drive on round. One already queued nose to tail behind the field is
+        // short only because the field ahead of it is single file: held out of the line-up it could do nothing but follow,
+        // so the queue doubled up one car at a time from its front, and a full field went green with its back half 400-750
+        // m short, single file (Texas on the phone, 2026-12-16, 43 cars, after a lap added for it). Doubled up, the whole
+        // queue pairs off at once and every row closes on its place (SlotAnchorMph), as the field does at the start.
+        bool queued = _aheadGapLast < cautionQueuedGapM;
+        _strungOut = step.doubled && !PitRoad.IsDrivingDown(_spline) && !queued
                      && (step.fieldClosingUp ? MetresShortInCloseUp()
                          : CautionLineup.MetresShortOfSlot(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength, paceCarGap, targetGap))
                         > (_strungOut ? cautionStrungOutM * 0.5f : cautionStrungOutM);
@@ -756,6 +765,7 @@ public class FormationController : MonoBehaviour
     {
         step.far = FarCatchUp(out step.leading, out step.aheadGap, out step.aheadIsPace,
                               out step.frontGap, out step.carsAhead, out step.aheadMph);
+        _aheadGapLast = step.aheadIsPace ? float.MaxValue : step.aheadGap;
         step.farBonus = farCatchUpBonusMph * step.far;
         // Under caution the field is in running order, not grid order - until it has its restart slots.
         step.anchor = step.caution && !step.doubled ? 0f : SlotAnchorMph();

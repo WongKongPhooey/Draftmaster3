@@ -281,9 +281,12 @@ public class FormationLapSimTests
     [TestCase("Daytona", 0)]
     [TestCase("FortWorth", 6)]
     [TestCase("Daytona", 0, 6)]
-    public void ACautionRunsAPitsOpenLapThenGoesGreenTheNextTimeBy(string trackId, int late, int knot = 0)
+    // A full field (`field` cars and the safety car): Texas on the phone, 2026-12-16, 43 cars - the back 20 were still
+    // 400-750 m short of their places in the two-wide line-up after the extra lap, and went green strung out single file.
+    [TestCase("FortWorth", 0, 0, 44)]
+    public void ACautionRunsAPitsOpenLapThenGoesGreenTheNextTimeBy(string trackId, int late, int knot = 0, int field = 20)
     {
-        var r = Run(trackId, 20);
+        var r = Run(trackId, field);
         Assert.IsTrue(r.wentGreen, Report($"{trackId}: the formation lap never went green", r, 5));
 
         var splineType = Runtime("SplineDriver");

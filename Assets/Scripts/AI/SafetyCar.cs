@@ -147,6 +147,11 @@ public class SafetyCar : MonoBehaviour
     // The next time by it pits and the field goes green: pit road has shut and any laps added for repairs are run.
     public bool OneToGo => _caution && _stage == CautionStage.Leading && _repairLapsSet
                            && _travelled >= _pitsOpenUntil + _repairLaps * _spline.TrackLength;
+    // ...and it has said so: the field was together for the green (or no more laps may be added for it), so this is the
+    // lap it pits on, whatever happens behind. Until then the field is told pit road is closed, not that the green is next
+    // time by - an extra lap for a strung-out field was being added near the end of a lap that had been announced as the
+    // last (Texas on the phone, 2026-12-16). Once said, it stands (StaysOutForTheField adds nothing).
+    public bool GreenNextTimeBy => OneToGo && _greenAnnounced;
     // How much further (m) the safety car runs before pit road shuts; 0 while it is shut.
     public float PitRoadOpenMetresLeft => PitRoadOpen ? _pitsOpenUntil - _travelled : 0f;
 
@@ -194,6 +199,7 @@ public class SafetyCar : MonoBehaviour
     float _pitsOpenUntil;     // metres since the pickup that pit road stays open for
     int _extraCautionLaps;    // laps added for a field not together for the green
     bool _loggedStrungGreen;  // "going green strung out" logged for this caution
+    bool _greenAnnounced;     // "green next time by" shown for this caution (GreenNextTimeBy)
     bool _repairLapsSet;      // pit road has shut, and the laps to add for repairs are decided
     int _repairLaps;
     float _travelled;
@@ -305,6 +311,9 @@ public class SafetyCar : MonoBehaviour
         // doesn't bolt off the line if it happens to spawn inside the zone (at most a quarter lap, so a short track
         // whose whole lap is barely longer than the zone still gets one).
         if (_caution && !_repairLapsSet && _travelled >= _pitsOpenUntil) SetRepairLaps(lap);
+        if (_caution && !_greenAnnounced && OneToGo
+            && (_extraCautionLaps >= maxExtraCautionLaps || !CautionLineup.StrungOut(restartStrungOutM, 26f, 9f, out _)))
+            _greenAnnounced = true;
         bool wasClosingUp = ClosingUp;
         ClosingUp = false;
         if (lap > 0f && _travelled > Mathf.Min(closeUpDistanceM, 0.25f * lap))
@@ -601,6 +610,7 @@ public class SafetyCar : MonoBehaviour
         _cautionPitFloor = float.MaxValue;   // set at the pickup (PlanFromPickup)
         _extraCautionLaps = 0;
         _loggedStrungGreen = false;
+        _greenAnnounced = false;
         _pitsOpenUntil = 0f;
 
         if (_spline.PitLength > 0f && PitRoad.HasTurnedIn(_spline))
@@ -664,12 +674,12 @@ public class SafetyCar : MonoBehaviour
     bool StaysOutForTheField(float lap, float toPit)
     {
         if (!CautionLineup.StrungOut(restartStrungOutM, 26f, 9f, out string why)) return false;   // FormationController.paceCarGap / targetGap
-        if (_extraCautionLaps >= maxExtraCautionLaps)
+        if (_extraCautionLaps >= maxExtraCautionLaps || _greenAnnounced)
         {
             if (!_loggedStrungGreen)
             {
                 _loggedStrungGreen = true;
-                Debug.Log($"[Caution] going green with the field strung out (no laps left to add): {why}");
+                Debug.Log($"[Caution] going green with the field strung out ({(_greenAnnounced && _extraCautionLaps < maxExtraCautionLaps ? "green already called" : "no laps left to add")}): {why}");
                 CautionLineup.LogShortCars(restartStrungOutM, 26f, 9f);
             }
             return false;
