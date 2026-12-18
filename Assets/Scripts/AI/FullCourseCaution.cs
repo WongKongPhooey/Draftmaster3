@@ -3,7 +3,8 @@ using Draftmaster.Sim;
 using UnityEngine;
 
 // Full-course cautions on ovals. A yellow flag on an oval — a crash (CrashTally), as it happens, or a car stopped on
-// the track (CautionWatch) — brings the safety car back out and puts the race under caution (RaceStart.Phase.Caution):
+// the track (CautionWatch) — brings the safety car back out and puts the race under caution (RaceStart.Phase.Caution).
+// A crash holds the flag for crashFlagDelaySeconds first, so the field races on into it and the chaos plays out:
 //
 //   * the safety car pulls out of where it parked at the top of pit road, drives out of the pit exit and crawls round
 //     on the inside while the field goes by on the outside, until the restart leader comes up behind it - then it
@@ -37,6 +38,8 @@ public class FullCourseCaution : MonoBehaviour
     public bool cautionsOnOvals = true;
     [Tooltip("How long (s) a car must have been flagged as stopped on the track (CautionWatch) before the caution comes out. A spin the driver gets going again from straight away is a local yellow, not a caution.")]
     public float declareAfterSeconds = 1f;
+    [Tooltip("How long (s) a crash runs on at racing speed before the caution comes out and the field slows - room for the cars behind to pile in. 0 = the flag flies the moment the crash is seen. A car stopped on the track already waits declareAfterSeconds and takes no extra hold.")]
+    public float crashFlagDelaySeconds = 1f;
     [Tooltip("No caution this soon (s) after a green — the start, or the restart after the last caution.")]
     public float minSecondsAfterGreen = 3f;
     [Tooltip("The safety car comes out at least this far (m) ahead of the race leader - further at racing speed, so the leader has room to come down to it gently (CautionRules.CautionPickupGap).")]
@@ -140,6 +143,7 @@ public class FullCourseCaution : MonoBehaviour
     void OnPhaseChanged(RaceStart.Phase phase)
     {
         _crash.Clear();
+        _flagDueAt = -1f;
         if (phase == RaceStart.Phase.Caution) return;
         // Green (or a new race): the restart order has been run - the field races for position again.
         CautionLineup.End();
@@ -180,12 +184,32 @@ public class FullCourseCaution : MonoBehaviour
 
         // The white flag is out: a last-lap crash is a local yellow, never a caution (nor a trip to overtime).
         bool raceOver = RaceDirector.Progress01 >= 1f || RaceDirector.InResults || RaceDirector.LeaderOnFinalLap;
+
+        // A crash already seen: the flag is held for crashFlagDelaySeconds so the field runs on into it at speed.
+        if (_flagDueAt >= 0f)
+        {
+            if (!RaceStart.IsGreen || raceOver) { _flagDueAt = -1f; return; }   // the white flag came out meanwhile
+            if (now < _flagDueAt) return;
+            _flagDueAt = -1f;
+            Declare();
+            return;
+        }
+
         bool crash = LookForCrash(now, out int crashed);
         if (!CautionRules.Declare(cautionsOnOvals && OnOval(), RaceStart.IsGreen, raceOver, RaceStart.SecondsSinceGreen,
                                   minSecondsAfterGreen, longest, declareAfterSeconds, crash)) return;
         Debug.Log(crash ? $"[Caution] crash, {crashed} car(s) in it:{WhoCrashed(now)}" : $"[Caution] car stopped on the track for {longest:0.0} s");
+        if (crash && crashFlagDelaySeconds > 0f)
+        {
+            _flagDueAt = now + crashFlagDelaySeconds;
+            Debug.Log($"[Caution] flag held {crashFlagDelaySeconds:0.0} s - the field races on into the crash");
+            return;
+        }
         Declare();
     }
+
+    // Time.time the held caution flag flies (crashFlagDelaySeconds); -1 when none is held.
+    float _flagDueAt = -1f;
 
     // Racing cars being knocked about right now, anywhere on the circuit (CrashTally).
     bool LookForCrash(float now, out int cars)
