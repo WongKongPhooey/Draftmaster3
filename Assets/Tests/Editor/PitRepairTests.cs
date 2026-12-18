@@ -5,15 +5,15 @@ using NUnit.Framework;
 public class PitRepairTests
 {
     [Test]
-    public void HeavyDamageIsTwoMinutes_AndLightDamageIsSeconds()
+    public void HeavyDamageIsAMinuteAndAHalf_AndLightDamageIsSeconds()
     {
         Assert.AreEqual(0f, PitRepair.Seconds(0f));
         Assert.AreEqual(0f, PitRepair.Seconds(0.01f), "a scuff goes with the tyres");
         Assert.Less(PitRepair.Seconds(0.1f), 10f);
-        Assert.That(PitRepair.Seconds(0.25f), Is.InRange(25f, 40f));
-        Assert.AreEqual(120f, PitRepair.Seconds(0.6f), 1e-2f);
-        Assert.AreEqual(120f, PitRepair.Seconds(1f), 1e-2f);
-        Assert.AreEqual(120f, PitRepair.Seconds(3f), 1e-2f);
+        Assert.That(PitRepair.Seconds(0.25f), Is.InRange(18f, 30f));
+        Assert.AreEqual(90f, PitRepair.Seconds(0.6f), 1e-2f);
+        Assert.AreEqual(90f, PitRepair.Seconds(1f), 1e-2f, "100% damage is the most there is: a minute and a half");
+        Assert.AreEqual(90f, PitRepair.Seconds(3f), 1e-2f);
         for (float d = 0.02f; d < 0.6f; d += 0.02f)
             Assert.Less(PitRepair.Seconds(d), PitRepair.Seconds(d + 0.02f));
     }
@@ -61,6 +61,6 @@ public class PitRepairTests
         Assert.AreEqual("8.2 s", PitRepair.Clock(8.2f));
         Assert.AreEqual("1:00", PitRepair.Clock(59.97f));
         Assert.AreEqual("1:32", PitRepair.Clock(91.3f));
-        Assert.AreEqual("2:00", PitRepair.Clock(120f));
+        Assert.AreEqual("1:30", PitRepair.Clock(90f));
     }
 }

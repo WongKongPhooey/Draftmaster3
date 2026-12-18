@@ -4,12 +4,13 @@ namespace Draftmaster.Sim
 {
     // How long a pit stop's bodywork repair takes. It comes after the tyres and on top of them. A scuff goes with the
     // tyre change and light damage is seconds, but it climbs faster than the damage does: a heavily damaged car sits
-    // there two minutes, long enough to go a lap down - which the free pass (CautionOrder) can give back.
+    // there a minute and a half, long enough to go a lap down - which the free pass (CautionOrder) can give back.
     public static class PitRepair
     {
-        // Damage (VehicleDamage.DamageLevel, 0-1) that is a heavy repair, and how long one takes (s). Nothing takes longer.
+        // Damage (VehicleDamage.DamageLevel, 0-1) that is a heavy repair, and how long one takes (s). Nothing takes longer,
+        // 100% damage included.
         public const float HeavyDamage = 0.6f;
-        public const float HeavySeconds = 120f;
+        public const float HeavySeconds = 90f;
 
         // How much faster than the damage the time climbs (1 = in step with it).
         public const float Curve = 1.5f;

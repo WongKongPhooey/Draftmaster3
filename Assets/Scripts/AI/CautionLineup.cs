@@ -146,7 +146,7 @@ public static class CautionLineup
     const int StrungOutCars = 3;
 
     // A car in its box with more bodywork than this (s) still to be done is not one the restart waits for: a heavy repair
-    // is two minutes (PitRepair), longer than the caution has to run, and waited for it would hold the field under yellow
+    // is up to a minute and a half (PitRepair), longer than the caution has to run, and waited for it would hold the field under yellow
     // until it was done.
     public const float LongRepairSeconds = 15f;
 
