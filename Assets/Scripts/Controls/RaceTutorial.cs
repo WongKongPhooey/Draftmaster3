@@ -313,7 +313,7 @@ namespace Draftmaster.Controls
 
         // The single race at Daytona in the #89, in the order things happen. The crew chief says hello while the
         // player sits in the car in the box (no setup sheet in the tutorial). The car is handed over with Auto off, and
-        // the first task is switching it on - the lanes are held on for this race (LegacyLaneControls.Forced) - so it
+        // the first task is switching it on - Auto is the lanes - so it
         // drives itself out of the box. On pit road the
         // player takes the wheel, steers out onto the track and learns the pedals behind the pace car, where nothing
         // is racing them; as the field starts closing up for the start they hand it back to Auto, and the race
@@ -328,7 +328,7 @@ namespace Draftmaster.Controls
                 check = TutorialCheck.Confirm, amount = ConfirmDelay,
             },
 
-            // The car is handed over in its box with Auto off (LegacyLaneControls.WaitForAuto), and the race stands
+            // The car is handed over in its box with Auto off, and the race stands
             // still until the player switches Auto on: that is what gets the car out of the box.
             new TutorialStep
             {

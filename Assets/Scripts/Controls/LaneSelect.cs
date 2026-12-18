@@ -1,6 +1,6 @@
 namespace Draftmaster.Controls
 {
-    // Draftmaster 2's lane controls, the rules half (OPTIONS > AI Drivers > Controls: Lanes). The car drives itself on
+    // Draftmaster 2's lane controls, the rules half - what Auto is (DriveModeController). The car drives itself on
     // Auto and the player's left / right do not steer it: each press moves it one lane across the road - the inside
     // line, the middle line or the outside line - and it stops at the edges.
     //
@@ -87,12 +87,5 @@ namespace Draftmaster.Controls
             lane = Clamp(lane);
             return (lane > Left ? "< " : "") + name + (lane < Right ? " >" : "");
         }
-
-        // The OPTIONS row.
-        public static string Label(bool lanes) => lanes ? "Lanes" : "Steer";
-
-        public static string Describe(bool lanes) => lanes
-            ? "Your car drives itself. Left / right pick the lane."
-            : "You steer the car yourself.";
     }
 }

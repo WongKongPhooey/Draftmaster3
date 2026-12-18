@@ -18,12 +18,12 @@ using Draftmaster.Controls;
 // possession — plus the keyboard shortcut below and an AUTO button: the touch controls' top row on a phone,
 // and on PC one of its own, stacked above the headset (AUTO with an ON / OFF chip, green ON while the AI has the car).
 //
-// Draftmaster 2's lane controls (OPTIONS > AI Drivers > Controls: Lanes, LegacyLaneControls): the car is put on Auto
-// as soon as the player is racing it - rolling off pit road, or on the grid before the start - and left / right no
-// longer steer it. Each press moves it a lane across the road (Draftmaster.Controls.LaneSelect): the inside line, the
-// middle line or the outside line, which the AI then drives (AIRacingBehaviour.playerLane), speed and following its
-// own. On a road course the three are Defend, Ideal and Attack instead (Draftmaster.Sim.RoadCourseTactics). V and the AUTO button still take the car back (the usual pedal-tap hand-back), and the lanes then leave it
-// with the player - no re-engaging at speed - until they put it on Auto again.
+// Auto is Draftmaster 2's lane controls (no setting: Auto or Manual, 2026-12-18). With Auto on from the seat, left /
+// right do not steer the car: each press moves it a lane across the road (Draftmaster.Controls.LaneSelect): the inside
+// line, the middle line or the outside line, which the AI then drives (AIRacingBehaviour.playerLane), speed and
+// following its own. On a road course the three are Defend, Ideal and Attack instead (Draftmaster.Sim.RoadCourseTactics).
+// Auto off, the player steers with the keys, pad, wheel or touch controls. V and the AUTO button switch between the
+// two (the usual pedal-tap hand-back); nothing switches Auto on for the player.
 public class DriveModeController : MonoBehaviour
 {
     [Header("Refs (auto-found if empty)")]
@@ -55,11 +55,6 @@ public class DriveModeController : MonoBehaviour
              "widget sits in the same corner - that only shows on foot, and this only in the car.")]
     public Vector2 buttonMarginLeft = new Vector2(12f, 12f);
 
-    [Header("Lane controls (Draftmaster 2)")]
-    [Tooltip("With the lane controls on, the player's car goes onto Auto once it is rolling at this speed (mph) off " +
-             "pit road. Below it - pulling out of the pit box - the player still drives. On the grid before the start " +
-             "it goes onto Auto whatever the speed.")]
-    public float laneEngageMph = 20f;
 
     public bool IsDriving => _driving;
     // Auto has been switched off and the AI is still driving, waiting for the player to tap a pedal.
@@ -82,9 +77,6 @@ public class DriveModeController : MonoBehaviour
     readonly AutoHandBack _handBack = new AutoHandBack();
     readonly LaneSelect _laneSelect = new LaneSelect();
     bool _laneActive;            // the lane controls have the player's lane on the car's brain
-    // The player took the car back off the lane controls (V / AUTO): they drive it, and the lanes do not put it back on
-    // Auto until they are on Auto again in the seat with no hand-back pending.
-    bool _laneOptOut;
     AIRacingBehaviour _laneBrain;
     // The car was on Auto when it was towed in (TowedToPits): Auto goes back on once the driver is sat in it again.
     bool _autoAfterTow;
@@ -207,36 +199,15 @@ public class DriveModeController : MonoBehaviour
     bool InSeat => playerCar != null && !PadInput.OnFoot && !CrewChiefController.IsCrewChief &&
                    !PracticeDirector.BringingPlayerIn && !RaceEndPitIn.HandedOverAtLine;
 
+    // Two ways to drive, and no setting between them (Josh, 2026-12-18): Manual - the player steers, with keys, pad,
+    // wheel or the touch controls - or Auto, which is the lanes: the AI drives and left / right pick the lane. So the
+    // lanes have the car whenever Auto does from the seat, and never while the player drives; nothing puts a manual
+    // car on Auto for them. Not while Auto is waiting to hand the car back (the AI drives its own line until the
+    // pedal tap), not out of the seat (the crew chief's headset, the AI bringing the car home), and not in an AI-only
+    // race being watched, where the car is the AI's to race as it likes.
     void UpdateLanes()
     {
-        if (!LegacyLaneControls.Enabled) { _laneOptOut = false; StopLanes(); return; }
-        // Back on Auto from the seat with nothing waiting to hand it over (V again, the AUTO button, the hand-back
-        // cancelled): the opt-out is over and the lanes pick the car up again. Not while out of the seat - the crew
-        // chief's headset puts the car on Auto and hands it back, and the player should get it back as they left it.
-        if (_laneOptOut && !_driving && !_handBack.Waiting && InSeat) _laneOptOut = false;
-        // The player asked for the car back: while the AI waits for the pedal tap it drives its own line, and once the
-        // player has it the lanes leave it alone.
-        if (_laneOptOut) { StopLanes(); return; }
-        // On Auto from the seat: whatever the lanes were waiting for (LegacyLaneControls.WaitForAuto), it has happened.
-        if (!_driving && InSeat) LegacyLaneControls.WaitForAuto = false;
-        if (_driving)
-        {
-            StopLanes();
-            // The tutorial's car sits in its box with Auto off until the player switches it on.
-            if (LegacyLaneControls.WaitForAuto) return;
-            // Racing it: put it on Auto, and not over a menu. Before the green that is straight away, from the pit
-            // box too - Lanes means the car drives itself, and FormationController files it out of the pits onto
-            // the pace lap. Under green, not on pit road or at a crawl: the player is in charge of a stop they
-            // drove in for themselves, and of getting going again after a spin.
-            if (!InSeat || PadInput.ModalOpen || _pvc == null || PlayerVehicleController.Human != _pvc) return;
-            bool onGrid = RaceStart.IsPreGrid || RaceStart.IsFormation;
-            var limiter = playerCar.GetComponent<PitLimiter>();
-            bool onPitRoad = limiter != null && limiter.InPitZone;
-            if (!onGrid && (onPitRoad || _pvc.SpeedMph < laneEngageMph)) return;
-            SetDriving(false);
-            if (_driving) return;
-        }
-        if (!InSeat) { StopLanes(); return; }
+        if (_driving || _handBack.Waiting || !InSeat || AIOnlyRaceWatch.Active) { StopLanes(); return; }
 
         var brain = playerCar.GetComponent<AIRacingBehaviour>();
         if (brain == null) return;
@@ -417,6 +388,14 @@ public class DriveModeController : MonoBehaviour
     TMP_Text _chipLabel;
     GameObject _hint;
     TMP_Text _hintText;
+    RectTransform _hintPlate;
+    // The plate over AUTO: 8 px caps with 4 px above and below, 3 px clear of the button's border.
+    const float HintPlateH = 16f, HintGap = 3f, HintPadX = 4f;
+
+    // As wide as the AUTO button (its border included) - every lane label fits - or, for a message that does not,
+    // the text and its padding, rounded up to a whole even pixel so it stays centred on the kit grid.
+    public static float HintPlateWidth(float buttonW, float textW) =>
+        Mathf.Max(buttonW, Mathf.Ceil((textW + HintPadX * 2f) * 0.5f) * 2f);
     int _chipShowsAuto = -1;   // -1 = not painted yet, else 0 / 1
     Button _autoButton;
     Image[] _border;           // the AUTO button's green border, pulsed while HighlightAuto is set
@@ -512,18 +491,31 @@ public class DriveModeController : MonoBehaviour
         crt.offsetMin = new Vector2(0f, 0f);
         crt.offsetMax = new Vector2(0f, 0f);
 
-        // Centred over the button while Auto is off but the AI still has the car: what takes it back (or, with the
-        // lane controls on, the lane pick).
-        var hint = IronOvalUI.Label(root, "HandBackHint", "TAP GAS OR BRAKE", IronOvalUI.Role.HeaderSmall, DriveScoutStyle.Text);
-        hint.alignment = TextAlignmentOptions.Bottom;
+        // Centred over the button while Auto is off but the AI still has the car: what takes it back (or, on Auto,
+        // the lane pick). On a plate as wide as the button, border and all, so the lane reads over
+        // the track and the two stack as one block (Josh, 2026-12-17); a message too long for it widens the plate
+        // about the same centre (HintPlateWidth).
+        var plateGo = new GameObject("HandBackHint", typeof(RectTransform), typeof(Image));
+        plateGo.transform.SetParent(root, false);
+        _hintPlate = (RectTransform)plateGo.transform;
+        _hintPlate.anchorMin = _hintPlate.anchorMax = new Vector2(0.5f, 1f);
+        _hintPlate.pivot = new Vector2(0.5f, 0f);
+        _hintPlate.anchoredPosition = new Vector2(0f, HintGap);
+        _hintPlate.sizeDelta = new Vector2(root.sizeDelta.x, HintPlateH);
+        var plateImg = plateGo.GetComponent<Image>();
+        plateImg.color = ButtonPlate;
+        plateImg.raycastTarget = false;
+
+        // Empty until the first message, which sizes the plate (UpdateButton).
+        var hint = IronOvalUI.Label(_hintPlate, "Label", "", IronOvalUI.Role.HeaderSmall, DriveScoutStyle.Text);
+        hint.alignment = TextAlignmentOptions.Center;
         hint.textWrappingMode = TextWrappingModes.NoWrap;
         hint.raycastTarget = false;
         var hrt = hint.rectTransform;
-        hrt.anchorMin = hrt.anchorMax = new Vector2(0.5f, 1f);
-        hrt.pivot = new Vector2(0.5f, 0f);
-        hrt.anchoredPosition = new Vector2(0f, 3f);
-        hrt.sizeDelta = new Vector2(160f, 10f);
-        _hint = hint.gameObject;
+        hrt.anchorMin = Vector2.zero;
+        hrt.anchorMax = Vector2.one;
+        hrt.offsetMin = hrt.offsetMax = Vector2.zero;
+        _hint = plateGo;
         _hintText = hint;
         _hint.SetActive(false);
 
@@ -631,10 +623,10 @@ public class DriveModeController : MonoBehaviour
         if (!PitButtonShown) return;
         if (_driving)
         {
-            // With the lane controls on, the lanes keep the car on Auto after the stop, as anywhere off pit road.
+            // From the wheel: Auto just for the stop, then the car is handed back to the player who was driving it.
             SetDriving(false);
             if (_driving) return;
-            _pitHandBack = !LegacyLaneControls.Enabled;
+            _pitHandBack = true;
             EnsureAutoPitBrain();
             var booked = playerCar.GetComponent<PitStopController>();
             if (booked != null) booked.RequestStop();
@@ -771,12 +763,20 @@ public class DriveModeController : MonoBehaviour
         if (_hint != null)
         {
             if (_hint.activeSelf != hintShown) _hint.SetActive(hintShown);
-            // Over the button: what takes the car back, with the lane controls on the lane it is in (an arrow each
+            // Over the button: what takes the car back, on Auto the lane it is in (an arrow each
             // way a press can move it, or the arrows counting up the way it is waiting to go), or that the AI is
             // taking it home.
             string hintText = broughtIn ? "BRINGING YOU IN"
                             : _laneActive ? LaneLabel : "TAP GAS OR BRAKE";
-            if (_hintText != null && _hintText.text != hintText) _hintText.text = hintText;
+            if (_hintText != null && _hintText.text != hintText)
+            {
+                _hintText.text = hintText;
+                if (_hintPlate != null && _buttonRoot != null)
+                    _hintPlate.sizeDelta = new Vector2(
+                        HintPlateWidth(((RectTransform)_buttonRoot.transform).sizeDelta.x,
+                                       _hintText.GetPreferredValues(hintText).x),
+                        HintPlateH);
+            }
         }
         // AUTO ON while the AI has the car: the green chip. Driving, the chip goes dark and reads OFF.
         bool on = !_driving || broughtIn;
@@ -803,9 +803,6 @@ public class DriveModeController : MonoBehaviour
         if (_handBack.Waiting) { _handBack.Cancel(); return; }
         ReadPedals(out float throttle, out float brake);
         _handBack.Arm(throttle, brake);
-        // With the lane controls on, this is the player leaving them: they would otherwise put the car straight back
-        // on Auto the moment it is handed over (it is racing, above laneEngageMph).
-        if (LegacyLaneControls.Enabled) _laneOptOut = true;
     }
 
     // Team switching moved the human into a different chassis: auto/resume must now operate on THAT
@@ -838,7 +835,6 @@ public class DriveModeController : MonoBehaviour
         _handBack.Cancel();
         _driving = false;
         _inputAddedTo = null;   // not Auto's: the team car's own input driver stays on when the player takes it
-        _laneOptOut = false;
     }
 
     public void SetDriving(bool driving)

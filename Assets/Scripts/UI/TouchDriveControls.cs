@@ -101,8 +101,9 @@ public class TouchDriveControls : MonoBehaviour
     // TeamSwitchController's teammates button is open: their row is up, and a tap on it is not a steer.
     public static bool UprightTeammatesOpen { get; set; }
     static Rect UprightButton(int slot) => ToRect(_layout.UprightButton(_state.SteerMode, UprightLaneRow, slot));
-    // The lane has its row whenever the lane controls are on, whether the lanes have the car right now or not.
-    static bool UprightLaneRow => LegacyLaneControls.Enabled;
+    // The lane has its row always: Auto is the lane controls (no Steer / Lanes setting since 2026-12-18), so the row is
+    // kept whether the lanes have the car right now or not, and the layout does not jump as Auto goes on and off.
+    static bool UprightLaneRow => true;
 
     // What the race HUD lays itself out against on a landscape phone (IronOvalRaceHUD.LandscapeTouchLayout): the
     // brake, the left pedal of the pair, which the rev counter stands beside; the right edge of whichever steering

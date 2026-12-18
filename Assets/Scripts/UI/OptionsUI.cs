@@ -238,21 +238,8 @@ public class OptionsUI : MonoBehaviour
             cycle = () => AIDifficulty.AggressionPercent = AIDifficultyRules.CycleAggression(AIDifficulty.AggressionPercent),
         });
 
-        // Draftmaster 2's controls: the AI drives the player's car and left / right only pick the lane
-        // (LegacyLaneControls, DriveModeController). Here because it is the AI doing the driving, and the first
-        // page has no room for another row.
-        _rows.Add(new MenuRow
-        {
-            label = "Controls",
-            kind = RowKind.Choice,
-            heading = "Your Car",
-            gapBefore = 34f,
-            hint = "Draftmaster 2's controls: inside, middle or outside line.",
-            // The setting itself: the TUTORIAL race holds the lanes on (LegacyLaneControls.Forced) without changing it.
-            read = () => LaneSelect.Label(LegacyLaneControls.Setting),
-            describe = () => LaneSelect.Describe(LegacyLaneControls.Setting),
-            step = _ => LegacyLaneControls.Setting = !LegacyLaneControls.Setting,
-        });
+        // No Controls row (Steer / Lanes) any more, 2026-12-18: Auto is the lanes and Manual is steering, chosen in the
+        // car with the AUTO button (DriveModeController).
 
         _rows.Add(new MenuRow { label = "Back", kind = RowKind.Back, gapBefore = 26f });
     }

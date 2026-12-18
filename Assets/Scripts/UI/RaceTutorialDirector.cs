@@ -18,10 +18,8 @@ using UnityEngine.SceneManagement;
 // is the crew chief's welcome, and PitLaneStart does not hand the car over until it is read (HoldingStart). The
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
 //
-// The lane controls are held on for the tutorial's race (LegacyLaneControls.Forced), whatever OPTIONS says and
-// without changing it. The car starts in its box with Auto off (LegacyLaneControls.WaitForAuto keeps the lanes from
-// switching it on), and the first prompt has the player switch Auto on to get out of the box; the race stands still
-// until they do. They then learn to drive it on the pace lap, and hand it back to Auto as the field closes up for the
+// Auto is the lane controls (DriveModeController). The car starts in its box with Auto off, and the first prompt has
+// the player switch Auto on to get out of the box; the race stands still until they do. They then learn to drive it on the pace lap, and hand it back to Auto as the field closes up for the
 // start (RaceTutorialInput.closingUp, TutorialCloseUp).
 //
 // It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and if the car is on Auto the moment it hits
@@ -99,8 +97,6 @@ public class RaceTutorialDirector : MonoBehaviour
         Current = this;
         _sequence = new RaceTutorialSequence(RaceTutorialScript.Default());
         _wreck = gameObject.AddComponent<TutorialLeaderCrash>();
-        LegacyLaneControls.Forced = true;
-        LegacyLaneControls.WaitForAuto = true;
     }
 
     void OnDisable() => ApplyFreeze(false, force: true);
@@ -108,8 +104,6 @@ public class RaceTutorialDirector : MonoBehaviour
     void OnDestroy()
     {
         ApplyFreeze(false, force: true);
-        LegacyLaneControls.Forced = false;
-        LegacyLaneControls.WaitForAuto = false;
         DriveModeController.HighlightAuto = false;
         if (Current == this) Current = null;
         if (_shown != null) ControlHints.Hide(HintPrefix + _shown.id);
