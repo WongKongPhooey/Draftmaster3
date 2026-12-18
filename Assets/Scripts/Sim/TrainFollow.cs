@@ -54,7 +54,7 @@ namespace Draftmaster.Sim
 
             public static Spec Default => new Spec
             {
-                standstillGap = 6f,       // a 5 m car and 1 m of air (7 until 2026-12-18)
+                standstillGap = 7f,       // a 4.8 m car and 2.2 m of air
                 // 0.2 s (2026-11-28, was 0.3): ~22 m centre to centre at Texas speeds, not ~30 - at 0.3 the trains ran five car
                 // lengths apart and the field felt strung out (Josh: "generally didn't run very close together").
                 // 0.1 s (2026-12-01): at 0.2 the Texas trains still lifted 3.5 car lengths back (Josh: "overly cautious,
@@ -62,10 +62,9 @@ namespace Draftmaster.Sim
                 // lengths of air - the least time gap a launch already runs every train at (launchHeadwayMin). The
                 // two-train sim at 0.2 damped a leader's lift from 3.5 m at the first follower to 1.4 m at the eighth,
                 // so there was margin to spend on the gap.
-                // 0.08 s with a 6 m standstill gap (2026-12-18, Josh: "the field seem to fall into ... being equally spaced
-                // out, with a couple of car lengths gap"): ~12.4 m centre to centre at Texas's 80 m/s (1.5 car lengths of
-                // air, was 2), ~8.8 m at Martinsville's 35 m/s (under a car length, was one).
-                headwaySeconds = 0.08f,
+                // Tried 0.08 s with a 6 m standstill gap (2026-12-18) for closer trains: on the phone at Texas it gave six
+                // cautions in 14 minutes, three of them pile-ups within 3 s of the green. Back to 7 m + 0.1 s.
+                headwaySeconds = 0.1f,
                 gapGain = 0.5f,           // overdamped with the speed loop: settles in ~2 s, no overshoot
                 liftShare = 0.8f,
                 // A dab of brake (0.1 g) on top of the lift: planned on the lift alone (0.6 m/s² in a full tow) a car
@@ -80,7 +79,7 @@ namespace Draftmaster.Sim
                 // With no time gap at all the line has no damping: a car merging ahead of the front of a train out of
                 // turn 2 at Texas squeezed the cars behind to 0.3 m nose to tail. 0.1 s (6 m at 60 m/s) is a few metres
                 // to open as a launch ends, not the 17 m the full law asks.
-                launchHeadwayMin = 0.08f,   // never more than headwaySeconds
+                launchHeadwayMin = 0.1f,   // never more than headwaySeconds
             };
         }
 

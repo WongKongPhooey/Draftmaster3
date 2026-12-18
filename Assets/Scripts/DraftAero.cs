@@ -182,7 +182,7 @@ public static class DraftAero
     // next, counted up and down the line from us. One other car is worth a good part of it; a long line more, with
     // diminishing returns. This is what makes a lane with more cars in it run faster, and a car that pulls out alone
     // fall back - superspeedway racing in one number.
-    // Every car in a line gets the whole line's push, the cars pushing as well as the car at the head. Until
+    // In pack racing every car in a line gets the whole line's push, the cars pushing as well as the car at the head. Until
     // 2026-12-18 only the cars BEHIND counted, so each car in a line was pushed a little harder than the one behind it
     // and pulled away from it until the link broke: every Daytona line stretched to the 11 m link, ~13 m centre to
     // centre (1.5 car lengths of air) whatever follow gap the AI asked for. Moving as one, the tow closes the line up.
@@ -211,7 +211,11 @@ public static class DraftAero
             AddBehind(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, window);
         }
         if (_chain.Count == 0 && _chainAhead.Count == 0) return 0f;
-        int count = Mathf.Min(PushMaxChain, LinkedCount(_chain) + LinkedCount(_chainAhead));
+        // The line ahead counts only in pack racing (the plate tracks). On an intermediate the push is a small share
+        // (Texas 0.3) and the oval trains hold their own gap: pushed by the cars ahead as well, the back of every train
+        // ran into it - Texas on the phone, 2026-12-18, six cautions in 14 minutes, three of them at the restart.
+        int ahead = TrackConditions.AiPackRacing ? LinkedCount(_chainAhead) : 0;
+        int count = Mathf.Min(PushMaxChain, LinkedCount(_chain) + ahead);
         return (1f - Mathf.Pow(0.55f, count)) * speed01;
     }
 
