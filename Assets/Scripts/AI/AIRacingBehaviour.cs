@@ -798,6 +798,10 @@ public class AIRacingBehaviour : MonoBehaviour
         // contacts back into the start (2/1/0).
         if (followBrakePad > 0f && !Pack && _greenSeconds < followBrakePadSeconds)
             step.headway *= 1f + followBrakePad * Mathf.Clamp01(_spline.PlannedDecelMps2() / 9.81f);
+        // The player's Attack pick on a road course: right up on the car ahead's gearbox, close enough to have a run on
+        // it. It only ever picked a line before, and the car still sat at the full follow gap behind whoever it was
+        // attacking (Watkins Glen, 2026-12-18: "impossible to make a pass even when using the Attack mode").
+        if (AttackPicked) step.headway *= attackHeadwayShare;
         float dynStopDist = minFollowDistance + step.myMpsNow * step.headway
                             + (step.myMpsNow * step.myMpsNow) / (2f * Mathf.Max(followDecelMps2, 1f)) + 20f;
         // Two-argument Max, nested: the three-argument one is Mathf.Max(params float[]), an array a car a step.
@@ -2558,6 +2562,11 @@ public class AIRacingBehaviour : MonoBehaviour
     public float attackLookaheadSeconds = 1f;
     [Tooltip("Road courses, the player's Attack pick: room (m) either side of a car's width that a line ahead has to have to count as clear.")]
     public float attackSideGap = 0.6f;
+    [Tooltip("Road courses, the player's Attack pick: share of the time gap (followHeadwaySeconds) kept behind the car ahead. The braking term and hardFollowGap still apply, so it closes right up without driving into the back of it.")]
+    [Range(0.1f, 1f)] public float attackHeadwayShare = 0.5f;
+
+    // The player has Attack picked on a road course (Defend / Ideal / Attack).
+    bool AttackPicked => HasPlayerLane && playerLane > 0 && RoadCourseTacticsOn;
 
     int _attackLine;            // the line Attack is on: 0 the racing line, else the side (+1 right, -1 left) lane
     float _attackHeld;          // s on it

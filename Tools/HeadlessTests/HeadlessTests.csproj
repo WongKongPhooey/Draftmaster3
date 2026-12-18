@@ -34,6 +34,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\SpinSlide.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\BodyworkDrag.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PlateDraft.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CloseDraft.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\StraightDraft.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\DraftCarry.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\EngineTemp.cs" />
@@ -96,6 +97,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PitWallBoardTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PitRepairTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PlateDraftTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\CloseDraftTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\StraightDraftTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\DraftCarryTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\EngineTempTests.cs" />

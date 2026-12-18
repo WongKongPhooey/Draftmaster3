@@ -66,8 +66,17 @@ public static class DraftAero
     public static void Compute(TrackBuilder track, float trackLen, float myDist, float myLat, float mySpeedMph,
                                GameObject self, VehicleInfo vi,
                                out float tow, out GameObject towSource, out float sideDraft, out float straight)
+        => Compute(track, trackLen, myDist, myLat, mySpeedMph, self, vi, out tow, out towSource, out sideDraft, out straight, out _);
+
+    // ...and the close draft (0..1, Draftmaster.Sim.CloseDraft): how hard the bumper ahead is sucking us up to it. 0 off
+    // the pack tracks.
+    public static void Compute(TrackBuilder track, float trackLen, float myDist, float myLat, float mySpeedMph,
+                               GameObject self, VehicleInfo vi,
+                               out float tow, out GameObject towSource, out float sideDraft, out float straight,
+                               out float close)
     {
-        tow = 0f; sideDraft = 0f; towSource = null; straight = 0f;
+        tow = 0f; sideDraft = 0f; towSource = null; straight = 0f; close = 0f;
+        _close = 0f;
         if (track == null || trackLen <= 0f || vi == null) return;
 
         // Aero only matters at speed: ramp in just under draftingMinSpeed so the effect doesn't pop on.
@@ -99,7 +108,12 @@ public static class DraftAero
 
         tow *= speed01;
         sideDraft = Mathf.Clamp01(sideDraft) * speed01;
+        if (TrackConditions.AiPackRacing)
+            close = _close * Draftmaster.Sim.CloseDraft.OnShare(mySpeedMph / 2.237f, TrackConditions.PlateMph / 2.237f);
     }
+
+    // The strongest close draft the cars ahead give, while Compute runs (single-threaded, like _chain).
+    static float _close;
 
     // How much of a straight the road is (0..1) at this distance round the lap (Draftmaster.Sim.StraightDraft): 1 down
     // a straight, where the tow reaches further and is worth more; 0 through a turn, where it is as it always was.
@@ -162,11 +176,16 @@ public static class DraftAero
                                                // car at the head of a train lost its push (Daytona, 2026-11-21).
     public const int PushMaxChain = 8;
     static readonly System.Collections.Generic.List<float> _chain = new System.Collections.Generic.List<float>(16);
+    static readonly System.Collections.Generic.List<float> _chainAhead = new System.Collections.Generic.List<float>(16);
 
-    // The push a line of cars behind gives us (0..1): the cars nose to tail behind us in our lane, each within
-    // PushLinkGap of the one in front, counted down the line. One car on the bumper is worth a good part of it; a
-    // long line more, with diminishing returns. This is what makes a lane with more cars in it run faster, and a
-    // car that pulls out alone fall back - superspeedway racing in one number.
+    // The push of the line we are in (0..1): the cars nose to tail with us in our lane, each within PushLinkGap of the
+    // next, counted up and down the line from us. One other car is worth a good part of it; a long line more, with
+    // diminishing returns. This is what makes a lane with more cars in it run faster, and a car that pulls out alone
+    // fall back - superspeedway racing in one number.
+    // Every car in a line gets the whole line's push, the cars pushing as well as the car at the head. Until
+    // 2026-12-18 only the cars BEHIND counted, so each car in a line was pushed a little harder than the one behind it
+    // and pulled away from it until the link broke: every Daytona line stretched to the 11 m link, ~13 m centre to
+    // centre (1.5 car lengths of air) whatever follow gap the AI asked for. Moving as one, the tow closes the line up.
     public static float Push(TrackBuilder track, float trackLen, float myDist, float myLat, float mySpeedMph,
                              GameObject self, VehicleInfo vi)
     {
@@ -175,6 +194,7 @@ public static class DraftAero
         if (speed01 <= 0f) return 0f;
         float window = PushLinkGap * PushMaxChain;
         _chain.Clear();
+        _chainAhead.Clear();
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
@@ -190,25 +210,32 @@ public static class DraftAero
             if (p == null || p.gameObject == self || p.ObstacleTrack != track) continue;
             AddBehind(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, window);
         }
-        if (_chain.Count == 0) return 0f;
+        if (_chain.Count == 0 && _chainAhead.Count == 0) return 0f;
+        int count = Mathf.Min(PushMaxChain, LinkedCount(_chain) + LinkedCount(_chainAhead));
+        return (1f - Mathf.Pow(0.55f, count)) * speed01;
+    }
+
+    // How many of these gaps (m from us, one way along the line) chain on from us, each within PushLinkGap of the last.
+    static int LinkedCount(System.Collections.Generic.List<float> gaps)
+    {
         // Insertion sort in place: the chain is a handful of cars, and List.Sort allocated on every call
         // (~20 allocations a frame across the field, profiled 2026-12-17).
-        for (int i = 1; i < _chain.Count; i++)
+        for (int i = 1; i < gaps.Count; i++)
         {
-            float v = _chain[i];
+            float v = gaps[i];
             int j = i - 1;
-            while (j >= 0 && _chain[j] > v) { _chain[j + 1] = _chain[j]; j--; }
-            _chain[j + 1] = v;
+            while (j >= 0 && gaps[j] > v) { gaps[j + 1] = gaps[j]; j--; }
+            gaps[j + 1] = v;
         }
         int count = 0;
         float prev = 0f;
-        for (int i = 0; i < _chain.Count && count < PushMaxChain; i++)
+        for (int i = 0; i < gaps.Count && count < PushMaxChain; i++)
         {
-            if (_chain[i] - prev > PushLinkGap) break;
-            prev = _chain[i];
+            if (gaps[i] - prev > PushLinkGap) break;
+            prev = gaps[i];
             count++;
         }
-        return (1f - Mathf.Pow(0.55f, count)) * speed01;
+        return count;
     }
 
     // How much of this car's grille the cars ahead cover (0..1, the most any one of them does) - what heats the engine
@@ -251,8 +278,9 @@ public static class DraftAero
         float g = myDist - otherDist;   // + = other car behind us
         if (g > trackLen * 0.5f) g -= trackLen;
         else if (g < -trackLen * 0.5f) g += trackLen;
-        if (g <= 0.5f || g > window || Mathf.Abs(otherLat - myLat) > PushLateral) return;
-        _chain.Add(g);
+        if (Mathf.Abs(g) <= 0.5f || Mathf.Abs(g) > window || Mathf.Abs(otherLat - myLat) > PushLateral) return;
+        if (g > 0f) _chain.Add(g);
+        else _chainAhead.Add(-g);
     }
 
     static void Accumulate(float trackLen, float myDist, float myLat, float otherDist, float otherLat,
@@ -271,6 +299,7 @@ public static class DraftAero
         {
             float f = (1f - g / Mathf.Max(maxGap, 0.1f)) * (1f - latDelta / TowLateralHalfWidth);
             if (f > tow) { tow = f; towSource = other; }
+            _close = Mathf.Max(_close, Draftmaster.Sim.CloseDraft.Share(g, latDelta));
         }
 
         // Side draft ON US: they sit behind us (g < 0) inside the overlap window, one lane over — their nose is

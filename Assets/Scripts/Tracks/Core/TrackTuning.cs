@@ -197,7 +197,13 @@ namespace Draftmaster.Tracks
                         // 1, not less: Watkins Glen's passing was tuned with the full Cup draft (it's how a car
                         // gets alongside into the bus stop), and halving it took the pack sim from 4 passes to 1.
                         draftScale = 1f,
-                        draftFollowScale = 1f,
+                        // 0.4 (2026-12-18, was 1): 0.12 s of time gap behind the car ahead, not 0.3. At 0.3 the field ran
+                        // ~3 car lengths apart and a quicker car sat ~20 m back held to the speed of the one ahead - 55% of
+                        // the cars 12-30 m behind another were follow-capped in Watkins Glen's 16-car dynamic sim, 1% of the
+                        // field within 10 m, no contact. At 0.12: 9% within 10 m, one nose-to-tail touch in 150 s, passes
+                        // 5 -> 9 (0.08 s: 13%, two touches, 5 passes). Josh: on a road course cars should get very close and
+                        // occasionally bump the car in front.
+                        draftFollowScale = 0.4f,
                         sideAwareness = 1f,        // braking zones and run-off: leave room
                         // The road-course package is the car every handling number was tuned on (Watkins Glen's AI
                         // calibration, the trained lines, the player's dialled-in balance). Leave it at 1.

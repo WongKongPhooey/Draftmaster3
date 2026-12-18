@@ -374,6 +374,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     public float SideDraftFactor { get; private set; }
     // Grip left to the tyres in the wake of the car ahead (Draftmaster.Sim.DirtyAir): 1 in clean air.
     public float DirtyAirGrip { get; private set; } = 1f;
+    // Sucked up to the bumper ahead on a superspeedway (Draftmaster.Sim.CloseDraft), 0..1.
+    public float CloseDraftFactor { get; private set; }
     public float PushFactor { get; private set; }       // pushed along by a line of cars nose to tail behind us (DraftAero.Push)  // side draft suffered from a rival's nose on our quarter
     // Speed (m/s) the car is carrying over its own top speed from a draft it has just left (Draftmaster.Sim.DraftCarry):
     // 0 unless it pulled out of a tow (or lost a push) with a run, then worn away over a few seconds. The AI asks for
@@ -527,16 +529,16 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // Track-space pose for the draft field: an AI-driven car reads its (enabled) SplineDriver brain; the
     // free-driven player reads the obstacle projection it already maintains. The player's lap length comes
     // from the AI field — no AI on the track also means nobody to draft, so zero either way.
-    void ComputeDraft(out float tow, out float sideDraft, out float push, out float straight)
+    void ComputeDraft(out float tow, out float sideDraft, out float push, out float straight, out float close)
     {
-        tow = 0f; sideDraft = 0f; push = 0f; straight = 0f;
+        tow = 0f; sideDraft = 0f; push = 0f; straight = 0f; close = 0f;
         if (vehicleInfo == null) return;
         bool pushing = TrackConditions.PushScale > 0f;
         if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
         {
             if (PitRoad.IsDrivingDown(_brainSpline)) return; // no aero games on the pit lane
             DraftAero.Compute(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
-                _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo, out tow, out _, out sideDraft, out straight);
+                _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo, out tow, out _, out sideDraft, out straight, out close);
             if (pushing)
                 push = DraftAero.Push(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack,
                     _brainSpline.LateralOnTrack, SpeedMph, gameObject, vehicleInfo);
@@ -546,7 +548,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             float len = DraftAero.TrackLengthFor(track);
             if (len <= 0f) return;
             DraftAero.Compute(track, len, TrackDistance, TrackLateral, SpeedMph, gameObject, vehicleInfo,
-                out tow, out _, out sideDraft, out straight);
+                out tow, out _, out sideDraft, out straight, out close);
             if (pushing) push = DraftAero.Push(track, len, TrackDistance, TrackLateral, SpeedMph, gameObject, vehicleInfo);
         }
     }
@@ -785,9 +787,9 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // --- Aero draft. Tow: tucked behind a car, the hole in the air frees up drag → extra accel + a raised
         // top-speed ceiling (the slingshot run). Side draft: a rival's nose beside OUR rear quarter steals air
         // off the spoiler → extra drag + a top-speed cut. Both 0..1 from the shared DraftAero field geometry.
-        float tow = 0f, sideDraft = 0f, push = 0f, straight = 0f;
-        if (enableDraft) ComputeDraft(out tow, out sideDraft, out push, out straight);
-        TowFactor = tow; SideDraftFactor = sideDraft; PushFactor = push;
+        float tow = 0f, sideDraft = 0f, push = 0f, straight = 0f, closeDraft = 0f;
+        if (enableDraft) ComputeDraft(out tow, out sideDraft, out push, out straight, out closeDraft);
+        TowFactor = tow; SideDraftFactor = sideDraft; PushFactor = push; CloseDraftFactor = closeDraft;
         // The same wake that tows the car down the straight takes downforce off it in the corner (NR2003).
         DirtyAirGrip = Draftmaster.Sim.DirtyAir.GripFactor(tow, speedNow, TrackConditions.DirtyAirLoss);
 
@@ -856,6 +858,9 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // so without this additive term the raised ceiling would never be reached).
         if (tow > 0f) accel += vehicleInfo.draftingTowAccel * towWorth * cardDraftScale * TrackConditions.DraftScale * throttleIn;
         if (pushWorth > 0f) accel += RestrictorPlate.PushAccel * pushWorth * TrackConditions.PushScale * throttleIn;
+        // A couple of car lengths off the bumper ahead on a superspeedway, sucked up to it (Draftmaster.Sim.CloseDraft).
+        // Acceleration only: it pulls the car in, it does not raise the line's top speed.
+        if (closeDraft > 0f) accel += Draftmaster.Sim.CloseDraft.AccelMps2 * closeDraft * cardDraftScale * throttleIn;
 
         // Reverse: with no throttle, holding the brake once nearly stopped drives the car slowly backward.
         // Only engages within (-reverseMaxSpeed, reverseEngageSpeed) so a fast backward slide from a spin still
