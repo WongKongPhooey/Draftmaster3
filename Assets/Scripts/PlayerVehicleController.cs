@@ -93,6 +93,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     public float spinSlideArmSeconds = 1.5f;
     [Tooltip("A wall hit at least this hard (m/s into the wall) arms the breakaway too. A wreck spins cars off the wall as well as off each other; a scrape along it doesn't.")]
     public float spinSlideWallArmMps = 4f;
+    [Tooltip("A car that spins on its own, nobody touching it, lets go too once it is this far sideways (deg between nose and travel). Without it a lone spin kept full grip sideways and stopped dead: Daytona, 174 mph to 15 in 5.5 s, ~1.3 g (Josh, 2026-12-18). 0 = off.")]
+    [Range(0f, 120f)] public float spinSlideUnaidedAngleDeg = 45f;
     [Tooltip("Angle between the nose and the direction of travel (deg) that breaks the car away at or below spinSlideLowSpeedMph.")]
     [Range(5f, 120f)] public float spinSlideLowSpeedAngleDeg = 60f;
     public float spinSlideLowSpeedMph = 30f;
@@ -1103,6 +1105,12 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
                  && Draftmaster.Sim.SpinSlide.ShouldBreak(angle, speed, breakAngle, spinSlideMinMph / 2.237f))
         {
             _spinSliding = true;
+        }
+        else if (spinSlideUnaidedAngleDeg > 0f
+                 && Draftmaster.Sim.SpinSlide.ShouldBreak(angle, speed, Mathf.Max(breakAngle, spinSlideUnaidedAngleDeg),
+                                                         spinSlideMinMph / 2.237f))
+        {
+            _spinSliding = true;   // spun on its own: well past the break angle, the tyres are gone just the same
         }
     }
 

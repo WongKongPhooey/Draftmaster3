@@ -241,8 +241,20 @@ public partial class SplineDriver
         }
         const float slopeProbe = 2f;
         float baseSlope = (MergeBaseLateralAt(_distance + slopeProbe) - MergeBaseLateralAt(_distance - slopeProbe)) / (2f * slopeProbe);
+        // Pointing away from the line, the merge's arc carries on that way before it turns back: only as far as the road
+        // goes on that side (none once the car is already off it). A spun car stopped on Daytona's apron, nose into the
+        // infield, was handed a path that ran on through the inside wall - the caution drove it into the wall again
+        // and again (Josh, phone, 2026-12-18).
+        float awayRoom = float.PositiveInfinity;
+        if (_leftBoundProfile != null && _rightBoundProfile != null)
+        {
+            BoundsAt(_distance, out float lo, out float hi, false);
+            float rel = arrivingSlope - baseSlope;
+            if (rel > 0f) awayRoom = Mathf.Max(0f, hi - actualLat);
+            else if (rel < 0f) awayRoom = Mathf.Max(0f, actualLat - lo);
+        }
         // Onto the apron lane, never past it: above the apron lane is the racing surface.
-        BeginMerge(actualLat - baseLat, arrivingSlope - baseSlope, noOvershoot: _apronExitBlend > 0f);
+        BeginMerge(actualLat - baseLat, arrivingSlope - baseSlope, noOvershoot: _apronExitBlend > 0f, awayRoom: awayRoom);
 
         _hasLineSmoothed = false; // reseed the line low-pass from the new lane's raw offset (no stale drag)
         if (hasFacing)
@@ -290,9 +302,13 @@ public partial class SplineDriver
     // a little under 2.5 for margin). Longer than that, the curve carries on across the line and comes back.
     const float MergeNoOvershootK = 2.4f;
 
+    // The most the slope term of the run-out, t - 6t^3 + 8t^4 - 3t^5, ever reaches (0.197 at t ~ 0.35), with margin.
+    const float MergeSlopeReach = 0.2f;
+
     // Start a merge on the current lane from `offset` (m off its line) moving across it at `slope` (m per m).
     // noOvershoot: arriving heading towards the line, run the merge out short enough that it never crosses it.
-    void BeginMerge(float offset, float slope, bool noOvershoot = false)
+    // awayRoom: arriving heading away from the line, how far (m) the curve may carry on that way before turning back.
+    void BeginMerge(float offset, float slope, bool noOvershoot = false, float awayRoom = float.PositiveInfinity)
     {
         // A sanity bound only: whatever is left over beyond it would be a teleport, and nothing real is this far off.
         offset = Mathf.Clamp(offset, -100f, 100f);
@@ -302,6 +318,11 @@ public partial class SplineDriver
         float s = Mathf.Clamp(slope, -1f, 1f);
         if (noOvershoot && offset * s < 0f)
             length = Mathf.Max(1f, Mathf.Min(length, MergeNoOvershootK * Mathf.Abs(offset) / Mathf.Abs(s)));
+        // The slope term carries the curve on past where it starts by at most MergeSlopeReach x slope x length (the
+        // standing offset only ever pulls it back toward the line), so cap the slope to keep that inside awayRoom.
+        if (offset * s >= 0f && s != 0f && !float.IsPositiveInfinity(awayRoom))
+            s = Mathf.Sign(s) * Mathf.Min(Mathf.Abs(s), awayRoom / (MergeSlopeReach * length));
+        slope = s;
         _mergeFrom = offset;
         _mergeTangent = Mathf.Clamp(slope, -1f, 1f) * length;
         _mergeLength = length;
