@@ -205,9 +205,15 @@ public class DriveModeController : MonoBehaviour
     // car on Auto for them. Not while Auto is waiting to hand the car back (the AI drives its own line until the
     // pedal tap), not out of the seat (the crew chief's headset, the AI bringing the car home), and not in an AI-only
     // race being watched, where the car is the AI's to race as it likes.
+    // AIOnlyRaceWatch is editor-only (it compiles out of a build), so a build never watches one.
+#if UNITY_EDITOR
+    static bool WatchingAIOnlyRace => AIOnlyRaceWatch.Active;
+#else
+    static bool WatchingAIOnlyRace => false;
+#endif
     void UpdateLanes()
     {
-        if (_driving || _handBack.Waiting || !InSeat || AIOnlyRaceWatch.Active) { StopLanes(); return; }
+        if (_driving || _handBack.Waiting || !InSeat || WatchingAIOnlyRace) { StopLanes(); return; }
 
         var brain = playerCar.GetComponent<AIRacingBehaviour>();
         if (brain == null) return;
