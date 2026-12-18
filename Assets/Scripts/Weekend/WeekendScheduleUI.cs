@@ -471,7 +471,7 @@ public class WeekendScheduleUI : MonoBehaviour
     {
         // Wide enough for the longest label, which only outgrows 150 in the phone's bigger button face.
         float bw = Mathf.Max(PixelGUI.Px(150f), PixelGUI.SnapUp(
-            PixelGUI.ButtonStyle.CalcSize(new GUIContent("Start Next Weekend")).x));
+            PixelGUI.ButtonStyle.CalcSize(PixelGUI.TempContent("Start Next Weekend")).x));
         float bh = r.height;
 
         if (WeekendLedger.WeekendOver)

@@ -34,7 +34,7 @@ public static class ObjectiveWidget
         title = string.IsNullOrEmpty(title) ? "" : title.ToUpperInvariant();
 
         float titleW = PixelGUI.TrackedWidth(title, _title, Tracking);
-        float distW = string.IsNullOrEmpty(distance) ? 0f : _distance.CalcSize(new GUIContent(distance)).x;
+        float distW = string.IsNullOrEmpty(distance) ? 0f : _distance.CalcSize(PixelGUI.TempContent(distance)).x;
         float plateW = Mathf.Max(PixelGUI.Px(MinPlateW), Mathf.Ceil(Mathf.Max(titleW, distW)) + PixelGUI.Px(PlatePad * 2f));
         float h = PixelGUI.Px(H), boxW = PixelGUI.Px(BoxW);
 

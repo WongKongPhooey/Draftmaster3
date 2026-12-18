@@ -15,6 +15,9 @@ using Draftmaster.Controls;
 // PixelGUI.Scale, so the board is the same size relative to the screen at 1080p and 4K.
 public class LeaderboardUI : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     [Tooltip("Rows shown in the compact view.")]
     public int compactRows = 12;
     // Renamed from expandKey when Tab went to the Auto toggle (2026-12-04): the tower is F2's alone on a keyboard,

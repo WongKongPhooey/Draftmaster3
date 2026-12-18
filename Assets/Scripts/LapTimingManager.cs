@@ -100,7 +100,11 @@ public class LapTimingManager : MonoBehaviour
         return Instance;
     }
 
-    void Awake() { Instance = this; }
+    void Awake()
+    {
+        useGUILayout = false;   // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+        Instance = this;
+    }
     void OnDestroy() { if (Instance == this) Instance = null; }
 
     void Update()
@@ -272,17 +276,22 @@ public class LapTimingManager : MonoBehaviour
         if (c.isPlayer) c.invalidFlashUntil = Time.time + 2.5f;
     }
 
+    // Runs for every car every frame. The lambda lives in its own method: a lambda capturing `c` here would
+    // have the compiler allocate its closure at the top of this method, on every call, already-hooked or not
+    // (44 allocations a frame, profiled 2026-12-17).
     void HookWallHits(CarTimes c)
     {
         if (c.hooked || c.tf == null) return;
         var vc = c.tf.GetComponent<VehicleCollision>();
-        if (vc != null)
-            vc.BarrierHit += closingSpeed =>
-            {
-                if (closingSpeed >= wallHitMinClosingSpeed) Invalidate(c);
-            };
+        if (vc != null) SubscribeWallHits(vc, c);
         c.hooked = true;
     }
+
+    void SubscribeWallHits(VehicleCollision vc, CarTimes c) =>
+        vc.BarrierHit += closingSpeed =>
+        {
+            if (closingSpeed >= wallHitMinClosingSpeed) Invalidate(c);
+        };
 
     public static string Format(float t)
     {
@@ -324,7 +333,7 @@ public class LapTimingManager : MonoBehaviour
         // Width comes off the text rather than a literal, or a smaller face leaves a half-empty plate.
         float pad = PixelGUI.Px(4f) + 6f * s;
         float line = style.fontSize + 2f * s;
-        float w = Mathf.Ceil(style.CalcSize(new GUIContent(strip)).x) + pad * 2f;
+        float w = Mathf.Ceil(style.CalcSize(PixelGUI.TempContent(strip)).x) + pad * 2f;
         float h = line + (invalid ? line : 0f) + pad * 2f;
         float x = Mathf.Round((Screen.width - w) * 0.5f);
         float y = Mathf.Round(Screen.height - h - stripBottomMargin * s);

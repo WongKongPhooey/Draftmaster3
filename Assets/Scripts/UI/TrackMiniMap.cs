@@ -75,6 +75,7 @@ public class TrackMiniMap : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false;   // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
     }
@@ -244,7 +245,7 @@ public class TrackMiniMap : MonoBehaviour
         // stand there is no dial, so the map takes the corner; the leave/timing prompts are bottom-centre and
         // the timing screen is down the left, so neither is in the way.
         float size = PixelGUI.Px(stand ? standMapSize : mapSize);
-        size = Mathf.Min(size, Screen.width * 0.4f, Screen.height * 0.4f);
+        size = Mathf.Min(size, Mathf.Min(Screen.width, Screen.height) * 0.4f);   // two-arg Min: no params array a frame
         float bottom = Screen.height - PixelGUI.Px(cornerMargin.y) - (stand ? 0f : speedoClearance * HudScale());
         // In the car with the Iron Oval HUD up, the old dial is stood down: sit just above the speed readout and
         // the TV / headset / team buttons instead, and below the tyre/draft/fuel/temp plate - shrunk to fit

@@ -14,6 +14,9 @@ using UnityEngine;
 // frame (no allocation), and the figures and their strings are rebuilt only twice a second.
 public class DebugStatsOverlay : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     const string PrefKey = "debug.stats";
 
     public static bool Visible

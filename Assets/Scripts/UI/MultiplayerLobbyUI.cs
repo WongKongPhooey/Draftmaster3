@@ -7,6 +7,9 @@ using UnityEngine;
 // self-bootstraps so no scene wiring is needed and stays invisible in single-player and the menus.
 public class MultiplayerLobbyUI : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
@@ -37,7 +40,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         // On the kit's grid, with the game's one red button (PixelGUI.Button) for Ready.
         float line = PixelGUI.DataLineH + PixelGUI.Px(4f);
         float rowH = PixelGUI.MenuButtonH + PixelGUI.Px(2f);
-        float btnW = PixelGUI.SnapUp(PixelGUI.ButtonStyle.CalcSize(new GUIContent("Unready")).x);
+        float btnW = PixelGUI.SnapUp(PixelGUI.ButtonStyle.CalcSize(PixelGUI.TempContent("Unready")).x);
         float w = PixelGUI.Px(280f), pad = PixelGUI.Px(10f);
         float h = line * 3f + Mathf.Max(count, 1) * rowH + PixelGUI.Px(4f);
         float x = (Screen.width - w) * 0.5f;

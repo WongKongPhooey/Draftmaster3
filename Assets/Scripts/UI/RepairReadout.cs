@@ -41,8 +41,8 @@ public static class RepairReadout
         float headH = head.fontSize + PixelGUI.Px(2f), barH = PixelGUI.Px(8f), labelH = PixelGUI.LineH;
 
         // Never narrower than the stop's other callouts, so the panel does not jump about as the clock ticks.
-        float text = Mathf.Max(head.CalcSize(new GUIContent(title)).x,
-                               label.CalcSize(new GUIContent(damage)).x + PixelGUI.Px(16f) + label.CalcSize(new GUIContent(time)).x);
+        float text = Mathf.Max(head.CalcSize(PixelGUI.TempContent(title)).x,
+                               label.CalcSize(PixelGUI.TempContent(damage)).x + PixelGUI.Px(16f) + label.CalcSize(PixelGUI.TempContent(time)).x);
         float w = Mathf.Max(PixelGUI.Px(240f), PixelGUI.SnapUp(text) + inset * 2f);
         float h = inset * 2f + headH + gap + barH + gap + labelH;
         var box = new Rect(Mathf.Round((Screen.width - w) * 0.5f), Mathf.Round(y), w, h);

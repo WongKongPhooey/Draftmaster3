@@ -90,7 +90,7 @@ public static class RacePromptBox
     static float RowH(GUIStyle s) => s.fontSize + PixelGUI.Px(3f);
 
     static float Width(GUIStyle s, string text) =>
-        string.IsNullOrEmpty(text) ? 0f : s.CalcSize(new GUIContent(text)).x;
+        string.IsNullOrEmpty(text) ? 0f : s.CalcSize(PixelGUI.TempContent(text)).x;
 
     static void EnsureStyles()
     {

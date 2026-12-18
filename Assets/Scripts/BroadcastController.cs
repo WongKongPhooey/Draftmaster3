@@ -438,7 +438,7 @@ public class BroadcastController : MonoBehaviour
 
         float scale = Mathf.Max(1, PixelGUI.Scale);
         float pad = PixelGUI.Px(4f);
-        float barH = PixelGUI.SnapUp(_sData.CalcSize(new GUIContent("0")).y + PixelGUI.Px(2f));
+        float barH = PixelGUI.SnapUp(_sData.CalcSize(PixelGUI.TempContent("0")).y + PixelGUI.Px(2f));
         // On a phone the touch controls' top row (pause, Auto, the TV) owns the top edge; the ticker goes under it.
         float top = 0f;
         if (TouchDriveControls.Active)
@@ -455,14 +455,14 @@ public class BroadcastController : MonoBehaviour
         var rt = RacePositionTracker.Instance;
         string lap = LapText(rt);
         Color flag = RaceStart.IsCaution ? PixelGUI.Gold : RaceStart.IsGreen ? PixelGUI.Confirm : PixelGUI.TextDim;
-        float lapW = PixelGUI.SnapUp(_sData.CalcSize(new GUIContent(lap)).x + pad * 2f);
+        float lapW = PixelGUI.SnapUp(_sData.CalcSize(PixelGUI.TempContent(lap)).x + pad * 2f);
         var lapRect = new Rect(0f, top, lapW, barH);
         PixelGUI.Fill(lapRect, flag);
         DrawText(new Rect(lapRect.x + pad, top, lapW, barH), lap, PixelGUI.Ink);
 
         // The race clock beside it.
         string clock = BroadcastShots.Clock(_raceClock);
-        float clockW = PixelGUI.SnapUp(_sData.CalcSize(new GUIContent("0:00:00")).x + pad * 2f);
+        float clockW = PixelGUI.SnapUp(_sData.CalcSize(PixelGUI.TempContent("0:00:00")).x + pad * 2f);
         var clockRect = new Rect(lapRect.xMax, top, clockW, barH);
         PixelGUI.Fill(clockRect, PixelGUI.Ink);
         DrawText(new Rect(clockRect.x + pad, top, clockW, barH), clock, PixelGUI.Text);
@@ -520,15 +520,15 @@ public class BroadcastController : MonoBehaviour
         if (e == null) return;
 
         string who = "P" + e.position + "  #" + e.carNumber + "  " + DisplayName(e).ToUpperInvariant();
-        float h = PixelGUI.SnapUp(_sLabel.CalcSize(new GUIContent("P")).y + pad);
-        float w = PixelGUI.SnapUp(_sLabel.CalcSize(new GUIContent(who)).x + pad * 2f);
+        float h = PixelGUI.SnapUp(_sLabel.CalcSize(PixelGUI.TempContent("P")).y + pad);
+        float w = PixelGUI.SnapUp(_sLabel.CalcSize(PixelGUI.TempContent(who)).x + pad * 2f);
         var plate = new Rect(PixelGUI.Px(8f), y, w, h);
         PixelGUI.Fill(plate, new Color(PixelGUI.PlateDeep.r, PixelGUI.PlateDeep.g, PixelGUI.PlateDeep.b, 0.92f));
         DrawText(new Rect(plate.x + pad, y, w, h), who, PixelGUI.Text, _sLabel);
         if (!_showingHit) return;
 
         const string tag = "CONTACT";
-        float tw = PixelGUI.SnapUp(_sLabel.CalcSize(new GUIContent(tag)).x + pad * 2f);
+        float tw = PixelGUI.SnapUp(_sLabel.CalcSize(PixelGUI.TempContent(tag)).x + pad * 2f);
         // Blinks, like the HUD's caution flag.
         if (Mathf.Repeat(Time.unscaledTime, 0.6f) > 0.4f) return;
         var tagRect = new Rect(plate.xMax, y, tw, h);
@@ -558,10 +558,10 @@ public class BroadcastController : MonoBehaviour
                                          BroadcastShots.LapsDown(lead, e.progress, rt.TrackLength)),
                 tf = e.tf,
             };
-            it.wPos = Mathf.Ceil(_sData.CalcSize(new GUIContent(it.pos)).x);
-            it.wNum = Mathf.Ceil(_sData.CalcSize(new GUIContent(it.num)).x);
-            it.wName = Mathf.Ceil(_sData.CalcSize(new GUIContent(it.name)).x);
-            it.wGap = Mathf.Ceil(_sData.CalcSize(new GUIContent(it.gap)).x);
+            it.wPos = Mathf.Ceil(_sData.CalcSize(PixelGUI.TempContent(it.pos)).x);
+            it.wNum = Mathf.Ceil(_sData.CalcSize(PixelGUI.TempContent(it.num)).x);
+            it.wName = Mathf.Ceil(_sData.CalcSize(PixelGUI.TempContent(it.name)).x);
+            it.wGap = Mathf.Ceil(_sData.CalcSize(PixelGUI.TempContent(it.gap)).x);
             // Two pads each side of the entry, one between its four pieces.
             it.width = PixelGUI.SnapUp(it.wPos + it.wNum + it.wName + it.wGap + pad * 7f);
             width += it.width;

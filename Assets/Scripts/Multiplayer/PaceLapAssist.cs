@@ -16,6 +16,9 @@ using UnityEngine;
 // Down pit road it lets go: the pit limiter has the car there.
 public class PaceLapAssist : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     [HideInInspector] public PlayerVehicleController pvc;
 
     [Header("Car-ahead detection")]

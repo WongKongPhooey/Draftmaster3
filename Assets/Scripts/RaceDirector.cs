@@ -136,6 +136,7 @@ public class RaceDirector : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false;   // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
         // Co-op runs the race director, because co-op runs the career — but only on the host. Two peers
         // each deciding independently that the race has finished, who won and what the payout was is a
         // race result that disagrees with itself; the guest is told, via CareerMirror.
@@ -814,7 +815,7 @@ public class RaceDirector : MonoBehaviour
         // Columns placed by measure rather than padded into one string: the header is the proportional display
         // face and the rows the monospace data face, so padding never lined the two up. POS and # sit on the
         // left, RESULT and BEST are pinned to the right edge, and DRIVER takes whatever the panel's width leaves.
-        float charW = Mathf.Max(1f, rowStyle.CalcSize(new GUIContent("0")).x);
+        float charW = Mathf.Max(1f, rowStyle.CalcSize(PixelGUI.TempContent("0")).x);
         float innerW = listW - PixelGUI.Px(8f);
         float posX = cx, numX = posX + 5f * charW, nameX = numX + 5f * charW;
         float bestX = cx + innerW - 10f * charW, resultX = bestX - 12f * charW;

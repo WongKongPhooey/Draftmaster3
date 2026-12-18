@@ -70,6 +70,7 @@ public class PhoneUI : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false;   // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
         BuildApps();
@@ -608,7 +609,7 @@ public class PhoneUI : MonoBehaviour
         // Rows grow with the tile type, which is bigger on a handheld (PhoneStyles.TileName / TileSubtitle).
         // Measured off the face, not assumed from its point size: a face's line is taller than its size.
         float row = Mathf.Max(PhoneApp.RowH,
-                              Mathf.Ceil(PhoneStyles.TileName.CalcSize(new GUIContent(app.TileName)).y) + PixelGUI.Px(2f));
+                              Mathf.Ceil(PhoneStyles.TileName.CalcSize(PixelGUI.TempContent(app.TileName)).y) + PixelGUI.Px(2f));
         var name = new Rect(r.x + PixelGUI.Px(4f), r.y + PixelGUI.Px(4f), r.width - PixelGUI.Px(8f), row);
         PhoneStyles.Label(name, app.TileName, PhoneStyles.TileName, selected ? PixelGUI.Gold : PixelGUI.Text);
 

@@ -140,8 +140,8 @@ public class TutorialPopupUI : MonoBehaviour
         string body = Body();
         float titleH = string.IsNullOrEmpty(_title)
             ? 0f
-            : PixelGUI.Heading.CalcHeight(new GUIContent(_title), inner) + PixelGUI.Px(12f);
-        float bodyH = string.IsNullOrEmpty(body) ? 0f : BodyStyle.CalcHeight(new GUIContent(body), inner);
+            : PixelGUI.Heading.CalcHeight(PixelGUI.TempContent(_title), inner) + PixelGUI.Px(12f);
+        float bodyH = string.IsNullOrEmpty(body) ? 0f : BodyStyle.CalcHeight(PixelGUI.TempContent(body), inner);
         float footerH = PixelGUI.Px(24f);
         float h = titleH + bodyH + footerH + PixelGUI.Px(36f);
 

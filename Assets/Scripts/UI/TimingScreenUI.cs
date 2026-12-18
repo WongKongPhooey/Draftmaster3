@@ -230,7 +230,7 @@ public class TimingScreenUI : MonoBehaviour
     static float LineH(GUIStyle s) => s.fontSize + PixelGUI.Px(3f);
 
     static float Width(GUIStyle s, string text) =>
-        string.IsNullOrEmpty(text) ? 0f : Mathf.Ceil(s.CalcSize(new GUIContent(text)).x);
+        string.IsNullOrEmpty(text) ? 0f : Mathf.Ceil(s.CalcSize(PixelGUI.TempContent(text)).x);
 
     static void Draw(Rect r, string text, GUIStyle style, Color? colour, TextAnchor align)
     {

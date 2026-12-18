@@ -112,7 +112,7 @@ public class PhoneMessagesApp : PhoneApp
         float pad = PixelGUI.Px(4f);
         float bw = Mathf.Round(w * 0.86f);
         float inner = bw - pad * 2f;
-        float textH = PhoneStyles.Body.CalcHeight(new GUIContent(m.text ?? ""), inner);
+        float textH = PhoneStyles.Body.CalcHeight(PixelGUI.TempContent(m.text ?? ""), inner);
         float h = textH + pad * 2f;
 
         float bx = m.fromPlayer ? x + w - bw : x;
@@ -135,7 +135,7 @@ public class PhoneMessagesApp : PhoneApp
     {
         float h = RowH;
         const string label = "New";
-        float labelW = Mathf.Ceil(PhoneStyles.Footer.CalcSize(new GUIContent(label)).x);
+        float labelW = Mathf.Ceil(PhoneStyles.Footer.CalcSize(PixelGUI.TempContent(label)).x);
         PhoneStyles.Label(new Rect(x, y, labelW, h), label, PhoneStyles.Footer, Accent);
         float gap = PixelGUI.Px(3f);
         PixelGUI.Rule(x + labelW + gap, y + h * 0.5f, Mathf.Max(0f, w - labelW - gap),

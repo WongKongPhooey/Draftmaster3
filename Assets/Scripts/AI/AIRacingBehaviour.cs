@@ -800,7 +800,8 @@ public class AIRacingBehaviour : MonoBehaviour
             step.headway *= 1f + followBrakePad * Mathf.Clamp01(_spline.PlannedDecelMps2() / 9.81f);
         float dynStopDist = minFollowDistance + step.myMpsNow * step.headway
                             + (step.myMpsNow * step.myMpsNow) / (2f * Mathf.Max(followDecelMps2, 1f)) + 20f;
-        step.scanDist = Mathf.Max(lookAheadRange, brakeScanRange, dynStopDist);
+        // Two-argument Max, nested: the three-argument one is Mathf.Max(params float[]), an array a car a step.
+        step.scanDist = Mathf.Max(Mathf.Max(lookAheadRange, brakeScanRange), dynStopDist);
     }
 
     // Catching the nearest car ahead: whether to pass it, and on which side.

@@ -210,12 +210,12 @@ public class DialogueChoiceUI : MonoBehaviour
         // Measured first: the panel is as tall as what it holds.
         float speakerH = string.IsNullOrEmpty(speaker) ? 0f : PixelGUI.Px(16f);
         float questionH = string.IsNullOrEmpty(_question) ? 0f
-            : Mathf.Max(PixelGUI.Px(13f), _questionStyle.CalcHeight(new GUIContent(_question), inner));
+            : Mathf.Max(PixelGUI.Px(13f), _questionStyle.CalcHeight(PixelGUI.TempContent(_question), inner));
         var rowHeights = new float[_options.Length];
         float rowsH = 0f;
         for (int i = 0; i < _options.Length; i++)
         {
-            float textH = _answerStyle.CalcHeight(new GUIContent(_options[i]), textW);
+            float textH = _answerStyle.CalcHeight(PixelGUI.TempContent(_options[i]), textW);
             rowHeights[i] = Mathf.Max(PixelGUI.Px(RowH), Mathf.Ceil(textH + PixelGUI.Px(13f)));
             rowsH += rowHeights[i] + (i > 0 ? PixelGUI.Px(RowPitch - RowH) : 0f);
         }
@@ -311,7 +311,7 @@ public class DialogueChoiceUI : MonoBehaviour
     float Keycap(float x, float y, string key, float widthPx)
     {
         float w = widthPx > 0f ? PixelGUI.Px(widthPx)
-            : Mathf.Ceil(_keyStyle.CalcSize(new GUIContent(key)).x) + PixelGUI.Px(8f);
+            : Mathf.Ceil(_keyStyle.CalcSize(PixelGUI.TempContent(key)).x) + PixelGUI.Px(8f);
         float h = PixelGUI.Px(LegendH);
         PixelGUI.Fill(new Rect(x, y + PixelGUI.Px(2f), w, h), DriveScoutStyle.KeyShadow);
         PixelGUI.Fill(new Rect(x, y, w, h), DriveScoutStyle.Text);

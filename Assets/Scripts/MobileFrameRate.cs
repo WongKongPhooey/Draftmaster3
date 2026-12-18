@@ -19,6 +19,13 @@ static class MobileFrameRate
     // instead, and recovers as soon as the pack spreads out.
     public const float MaxCatchUpSeconds = 0.1f;
 
+    // The catch-up cap applies on every platform, not just the phone. Profiled 2026-12-17 on desktop (Daytona,
+    // 44 cars, ~6 ms per fixed step): one 1.9 s hitch was followed by 394 / 187 / 83 / 44 ms frames as the 1.0 s cap
+    // queued fifty steps at a time, and under the pace-lap skip (timeScale 8) the same cap allowed 400 steps in a
+    // frame, so the field sat at ~1 fps for six frames. At 0.1 s the worst is 5 steps (40 under the skip).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void ApplyCatchUpCap() => Time.maximumDeltaTime = MaxCatchUpSeconds;
+
 #if UNITY_ANDROID || UNITY_IOS
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Apply()
@@ -26,7 +33,6 @@ static class MobileFrameRate
         if (!Application.isMobilePlatform) return;   // editor with the Android target selected
         QualitySettings.vSyncCount = 0;              // vSync overrides targetFrameRate when on
         Application.targetFrameRate = Target;
-        Time.maximumDeltaTime = MaxCatchUpSeconds;
     }
 #endif
 }

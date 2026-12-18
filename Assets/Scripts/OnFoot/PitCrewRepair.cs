@@ -199,7 +199,7 @@ public class PitCrewRepair : MonoBehaviour
     static void DrawStrip(string text)
     {
         var style = PixelGUI.Label;
-        var size = style.CalcSize(new GUIContent(text));
+        var size = style.CalcSize(PixelGUI.TempContent(text));
         float pad = PixelGUI.Px(6f);
         var r = new Rect(Mathf.Round((Screen.width - size.x) * 0.5f), PixelGUI.Px(40f), size.x, size.y);
         PixelGUI.Fill(new Rect(r.x - pad, r.y - pad * 0.5f, r.width + pad * 2f, r.height + pad), PixelGUI.PlateDeep);

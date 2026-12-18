@@ -167,10 +167,14 @@ public class RacePositionTracker : MonoBehaviour
         UpdateHud();
     }
 
+    readonly List<GameObject> _taggedScratch = new List<GameObject>();
+
     void RefreshMembership()
     {
-        var cars = GameObject.FindGameObjectsWithTag("Vehicle");
-        for (int i = 0; i < cars.Length; i++)
+        // Into a reused list: the array overload allocated a fresh array on every refresh.
+        var cars = _taggedScratch;
+        GameObject.FindGameObjectsWithTag("Vehicle", cars);
+        for (int i = 0; i < cars.Count; i++)
         {
             var go = cars[i];
             if (go == null) continue;

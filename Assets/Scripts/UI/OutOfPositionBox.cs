@@ -40,7 +40,7 @@ public static class OutOfPositionBox
         instruction ??= "";
 
         float headingW = PixelGUI.TrackedWidth(Heading, _heading, Tracking);
-        float bodyW = _body.CalcSize(new GUIContent(instruction)).x;
+        float bodyW = _body.CalcSize(PixelGUI.TempContent(instruction)).x;
         float w = Mathf.Max(PixelGUI.Px(MinW), Mathf.Ceil(Mathf.Max(headingW, bodyW)) + PixelGUI.Px(PadX * 2f));
         w = PixelGUI.Px(Mathf.Ceil(w / PixelGUI.Px(1f)));   // whole kit pixels, so the centring stays on the grid
         float h = PixelGUI.Px(H);

@@ -56,6 +56,7 @@ public class RacePauseMenu : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false;   // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
     }
@@ -259,11 +260,11 @@ public class RacePauseMenu : MonoBehaviour
         // Wide enough for the longest tab label — which only bites on a phone, where buttons are set in the
         // bigger dialogue face.
         float w = Mathf.Max(PixelGUI.Px(200f), PixelGUI.SnapUp(
-            PixelGUI.TabStyle.CalcSize(new GUIContent("Couldn't Open — Retry")).x + PixelGUI.Px(8f) + inset * 2f));
+            PixelGUI.TabStyle.CalcSize(PixelGUI.TempContent("Couldn't Open — Retry")).x + PixelGUI.Px(8f) + inset * 2f));
         float gap = PixelGUI.Px(4f);
         float headingH = PixelGUI.Heading.fontSize;
         float toggleH = Mathf.Max(PixelGUI.LineH,
-                                  PixelGUI.SnapUp(_toggle.CalcHeight(new GUIContent("  Racing line"), w - inset * 2f)));
+                                  PixelGUI.SnapUp(_toggle.CalcHeight(PixelGUI.TempContent("  Racing line"), w - inset * 2f)));
         float tabH = PixelGUI.MenuButtonH;   // same plate height as the buttons below
         float buttonH = PixelGUI.MenuButtonH;
 
@@ -379,7 +380,7 @@ public class RacePauseMenu : MonoBehaviour
                 GUI.color = PixelGUI.Gold;
                 // Named only when it fits: a label too wide for its rect is dropped whole, not clipped.
                 string saved = string.IsNullOrEmpty(_savedWhat) ? "  Saved" : "  Saved · " + _savedWhat;
-                if (PixelGUI.Label.CalcSize(new GUIContent(saved)).x > saveRect.width) saved = "  Saved";
+                if (PixelGUI.Label.CalcSize(PixelGUI.TempContent(saved)).x > saveRect.width) saved = "  Saved";
                 GUI.Label(saveRect, saved, PixelGUI.Label);
                 GUI.color = was;
             }

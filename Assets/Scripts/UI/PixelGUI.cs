@@ -22,6 +22,19 @@ using UnityEngine;
 // for dense readouts (16pt), Pixelify Sans for prose (20pt). Sizes are whole multiples of those cells.
 public static class PixelGUI
 {
+    // One GUIContent for measuring text: `style.CalcSize(PixelGUI.TempContent(text))`. `new GUIContent(text)` per
+    // measurement was most of the IMGUI HUD's per-frame garbage (profiled 2026-12-17). CalcSize / CalcHeight do not
+    // keep the content, and IMGUI runs on the main thread, so one shared instance is safe - but only for measuring:
+    // never hand it to a call that stores it.
+    static readonly GUIContent _tempContent = new GUIContent();
+    public static GUIContent TempContent(string text)
+    {
+        _tempContent.text = text;
+        _tempContent.image = null;
+        _tempContent.tooltip = null;
+        return _tempContent;
+    }
+
     static PixelUITheme _builtFor;
     static int _builtAtScale;
     static bool _builtHandheld;
@@ -333,7 +346,7 @@ public static class PixelGUI
 
         // Measured, not fontSize: clipped IMGUI text drops any line that does not fit its rect whole, and a
         // line needs ~1.28x its font size.
-        _buttonLineH = Mathf.Ceil(_tab.CalcSize(new GUIContent("Ag")).y);
+        _buttonLineH = Mathf.Ceil(_tab.CalcSize(PixelGUI.TempContent("Ag")).y);
     }
 
     // One scale's worth of built styles, kept by Ensure.
@@ -496,7 +509,7 @@ public static class PixelGUI
     {
         if (string.IsNullOrEmpty(text)) return 0f;
         float w = 0f;
-        for (int i = 0; i < text.Length; i++) w += style.CalcSize(new GUIContent(text[i].ToString())).x;
+        for (int i = 0; i < text.Length; i++) w += style.CalcSize(PixelGUI.TempContent(text[i].ToString())).x;
         return w + Px(trackPx) * (text.Length - 1);
     }
 
@@ -751,9 +764,9 @@ public static class PixelGUI
     {
         if (!MeasurePrompt(key, text, icons, touchIcon, PromptBottomMargin, 0f, out var m)) return 0f;
         var body = Body;
-        float line = Draftmaster.Controls.TouchPromptPlace.TwoLineWidth(text, s => body.CalcSize(new GUIContent(s)).x);
+        float line = Draftmaster.Controls.TouchPromptPlace.TwoLineWidth(text, s => body.CalcSize(PixelGUI.TempContent(s)).x);
         // A space's width of slack, so the wrap never pushes the break's last word down for the space after it.
-        line = Mathf.Ceil(line + body.CalcSize(new GUIContent(" ")).x);
+        line = Mathf.Ceil(line + body.CalcSize(PixelGUI.TempContent(" ")).x);
         return Mathf.Min(m.w, m.chrome - Px(PromptSlackPx) + line);
     }
 
@@ -785,7 +798,7 @@ public static class PixelGUI
                : m.drawn ? m.iconSize
                : string.IsNullOrEmpty(key) ? 0f : Mathf.Ceil(_label.CalcSize(keyContent).x) + Px(10f);
         m.capH = m.pictures || m.drawn ? m.iconSize : _label.fontSize + Px(6f);
-        float textW = Mathf.Ceil(body.CalcSize(new GUIContent(text)).x);
+        float textW = Mathf.Ceil(body.CalcSize(PixelGUI.TempContent(text)).x);
         m.gap = m.capW > 0f ? Px(8f) : 0f;
 
         m.inset = Px(PlateInsetPx);
@@ -802,7 +815,7 @@ public static class PixelGUI
         // lineW is the width the line is drawn in below: the plate's content (PanelContent's inset) less the keycap.
         float lineW = m.w - m.inset * 2f - m.capW - m.gap;
         bool wraps = textW > lineW;
-        float textH = wraps ? Mathf.Ceil(body.CalcHeight(new GUIContent(text), lineW)) : body.fontSize + Px(4f);
+        float textH = wraps ? Mathf.Ceil(body.CalcHeight(PixelGUI.TempContent(text), lineW)) : body.fontSize + Px(4f);
         float rowH = Mathf.Max(m.capH, textH);
         m.h = rowH + m.inset * 2f;
         return true;
@@ -953,7 +966,7 @@ public static class PixelGUI
         float w = Mathf.Min(SnapUp(Px(400f)), Screen.width - Px(16f));
         float textX = Px(SpeakerButtonPx) + Px(SpeakerShadowPx) + Px(SpeakerGapPx);
         float textW = w - inset * 2f - textX;
-        float textH = Mathf.Ceil(_speechBody.CalcHeight(new GUIContent(text), textW));
+        float textH = Mathf.Ceil(_speechBody.CalcHeight(PixelGUI.TempContent(text), textW));
         float rowH = MoveOnRow(default, null, continueKey, continuePad, measureOnly: true);
         float contentH = SnapUp(Mathf.Max(Px(SpeakerButtonPx) + Px(SpeakerShadowPx), textH + Px(6f) + rowH));
 
@@ -983,7 +996,7 @@ public static class PixelGUI
         float w = Mathf.Min(SnapUp(Px(440f)), Screen.width - Px(16f));
         float textX = Px(SpeakerButtonPx) + Px(SpeakerShadowPx) + Px(SpeakerGapPx);
         float textW = w - inset * 2f - textX;
-        float textH = Mathf.Ceil(_speechBody.CalcHeight(new GUIContent(text), textW));
+        float textH = Mathf.Ceil(_speechBody.CalcHeight(PixelGUI.TempContent(text), textW));
 
         float cardW = Mathf.Floor((textW - cardGap * (n - 1)) / n);
         float innerW = cardW - cardPad * 2f;
@@ -992,7 +1005,7 @@ public static class PixelGUI
         for (int i = 0; i < n; i++)
         {
             string d = details != null && i < details.Count ? details[i] : "";
-            float dh = string.IsNullOrEmpty(d) ? 0f : Mathf.Ceil(_choiceBody.CalcHeight(new GUIContent(d), innerW));
+            float dh = string.IsNullOrEmpty(d) ? 0f : Mathf.Ceil(_choiceBody.CalcHeight(PixelGUI.TempContent(d), innerW));
             cardH = Mathf.Max(cardH, SnapUp(headH + Px(4f) + dh + cardPad * 2f));
         }
 
@@ -1052,8 +1065,8 @@ public static class PixelGUI
         Ensure();
         float inset = Px(6f);
         float glyph = Mathf.Max(Px(ActionGlyphPx), InputGlyphs.UsingTouch || InputGlyphs.UsingGamepad
-            ? 0f : Mathf.Ceil(_label.CalcSize(new GUIContent(key ?? "")).x) + Px(10f));
-        float text = Mathf.Ceil(Body.CalcSize(new GUIContent(label)).x);
+            ? 0f : Mathf.Ceil(_label.CalcSize(PixelGUI.TempContent(key ?? "")).x) + Px(10f));
+        float text = Mathf.Ceil(Body.CalcSize(PixelGUI.TempContent(label)).x);
         float h = Mathf.Max(Px(ActionGlyphPx), Body.fontSize + Px(4f)) + inset * 2f + Px(8f);
         return new Vector2(inset * 2f + Px(8f) + ActionLeadPx() + glyph + Px(6f) + text, h);
     }
@@ -1387,9 +1400,9 @@ public static class PixelGUI
         var style = GUI.enabled ? _button : _buttonDisabled;
         if (!string.IsNullOrEmpty(key))
         {
-            float capW = SnapUp(_label.CalcSize(new GUIContent(key)).x) + Px(8f), capH = Px(10f);
+            float capW = SnapUp(_label.CalcSize(PixelGUI.TempContent(key)).x) + Px(8f), capH = Px(10f);
             float lead = capW + Px(6f);
-            float textW = style.CalcSize(new GUIContent(label)).x - style.padding.horizontal;
+            float textW = style.CalcSize(PixelGUI.TempContent(label)).x - style.padding.horizontal;
             Keycap(new Rect(Mathf.Round(labelRect.x + (labelRect.width - lead - textW) * 0.5f),
                             Mathf.Round(labelRect.y + (labelRect.height - capH) * 0.5f + Px(1f)), capW, capH), key);
             labelRect.xMin += lead;        // centred in what the cap leaves = the pair is centred

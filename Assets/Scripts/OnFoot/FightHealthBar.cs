@@ -185,7 +185,7 @@ public class FightHealthBar : MonoBehaviour
         _nameStyle.alignment = _left ? TextAnchor.UpperLeft : TextAnchor.UpperRight;
 
         string name = _fighter.displayName;
-        float h = _nameStyle.CalcSize(new GUIContent(name)).y;
+        float h = _nameStyle.CalcSize(PixelGUI.TempContent(name)).y;
         var r = new Rect(bar.x, bar.yMax + border * 2f + PixelGUI.Px(3f), bar.width, h);
 
         var colour = _nameStyle.normal.textColor;

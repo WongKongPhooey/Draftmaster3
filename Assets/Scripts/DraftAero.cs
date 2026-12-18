@@ -191,7 +191,15 @@ public static class DraftAero
             AddBehind(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, window);
         }
         if (_chain.Count == 0) return 0f;
-        _chain.Sort();
+        // Insertion sort in place: the chain is a handful of cars, and List.Sort allocated on every call
+        // (~20 allocations a frame across the field, profiled 2026-12-17).
+        for (int i = 1; i < _chain.Count; i++)
+        {
+            float v = _chain[i];
+            int j = i - 1;
+            while (j >= 0 && _chain[j] > v) { _chain[j + 1] = _chain[j]; j--; }
+            _chain[j + 1] = v;
+        }
         int count = 0;
         float prev = 0f;
         for (int i = 0; i < _chain.Count && count < PushMaxChain; i++)

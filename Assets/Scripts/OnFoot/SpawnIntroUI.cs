@@ -565,7 +565,7 @@ public class SpawnIntroUI : MonoBehaviour
     // line by construction, and a wrapped one would collide with the distance readout under it.
     void DrawCaption(Vector2 pos, string text)
     {
-        float w = Mathf.Ceil(_captionStyle.CalcSize(new GUIContent(text)).x) + PixelGUI.Px(4f);
+        float w = Mathf.Ceil(_captionStyle.CalcSize(PixelGUI.TempContent(text)).x) + PixelGUI.Px(4f);
         var r = new Rect(ClampLabelCentre(pos.x, w) - w * 0.5f, pos.y, w, PixelGUI.LineH);
         var shadow = r; shadow.x += PixelGUI.Px(1f); shadow.y += PixelGUI.Px(1f);
         var prev = _captionStyle.normal.textColor;
@@ -604,7 +604,7 @@ public class SpawnIntroUI : MonoBehaviour
 
     void DrawDistance(Vector2 pos, string text)
     {
-        float w = Mathf.Max(PixelGUI.Px(24f), Mathf.Ceil(_distStyle.CalcSize(new GUIContent(text)).x) + PixelGUI.Px(4f));
+        float w = Mathf.Max(PixelGUI.Px(24f), Mathf.Ceil(_distStyle.CalcSize(PixelGUI.TempContent(text)).x) + PixelGUI.Px(4f));
         var r = new Rect(ClampLabelCentre(pos.x, w) - w * 0.5f, pos.y, w, DistanceLineH);
         var shadow = r; shadow.x += PixelGUI.Px(1f); shadow.y += PixelGUI.Px(1f);
         var prev = _distStyle.normal.textColor;

@@ -26,6 +26,9 @@ using UnityEngine.InputSystem;
 // cannot be fast-forwarded by the host's clock. Added by FormationDirector at Start, so no scene wiring.
 public class FormationSkip : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     [Tooltip("Game speed while skipping. The physics step is unchanged, so this is how many fixed steps run per " +
              "rendered frame's worth of time; a machine that can't keep up just skips more slowly (Time.maximumDeltaTime " +
              "caps the steps per frame).")]

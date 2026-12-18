@@ -11,6 +11,9 @@ using UnityEngine;
 // behaviour.
 public class PlayerPitService : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     public TrackBuilder track;
     public PlayerVehicleController playerCar;
     [Tooltip("Shortest time (s) stationary on pit road before the stop completes. The car also waits for its crew to change all four tyres — right side, run round, left side — so a stop runs to whichever is longer.")]

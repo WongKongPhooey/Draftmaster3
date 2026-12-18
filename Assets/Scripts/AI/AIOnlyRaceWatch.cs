@@ -202,7 +202,7 @@ public class AIOnlyRaceWatch : MonoBehaviour
         string line = $"AI-ONLY RACE   watching {watching}   {Speeds[_speedIndex]:0.##}x" +
                       "   [ , . ] car   [ [ ] ] speed   [TAB] take the wheel";
         if (!string.IsNullOrEmpty(_status)) line += "   — " + _status;
-        var size = _style.CalcSize(new GUIContent(line));
+        var size = _style.CalcSize(PixelGUI.TempContent(line));
         GUI.Box(new Rect(8f, 8f, size.x, size.y), line, _style);
     }
 }

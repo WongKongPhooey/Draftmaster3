@@ -310,7 +310,14 @@ public class FormationController : MonoBehaviour
     public bool DbgOnPit { get; private set; }
     public bool DbgPaceCarAhead { get; private set; }
     // Under a caution: last step's caution state, for the "[Caution] short" log (CautionLineup.LogShortCars).
-    public string DbgCaution { get; private set; } = "";
+    // Built when read, from a copy of that step: formatted every step for every car it was ~5 KB of garbage a step
+    // under each caution, and read only when the log fires (profiled 2026-12-17).
+    public string DbgCaution => !_dbgStep.caution ? ""
+        : $"{(_dbgStep.cautionApproach ? "approach" : _dbgStep.closingUp ? "closeUp" : _dbgStep.doubled ? "doubled" : "train")}" +
+          $"{(_dbgStrungOut ? " strungOut" : "")}{(_dbgStep.yielding ? " yielding" : "")}{(_dbgStep.makingWay ? " makingWay" : "")}" +
+          $"{(_dbgStep.settling ? " settling" : "")} base {_dbgStep.baseCap:0} ahead {(_dbgStep.aheadGap < float.MaxValue ? $"{_dbgStep.aheadGap:0} m @ {_dbgStep.aheadMph:0}" : "-")}";
+    Step _dbgStep;
+    bool _dbgStrungOut;
 
     void Awake()
     {
@@ -1089,11 +1096,8 @@ public class FormationController : MonoBehaviour
         PlannedTrackLateral = _planner.PlannedLateral(step.self.Lateral - step.self.Tactical, step.self.Lateral) - step.merge;
         HasPlan = true;
         DbgSettling = step.settling;
-        DbgCaution = step.caution
-            ? $"{(step.cautionApproach ? "approach" : step.closingUp ? "closeUp" : step.doubled ? "doubled" : "train")}" +
-              $"{(_strungOut ? " strungOut" : "")}{(step.yielding ? " yielding" : "")}{(step.makingWay ? " makingWay" : "")}" +
-              $"{(step.settling ? " settling" : "")} base {step.baseCap:0} ahead {(step.aheadGap < float.MaxValue ? $"{step.aheadGap:0} m @ {step.aheadMph:0}" : "-")}"
-            : "";
+        _dbgStep = step;
+        _dbgStrungOut = _strungOut;
     }
 
     [Tooltip("Pack ovals: the two columns line up in the inside groove and the one beside it (the middle) when the grooves are at " +

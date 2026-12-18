@@ -17,6 +17,9 @@ using Draftmaster.Sim;
 // stays up while the camera is off watching a car. The figures are rebuilt twice a second.
 public class CrewChiefConsole : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     public enum Screens { Fuel, Tyres, Pace, Damage }
 
     static readonly string[] Titles = { "Fuel Projection", "Tyre Life", "Lap Pace", "Damage" };
@@ -701,7 +704,7 @@ public class CrewChiefConsole : MonoBehaviour
     static float LineH(GUIStyle s) => s.fontSize + PixelGUI.Px(2f);
 
     static float Width(GUIStyle s, string text) =>
-        string.IsNullOrEmpty(text) ? 0f : Mathf.Ceil(s.CalcSize(new GUIContent(text)).x);
+        string.IsNullOrEmpty(text) ? 0f : Mathf.Ceil(s.CalcSize(PixelGUI.TempContent(text)).x);
 
     static void Draw(Rect r, string text, GUIStyle style, Color? colour, TextAnchor align)
     {

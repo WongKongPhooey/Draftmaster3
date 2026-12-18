@@ -218,7 +218,7 @@ public class WeekendResultCard : MonoBehaviour
         // headline or a skip that walked past eight things pushes the button down rather than under the rows.
         float headlineH = string.IsNullOrEmpty(_outcome.headline)
             ? 0f
-            : Mathf.Ceil(_body.CalcHeight(new GUIContent(_outcome.headline), contentW)) + Px(HeadlineGap);
+            : Mathf.Ceil(_body.CalcHeight(PixelGUI.TempContent(_outcome.headline), contentW)) + Px(HeadlineGap);
         float h = Px(BandH)
                   + Px(HeadlineTop) + headlineH                     // what the weekend will remember it by
                   + Px(1f) + Px(RuleGap)                            // the rule under it

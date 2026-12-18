@@ -96,7 +96,7 @@ public abstract class PhoneApp
         var prev = style.normal.textColor;
         if (colour.HasValue) style.normal.textColor = colour.Value;
 
-        float h = style.CalcHeight(new GUIContent(text), w);
+        float h = style.CalcHeight(PixelGUI.TempContent(text), w);
         GUI.Label(new Rect(x, y, w, h), text, style);
 
         style.normal.textColor = prev;

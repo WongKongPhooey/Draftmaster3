@@ -1467,7 +1467,7 @@ public class PitStopController : MonoBehaviour
         }
         if (_laneMoving && Mathf.Abs(target - _laneTo) > 0.01f) _laneMoving = false;
         float edgeFit = toEdge && edgeBy < float.MaxValue
-            ? Mathf.Max(DynamicBoxPathLength(target - _spline.lateralOffset), boxPathMinLength * 0.5f, edgeBy)
+            ? Mathf.Max(Mathf.Max(DynamicBoxPathLength(target - _spline.lateralOffset), boxPathMinLength * 0.5f), edgeBy)
             : float.MaxValue;
         if (_laneMoving && toEdge && _laneStartD + _laneLength - myD > edgeFit + 1f) _laneMoving = false;
         if (!_laneMoving)

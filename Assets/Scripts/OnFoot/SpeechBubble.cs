@@ -628,8 +628,8 @@ public class SpeechBubble : MonoBehaviour
         for (int y = 0; y < s; y++)
             for (int x = 0; x < s; x++)
             {
-                int dx = Mathf.Max(r - x, x - (s - 1 - r), 0);
-                int dy = Mathf.Max(r - y, y - (s - 1 - r), 0);
+                int dx = Mathf.Max(Mathf.Max(r - x, x - (s - 1 - r)), 0);   // two-arg Max: no params array a pixel
+                int dy = Mathf.Max(Mathf.Max(r - y, y - (s - 1 - r)), 0);
                 bool inside = (dx * dx + dy * dy) <= r * r;
                 px[y * s + x] = inside ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
             }

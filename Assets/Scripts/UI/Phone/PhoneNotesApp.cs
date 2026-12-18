@@ -51,7 +51,7 @@ public class PhoneNotesApp : PhoneApp
         float pad = PixelGUI.Px(4f);
         float inner = w - pad * 2f;
         float h = RowH * 2f;                       // title + from/stamp line
-        float bodyH = PhoneStyles.Body.CalcHeight(new GUIContent(note.body ?? ""), inner);
+        float bodyH = PhoneStyles.Body.CalcHeight(PixelGUI.TempContent(note.body ?? ""), inner);
         if (!string.IsNullOrEmpty(note.body)) h += bodyH + PixelGUI.Px(2f);
 
         string progress = ProgressLine(note);

@@ -207,14 +207,14 @@ public class SponsorOfferPopup : MonoBehaviour
         float row = PixelGUI.Px(rowHeight);
         float inner = w - pad * 2f;
 
-        float titleH = PixelGUI.Heading.CalcHeight(new GUIContent(_brand), inner);
+        float titleH = PixelGUI.Heading.CalcHeight(PixelGUI.TempContent(_brand), inner);
         float subH = string.IsNullOrEmpty(_subtitle) ? 0f
-                   : dimStyle.CalcHeight(new GUIContent(_subtitle), inner);
+                   : dimStyle.CalcHeight(PixelGUI.TempContent(_subtitle), inner);
         float termsH = 0f;
         for (int i = 0; i < _terms.Length; i++)
-            termsH += termsStyle.CalcHeight(new GUIContent(_terms[i]), inner) + PixelGUI.Px(3f);
+            termsH += termsStyle.CalcHeight(PixelGUI.TempContent(_terms[i]), inner) + PixelGUI.Px(3f);
         float noteH = string.IsNullOrEmpty(_footnote) ? 0f
-                    : dimStyle.CalcHeight(new GUIContent(_footnote), inner) + PixelGUI.Px(6f);
+                    : dimStyle.CalcHeight(PixelGUI.TempContent(_footnote), inner) + PixelGUI.Px(6f);
         float footerH = PixelGUI.Px(24f);
 
         float h = PixelGUI.Px(14f) + titleH + subH + PixelGUI.Px(12f) + termsH + noteH
@@ -239,7 +239,7 @@ public class SponsorOfferPopup : MonoBehaviour
 
         for (int i = 0; i < _terms.Length; i++)
         {
-            float th = termsStyle.CalcHeight(new GUIContent(_terms[i]), inner);
+            float th = termsStyle.CalcHeight(PixelGUI.TempContent(_terms[i]), inner);
             GUI.Label(new Rect(x + pad, cy, inner, th), _terms[i], termsStyle);
             cy += th + PixelGUI.Px(3f);
         }

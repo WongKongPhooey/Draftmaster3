@@ -10,6 +10,9 @@ using Draftmaster.Controls;
 // the tyre is cold, gain green in the window, alarm red once it is over temperature or nearly worn out.
 public class TireTempWearUI : MonoBehaviour
 {
+    // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
+    void Awake() => useGUILayout = false;
+
     [Tooltip("Tyre model to display. Auto-found from the player's car if left empty.")]
     public TireModel tires;
     public bool autoFindPlayer = true;
@@ -40,8 +43,8 @@ public class TireTempWearUI : MonoBehaviour
     // The same in the other direction: whatever a corner's label and a three-digit temperature need side
     // by side, so a narrow board pushes the two apart rather than cutting the reading off.
     static float HeadWidth =>
-        PixelGUI.Label.CalcSize(new GUIContent("RR")).x + PixelGUI.Px(6f) +
-        PixelGUI.Data.CalcSize(new GUIContent("888°")).x;
+        PixelGUI.Label.CalcSize(PixelGUI.TempContent("RR")).x + PixelGUI.Px(6f) +
+        PixelGUI.Data.CalcSize(PixelGUI.TempContent("888°")).x;
 
     // What one corner actually needs: a line of label, the temperature bar under it, then the life cells.
     static float BlockHeight(float authoredMin) =>

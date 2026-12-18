@@ -170,7 +170,7 @@ public class PhoneSoBuzzApp : PhoneApp
     {
         float pad = PixelGUI.Px(4f);
         float inner = w - pad * 2f;
-        float bodyH = PhoneStyles.Body.CalcHeight(new GUIContent(post.text), inner);
+        float bodyH = PhoneStyles.Body.CalcHeight(PixelGUI.TempContent(post.text), inner);
         float h = RowH + bodyH + RowH + pad * 2f;
 
         var plate = new Rect(x, y, w, h);

@@ -34,6 +34,11 @@ public class IronOvalRaceHUD : MonoBehaviour
     // itself between the two. 0 = not drawn.
     public static float MetersBottom { get; private set; }
     public static float SpeedTop { get; private set; }
+    // The whole meter plate on screen as last drawn (screen pixels, after the monitor's scale-down), or null when it
+    // was not drawn last frame. PracticeDirector's clock keeps left of it when both are in the top-right corner.
+    public static Rect? MetersOnScreen => Time.frameCount - _metersDrawnFrame <= 1 ? MetersRect : (Rect?)null;
+    static Rect MetersRect;
+    static int _metersDrawnFrame = -10;
     // The rev counter's face on screen the last time it was drawn (screen pixels, IMGUI y-down); zero-sized when
     // it was not (no gearbox: the numeral readout stands in). Held upright, TrackMiniMap lines up over it.
     public static Rect DialRect { get; private set; }
@@ -72,8 +77,9 @@ public class IronOvalRaceHUD : MonoBehaviour
     static int _footDrawnFrame = -10;
 
     [Header("Caution flag")]
-    [Tooltip("Diameter (kit px, even) of the flag dot right of the lap counter on desktop; a phone draws it 1.5x, as its numerals.")]
-    public int flagDotKit = 8;
+    [Tooltip("Diameter (kit px, even) of the flag dot right of the lap counter on desktop; a phone draws it 1.5x, as its numerals. " +
+             "14 plus its 2 px ink ring stands about as tall as the lap's digits (~15 desktop, ~22 phone).")]
+    public int flagDotKit = 14;
     [Tooltip("The flag dot's colour under a caution.")]
     public Color cautionFlagColor = new Color(1f, 0.85f, 0.1f, 1f);
     [Tooltip("Blink period (s) of the caution flag.")]
@@ -106,6 +112,7 @@ public class IronOvalRaceHUD : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false;   // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
     }
@@ -614,7 +621,7 @@ public class IronOvalRaceHUD : MonoBehaviour
             float ky = Mathf.Round(c - ring * Mathf.Cos(a));
             _numeralStyle.normal.textColor = rpm >= scale.RedFromRpm - 1f ? (Color)DialRed : DialReadoutInk;
             GUI.Label(new Rect(dial.x + kx * px - w * 0.5f, dial.y + ky * px - h * 0.5f, w, h),
-                      scale.Label(rpm), _numeralStyle);
+                      DialLabel(scale, rpm), _numeralStyle);
         }
 
         _numeralStyle.normal.textColor = new Color(DialReadoutInk.r, DialReadoutInk.g, DialReadoutInk.b, 0.6f);
@@ -700,6 +707,9 @@ public class IronOvalRaceHUD : MonoBehaviour
         float h = inset * 2f + 4f * labelH + 4f * PixelGUI.CellsHeight + PixelGUI.Px(14f);
         float x = Screen.width - w - PixelGUI.Px(8f);
         float y = PixelGUI.Px(96f);
+        // On a desktop, up in the top-right corner as on a phone held upright (Josh, 2026-12-17): the caution flag it
+        // stood under is a dot by the LAP readout now, so the corner is free. The practice clock moves left of it.
+        if (!PixelGUI.Handheld) y = PixelGUI.Px(8f);
         bool inCorner = false;
         // Held upright (swing camera), lower: the touch controls' top row runs above this corner.
         if (Screen.height > Screen.width)
@@ -724,11 +734,13 @@ public class IronOvalRaceHUD : MonoBehaviour
             _footMeters = new Rect(x, y, w, h);
         }
 
-        // Smaller on a monitor, pinned at its top-right corner so it stays tucked under the caution flag.
+        // Smaller on a monitor, pinned at its top-right corner so it stays in the corner.
         float k = MeterScale();
         var savedMatrix = GUI.matrix;
         if (k < 1f) GUIUtility.ScaleAroundPivot(new Vector2(k, k), new Vector2(x + w, y));
         MetersBottom = y + h * k;
+        MetersRect = new Rect(x + w - w * k, y, w * k, h * k);
+        _metersDrawnFrame = Time.frameCount;
         if (UprightPhone) MarkUprightTop(inCorner ? MetersBottom : 0f);
 
         PixelGUI.Panel(new Rect(x, y, w, h));
@@ -831,8 +843,8 @@ public class IronOvalRaceHUD : MonoBehaviour
         return small >= full ? 1f : (float)small / full;
     }
 
-    // The flag: a small dot right of the lap counter (Josh, 2026-12-16 - it was a square in the top-right corner, then
-    // upright a frame round the LAP). Green while racing; yellow, blinking, for a stopped car or one that just hit the
+    // The flag: a dot right of the lap counter, about as tall as its digits (Josh, 2026-12-16 - it was a square in the
+    // top-right corner, then upright a frame round the LAP; 2026-12-17 - grown from 8 to 14 kit px to match the digits). Green while racing; yellow, blinking, for a stopped car or one that just hit the
     // wall within CautionWatch's look-ahead and for the whole of a full-course caution. Nothing before the green (the
     // pace laps, the lap reading "-"). A pixel disc on the ink edge, so yellow still reads over pale concrete; blinking,
     // its colour dims and the ink ring stays.
@@ -937,9 +949,26 @@ public class IronOvalRaceHUD : MonoBehaviour
     // The rect is sized off the text, as wide as it measures and as tall as one line of it (whole, or a clipped
     // label drops the line), plus room for the shadow — or `height` when a middle-anchored style was laid out
     // against a fixed one.
+    // The dial's numerals never change mid-race: formatted once per rpm, not every frame.
+    static readonly System.Collections.Generic.Dictionary<float, string> _dialLabels = new System.Collections.Generic.Dictionary<float, string>();
+    static string DialLabel(RevDialScale scale, float rpm)
+    {
+        if (!_dialLabels.TryGetValue(rpm, out var s)) _dialLabels[rpm] = s = scale.Label(rpm);
+        return s;
+    }
+
+    // One GUIContent reused for every measurement: a new one per call was most of the HUD's garbage (profiled
+    // 2026-12-17). CalcSize does not keep it, and IMGUI runs on the main thread only.
+    static readonly GUIContent _measureContent = new GUIContent();
+    static Vector2 CalcSize(GUIStyle style, string text)
+    {
+        _measureContent.text = text;
+        return style.CalcSize(_measureContent);
+    }
+
     static void Shadowed(float x, float y, string text, GUIStyle style, float shadow, float height = 0f)
     {
-        var size = style.CalcSize(new GUIContent(text));
+        var size = CalcSize(style, text);
         float h = height > 0f ? height : Mathf.Ceil(size.y) + shadow;
         var r = new Rect(x, y, Mathf.Ceil(size.x) + shadow + PixelGUI.Px(2f), h);
         var prev = style.normal.textColor;
@@ -950,5 +979,5 @@ public class IronOvalRaceHUD : MonoBehaviour
         style.normal.textColor = prev;
     }
 
-    static float Measure(GUIStyle style, string text) => style.CalcSize(new GUIContent(text)).x;
+    static float Measure(GUIStyle style, string text) => CalcSize(style, text).x;
 }

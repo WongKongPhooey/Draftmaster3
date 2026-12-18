@@ -232,12 +232,12 @@ public class PhoneScheduleApp : PhoneApp
     static string Fit(string s, GUIStyle style, float width)
     {
         if (string.IsNullOrEmpty(s)) return "";
-        if (style.CalcSize(new GUIContent(s)).x <= width) return s;
+        if (style.CalcSize(PixelGUI.TempContent(s)).x <= width) return s;
         int lo = 0, hi = s.Length;
         while (lo < hi)
         {
             int mid = (lo + hi + 1) / 2;
-            if (style.CalcSize(new GUIContent(s.Substring(0, mid))).x <= width) lo = mid;
+            if (style.CalcSize(PixelGUI.TempContent(s.Substring(0, mid))).x <= width) lo = mid;
             else hi = mid - 1;
         }
         return s.Substring(0, lo).TrimEnd();

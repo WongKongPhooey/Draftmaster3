@@ -386,6 +386,12 @@ public class PracticeDirector : MonoBehaviour
         {
             box = new Rect(map.xMax - w, map.yMax + PixelGUI.Px(4f), w, h);
         }
+        // A desktop: the tyre/draft/fuel/temp plate has the corner itself, so the clock stands just left of it, level
+        // with its top.
+        else if (!PixelGUI.Handheld && IronOvalRaceHUD.MetersOnScreen is Rect meters)
+        {
+            box = new Rect(meters.x - PixelGUI.Px(4f) - w, meters.y, w, h);
+        }
         PixelGUI.Panel(box);
 
         // Counting down is the accent; done and waiting on the player is the gain colour.

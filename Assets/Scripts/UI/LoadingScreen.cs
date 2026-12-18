@@ -180,7 +180,7 @@ public class LoadingScreen : MonoBehaviour
             _titleSource = source;
             _titleStyle = new GUIStyle(source) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
         }
-        float titleH = _titleStyle.CalcSize(new GUIContent("Loading")).y;
+        float titleH = _titleStyle.CalcSize(PixelGUI.TempContent("Loading")).y;
         var prev = GUI.color;
         GUI.color = new Color(1f, 1f, 1f, a);
         GUI.Label(new Rect(0f, Mathf.Round(h * 0.5f - titleH - PixelGUI.Px(4f)), w, titleH), "Loading", _titleStyle);
