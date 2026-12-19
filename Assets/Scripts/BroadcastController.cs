@@ -441,7 +441,7 @@ public class BroadcastController : MonoBehaviour
         float barH = PixelGUI.SnapUp(_sData.CalcSize(PixelGUI.TempContent("0")).y + PixelGUI.Px(2f));
         // On a phone the touch controls' top row (pause, Auto, the TV) owns the top edge; the ticker goes under it.
         float top = 0f;
-        if (TouchDriveControls.Active)
+        if (TouchDriveControls.TopRowUp)
         {
             var slot = TouchDriveControls.TvSlot;
             top = Mathf.Ceil(slot.yMax + PixelGUI.Px(4f));

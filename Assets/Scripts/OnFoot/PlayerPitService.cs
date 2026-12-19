@@ -70,7 +70,8 @@ public class PlayerPitService : MonoBehaviour
         // runs the stop, so this one stays out of it rather than servicing the car a second time.
         var aiStop = playerCar.GetComponent<PitStopController>();
         bool aiStopping = aiStop != null && aiStop.RunningServiceStop;
-        bool needs = !aiStopping && (_repair.Running || wear > 0.05f
+        // Towed in: the car is the tow crew's until its hold is served and their repair is done.
+        bool needs = !aiStopping && !PitCrewRepair.HasCar(playerCar) && (_repair.Running || wear > 0.05f
                      || (repairDamage && _bodywork != null && _bodywork.DamageLevel > 0.05f)
                      || (refuel && _fuel != null && _fuel.Fraction < 0.999f));
 

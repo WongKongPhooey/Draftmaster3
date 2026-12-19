@@ -9,7 +9,7 @@ using UnityEngine;
 // happen is the point: the dents come out a little every frame (VehicleDamage.Repair), not all at once. A tow that returned a straight car would make putting
 // it in the wall free, and the player would take the wall over the lap time every time.
 //
-// Before any of that, in a race, the car is impounded (impoundSeconds, two minutes by default): the crew stay on
+// Before any of that, in a race, the car is impounded (impoundSeconds, a minute and a half by default): the crew stay on
 // the wall and the driver cannot get back in, with a countdown on screen. Only then does the repair start.
 // Practice and qualifying run against a session clock instead, so there the hold is not served standing in the
 // box: the same time comes straight off the session clock (PracticeDirector.SpendSessionTime) and the crew go
@@ -88,6 +88,13 @@ public class PitCrewRepair : MonoBehaviour
     // True while this car is held after a tow, or has no engine in it: the driver may not get back in it yet.
     public static bool Impounds(PlayerVehicleController car) =>
         car != null && Active != null && Active._car == car && (Active.ImpoundRemaining > 0f || Active._engine > 0f);
+
+    // The tow crew have this car, held or being repaired: an ordinary pit stop keeps off it (PlayerPitService). It is
+    // stopped in its own box with the race running, which is all a stop looks for, and the car was straightened with
+    // new tyres while the hold was still counting down.
+    public static bool HasCar(PlayerVehicleController car) =>
+        car != null && Active != null &&
+        Draftmaster.Sim.StrandedTowRule.CrewHaveCar(Active._car == car, Active.ImpoundRemaining, car.enabled);
 
     // Put a crew on this car. Calling it again on a car already being worked on restarts the estimate
     // against whatever the damage is now, which is what a second trip into the wall should do.
@@ -243,8 +250,16 @@ public class PitCrewRepair : MonoBehaviour
         if (Active == this) Active = null;
         StandCrewDown();
         enabled = false;
-        // The driver who never got out gets the controls back (which also lifts the box pin).
-        if (_handBackWhenDone && _car != null) _car.enabled = true;
+        // The driver who never got out gets the controls back (which also lifts the box pin), on fresh tyres and a full
+        // tank: on Auto the car leaves at once, with no time for a stop of its own. A driver who did get out leaves the
+        // car in its box, and the ordinary stop sees to those.
+        if (_handBackWhenDone && _car != null)
+        {
+            _car.PitResetTyres();
+            var fuel = _car.GetComponent<FuelTank>();
+            if (fuel != null) fuel.FillFull();
+            _car.enabled = true;
+        }
         _handBackWhenDone = false;
     }
 

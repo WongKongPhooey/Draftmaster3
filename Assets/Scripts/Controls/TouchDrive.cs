@@ -221,6 +221,25 @@ namespace Draftmaster.Controls
         }
     }
 
+    // How much of the driving controls is on the glass.
+    public enum TouchDriveShow { Nothing, PauseOnly, Controls }
+
+    public static class TouchDriveRules
+    {
+        // `inSeat`: a thumb-driven device, nobody on foot and no screen up with its own buttons.
+        // `carToDrive`: the player has a car under them, or Auto has it for them.
+        // `noBody`: the race has no on-foot driver (a one-off race), so nothing else draws a pause button.
+        //
+        // In a one-off race the car's controls go off with the driver still sat in it - towed to the box, held and
+        // repaired. There is nothing to steer, but pause is the only way out of the race on a phone, so it stays.
+        public static TouchDriveShow Show(bool inSeat, bool carToDrive, bool noBody)
+        {
+            if (!inSeat) return TouchDriveShow.Nothing;
+            if (carToDrive) return TouchDriveShow.Controls;
+            return noBody ? TouchDriveShow.PauseOnly : TouchDriveShow.Nothing;
+        }
+    }
+
     // What the thumbs are asking for, worked out from the fingers on the glass each frame.
     //
     // Each finger's job is decided the moment it lands and kept until it lifts:

@@ -48,6 +48,12 @@ public class TouchDriveControls : MonoBehaviour
     // The controls are up and the player's car should read them.
     public static bool Active { get; private set; }
 
+    // Only the pause button is up: a one-off race with the car's controls off (TouchDriveRules.Show).
+    static bool _pauseOnly;
+
+    // Something of the top row is on screen, so a prompt at the top centre goes under it (TvSlot's foot).
+    public static bool TopRowUp => Active || _pauseOnly;
+
     public static float Steer => Active ? _state.Steer : 0f;
     public static float Throttle => Active ? _state.Throttle : 0f;
     public static float Brake => Active ? _state.Brake : 0f;
@@ -81,7 +87,7 @@ public class TouchDriveControls : MonoBehaviour
             : PedalsTopFromBottom;
 
     // The top row's last spot, right of the Auto button and the size of pause: its foot is the top row's, which the
-    // HUD under it clears. Screen pixels, top-left origin; only meaningful while Active.
+    // HUD under it clears. Screen pixels, top-left origin; only meaningful while TopRowUp.
     public static Rect TvSlot => ToRect(_layout.tv);
     // The top row's left edge (the pit limiter's spot, which the PIT button takes in turn): a HUD readout up in the
     // top-left corner keeps left of it. Screen pixels; only meaningful while Active.
@@ -157,18 +163,24 @@ public class TouchDriveControls : MonoBehaviour
         if (_instance != this) return;
         _instance = null;
         Active = false;
+        _pauseOnly = false;
         _state.Reset();
     }
 
-    static bool ShouldShow =>
+    static TouchDriveShow Showing => TouchDriveRules.Show(
+        InSeat,
+        carToDrive: PlayerVehicleController.Human != null || Broadcasting,
+        noBody: !GameSession.OnFootAllowed && RacePauseMenu.CanPause && !ScreenFade.Busy &&
+                !CarSetupPanelUI.IsOpen && !SponsorOfferPopup.IsOpen && !TutorialPopup.IsOpen);
+
+    static bool InSeat =>
         TouchPlatform &&
         !InputGlyphs.UsingGamepad &&
         !PadInput.OnFoot &&
         !PadInput.ModalOpen &&
         // The results table's buttons are the only thing to press while it is up; the controls come back for a
         // victory lap, which folds it away.
-        !RaceDirector.ResultsOnScreen &&
-        (PlayerVehicleController.Human != null || Broadcasting);
+        !RaceDirector.ResultsOnScreen;
 
     // On Auto: the AI has the car, so there is no human car to steer, but the AUTO button has to stay up (as
     // DRIVE) or a phone could never take the car back.
@@ -191,18 +203,25 @@ public class TouchDriveControls : MonoBehaviour
 
     void Update()
     {
-        if (!ShouldShow)
-        {
-            if (Active)
-            {
-                Active = false;
-                _state.Reset();
-            }
-            return;
-        }
+        var show = Showing;
+        bool controls = show == TouchDriveShow.Controls, pauseOnly = show == TouchDriveShow.PauseOnly;
+        // Fingers already down are placed afresh under whatever is up now: a thumb waiting on the gas when the
+        // crew hand the car back presses it.
+        if ((Active && !controls) || (_pauseOnly && !pauseOnly)) _state.Reset();
+        _pauseOnly = pauseOnly;
+        if (!controls) Active = false;
+        if (show == TouchDriveShow.Nothing) return;
 
         _layout = CurrentLayout();
         ReadTouches();
+        if (pauseOnly)
+        {
+            _state.ButtonsOnly = true;
+            _state.LimiterShown = _state.PitShown = _state.BroadcastShown = _state.UprightRowShown = false;
+            _state.Update(_touches, _layout);
+            if (_state.PauseTapped) RacePauseMenu.TogglePause();
+            return;
+        }
         var limiter = Limiter;
         // Auto switched off but waiting for a pedal tap to hand the car back: the pedals (and wheel) come up so
         // there is something to tap; the AUTO button stays, and tapping it keeps Auto on.
@@ -257,8 +276,13 @@ public class TouchDriveControls : MonoBehaviour
 
     void OnGUI()
     {
-        if (!Active || Event.current.type != EventType.Repaint) return;
+        if (!TopRowUp || Event.current.type != EventType.Repaint) return;
         GUI.depth = -10;   // over the race HUD's panels
+        if (_pauseOnly)
+        {
+            if (!RacePauseMenu.IsPaused) DrawPause();
+            return;
+        }
 
         bool lanes = LaneSteering;
         if (lanes)

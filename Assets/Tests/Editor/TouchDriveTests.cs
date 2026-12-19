@@ -279,6 +279,34 @@ public class TouchDriveTests
         Assert.AreEqual(0f, s.Throttle + s.Brake);
     }
 
+    // A one-off race has no driver on foot: towed in, the car's controls are off and pause is the only way out.
+    [Test]
+    public void ACarWithItsControlsOff_KeepsThePauseButton_WhenNobodyCanGetOut()
+    {
+        Assert.AreEqual(TouchDriveShow.PauseOnly, TouchDriveRules.Show(inSeat: true, carToDrive: false, noBody: true));
+        Assert.AreEqual(TouchDriveShow.Nothing, TouchDriveRules.Show(inSeat: true, carToDrive: false, noBody: false));
+        Assert.AreEqual(TouchDriveShow.Controls, TouchDriveRules.Show(inSeat: true, carToDrive: true, noBody: true));
+        Assert.AreEqual(TouchDriveShow.Nothing, TouchDriveRules.Show(inSeat: false, carToDrive: true, noBody: true));
+    }
+
+    [Test]
+    public void PauseAlone_TakesATapOnPause_AndNothingElse()
+    {
+        var s = new TouchDriveState { ButtonsOnly = true };
+        var gas = F(1, L.throttle.centerX, L.throttle.centerY);
+        s.Update(Fingers(gas, F(2, L.broadcast.centerX, L.broadcast.centerY)), L);
+        Assert.AreEqual(0f, s.Throttle);
+        Assert.IsFalse(s.BroadcastTapped);
+        s.Update(Fingers(gas, F(3, L.pause.centerX, L.pause.centerY)), L);
+        Assert.IsTrue(s.PauseTapped);
+
+        // The car is handed back with a thumb already waiting on the gas.
+        s.Reset();
+        s.ButtonsOnly = false;
+        s.Update(Fingers(gas), L);
+        Assert.AreEqual(1f, s.Throttle);
+    }
+
     [Test]
     public void LiftingEveryFinger_LetsGoOfEverything()
     {

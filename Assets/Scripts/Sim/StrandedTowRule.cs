@@ -26,7 +26,7 @@ namespace Draftmaster.Sim
         // A towed car is held in its box before the crew may touch it or the driver may take it back out —
         // the truck, the paperwork and the inspection. Without it a tow was a teleport to the box plus a few
         // seconds of panel-beating, which made the wall a shortcut whenever the lap was already lost.
-        public const float DefaultImpoundSeconds = 120f;
+        public const float DefaultImpoundSeconds = 90f;
 
         // Seconds of the hold still to run, `now - towedAt` after the tow landed. 0 once it is served (and
         // for a car that was never held: towedAt < 0).
@@ -36,5 +36,11 @@ namespace Draftmaster.Sim
             float left = impoundSeconds - (now - towedAt);
             return left > 0f ? left : 0f;
         }
+
+        // Whether a towed car is still the tow crew's, so an ordinary pit stop may not start on it: all through the
+        // hold, then until they have finished the repair - unless the driver has got back in and driven it out bent.
+        // `onTheirList`: the crew have a job open on this car.
+        public static bool CrewHaveCar(bool onTheirList, float impoundLeft, bool beingDriven) =>
+            onTheirList && (impoundLeft > 0f || !beingDriven);
     }
 }

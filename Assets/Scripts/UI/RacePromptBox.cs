@@ -25,7 +25,7 @@ public static class RacePromptBox
         get
         {
             float top = PixelGUI.Px(Top);
-            if (TouchDriveControls.Active)
+            if (TouchDriveControls.TopRowUp)
                 top = Mathf.Max(top, Mathf.Ceil(TouchDriveControls.TvSlot.yMax + PixelGUI.Px(UnderTopRowGap)));
             // Upright, the HUD's tyre/draft/fuel/temp plate can stand in the top-right corner beside that row, running
             // well below it, with LAP over POS down the left: the panel goes under them rather than across them.

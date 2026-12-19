@@ -51,11 +51,20 @@ public class StrandedTowRuleTests
     public void TowedCar_IsHeld_ForTheImpound_ThenReleased()
     {
         const float At = 50f, Hold = StrandedTowRule.DefaultImpoundSeconds;
-        Assert.That(Hold, Is.GreaterThanOrEqualTo(120f), "a tow costs at least a couple of minutes");
+        Assert.AreEqual(90f, Hold, "a tow costs a minute and a half");
         Assert.AreEqual(Hold, StrandedTowRule.ImpoundLeft(At, At, Hold), 1e-4f);
         Assert.AreEqual(Hold - 30f, StrandedTowRule.ImpoundLeft(At, At + 30f, Hold), 1e-4f);
         Assert.AreEqual(0f, StrandedTowRule.ImpoundLeft(At, At + Hold, Hold));
         Assert.AreEqual(0f, StrandedTowRule.ImpoundLeft(At, At + Hold + 10f, Hold));
+    }
+
+    [Test]
+    public void TowedCar_GetsNoOrdinaryStop_UntilTheTowCrewAreDone()
+    {
+        Assert.IsTrue(StrandedTowRule.CrewHaveCar(true, 27f, beingDriven: false), "held");
+        Assert.IsTrue(StrandedTowRule.CrewHaveCar(true, 0f, beingDriven: false), "being repaired");
+        Assert.IsFalse(StrandedTowRule.CrewHaveCar(true, 0f, beingDriven: true), "driven out still bent");
+        Assert.IsFalse(StrandedTowRule.CrewHaveCar(false, 0f, beingDriven: false), "no tow job on it");
     }
 
     [Test]
