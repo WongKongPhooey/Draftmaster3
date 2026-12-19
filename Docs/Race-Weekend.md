@@ -84,7 +84,7 @@ duties; somebody else's session and an hour off cost nothing). At the circuit th
 back to your motorhome — `WeekendDirector.SkipAhead` reloads the race scene with nothing routed, which always
 opens in the RV — and a summary card lists what was skipped and what every meter lost.
 
-**Career mode** (title → OPTIONS → CAREER MODE) trims the sheet: **Full** is everything above;
+**Career mode** (title → OPTIONS → CAREER → CAREER MODE) trims the sheet: **Full** is everything above;
 **Minimal** keeps your practice, qualifying and race plus the team meetings that change the car (strategy
 briefing, debrief, the first weekend's orientation); **Driving Only** keeps just the three sessions. Rules in
 `Draftmaster.Weekend.CareerModes`, applied by `WeekendTimetable.ApplyCareerMode` each time `WeekendDirector`

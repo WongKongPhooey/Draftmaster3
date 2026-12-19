@@ -26,7 +26,8 @@ using Draftmaster.Controls;
 //
 // And CAREER MODE: how much of the race weekend a career plays — FULL, MINIMAL (your sessions plus the team
 // meetings that shape the car) or DRIVING ONLY. The rules are Draftmaster.Weekend.CareerModes; this row only
-// cycles the setting.
+// cycles the setting. It is on the CAREER page with RESTART DEMO, which wipes the career and starts it again from
+// the first morning (CareerRestart) - behind a page that asks first, with the cursor on "no".
 //
 // WHY THE UI IS BUILT IN CODE. Same reason as SingleRaceUI: a generated scene's serialised listeners do
 // not survive a save in this project, so a menu that wires itself in Start is the durable half of the
@@ -34,7 +35,7 @@ using Draftmaster.Controls;
 //
 // And SOUND: a second page of levels, one per part of the mix — MASTER, ENGINES, EFFECTS, CROWD and PHONE.
 // The rules are Draftmaster.Audio.SoundMix, the saved values SoundVolumes; this page only moves them. It is a
-// page rather than more rows because the 640x360 sheet has no room left under CAREER MODE.
+// page rather than more rows because the 640x360 sheet has no room for them.
 //
 // The row list below is where a future setting goes — add a MenuRow and it gets navigation, drawing and
 // the cursor for nothing.
@@ -49,11 +50,12 @@ public class OptionsUI : MonoBehaviour
         Text,   // opens for typing: ENTER edits, ENTER again saves, ESC puts it back
         Choice, // one of a fixed set: ENTER / tap / right steps forward, left steps back
         Page,   // opens another page of rows
+        Action, // does something there and then: ENTER / tap
         Back,   // leaves the screen (or, on a sub-page, goes back to the first)
     }
 
     // Which sheet of rows is up.
-    enum Page { Main, Sound, AI }
+    enum Page { Main, Career, Restart, Sound, AI }
 
     class MenuRow
     {
@@ -66,7 +68,8 @@ public class OptionsUI : MonoBehaviour
         public Action<int> step;            // Choice rows: move the setting by +1 / -1
         public Func<string> describe;       // Choice rows: one line under the row about the current value
         public Action cycle;                // Choice rows: what ENTER / a tap does, when it isn't step(+1)
-        public Action open;                 // Page rows: show the page
+        public Page opens;                  // Page rows: the page to show
+        public Func<string> run;            // Action rows: null when it worked, else why not
         public string hint;                 // drawn in the footer while this row is selected
         public string heading;              // a section title drawn above this row
         public float gapBefore;             // extra design pixels above the row
@@ -128,6 +131,8 @@ public class OptionsUI : MonoBehaviour
     void BuildRows()
     {
         _rows.Clear();
+        if (_page == Page.Career) { BuildCareerRows(); return; }
+        if (_page == Page.Restart) { BuildRestartRows(); return; }
         if (_page == Page.Sound) { BuildSoundRows(); return; }
         if (_page == Page.AI) { BuildAIRows(); return; }
 
@@ -151,10 +156,37 @@ public class OptionsUI : MonoBehaviour
 
         _rows.Add(new MenuRow
         {
+            label = "Career",
+            kind = RowKind.Page,
+            read = () => Draftmaster.Weekend.CareerModes.Label(Draftmaster.Weekend.CareerModes.Current),
+            opens = Page.Career,
+        });
+
+        _rows.Add(new MenuRow
+        {
+            label = "Sound",
+            kind = RowKind.Page,
+            read = () => "Master  " + SoundMix.Format(SoundVolumes.Percent(SoundChannel.Master)),
+            opens = Page.Sound,
+        });
+
+        _rows.Add(new MenuRow
+        {
+            label = "AI Drivers",
+            kind = RowKind.Page,
+            read = () => "Strength  " + AIDifficultyRules.Format(AIDifficulty.StrengthPercent),
+            opens = Page.AI,
+        });
+
+        _rows.Add(new MenuRow { label = "Back", kind = RowKind.Back });
+    }
+
+    void BuildCareerRows()
+    {
+        _rows.Add(new MenuRow
+        {
             label = "Career Mode",
             kind = RowKind.Choice,
-            heading = "Career",
-            gapBefore = 22f,
             read = () => Draftmaster.Weekend.CareerModes.Label(Draftmaster.Weekend.CareerModes.Current),
             describe = () => Draftmaster.Weekend.CareerModes.Describe(Draftmaster.Weekend.CareerModes.Current),
             step = dir =>
@@ -168,26 +200,35 @@ public class OptionsUI : MonoBehaviour
             },
         });
 
-        // SOUND takes the space CAREER MODE's line leaves under it, and BACK follows straight on: there is no
-        // room on the sheet for another heading.
         _rows.Add(new MenuRow
         {
-            label = "Sound",
+            label = "Restart Demo",
             kind = RowKind.Page,
             gapBefore = 26f,
-            read = () => "Master  " + SoundMix.Format(SoundVolumes.Percent(SoundChannel.Master)),
-            open = () => ShowPage(Page.Sound, 0),
-        });
-
-        _rows.Add(new MenuRow
-        {
-            label = "AI Drivers",
-            kind = RowKind.Page,
-            read = () => "Strength  " + AIDifficultyRules.Format(AIDifficulty.StrengthPercent),
-            open = () => ShowPage(Page.AI, 0),
+            hint = "Deletes your career and starts it again from the first morning.",
+            opens = Page.Restart,
         });
 
         _rows.Add(new MenuRow { label = "Back", kind = RowKind.Back });
+    }
+
+    // "No" first: the cursor opens on it, so a second press of the button that got here changes nothing.
+    void BuildRestartRows()
+    {
+        _rows.Add(new MenuRow { label = "No, keep my career", kind = RowKind.Back, hint = "Nothing changes." });
+
+        _rows.Add(new MenuRow
+        {
+            label = "Yes, delete it and restart",
+            kind = RowKind.Action,
+            hint = "Starts again from the first morning.",
+            run = () =>
+            {
+                string problem = CareerRestart.Start();
+                _loading = problem == null;
+                return problem;
+            },
+        });
     }
 
     // One row per part of the mix. Left / right move a level a step and stop at the ends; ENTER and a tap go
@@ -421,7 +462,12 @@ public class OptionsUI : MonoBehaviour
                 break;
 
             case RowKind.Page:
-                row.open?.Invoke();
+                ShowPage(row.opens, 0);
+                break;
+
+            case RowKind.Action:
+                string problem = row.run?.Invoke();
+                if (problem != null) SetStatus(problem);
                 break;
 
             case RowKind.Back:
@@ -460,11 +506,12 @@ public class OptionsUI : MonoBehaviour
 
     void Back()
     {
-        // A sub-page's BACK (and ESC) goes back to the first page, cursor on the row that opened it.
+        // A sub-page's BACK (and ESC) goes back to the page it came from, cursor on the row that opened it.
         if (_page != Page.Main)
         {
-            ShowPage(Page.Main, 0);
-            int at = _rows.FindIndex(r => r.kind == RowKind.Page);
+            var from = _page;
+            ShowPage(from == Page.Restart ? Page.Career : Page.Main, 0);
+            int at = _rows.FindIndex(r => r.kind == RowKind.Page && r.opens == from);
             if (at >= 0) { _index = at; Redraw(); }
             return;
         }
@@ -588,16 +635,22 @@ public class OptionsUI : MonoBehaviour
         Place((RectTransform)title.transform, new Vector2(0f, 1f), new Vector2(24f, -20f),
               new Vector2(400f, 28f), TextAlignmentOptions.TopLeft);
 
-        bool sound = _page == Page.Sound;
-        var section = IronOvalUI.Label(root, "Section", sound ? "Sound" : "Driver", IronOvalUI.Role.HeaderSmall, theme.gold);
+        var (heading, about) = _page switch
+        {
+            Page.Career => ("Career", "How much of the weekend you play, and starting again."),
+            Page.Restart => ("Restart Demo", "Deletes your name, money, results and quests for good. Settings stay."),
+            Page.Sound => ("Sound", "How loud each part of the mix is. Off silences it."),
+            Page.AI => ("AI Drivers", "How hard the field races you."),
+            _ => ("Driver", "What the spotter, the crew and the timing tower call you."),
+        };
+        var section = IronOvalUI.Label(root, "Section", heading, IronOvalUI.Role.HeaderSmall, theme.gold);
         section.characterSpacing = 4f;
         Place((RectTransform)section.transform, new Vector2(0f, 1f), new Vector2(24f, -56f),
               new Vector2(560f, 12f), TextAlignmentOptions.TopLeft);
 
-        var blurb = IronOvalUI.Label(root, "Blurb",
-                                     sound ? "How loud each part of the mix is. Off silences it."
-                                           : "What the spotter, the crew and the timing tower call you.",
-                                     IronOvalUI.Role.Body, theme.plateLight);
+        // The one page whose line has to be read: a tap on "yes" acts at once, so a phone never sees that row's hint.
+        var blurb = IronOvalUI.Label(root, "Blurb", about, IronOvalUI.Role.Body,
+                                     _page == Page.Restart ? theme.text : theme.plateLight);
         Place((RectTransform)blurb.transform, new Vector2(0f, 1f), new Vector2(24f, -74f),
               new Vector2(560f, 18f), TextAlignmentOptions.TopLeft);
 
@@ -641,7 +694,7 @@ public class OptionsUI : MonoBehaviour
             row.cursor.raycastTarget = false;
             row.labelText.raycastTarget = false;
 
-            if (row.kind == RowKind.Back) continue;
+            if (row.kind == RowKind.Back || row.kind == RowKind.Action) continue;
 
             row.valueText = IronOvalUI.Label(root, $"Value_{i}", "", IronOvalUI.Role.Body, theme.textDim);
             Place((RectTransform)row.valueText.transform, new Vector2(0f, 1f), new Vector2(270f, y),

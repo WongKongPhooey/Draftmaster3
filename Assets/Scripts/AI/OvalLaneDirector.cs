@@ -25,7 +25,7 @@ public class OvalLaneDirector : MonoBehaviour
 {
     public static OvalLaneDirector Instance { get; private set; }
 
-    const string PrefKey = "OvalLaneAI";
+    public const string PrefKey = "OvalLaneAI";
     static int _enabled = -1;   // cached pref: -1 unread
 
     // On/off, surfaced in the pause menu. Persisted; applies live (off hands every lane back at once).

@@ -6,8 +6,8 @@ using UnityEngine;
 // binds (TrackPackage, after the track's calibration), aggression when a driver is bound to a car (AIDriverBinding).
 public static class AIDifficulty
 {
-    const string KeyStrength = "AIStrengthPercent";
-    const string KeyAggression = "AIAggressionPercent";
+    public const string KeyStrength = "AIStrengthPercent";
+    public const string KeyAggression = "AIAggressionPercent";
 
     public static int StrengthPercent
     {

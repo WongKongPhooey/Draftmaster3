@@ -27,8 +27,12 @@ public static class CareerReset
         "CameraRotate", "CameraZoom", "CameraMode",  // camera (CameraMode = fixed or swing)
         "FPSLimit", "SteeringType",             // performance + controls
         "Difficulty", "AIDifficulty",           // difficulty the player picked
+        AIDifficulty.KeyStrength, AIDifficulty.KeyAggression,   // OPTIONS > AI DRIVERS
+        RaceDifficulty.Key,                     // SINGLE RACE > difficulty
+        TouchDriveControls.SteerButtonsPref,    // pause menu > Steer buttons
+        OvalLaneDirector.PrefKey,               // pause menu > Lane AI
         "ShowRacingLine", "ShowMiniMap", "hud.leaderboard",   // HUD toggles
-        Draftmaster.Weekend.CareerModes.PrefKey,  // OPTIONS > CAREER MODE: how much of the weekend to play
+        Draftmaster.Weekend.CareerModes.PrefKey,  // OPTIONS > CAREER > CAREER MODE: how much of the weekend to play
         "DbSchemaVersion",                      // wiping this would drop and reseed the Drivers table
         "NewUser",
     };

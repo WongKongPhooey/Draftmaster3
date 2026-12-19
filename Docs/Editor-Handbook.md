@@ -55,6 +55,8 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   else had to learn about the screen. The screen draws itself at runtime, like SINGLE RACE; rebuild the
   scene with `Draftmaster > UI > Build Options Scene` and re-wire the title row with
   `Draftmaster > UI > Wire OPTIONS Row To Options Screen`. Add a setting by adding a `MenuRow`.
+  Its **CAREER** row opens a page with CAREER MODE and **RESTART DEMO**, which asks first, then wipes the career
+  (`CareerReset`) and opens a new one on the first morning at the demo calendar's opener (`CareerRestart`).
   Its **SOUND** row opens a second page of levels — MASTER, ENGINES, EFFECTS, CROWD, PHONE — in 10% steps,
   saved as `Sound.<Channel>` ints (kept by CareerReset). Rules in `Draftmaster.Audio.SoundMix`, values in
   `SoundVolumes`. There is no AudioMixer: MASTER is `AudioListener.volume`, and each voice multiplies its
@@ -868,7 +870,7 @@ them dirty for you to check and save).
 ### `Draftmaster > Demo`
 Preview Demo Menu (checked toggle — forces the demo title menu in the editor and development builds) ·
 Build Is Demo (checked toggle — the `DRAFTMASTER_DEMO` define on the active build target, which is what
-actually ships) · Wipe Career Save (back to day one; no title row does this since TUTORIAL replaced RESTART DEMO).
+actually ships) · Wipe Career Save (back to day one; in the game, OPTIONS > CAREER > RESTART DEMO).
 Add or re-flag the rows themselves with `Draftmaster > UI > Set Up Demo Rows On Title Screen`.
 
 ### `Draftmaster > Sponsors`

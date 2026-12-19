@@ -346,30 +346,18 @@ public class TitleScreenUI : MonoBehaviour
                 _loading = true;
                 break;
 
-            // No row runs this any more (TUTORIAL replaced it); it stays because the scene stores commands
-            // by number. Draftmaster > Demo > Wipe Career Save does the same wipe from the editor.
+            // No title row runs this any more: RESTART DEMO is in OPTIONS > CAREER. It stays because the scene
+            // stores commands by number.
             case Command.RestartDemo:
-                StartFromDayOne();
+                string refused = CareerRestart.Start(raceSceneName, newSeasonTrackId);
+                if (refused != null) { SetStatus(refused); return; }
+                _loading = true;
                 break;
 
             default:
                 SetStatus("Not wired up yet.");
                 break;
         }
-    }
-
-    // A fresh career from the first morning: no money, no stats, no championship, no quests, nobody met.
-    void StartFromDayOne()
-    {
-        GameSession.CurrentMode = GameSession.Mode.SinglePlayer;
-        string restartAt = OpeningTrack();
-        if (string.IsNullOrEmpty(restartAt)) { SetStatus("No track has a layout yet."); return; }
-
-        CareerReset.ClearAll();
-        // After the wipe, not before: StartWeekendAt writes the selection the wipe would have eaten.
-        TrackSelection.StartWeekendAt(restartAt);
-        RaceWeekend.SessionLive = false;
-        Load(raceSceneName);
     }
 
     void Load(string sceneName)
@@ -413,20 +401,7 @@ public class TitleScreenUI : MonoBehaviour
     // Where a season starts: the configured track when it has a layout to race on, otherwise the first
     // one on the calendar that does. Both rows fall back through here, so neither can load the race scene
     // pointed at a track that is still just a row in the catalogue.
-    string OpeningTrack()
-    {
-        if (!string.IsNullOrEmpty(newSeasonTrackId) && TrackCatalog.HasGeometry(newSeasonTrackId))
-            return newSeasonTrackId;
-        return FirstRaceableTrack();
-    }
-
-    // First calendar track with geometry — the fallback when the configured one has no layout yet.
-    static string FirstRaceableTrack()
-    {
-        foreach (var row in TrackCatalog.All)
-            if (row != null && TrackCatalog.HasGeometry(row.Name)) return row.Name;
-        return null;
-    }
+    string OpeningTrack() => CareerRestart.OpeningTrack(newSeasonTrackId);
 
     // ------------------------------------------------------------------ the build
 

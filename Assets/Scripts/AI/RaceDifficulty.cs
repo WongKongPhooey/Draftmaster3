@@ -7,7 +7,7 @@ using UnityEngine;
 // to each AI car as it is bound, so the player's own car is never touched.
 public static class RaceDifficulty
 {
-    const string Key = "SingleRaceDifficultyPercent";
+    public const string Key = "SingleRaceDifficultyPercent";
 
     public static int Percent
     {

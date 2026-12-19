@@ -67,7 +67,7 @@ public class WeekendDirector : MonoBehaviour
                 WeekendLedger.EnsureWeekend(id, series);
                 // After EnsureWeekend, which is what clears the flag when this is a new weekend.
                 if (WeekendLedger.SponsorExtrasWaived) _timetable.WaiveSponsorExtras();
-                // OPTIONS > CAREER MODE: Minimal and Driving Only trim the sheet to the sessions (and, for
+                // OPTIONS > CAREER > CAREER MODE: Minimal and Driving Only trim the sheet to the sessions (and, for
                 // Minimal, the team meetings that change the car).
                 _timetable.ApplyCareerMode(CareerModes.Current);
                 WeekendLedger.Timetable = _timetable;

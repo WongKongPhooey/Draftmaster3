@@ -122,6 +122,55 @@ public class OptionsScreenTests
                         "Padding around a saved name should not become part of it.");
     }
 
+    static Type Game(string name)
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).FirstOrDefault(t => t != null);
+        Assert.IsNotNull(type, $"No {name} type.");
+        return type;
+    }
+
+    // RESTART DEMO went missing once already, when TUTORIAL took its row on the title screen (2026-12-01). Walks the
+    // real rows; never runs the restart itself, which would wipe this machine's career.
+    [Test]
+    public void RestartDemoIsInOptionsAndAsksFirst()
+    {
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        var type = Game("OptionsUI");
+        var go = new GameObject("OptionsUnderTest");
+        try
+        {
+            go.SetActive(false);
+            var ui = go.AddComponent(type);
+            var page = type.GetField("_page", Any);
+            string[] Show(string name)
+            {
+                page.SetValue(ui, Enum.Parse(page.FieldType, name));
+                type.GetMethod("BuildRows", Any).Invoke(ui, null);
+                return ((System.Collections.IEnumerable)type.GetField("_rows", Any).GetValue(ui)).Cast<object>()
+                    .Select(r => $"{r.GetType().GetField("label").GetValue(r)}|{r.GetType().GetField("kind").GetValue(r)}" +
+                                 $"|{r.GetType().GetField("opens").GetValue(r)}").ToArray();
+            }
+
+            CollectionAssert.Contains(Show("Main"), "Career|Page|Career");
+            CollectionAssert.Contains(Show("Career"), "Restart Demo|Page|Restart");
+            var ask = Show("Restart");
+            Assert.AreEqual(2, ask.Length);
+            StringAssert.Contains("|Back|", ask[0], "The cursor opens on the first row, which must be the one that changes nothing.");
+            StringAssert.Contains("|Action|", ask[1]);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(go); }
+    }
+
+    // A restart clears what the player has done, not how they have set the game up.
+    [Test]
+    public void ARestartKeepsTheSettings()
+    {
+        var kept = (string[])Game("CareerReset").GetField("KeptInts", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        foreach (string key in new[] { "AIStrengthPercent", "AIAggressionPercent", "SingleRaceDifficultyPercent",
+                                       "TouchSteerButtons", "OvalLaneAI", "CameraMode" })
+            CollectionAssert.Contains(kept, key);
+    }
+
     static (string, string) Split(MethodInfo method, string full)
     {
         var args = new object[] { full, null, null };

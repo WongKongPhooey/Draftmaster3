@@ -58,7 +58,7 @@ public class TouchDriveControls : MonoBehaviour
     public static float Throttle => Active ? _state.Throttle : 0f;
     public static float Brake => Active ? _state.Brake : 0f;
 
-    const string SteerButtonsPref = "TouchSteerButtons";
+    public const string SteerButtonsPref = "TouchSteerButtons";
 
     // Steer with a left and a right button instead of the wheel. A pause-menu toggle, kept across runs; buttons
     // until the player picks the wheel there.
