@@ -258,21 +258,23 @@ stands in the scene without walking the weekend to a session.
 
 The player's own cart is where they work as **crew chief** (`C`, or the headset): the camera zooms in on it
 (`CrewChiefController.insideZoom`), the roof fades off as it comes in (`roofFadesFrom`, `PitBoxStand.SetRoof`)
-and the chief is stood inside among four consoles that open his screens (`CrewChiefConsole`).
+and the chief is stood inside at a desk of three consoles, one in front of each chair, that open his screens
+(`CrewChiefConsole`; keys `1`-`3`, the pad's interact button steps through them, or tap one).
 
-**Drawing the inside:** paint over the five PNGs in `Assets/Resources/PitBox/` and keep their names — `Floor` (floor
-and seating), then `Fuel`, `Tyres`, `Pace` and `Damage`, one console each. They are layers: same canvas (26 x 32 px,
-12.8 px/m: the cart's 22 px and the ladder's 4), transparent wherever there is nothing, so a console stands where it is drawn and its
-drawn pixels are what is tapped. Drawn from straight above: up is the way the cars leave the box, the desk's side
-(right) is the car's, and the drawing is mirrored where the cart is on the car's right. The chief, about 8 px tall, has
-the middle chair (`PitBoxStand.ChairPx`).
+**Drawing the inside:** paint over `Assets/Resources/PitBox/Floor.png` and keep its name — floor, seating and
+desk in one drawing (26 x 32 px, 12.8 px/m: the cart's 22 px and the ladder's 4). Drawn from straight above: up is the
+way the cars leave the box, the desk's side (right) is the car's, and the drawing is mirrored where the cart is on the
+car's right. The chief, about 8 px tall, has the middle chair (`PitBoxStand.ChairPx`). The consoles have no art: each
+is the stretch of desk level with a chair (`PitBoxStand.ConsolePx`, in the floor's pixels, front of the cart first),
+tapped there and labelled beside it — move the chairs and move those rectangles with them.
 
 The screens:
 
-- **Fuel** — litres left, the lap it runs dry on, laps spare or short of the flag, and a guess at everybody else's.
-- **Tyres** — our four corners, seconds a lap lost at 75 / 50 / 25 / 0% life, and a guess at everybody else's.
-- **Pace** — our last lap against the cars ahead and behind, then the field by last lap.
-- **Damage** — bodywork and engine, seconds a lap it costs, and what a stop to repair it costs. A repair
+- **Fuel & Tyres** (front chair) — litres left, the lap it runs dry on, laps spare or short of the flag; our four
+  corners and seconds a lap lost at 75 / 50 / 25 / 0% life; then one table guessing everybody else's fuel, the lap
+  it runs out on, and tyre life.
+- **Pace** (the chief's own, middle chair) — our last lap against the cars ahead and behind, then the field by last lap.
+- **Damage** (back chair) — bodywork and engine, seconds a lap it costs, and what a stop to repair it costs. A repair
   comes after the tyres and takes longer the more there is to fix (`PitRepair`: 8 s at 10% damage, 32 s at 25%, two
   minutes from 60% up - enough to go a lap down, which the free pass can give back);
   the dents come out as the car sits in its box, and a driver who leaves early takes the rest of them along.

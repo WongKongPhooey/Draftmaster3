@@ -4,13 +4,13 @@ using UnityEngine.InputSystem;
 using Draftmaster.Controls;
 using Draftmaster.Sim;
 
-// The crew chief's four screens, opened from the four consoles round him in the pit box (PitBoxStand) - tap or click
-// one, press 1-4, or step through them with the pad's interact button:
+// The crew chief's three screens, opened from the three consoles on the desk in the pit box (PitBoxStand), one in
+// front of each chair - tap or click one, press 1-3, or step through them with the pad's interact button:
 //
-//   Fuel   - what is in our tank and the lap it runs dry on, and roughly the same for everybody else.
-//   Tyres  - the life in our set and everybody else's, and what a worn set costs a lap here.
-//   Pace   - who was quickest last lap, and whether the cars either side of us are quicker or slower.
-//   Damage - how bent the car is, what it costs a lap, and what a stop to put it right would cost.
+//   Fuel & Tyres - what is in our tank and the lap it runs dry on; the life in our set and what a worn set costs a
+//                  lap here; and roughly the same for everybody else.
+//   Pace         - who was quickest last lap, and whether the cars either side of us are quicker or slower.
+//   Damage       - how bent the car is, what it costs a lap, and what a stop to put it right would cost.
 //
 // Our own car is measured; a rival's tank and tyres are the wall's guess (PitWallBoard.Rough01), shown with a ~. The
 // seconds come out of PitWallPace. CrewChiefController turns this on while the player has the headset; an open screen
@@ -20,10 +20,10 @@ public class CrewChiefConsole : MonoBehaviour
     // No GUILayout here: skip IMGUI's layout pass - half the OnGUI calls and the GUILayout garbage each frame (profiled 2026-12-17).
     void Awake() => useGUILayout = false;
 
-    public enum Screens { Fuel, Tyres, Pace, Damage }
+    public enum Screens { FuelTyres, Pace, Damage }
 
-    static readonly string[] Titles = { "Fuel Projection", "Tyre Life", "Lap Pace", "Damage" };
-    static readonly string[] Names = { "Fuel", "Tyres", "Pace", "Damage" };
+    static readonly string[] Titles = { "Fuel and Tyres", "Lap Pace", "Damage" };
+    static readonly string[] Names = { "Fuel & Tyres", "Pace", "Damage" };
 
     const float RefreshSeconds = 0.5f;
     const int NameChars = 13;
@@ -46,13 +46,13 @@ public class CrewChiefConsole : MonoBehaviour
     // One line of a screen's table of cars.
     struct Row
     {
-        public string pos, name, a, b;
+        public string pos, name, a, b, c;
         public Color colour;
     }
 
     readonly List<Line> _lines = new();
     readonly List<Row> _rows = new();
-    string _tableTitle, _headA, _headB;
+    string _tableTitle, _headA, _headB, _headC;
     float _refreshAt;
     int _scroll;
     bool _centreOnUs;        // the next layout brings our own row into view
@@ -103,7 +103,6 @@ public class CrewChiefConsole : MonoBehaviour
             if (kb.digit1Key.wasPressedThisFrame) Toggle(0);
             if (kb.digit2Key.wasPressedThisFrame) Toggle(1);
             if (kb.digit3Key.wasPressedThisFrame) Toggle(2);
-            if (kb.digit4Key.wasPressedThisFrame) Toggle(3);
         }
         // Off the last one, the screens go away.
         if (PadInput.PressedOnFoot(PadBindings.Interact)) Show(_open + 1 < Names.Length ? _open + 1 : -1);
@@ -275,10 +274,12 @@ public class CrewChiefConsole : MonoBehaviour
             Draw(new Rect(c.x, y, c.width, dimH), $"{_scroll + 1}-{_scroll + _visibleRows} of {_rows.Count}", dim, null, TextAnchor.MiddleRight);
         y += dimH;
         float nameX = c.x + _posW + gap;
-        float aRight = c.width - (_bW > 0f ? _bW + gap : 0f);
+        float bRight = c.width - (_cW > 0f ? _cW + gap : 0f);
+        float aRight = bRight - (_bW > 0f ? _bW + gap : 0f);
         Draw(new Rect(nameX, y, c.width, dimH), "Driver", dim, null, TextAnchor.MiddleLeft);
         Draw(new Rect(c.x, y, aRight, dimH), _headA, dim, null, TextAnchor.MiddleRight);
-        Draw(new Rect(c.x, y, c.width, dimH), _headB, dim, null, TextAnchor.MiddleRight);
+        Draw(new Rect(c.x, y, bRight, dimH), _headB, dim, null, TextAnchor.MiddleRight);
+        Draw(new Rect(c.x, y, c.width, dimH), _headC, dim, null, TextAnchor.MiddleRight);
         y += dimH;
         PixelGUI.Rule(c.x, y + PixelGUI.Px(1f), c.width);
         y += PixelGUI.Px(4f);
@@ -289,12 +290,13 @@ public class CrewChiefConsole : MonoBehaviour
             Draw(new Rect(c.x, y, _posW, rowH), r.pos, data, r.colour, TextAnchor.MiddleLeft);
             Draw(new Rect(nameX, y, c.width, rowH), r.name, data, r.colour, TextAnchor.MiddleLeft);
             Draw(new Rect(c.x, y, aRight, rowH), r.a, data, r.colour, TextAnchor.MiddleRight);
-            Draw(new Rect(c.x, y, c.width, rowH), r.b, data, r.colour, TextAnchor.MiddleRight);
+            Draw(new Rect(c.x, y, bRight, rowH), r.b, data, r.colour, TextAnchor.MiddleRight);
+            Draw(new Rect(c.x, y, c.width, rowH), r.c, data, r.colour, TextAnchor.MiddleRight);
             y += rowH;
         }
     }
 
-    float _contentW, _posW, _bW;
+    float _contentW, _posW, _bW, _cW;
 
     // Every column as wide as the widest thing in it, and the screen as wide as its widest line.
     void Measure()
@@ -316,12 +318,13 @@ public class CrewChiefConsole : MonoBehaviour
             w = Mathf.Max(w, lw);
         }
 
-        _posW = _bW = 0f;
+        _posW = _bW = _cW = 0f;
         if (_rows.Count > 0)
         {
             float nameW = Width(dim, "Driver");
             float aW = Width(dim, _headA);
             _bW = Width(dim, _headB);
+            _cW = Width(dim, _headC);
             for (int i = 0; i < _rows.Count; i++)
             {
                 var r = _rows[i];
@@ -329,8 +332,9 @@ public class CrewChiefConsole : MonoBehaviour
                 nameW = Mathf.Max(nameW, Width(data, r.name));
                 aW = Mathf.Max(aW, Width(data, r.a));
                 _bW = Mathf.Max(_bW, Width(data, r.b));
+                _cW = Mathf.Max(_cW, Width(data, r.c));
             }
-            w = Mathf.Max(w, _posW + gap + nameW + gap + aW + (_bW > 0f ? gap + _bW : 0f));
+            w = Mathf.Max(w, _posW + gap + nameW + gap + aW + (_bW > 0f ? gap + _bW : 0f) + (_cW > 0f ? gap + _cW : 0f));
             w = Mathf.Max(w, Width(dim, _tableTitle) + gap + Width(dim, "88-88 of 88"));
         }
         _contentW = w;
@@ -361,8 +365,7 @@ public class CrewChiefConsole : MonoBehaviour
         }
         switch ((Screens)_open)
         {
-            case Screens.Fuel: BuildFuel(); break;
-            case Screens.Tyres: BuildTyres(); break;
+            case Screens.FuelTyres: BuildFuelTyres(); break;
             case Screens.Pace: BuildPace(); break;
             case Screens.Damage: BuildDamage(); break;
         }
@@ -402,6 +405,16 @@ public class CrewChiefConsole : MonoBehaviour
         return lap > 0f ? _tank.litresPerSecAtFull * 0.75f * _tank.driverBurnScale * TrackConditions.FuelUseMultiplier * lap : 0f;
     }
 
+    // Fuel, then tyres, then one table of the field with both.
+    void BuildFuelTyres()
+    {
+        Heading("Fuel");
+        BuildFuel();
+        Heading("Tyres");
+        BuildTyres();
+        BuildFieldTable();
+    }
+
     void BuildFuel()
     {
         if (_tank == null) { Note("No fuel reading", PixelGUI.TextDim); return; }
@@ -427,30 +440,44 @@ public class CrewChiefConsole : MonoBehaviour
                 else Note($"{-spare:0.0} laps short of the flag", PixelGUI.Danger);
             }
         }
-        // Nobody else's car burns fuel outside a race.
-        if (_raceLaps <= 0) return;
+    }
 
+    // Everybody's tank and tyres. Nobody else's car burns fuel outside a race, so then it is only the tyres.
+    void BuildFieldTable()
+    {
+        bool fuel = _raceLaps > 0;
         _tableTitle = "Field, estimated";
-        _headA = "Fuel";
-        _headB = "Out";
+        _headA = fuel ? "Fuel" : "";
+        _headB = fuel ? "Out" : "";
+        _headC = "Tyres";
         var rd = RaceDirector.Instance;
-        float leaderRun = rd.LapsRun(_order.Order[0], _lapLength);
+        float perLap = LitresPerLap();
+        float leaderRun = fuel ? rd.LapsRun(_order.Order[0], _lapLength) : 0f;
         ForEachCar((e, us) =>
         {
+            string left = "", dry = "";
             var tank = us ? _tank : e.tf.GetComponent<FuelTank>();
-            string fuel = "--", dry = "--";
-            if (tank != null)
+            if (fuel)
             {
-                // A rival's burn is anybody's guess: ours, on what they look to have left.
-                float left = us ? tank.Fraction : PitWallBoard.Rough01(tank.Fraction, e.carNumber + 1);
-                fuel = us ? Percent(left) : "~" + Percent(left);
-                float inTank = PitWallBoard.LapsOfFuel(left * tank.capacityLitres, perLap);
-                float run = rd.LapsRun(e, _lapLength);
-                int dryLap = PitWallBoard.RunsDryOnLap(run, inTank);
-                if (dryLap > 0)
-                    dry = inTank >= PitWallBoard.LapsToGo(_raceLaps, leaderRun, run) ? "Flag" : (us ? "L" : "~L") + dryLap;
+                left = dry = "--";
+                if (tank != null)
+                {
+                    // A rival's burn is anybody's guess: ours, on what they look to have left.
+                    float f = us ? tank.Fraction : PitWallBoard.Rough01(tank.Fraction, e.carNumber + 1);
+                    left = us ? Percent(f) : "~" + Percent(f);
+                    float inTank = PitWallBoard.LapsOfFuel(f * tank.capacityLitres, perLap);
+                    float run = rd.LapsRun(e, _lapLength);
+                    int dryLap = PitWallBoard.RunsDryOnLap(run, inTank);
+                    if (dryLap > 0)
+                        dry = inTank >= PitWallBoard.LapsToGo(_raceLaps, leaderRun, run) ? "Flag" : (us ? "L" : "~L") + dryLap;
+                }
             }
-            return (fuel, dry, PixelGUI.Text);
+
+            var t = us ? _tyres : e.tf.GetComponent<TireModel>();
+            if (t == null) return (left, dry, "--", PixelGUI.Text);
+            float l = us ? Life(t) : PitWallBoard.Rough01(Life(t), e.carNumber + 101);
+            return (left, dry, us ? Percent(l) : "~" + Percent(l),
+                    l < 0.15f ? PixelGUI.Danger : l < 0.35f ? PixelGUI.Gold : PixelGUI.Text);
         });
     }
 
@@ -480,18 +507,6 @@ public class CrewChiefConsole : MonoBehaviour
             for (int i = 0; i < WornLife.Length; i += 2)
                 _lines.Add(new Line { left = WornAt(i), right = WornAt(i + 1), colour = PixelGUI.Text, plainLeft = true });
         }
-
-        _tableTitle = "Field, estimated";
-        _headA = "Life";
-        _headB = "";
-        ForEachCar((e, us) =>
-        {
-            var t = us ? _tyres : e.tf.GetComponent<TireModel>();
-            if (t == null) return ("--", "", PixelGUI.Text);
-            float l = us ? Life(t) : PitWallBoard.Rough01(Life(t), e.carNumber + 101);
-            return (us ? Percent(l) : "~" + Percent(l), "",
-                    l < 0.15f ? PixelGUI.Danger : l < 0.35f ? PixelGUI.Gold : PixelGUI.Text);
-        });
     }
 
     string WornAt(int i) => $"{Percent(WornLife[i])} {Loss(_wornLoss[i])}";
@@ -534,14 +549,14 @@ public class CrewChiefConsole : MonoBehaviour
         _byLap.Sort((x, y) => x.lap.CompareTo(y.lap));
         _tableTitle = "Fastest last lap";
         _headA = "Lap";
-        _headB = "";
+        _headB = _headC = "";
         for (int i = 0; i < _byLap.Count; i++)
         {
             var (e, lap) = _byLap[i];
             if (e == _us) _ourRow = i;
             _rows.Add(new Row
             {
-                pos = (i + 1).ToString(), name = NameOf(e), a = LapTimingManager.Format(lap), b = "",
+                pos = (i + 1).ToString(), name = NameOf(e), a = LapTimingManager.Format(lap), b = "", c = "",
                 colour = e == _us ? PixelGUI.Confirm : i == 0 ? PixelGUI.Gold : PixelGUI.Text,
             });
         }
@@ -680,7 +695,7 @@ public class CrewChiefConsole : MonoBehaviour
     void Heading(string text) => _lines.Add(new Line { left = text, heading = true });
 
     // A table row for every car still racing, in running order.
-    void ForEachCar(System.Func<RacePositionTracker.Entry, bool, (string a, string b, Color colour)> read)
+    void ForEachCar(System.Func<RacePositionTracker.Entry, bool, (string a, string b, string c, Color colour)> read)
     {
         var order = _order.Order;
         for (int i = 0; i < order.Count; i++)
@@ -688,9 +703,9 @@ public class CrewChiefConsole : MonoBehaviour
             var e = order[i];
             if (e == null || e.tf == null || AIRetirement.IsOutOfRace(e.tf)) continue;
             bool us = e == _us;
-            var (a, b, colour) = read(e, us);
+            var (a, b, c, colour) = read(e, us);
             if (us) _ourRow = _rows.Count;
-            _rows.Add(new Row { pos = "P" + e.position, name = NameOf(e), a = a, b = b, colour = us ? PixelGUI.Confirm : colour });
+            _rows.Add(new Row { pos = "P" + e.position, name = NameOf(e), a = a, b = b, c = c, colour = us ? PixelGUI.Confirm : colour });
         }
     }
 

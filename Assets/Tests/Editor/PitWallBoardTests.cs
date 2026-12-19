@@ -1,7 +1,7 @@
 using Draftmaster.Sim;
 using NUnit.Framework;
 
-// The sums behind the crew chief's four screens.
+// The sums behind the crew chief's screens.
 public class PitWallBoardTests
 {
     [Test]

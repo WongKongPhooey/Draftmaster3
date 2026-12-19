@@ -14,8 +14,9 @@ using UnityEngine;
 // looking for its car for a few seconds and paints itself the moment it knows.
 //
 // The canopy is also a roof. When the player puts the headset on (CrewChiefController) the camera comes down to their
-// own stand and SetRoof fades it away, showing the chief stood inside among his four consoles, one per screen
-// (CrewChiefConsole). The inside is drawn art, Resources/PitBox, and only built the first time a roof comes off.
+// own stand and SetRoof fades it away, showing the chief stood inside at a desk of three consoles, one in front of each
+// chair and one per screen (CrewChiefConsole). The inside is drawn art, Resources/PitBox/Floor, and only built the
+// first time a roof comes off.
 public class PitBoxStand : MonoBehaviour
 {
     [Tooltip("Pit box this stand overlooks. Matches the car's grid slot / qualifying position.")]
@@ -113,15 +114,23 @@ public class PitBoxStand : MonoBehaviour
 
     // ---- the roof, and what is under it ----
 
-    // The inside is five drawings in Resources/PitBox, laid on top of one another: the floor (seating and all), then a
-    // console each, in CrewChiefConsole's screen order. All are the same size of canvas and centred on the cart, so a
-    // console stands where it was drawn, and what was drawn is what is pressed. Up the drawing is the way the cars
-    // leave the box, and the desk down its right side looks out over the car: where the cart stands on the car's right,
-    // it is mirrored.
+    // The inside is one drawing, Resources/PitBox/Floor: the floor, the seating and the desk, centred on the cart. Up
+    // the drawing is the way the cars leave the box, and the desk down its right side looks out over the car: where the
+    // cart stands on the car's right, it is mirrored. The consoles have no art of their own: each is the stretch of
+    // desk in front of one of the three chairs, in CrewChiefConsole's screen order, front of the cart first - and that
+    // stretch is what is pressed.
     public const string ArtFolder = "PitBox/";
     public const string FloorArt = "Floor";
-    public static readonly string[] ConsoleArt = { "Fuel", "Tyres", "Pace", "Damage" };
-    public const int ConsoleCount = 4;
+    public const int ConsoleCount = 3;
+    // In the floor's pixels, x from its left and y from its bottom: the desk (and the rail beside it) level with each
+    // chair.
+    public static readonly RectInt[] ConsolePx =
+    {
+        new RectInt(20, 22, 5, 6),
+        new RectInt(20, 13, 5, 6),
+        new RectInt(20, 3, 5, 6),
+    };
+    const int FloorW = 26, FloorH = 32;
 
     // Measured off the floor, in its pixels: the ladder sticks out of the back of the cart, so the canvas's middle is
     // that much behind the cart's; and the chief's chair is the middle one at the desk.
@@ -136,7 +145,7 @@ public class PitBoxStand : MonoBehaviour
 
     GameObject _inside;
     Transform _art;
-    readonly Rect[] _consoleArea = new Rect[ConsoleCount];   // what is drawn of each, in metres of the inside
+    readonly Rect[] _consoleArea = new Rect[ConsoleCount];   // each console's stretch of desk, in metres of the inside
     SpriteRenderer _roofCanopy, _roofStripe;
     float _roofAlpha = 1f;
     Color _primary = Color.white, _secondary = Color.grey;
@@ -147,9 +156,12 @@ public class PitBoxStand : MonoBehaviour
     public Vector2 ChiefFacing(int console = -1)
     {
         if (_art != null && console >= 0 && console < ConsoleCount && _consoleArea[console].width > 0f)
-            return _art.TransformPoint(_consoleArea[console].center) - ChiefSpot();
+            return ConsoleCentre(console) - ChiefSpot();
         return transform.right * CarSide;
     }
+
+    // The middle of a console, in the world. Only once the inside is built (SetRoof below 1).
+    public Vector3 ConsoleCentre(int console) => _art.TransformPoint(_consoleArea[console].center);
 
     // How solid the roof is, 1 = the ordinary closed cart, 0 = gone.
     public void SetRoof(float alpha)
@@ -207,9 +219,8 @@ public class PitBoxStand : MonoBehaviour
         _art.localScale = new Vector3(CarSide, 1f, 1f);
         _art.localPosition = new Vector3(-CarSide * LadderPx * 0.5f * PixelArt.MetresPerPixel, 0f, 0f);
 
-        Art("Floor", FloorArt, 0);
-        for (int i = 0; i < ConsoleCount; i++)
-            _consoleArea[i] = DrawnArea(Art("Console", ConsoleArt[i], 1 + i).sprite);
+        var floor = Art("Floor", FloorArt, 0).sprite;
+        for (int i = 0; i < ConsoleCount; i++) _consoleArea[i] = PixelsToMetres(ConsolePx[i], floor);
 
         _roofCanopy = Box("RoofCanopy", Vector2.zero, new Vector2(WidthM - 0.22f, LengthM - 0.3f), _primary, RoofLayer, 0, RoofZ);
         _roofStripe = Box("RoofStripe", new Vector2(0f, LengthM * 0.5f - 0.42f), new Vector2(WidthM - 0.22f, 0.34f), _secondary, RoofLayer, 1, RoofZ);
@@ -223,25 +234,12 @@ public class PitBoxStand : MonoBehaviour
         return sr;
     }
 
-    // The part of a sprite with anything drawn on it, in its own metres. Empty for a blank or missing one.
-    public static Rect DrawnArea(Sprite sprite)
+    // A rectangle of the floor drawing's pixels, in the drawing's own metres. Without the drawing, where it would be.
+    public static Rect PixelsToMetres(RectInt px, Sprite floor)
     {
-        if (sprite == null) return Rect.zero;
-        var tex = sprite.texture;
-        if (!tex.isReadable) return new Rect(sprite.bounds.min, sprite.bounds.size);
-
-        var px = tex.GetPixels32();
-        int x0 = tex.width, y0 = tex.height, x1 = 0, y1 = 0;
-        for (int i = 0; i < px.Length; i++)
-        {
-            if (px[i].a == 0) continue;
-            int x = i % tex.width, y = i / tex.width;
-            x0 = Mathf.Min(x0, x); x1 = Mathf.Max(x1, x + 1);
-            y0 = Mathf.Min(y0, y); y1 = Mathf.Max(y1, y + 1);
-        }
-        if (x1 <= x0) return Rect.zero;
-        float m = 1f / sprite.pixelsPerUnit;
-        return new Rect((x0 - sprite.pivot.x) * m, (y0 - sprite.pivot.y) * m, (x1 - x0) * m, (y1 - y0) * m);
+        float m = floor != null ? 1f / floor.pixelsPerUnit : PixelArt.MetresPerPixel;
+        Vector2 pivot = floor != null ? floor.pivot : new Vector2(FloorW * 0.5f, FloorH * 0.5f);
+        return new Rect((px.x - pivot.x) * m, (px.y - pivot.y) * m, px.width * m, px.height * m);
     }
 
     SpriteRenderer Box(string name, Vector2 at, Vector2 size, Color colour, string layer, int order, float z)
@@ -271,7 +269,7 @@ public class PitBoxStand : MonoBehaviour
     }
 
     // The part of the screen a console covers, in GUI pixels (y down). The cart sits at whatever angle its pit lane
-    // runs, so this is the box round all four of its corners. Empty when there is no console drawn.
+    // runs, so this is the box round all four of its corners. Empty before the inside is built.
     public Rect ConsoleOnScreen(Camera cam, int index)
     {
         Rect area = _consoleArea[index];

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Draftmaster.Sim
 {
-    // The sums behind the crew chief's four screens (CrewChiefConsole): when a tank runs dry, what the pit wall can
+    // The sums behind the crew chief's screens (CrewChiefConsole): when a tank runs dry, what the pit wall can
     // guess about somebody else's car, whether a stop pays for itself, and how far the pit box's roof has faded.
     //
     // Laps are counted as RaceDirector counts them: lapsRun is whole racing laps plus the share of the current one, so

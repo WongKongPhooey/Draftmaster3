@@ -4,7 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 
 // The crew chief's headset puts the player inside their own pit-box cart (PitBoxStand), whose roof fades off to show
-// him among his four consoles and goes back on afterwards. It used to stand him where the pit-box chief NPC was, which
+// him at his desk of three consoles and goes back on afterwards. It used to stand him where the pit-box chief NPC was, which
 // the paddock boundary could push tens of metres off pit road - the middle of nowhere.
 //
 // PitBoxStand lives in Assembly-CSharp, which an asmdef can't reference, so it is reached by reflection.
@@ -64,7 +64,9 @@ public class CrewChiefStandTests
         SetRoof(stand, 0.4f);
         Assert.IsFalse(canopy.enabled, "the solid canopy would hide the fade");
         Assert.AreEqual(0.4f, Part(stand, "RoofCanopy").color.a, 1e-4f);
-        Assert.AreEqual(4, stand.GetComponentsInChildren<SpriteRenderer>().Count(r => r.name == "Console"));
+        Assert.IsNotNull(Part(stand, "Floor"));
+        Assert.AreEqual(0, stand.GetComponentsInChildren<SpriteRenderer>().Count(r => r.name == "Console"),
+                        "the consoles are drawn on the floor, not sprites of their own");
 
         SetRoof(stand, 1f);
         Assert.IsTrue(canopy.enabled);
@@ -72,50 +74,52 @@ public class CrewChiefStandTests
     }
 
     [Test]
-    public void EveryConsoleIsDrawnAndCanBePressed()
+    public void ThereIsAConsoleOnTheDeskInFrontOfEachChair()
     {
-        var names = (string[])StandType.GetField("ConsoleArt").GetValue(null);
-        Assert.AreEqual(4, names.Length);
-        Assert.IsNotNull(Resources.Load<Sprite>("PitBox/Floor"), "Resources/PitBox/Floor.png");
-        foreach (string name in names)
+        int count = (int)StandType.GetField("ConsoleCount").GetValue(null);
+        var px = (RectInt[])StandType.GetField("ConsolePx").GetValue(null);
+        Assert.AreEqual(3, count);
+        Assert.AreEqual(count, px.Length);
+
+        var floor = Resources.Load<Sprite>("PitBox/Floor");
+        Assert.IsNotNull(floor, "Resources/PitBox/Floor.png");
+        var bounds = new RectInt(0, 0, (int)floor.rect.width, (int)floor.rect.height);
+        for (int i = 0; i < count; i++)
         {
-            var sprite = Resources.Load<Sprite>("PitBox/" + name);
-            Assert.IsNotNull(sprite, $"Resources/PitBox/{name}.png");
-            Assert.IsTrue(sprite.texture.isReadable, $"{name}: the tap area is read off its pixels (Read/Write)");
-            var area = (Rect)StandType.GetMethod("DrawnArea").Invoke(null, new object[] { sprite });
-            Assert.Greater(area.width, 0f, $"{name} has nothing drawn on it");
+            Assert.IsTrue(bounds.Contains(px[i].min) && bounds.Contains(px[i].max - Vector2Int.one), $"console {i} is off the drawing");
+            if (i > 0) Assert.Less(px[i].yMax, px[i - 1].yMin + 1, "front of the cart first, and no two overlapping");
         }
+        foreach (string gone in new[] { "Fuel", "Tyres", "Pace", "Damage" })
+            Assert.IsNull(Resources.Load<Sprite>("PitBox/" + gone), $"Resources/PitBox/{gone}.png should be gone");
     }
 
     [Test]
-    public void HeTurnsToTheConsoleWhoseScreenIsUp([Values(3.4f, -3.4f)] float lateral)
+    public void HeFacesTheConsoleWhoseScreenIsUp([Values(3.4f, -3.4f)] float lateral)
     {
         var stand = Build(lateral);
         SetRoof(stand, 0.5f);
         var spot = (Vector3)StandType.GetMethod("ChiefSpot").Invoke(stand, null);
-        var names = (string[])StandType.GetField("ConsoleArt").GetValue(null);
-        var consoles = stand.GetComponentsInChildren<SpriteRenderer>().Where(r => r.name == "Console").ToArray();
-        for (int i = 0; i < names.Length; i++)
+        var desk = (Vector2)StandType.GetMethod("ChiefFacing").Invoke(stand, new object[] { -1 });
+        for (int i = 0; i < 3; i++)
         {
-            var sr = consoles.First(r => r.sprite.name.StartsWith(names[i]));
-            var area = (Rect)StandType.GetMethod("DrawnArea").Invoke(null, new object[] { sr.sprite });
-            Vector2 to = sr.transform.TransformPoint(area.center) - spot;
+            var centre = (Vector3)StandType.GetMethod("ConsoleCentre").Invoke(stand, new object[] { i });
             var looks = (Vector2)StandType.GetMethod("ChiefFacing").Invoke(stand, new object[] { i });
-            Assert.AreEqual(1f, Vector2.Dot(looks.normalized, to.normalized), 1e-3f, names[i]);
+            Vector2 to = centre - spot;
+            Assert.AreEqual(1f, Vector2.Dot(looks.normalized, to.normalized), 1e-3f, $"console {i}");
+            Assert.Greater(Vector2.Dot(to, desk), 0f, $"console {i} is across the desk, on the car's side");
         }
+        // His own chair is the middle one: that console is straight in front of him.
+        var middle = (Vector3)StandType.GetMethod("ConsoleCentre").Invoke(stand, new object[] { 1 });
+        Assert.AreEqual(1f, Vector2.Dot(((Vector2)(middle - spot)).normalized, desk.normalized), 0.02f);
     }
 
     [Test]
-    public void AConsoleIsPressedWhereItIsDrawn()
+    public void AConsoleIsPressedWhereItIsOnTheDrawing()
     {
         var tex = new Texture2D(20, 32, TextureFormat.RGBA32, false);
-        tex.SetPixels32(new Color32[20 * 32]);
-        for (int x = 14; x < 19; x++)
-            for (int y = 21; y < 29; y++) tex.SetPixel(x, y, Color.white);
-        tex.Apply();
         var sprite = Sprite.Create(tex, new Rect(0, 0, 20, 32), new Vector2(0.5f, 0.5f), 10f);
 
-        var area = (Rect)StandType.GetMethod("DrawnArea").Invoke(null, new object[] { sprite });
+        var area = (Rect)StandType.GetMethod("PixelsToMetres").Invoke(null, new object[] { new RectInt(14, 21, 5, 8), sprite });
         Assert.AreEqual(0.4f, area.xMin, 1e-4f);
         Assert.AreEqual(0.9f, area.xMax, 1e-4f);
         Assert.AreEqual(0.5f, area.yMin, 1e-4f);
@@ -132,6 +136,6 @@ public class CrewChiefStandTests
         SetRoof(stand, 0.5f);
         int chief = SortingLayer.GetLayerValueFromName("Vehicles");   // the on-foot rig's layer
         Assert.Greater(SortingLayer.GetLayerValueFromID(Part(stand, "RoofCanopy").sortingLayerID), chief);
-        Assert.Less(SortingLayer.GetLayerValueFromID(Part(stand, "Console").sortingLayerID), chief);
+        Assert.Less(SortingLayer.GetLayerValueFromID(Part(stand, "Floor").sortingLayerID), chief);
     }
 }

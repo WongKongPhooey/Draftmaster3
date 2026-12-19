@@ -24,8 +24,8 @@ using Draftmaster.Sim;
 // Tap the headset again to go back to whoever they were.
 //
 // On the headset the camera comes down into the team's pit box: it zooms in on the chief, and the cart's roof fades
-// away as it does (PitBoxStand.SetRoof), leaving him stood inside among four consoles - fuel, tyres, pace, damage - each
-// of which opens a screen (CrewChiefConsole).
+// away as it does (PitBoxStand.SetRoof), leaving him stood inside at a desk of three consoles - fuel and tyres, pace,
+// damage - one in front of each chair, each of which opens a screen (CrewChiefConsole).
 //
 // The chief can also watch the cars rather than the pit wall: , and . (d-pad left/right on a pad) step the
 // camera through the field in running order and back round to the chief. The chief stands still while the
@@ -428,8 +428,8 @@ public class CrewChiefController : MonoBehaviour
             _repinAt = Time.unscaledTime + RepinSeconds;
             _prevHeld = _nextHeld = true;   // a key already down when the headset goes on is not a press
 
-            ControlHints.Show("crewchiefconsole", "1-4", InputGlyphs.Pad(PadBindings.Interact),
-                              "Open the pit box screens: fuel, tyres, pace, damage",
+            ControlHints.Show("crewchiefconsole", "1-3", InputGlyphs.Pad(PadBindings.Interact),
+                              "Open the pit box screens: fuel and tyres, pace, damage",
                               touchText: "Tap a screen in the pit box to open it");
             ControlHints.Show("crewchiefwatch", WatchKeys, WatchPad, "Watch the cars on track",
                               touchText: "PREV CAR / NEXT CAR to watch the cars on track");
