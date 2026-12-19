@@ -85,6 +85,7 @@ public class AIDriverBinding : MonoBehaviour
             racing.difficultyPace = difficultyPace;
             _spline.lineFactor = AIRatings.LineFactor(ratings.aggression01);
             racing.aggression01 = ratings.aggression01;
+            _spline.trainStyleSeed = TrainStyle.SeedOf(driver.Id);   // their own gap and place in an oval lane
             racing.consistency01 = ratings.consistency01;
             // The rest of the sheet: how they look after tyres, how much room they want, how fast they settle in.
             // (FuelManagement is read by FuelTank when the race is planned: FuelPlan.DriverRange.)

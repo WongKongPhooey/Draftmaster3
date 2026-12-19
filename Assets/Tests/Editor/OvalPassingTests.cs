@@ -455,11 +455,41 @@ public class OvalPassingTests
         Assert.Greater(r.launchMinBumper, 1f, "The field closed up nose to tail in the launch. " + report);
     }
 
+    // Passing and contacts with the drivers' own gaps (TrainStyle) and without, over several fields: one sim is one throw
+    // of the dice. A report, not a check.
+    [TestCase(false, 23, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(false, 24, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(false, 25, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(false, 26, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(true, 23, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(true, 24, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(true, 25, Explicit = true, Reason = "Comparison only.")]
+    [TestCase(true, 26, Explicit = true, Reason = "Comparison only.")]
+    public void PassingWithAndWithoutDriversOwnGaps(bool styled, int seed)
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var raceStart = Runtime("RaceStart");
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+            raceStart.GetMethod("GreenFlagNow").Invoke(null, null);
+            SpawnTrack(TrackId);
+            var r = DriveField(raceStart, timedLaps: 10, idealSingleFile: true, seed: seed, styled: styled);
+            Debug.Log($"[StyleCompare] styled {styled} seed {seed}: passes {r.passes} contacts {r.contacts}\n" + r.Report());
+        }
+        finally
+        {
+            calib.Invoke(null, new object[] { "" });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+        }
+    }
+
     PassResult DriveField(Type raceStart, bool handOver = false, int timedLaps = TimedLaps, int carsPerLane = CarsPerLane,
                           bool idealSingleFile = false, float startSpeed = 60f, float rowGap = HandoverRowGap,
                           bool flatOutLaunch = true, bool traceLaunch = false, float stagger = HandoverStagger,
                           bool staggeredLaunch = true, bool singleFile = false, bool startLanes = false,
-                          float leaderAt = 0f)
+                          float leaderAt = 0f, int seed = 23, bool styled = true)
     {
         var trackType = Runtime("TrackBuilder");
         var track = (Component)_package.GetComponentInChildren(trackType, true);
@@ -475,14 +505,16 @@ public class OvalPassingTests
         int cars = carsPerLane * 2;
 
         // The drivers, rolled as OvalLaneTests' trains roll them, but started in a mixed order.
-        UnityEngine.Random.InitState(23);
+        UnityEngine.Random.InitState(seed);
         var paces = new float[cars];
         var commit = new float[cars];
+        var temper = new float[cars];
         for (int i = 0; i < cars; i++)
         {
             float q01 = Mathf.Lerp(0.4f, 1f, ((i * 5) % cars) / (float)(cars - 1));
             float cons01 = Mathf.Lerp(0.65f, 0.95f, ((i * 7) % cars) / (float)(cars - 1));
             float agg01 = Mathf.Lerp(0.3f, 0.9f, ((i * 3) % cars) / (float)(cars - 1));
+            temper[i] = agg01;
             const int statMax = 20;
             var ratings = AIRatings.ForEvent(Mathf.RoundToInt(q01 * statMax), Mathf.RoundToInt(q01 * statMax),
                 Mathf.RoundToInt(cons01 * statMax), Mathf.RoundToInt(agg01 * statMax), statMax,
@@ -534,6 +566,9 @@ public class OvalPassingTests
             Set(spline, "idealWhenSingleFile", idealSingleFile);
             var racing = go.AddComponent(racingType);
             Set(racing, "mistakeProbabilityPerSecond", 0f);
+            // Each driver's own gap and place in the lane, as AIDriverBinding gives a live field.
+            if (styled) Set(spline, "trainStyleSeed", TrainStyle.SeedOf(i + 1 + (seed - 23) * 50));
+            Set(racing, "aggression01", temper[i]);
             var pvc = go.AddComponent(pvcType);
             Set(pvc, "vehicleInfo", vehicleInfo);
             Set(pvc, "track", track);

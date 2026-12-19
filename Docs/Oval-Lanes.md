@@ -178,6 +178,22 @@ Pure (`Assets/Scripts/Sim/TrainFollow.cs`). A constant-time-headway follower:
   approach starts backing off earlier. The tow pulling it in is planned for, not found at the bumper.
 - **Emergency** = still closing with less room than `emergencyDecel` can stop it in (a stopped or spinning car).
 
+### Each driver's own gap: `Draftmaster.Sim.TrainStyle`
+
+The law above is the same for every car, so a settled field ran to one spacing (2026-12-19: every position in the
+two-train sim averaged 13-14 m) and three wide it looked like a parade. A field car now adds its driver's own room:
+
+- **Temperament.** Up to 0.10 s more for the calmest driver, none for the most aggressive, plus up to 0.04 s of habit.
+- **Breathing.** Up to 0.04 s either way on slow waves of the driver's own, so a car closes up and drops back again.
+- **Closing up for a pass.** With a run on the car ahead the extra room goes over 4 s, so the move starts from the
+  train gap; it comes back over 12 s.
+- **Place in the lane.** Up to 0.25 m off the middle. Back to the middle with a car close alongside, in a lane change
+  and in a launch.
+
+It only ever adds room: closer than `TrainFollow.Spec.Default` wrecked restarts. After a green the extra opens at
+`launchHeadwayGrowth`, like the rest of the gap. `AIDriverBinding` sets `SplineDriver.trainStyleSeed`; the player's car
+on Auto has none, and the plate tracks' packs ignore it.
+
 ### Who runs it
 
 - `OvalTrain` (`Assets/Scripts/AI/OvalTrain.cs`) finds the car ahead: the nearest car within half a lap that has

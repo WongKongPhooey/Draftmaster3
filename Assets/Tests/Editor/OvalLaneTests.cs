@@ -1118,7 +1118,72 @@ public class OvalLaneTests
         Assert.LessOrEqual(r.pulsePeak[CarsPerLane - 1], r.pulsePeak[1] + 1f, "The leader's lift grew down the train. " + report);
     }
 
-    TrainResult DriveTrains(Type raceStart)
+    // The same two trains with each driver's own style on (TrainStyle), as a live field has it: the gaps must differ
+    // from car to car - with the bare law every position averaged 13-14 m, a parade (Josh, 2026-12-19) - and it must
+    // cost nothing in contacts or emergency braking.
+    [Test]
+    public void DriversKeepTheirOwnGapsInATrainAtTexas()
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var raceStart = Runtime("RaceStart");
+        TrainResult r;
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+            raceStart.GetMethod("GreenFlagNow").Invoke(null, null);
+            SpawnTrack(TrackId);
+            r = DriveTrains(raceStart, styled: true);
+        }
+        finally
+        {
+            calib.Invoke(null, new object[] { "" });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+        }
+
+        float least = float.MaxValue, most = 0f;
+        for (int k = 1; k < CarsPerLane; k++) { least = Mathf.Min(least, r.GapMean(k)); most = Mathf.Max(most, r.GapMean(k)); }
+        string report = r.Report();
+        Debug.Log("[TrainStyle] " + report);
+        Assert.AreEqual(TrainTimedLaps, r.laps, "The field didn't finish its laps. " + report);
+        Assert.AreEqual(0, r.contacts, "Cars touched. " + report);
+        Assert.AreEqual(0, r.wallHits, report);
+        Assert.AreEqual(0, r.spins, report);
+        Assert.AreEqual(0, r.offs, report);
+        Assert.AreEqual(0, r.emergencySteps, "A follower had to stand on the brakes. " + report);
+        Assert.Greater(most - least, 2.5f, "Every car runs the same gap. " + report);
+    }
+
+    [Test]
+    public void EveryDriversStyleIsTheirOwn_AndNeverCloserThanTheTrain()
+    {
+        const int Drivers = 40;
+        var mean = new float[Drivers];
+        for (int i = 0; i < Drivers; i++)
+        {
+            float seed = Draftmaster.Sim.TrainStyle.SeedOf(i + 1), last = -1f;
+            for (int t = 0; t < 600; t++)
+            {
+                float h = Draftmaster.Sim.TrainStyle.ExtraHeadway(seed, 0.5f, t);
+                Assert.GreaterOrEqual(h, 0f);
+                Assert.LessOrEqual(h, Draftmaster.Sim.TrainStyle.MaxHeadway);
+                if (last >= 0f) Assert.Less(Mathf.Abs(h - last) * 80f, 1f, "the gap is asked to move faster than a car can ease");
+                last = h;
+                mean[i] += h / 600f;
+                Assert.LessOrEqual(Mathf.Abs(Draftmaster.Sim.TrainStyle.LaneOffset(seed, t)), 0.25f + 1e-3f);
+            }
+        }
+        Array.Sort(mean);
+        float press = 0f;
+        for (float t = 0f; t < Draftmaster.Sim.TrainStyle.PressSeconds + 0.1f; t += 0.02f)
+            press = Draftmaster.Sim.TrainStyle.Press(press, true, 0.02f);
+        Assert.AreEqual(1f, press, 1e-3f, "a driver with a run never closed right up");
+        Assert.Less(Draftmaster.Sim.TrainStyle.Press(press, false, 1f), 1f, "nor dropped back after it");
+        Assert.Greater((mean[Drivers - 1] - mean[0]) * 80f, 2f, "drivers of one temperament all run the same gap");
+        Assert.Less(Draftmaster.Sim.TrainStyle.ExtraHeadway(0.3f, 1f, 5f), Draftmaster.Sim.TrainStyle.ExtraHeadway(0.3f, 0f, 5f));
+    }
+
+    TrainResult DriveTrains(Type raceStart, bool styled = false)
     {
         var trackType = Runtime("TrackBuilder");
         var track = (Component)_package.GetComponentInChildren(trackType, true);
@@ -1137,11 +1202,13 @@ public class OvalLaneTests
         UnityEngine.Random.InitState(23);
         var paces = new float[cars];
         var commit = new float[cars];
+        var temper = new float[cars];
         for (int i = 0; i < cars; i++)
         {
             float q01 = Mathf.Lerp(0.4f, 1f, ((i * 5) % cars) / (float)(cars - 1));
             float cons01 = Mathf.Lerp(0.65f, 0.95f, ((i * 7) % cars) / (float)(cars - 1));
             float agg01 = Mathf.Lerp(0.3f, 0.9f, ((i * 3) % cars) / (float)(cars - 1));
+            temper[i] = agg01;
             const int statMax = 20;
             var ratings = Draftmaster.Sim.AIRatings.ForEvent(Mathf.RoundToInt(q01 * statMax), Mathf.RoundToInt(q01 * statMax),
                 Mathf.RoundToInt(cons01 * statMax), Mathf.RoundToInt(agg01 * statMax), statMax,
@@ -1191,6 +1258,11 @@ public class OvalLaneTests
             Set(spline, "lanePassing", false);   // the trains alone: passing is OvalPassingTests
             var racing = go.AddComponent(racingType);
             Set(racing, "mistakeProbabilityPerSecond", 0f);
+            if (styled)
+            {
+                Set(spline, "trainStyleSeed", Draftmaster.Sim.TrainStyle.SeedOf(src + 1));
+                Set(racing, "aggression01", temper[src]);
+            }
             var pvc = go.AddComponent(pvcType);
             Set(pvc, "vehicleInfo", vehicleInfo);
             Set(pvc, "track", track);

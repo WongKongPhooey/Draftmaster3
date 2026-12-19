@@ -37,8 +37,61 @@ public partial class SplineDriver
     // Whether this car is still in its flat-out launch after the green (flatOutLaunch).
     public bool TrainLaunching => _trainLaunching;
 
+    // The driver's own number (TrainStyle.SeedOf, set by AIDriverBinding): how much room they leave in a train and where
+    // in the lane they sit. Below 0 = none, the bare train: the player's car on Auto, and the sims of the train itself.
+    [System.NonSerialized] public float trainStyleSeed = -1f;
+    float _styleClock;
+    float _stylePress;        // 0..1 how far the driver has closed up on the car ahead for a pass (TrainStyle.Press)
+    float _styleLateral;      // m off the middle of the lane, eased
+    bool _styleBeside;        // a car close enough across the road that this one holds the middle of its lane
+    int _styleLook;
+    static readonly System.Collections.Generic.List<OvalPass.Beside> _styleCars = new();
+
+    // Not in the plate tracks' pack racing, which has its own spacing.
+    bool HasTrainStyle => trainStyleSeed >= 0f && !TrackConditions.AiPackRacing;
+
+    // The gap law this car follows by: the field's, with this driver's own room on top.
+    Draftmaster.Sim.TrainFollow.Spec TrainSpec => HasTrainStyle
+        ? Draftmaster.Sim.TrainStyle.Apply(OvalTrain.Spec, StyleHeadway * (1f - _stylePress))
+        : OvalTrain.Spec;
+
+    float StyleHeadway => Draftmaster.Sim.TrainStyle.ExtraHeadway(trainStyleSeed, laneAggression01, _styleClock);
+
+    // The gap being "held up" is judged from (StepLaneChange): the driver's own, not the shorter one they are closing up
+    // to - that shrinks faster than the car can close, and would call the pass off the moment it began.
+    float PassEngageGap => HasTrainStyle && _stylePress > 0f
+        ? TrainWantedGap + StyleHeadway * _stylePress * OvalTrain.SpeedOf(this) : TrainWantedGap;
+
+    // Where in the lane the driver sits. Only while settled in a lane under green: the launch, a lane change, a swerve
+    // round a wreck and a car close alongside all want the middle of it.
+    void StepTrainStyle()
+    {
+        if (trainStyleSeed < 0f) return;
+        _styleClock += Time.fixedDeltaTime;
+        _stylePress = Draftmaster.Sim.TrainStyle.Press(_stylePress, _passWaitSeconds > 0f, Time.fixedDeltaTime);
+        float target = 0f;
+        if (HasTrainStyle && LaneFollowing && !_onPit && RaceStart.IsGreen && !LaneChanging && !_trainLaunching
+            && !_launchHold && _startSide == 0 && laneAvoidLateral == 0f)
+        {
+            // A few times a second is plenty: the offset takes two seconds to come off.
+            if (--_styleLook <= 0)
+            {
+                _styleLook = 10;
+                _styleBeside = false;
+                OvalPass.FindAlongside(this, Draftmaster.Sim.TrainStyle.AlongsideMetres, _styleCars, 8);
+                for (int i = 0; i < _styleCars.Count; i++)
+                    if (_styleCars[i].lane != ovalLane
+                        && Mathf.Abs(_styleCars[i].lateral - CarLateral) < Draftmaster.Sim.TrainStyle.AlongsideLateral)
+                        _styleBeside = true;
+            }
+            if (!_styleBeside) target = Draftmaster.Sim.TrainStyle.LaneOffset(trainStyleSeed, _styleClock);
+        }
+        _styleLateral = Mathf.MoveTowards(_styleLateral, target, Draftmaster.Sim.TrainStyle.LateralRate * Time.fixedDeltaTime);
+    }
+
     void StepTrain()
     {
+        StepTrainStyle();
         StepTrainFollow();
         // The player's lane pick held up by a car level with it in that lane: lift to drop in behind it
         // (TryStartChosenLane). Under green in a lane only - the same as the train itself.
@@ -115,8 +168,9 @@ public partial class SplineDriver
         }
         if (_trainLaunching && (!green || !flatOutLaunch || RaceStart.SecondsSinceGreen > launchMaxSeconds))
             _trainLaunching = false;
-        if (!_trainLaunching && _trainHeadwayLimit < OvalTrain.Spec.headwaySeconds)
-            _trainHeadwayLimit += OvalTrain.Spec.launchHeadwayGrowth * Time.fixedDeltaTime;
+        var spec = TrainSpec;
+        if (!_trainLaunching && _trainHeadwayLimit < spec.headwaySeconds)
+            _trainHeadwayLimit += spec.launchHeadwayGrowth * Time.fixedDeltaTime;
         if (!LaneFollowing || !trainFollowing || _onPit || !green) return;
         float v = OvalTrain.SpeedOf(this);
         float upShare = launchUpToSpeedShare;
@@ -131,13 +185,13 @@ public partial class SplineDriver
         {
             // Up to speed: the time gap wanted grows back from the gap there is, not all at once.
             _trainLaunching = false;
-            _trainHeadwayLimit = Mathf.Max(OvalTrain.Spec.launchHeadwayMin,
-                                           Mathf.Max(0f, gap - OvalTrain.Spec.standstillGap) / Mathf.Max(1f, v));
+            _trainHeadwayLimit = Mathf.Max(spec.launchHeadwayMin,
+                                           Mathf.Max(0f, gap - spec.standstillGap) / Mathf.Max(1f, v));
         }
         // What a lift sheds right now: the dynamic model's coast, half of it gone in a full tow.
         if (_trainCar == null) _trainCar = GetComponent<PlayerVehicleController>();
         float lift = _trainCar != null ? _trainCar.coastDecel * (1f - 0.5f * _trainCar.TowFactor) : 1.5f;
-        var c = Draftmaster.Sim.TrainFollow.Follow(OvalTrain.Spec, gap, v, aheadMps, lift, _trainHeadwayLimit, _trainLaunching);
+        var c = Draftmaster.Sim.TrainFollow.Follow(spec, gap, v, aheadMps, lift, _trainHeadwayLimit, _trainLaunching);
         TrainActive = true;
         TrainCapMps = c.speedMps;
         TrainEmergency = c.emergency;

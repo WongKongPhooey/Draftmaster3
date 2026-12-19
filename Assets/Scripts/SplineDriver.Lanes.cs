@@ -16,8 +16,9 @@ public partial class SplineDriver
     object _laneSwapSamples;
     bool _laneSwapAiLanes, _laneSwapPack;
     // The tactical offset as it applies here: a car holding an oval lane on the main track takes none - except the
-    // swerve round a stopped car (laneAvoidLateral), which a lane car takes on top of its lane.
-    float TacticalLateral => (LaneFollowing || StartLaneBridging) && !_onPit ? laneAvoidLateral : tacticalLateralOffset;
+    // swerve round a stopped car (laneAvoidLateral), which a lane car takes on top of its lane, and the driver's own place
+    // in the lane (StepTrainStyle).
+    float TacticalLateral => (LaneFollowing || StartLaneBridging) && !_onPit ? laneAvoidLateral + _styleLateral : tacticalLateralOffset;
 
     // A lane car's swerve round a stopped car (AIRacingBehaviour), metres off its lane line. The lane owns the line,
     // so the brain's tactical offset is ignored while LaneFollowing - which left a car on an oval no way round a
@@ -116,7 +117,8 @@ public partial class SplineDriver
 
     // The line the car is meant to be on at `distance` (m lateral): its lane, blended from the old one mid lane
     // change. What lane-following error is measured against.
-    public float LaneTargetLateralAt(float distance) => LateralAt(distance) + LaneShiftAt(distance);
+    public float LaneTargetLateralAt(float distance) =>
+        LateralAt(distance) + LaneShiftAt(distance) + (LaneFollowing && !_onPit ? _styleLateral : 0f);
 
     // Runs first thing each step, before the line is rebuilt for a new ovalLane, so a change and its re-lay land on
     // the same step. Reads last step's train (StepTrain).
@@ -236,7 +238,7 @@ public partial class SplineDriver
         _passAdvantage = Mathf.Lerp(_passAdvantage, advantage, Mathf.Clamp01(dt / Mathf.Max(dt, spec.advantageSeconds)));
 
         if (_laneCooldown > 0f || TrainEmergency) { _passWaitSeconds = 0f; return; }
-        if (!Draftmaster.Sim.LaneChange.WantsToPass(spec, _passAdvantage, TrainGap, TrainWantedGap)) { _passWaitSeconds = 0f; return; }
+        if (!Draftmaster.Sim.LaneChange.WantsToPass(spec, _passAdvantage, TrainGap, PassEngageGap)) { _passWaitSeconds = 0f; return; }
         // Wanting out and held up: the longer it goes on, the tighter a gap the driver takes (LaneCommit, by aggression).
         _passWaitSeconds += dt;
         float here = CentreDistanceOnTrack;
