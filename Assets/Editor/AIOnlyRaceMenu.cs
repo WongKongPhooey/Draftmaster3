@@ -120,7 +120,7 @@ public class AIOnlyRaceMenu : EditorWindow
 
     // ------------------------------------------------------------------ launch
 
-    static void Launch(string trackId, RacingSeries series, int cars, int laps)
+    internal static void Launch(string trackId, RacingSeries series, int cars, int laps)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
