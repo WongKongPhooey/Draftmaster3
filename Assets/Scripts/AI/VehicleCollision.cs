@@ -50,6 +50,23 @@ public class VehicleCollision : MonoBehaviour
     public Vector2 BaseOffset => _baseOffset;
     readonly Collider2D[] _hits = new Collider2D[16];
 
+    // Car pairs whose momentum exchange has been dealt with this physics step. Both cars of a pair run the contact
+    // against each other; the impulse is given to both of them once, by whichever runs first. Before (to 2026-12-21)
+    // each pass handed the other car's share to the first ICollisionResponder on it - on an AI car the SplineDriver,
+    // which threw the velocity change away - so a car run into from behind was never shoved forward: on its own pass
+    // it got its share only if it was still overlapping, and a kinematic car (the whole field behind the safety car)
+    // never got one at all. The car behind took the whole hit and the car in front carried on as if nothing touched it.
+    static readonly HashSet<ulong> _impulsePairs = new HashSet<ulong>();
+    static float _impulsePairsStep = -1f;
+
+    static bool FirstImpulseThisStep(Object a, Object b)
+    {
+        if (_impulsePairsStep != Time.fixedTime) { _impulsePairs.Clear(); _impulsePairsStep = Time.fixedTime; }
+        uint ia = (uint)a.GetInstanceID(), ib = (uint)b.GetInstanceID();
+        ulong key = ia < ib ? ((ulong)ia << 32) | ib : ((ulong)ib << 32) | ia;
+        return _impulsePairs.Add(key);
+    }
+
     Vector2 _prevPos;
     // Contact pushes moved this car since its velocity was last measured (depenetration, by this car or the other in a
     // pair). Positional correction, not motion: taken back out of the position delta. Counted as speed, two cars handed
@@ -309,7 +326,11 @@ public class VehicleCollision : MonoBehaviour
                 Vector2 n = d.normal; // points from this car (A) toward the other (B)
                 float vn = Vector2.Dot(_vel - otherVel, n); // >0 = closing along the normal
                 Vector2 dvA = Vector2.zero, dvB = Vector2.zero;
-                if (vn > 0f)
+                // The other car's own controller for its share of the impulse - the one its VehicleCollision picked, not
+                // whichever responder GetComponent finds first (the SplineDriver on an AI car, dormant or on rails).
+                var impulseB = otherVC != null ? otherVC.PickResponder() : otherResponder;
+                if (impulseB == null) impulseB = otherResponder;
+                if (vn > 0f && (otherVC == null || FirstImpulseThisStep(this, otherVC)))
                 {
                     // With each car's turning in the denominator: an off-centre hit spends itself partly on
                     // spinning the cars and shoves them apart less (see CarContact). Head-on bumps are unchanged.
@@ -325,8 +346,16 @@ public class VehicleCollision : MonoBehaviour
                     dvB = (j / mB) * n;  // B is shunted forward
                 }
 
+                // The positional push goes where it always has (each car's own pass separates the pair); the impulse
+                // to the car's own controller, once per pair (FirstImpulseThisStep).
                 _responder?.ApplyCarImpact(pushWorld * (mB / total), d.pointA, dvA, severity);
-                otherResponder.ApplyCarImpact(-pushWorld * (mA / total), d.pointB, dvB, severity);
+                if (impulseB == otherResponder)
+                    otherResponder.ApplyCarImpact(-pushWorld * (mA / total), d.pointB, dvB, severity);
+                else
+                {
+                    otherResponder.ApplyCarImpact(-pushWorld * (mA / total), d.pointB, Vector2.zero, severity);
+                    if (dvB != Vector2.zero) impulseB.ApplyCarImpact(Vector2.zero, d.pointB, dvB, severity);
+                }
                 if (MovesOnPush(_responder)) NotePushed(pushWorld * (mB / total));
                 if (otherVC != null && MovesOnPush(otherResponder)) otherVC.NotePushed(-pushWorld * (mA / total));
                 AnyCarHit?.Invoke(transform, other.transform, closingSpeed);

@@ -32,10 +32,10 @@ public partial class SplineDriver
             float bias = MergeBiasAt(_distance);
             if (push * bias < 0f) BeginMerge(bias + push, 0f, noOvershoot: true);
         }
-        NudgeOffsets(worldMtv, severity);
+        NudgeOffsets(worldMtv, severity, true);
     }
 
-    void NudgeOffsets(Vector2 worldMtv, float severity)
+    void NudgeOffsets(Vector2 worldMtv, float severity, bool scrub)
     {
         // Spline cars stay glued to the path; the lever arm can't spin them freely. contactPoint is ignored here.
         // Persist the push as offsets along BOTH spline axes (transform is rebuilt from the spline each frame).
@@ -43,6 +43,7 @@ public partial class SplineDriver
         _collisionLateral = Mathf.Clamp(_collisionLateral + Vector2.Dot(worldMtv, _lastWorldRight), -8f, 8f);
         _collisionLongitudinal = Mathf.Clamp(_collisionLongitudinal + Vector2.Dot(worldMtv, _lastWorldForward), -8f, 8f);
         _contactHold = true; // hold the offsets through the next Place (skip one decay step) so contact separates
+        if (!scrub) return;
 
         // Scrub speed only by how head-on the hit is. Glancing scrapes barely slow; square-on loses more. Kept GENTLE
         // (contactSpeedScrub) — a hard scrub on a nose-to-tail tap in a tight pack made the tapped car lurch slow,
@@ -52,12 +53,17 @@ public partial class SplineDriver
         _currentMph *= Mathf.Clamp01(1f - severity * headOn * contactSpeedScrub);
     }
 
-    // Spline cars are glued to the path, so momentum transfer doesn't apply — just separate (through the path
-    // offsets, as before: two placed cars sort themselves out over a step or two) and scrub speed the same way a
-    // barrier contact does. (During racing the AI run the dynamic model, which gets the full
-    // 2-body impulse via PlayerVehicleController.ApplyCarImpact instead.)
+    // Another car: separate through the path offsets (two placed cars sort themselves out over a step or two), and
+    // take the impulse's share along the path - a car run into from behind is shoved forward, the car that hit it
+    // slowed - instead of the barrier's scrub on both (Josh, 2026-12-21: under a caution "the cars behind take all of
+    // the impact ... the slow moving doesn't seem to be launched forward or speed up at all"). Across the path a car on
+    // rails stays glued to it. A dynamic car takes the whole 2-body impulse (PlayerVehicleController.ApplyCarImpact).
     public void ApplyCarImpact(Vector2 worldMtv, Vector2 contactPoint, Vector2 worldDeltaV, float severity)
-        => NudgeOffsets(worldMtv, severity);
+    {
+        NudgeOffsets(worldMtv, severity, false);
+        if (worldDeltaV == Vector2.zero || externalMotionController) return;
+        _currentMph = Mathf.Max(0f, _currentMph + Vector2.Dot(worldDeltaV, _lastWorldForward) * 2.237f);
+    }
 
     // Glued to the path: a hit never turns it.
     public float YawInertia => float.PositiveInfinity;
