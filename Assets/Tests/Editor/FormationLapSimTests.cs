@@ -1706,14 +1706,13 @@ public class FormationLapSimTests
         var fcStep = fcType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
         var scStep = scType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        // The oval lane director, as it bootstraps itself in the game (on, whatever this machine's PlayerPrefs say): on
+        // The oval lane director, as it bootstraps itself in the game (always on since 2026-12-21): on
         // a lane-AI oval the pace lap runs two-wide on its start lanes (SplineDriver.startLanes).
         var laneDirType = Runtime("OvalLaneDirector");
         var laneDirGo = new GameObject("OvalLaneDirector");
         _spawned.Add(laneDirGo);
         var laneDir = laneDirGo.AddComponent(laneDirType);
         Call(laneDir, "Awake");
-        laneDirType.GetField("_enabled", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, 1);
         var laneDirStep = laneDirType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
         var posProp = splineType.GetProperty("CommandedLocalPos");
         var headProp = splineType.GetProperty("CommandedHeadingDeg");

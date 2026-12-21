@@ -119,7 +119,6 @@ public class PitExitContinuityTests
                 laneDirGo = new GameObject("OvalLaneDirector");
                 laneDir = laneDirGo.AddComponent(laneDirType);
                 Call(laneDir, "Awake");
-                laneDirType.GetField("_enabled", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, 1);
                 laneDirStep = laneDirType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
             }
 

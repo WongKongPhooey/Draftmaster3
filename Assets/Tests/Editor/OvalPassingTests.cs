@@ -657,9 +657,6 @@ public class OvalPassingTests
             _cars.Add(dirGo);
             var dir = dirGo.AddComponent(dirType);
             Call(dir, "Awake");
-            var en = dirType.GetField("_enabled", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.IsNotNull(en, "OvalLaneDirector._enabled is gone.");
-            en.SetValue(null, 1);   // on, whatever this machine's PlayerPrefs say, without writing them
             // A green behind the line: lanes handed out one a step, so the field runs ~1 s without them - the gap
             // the start lanes have to bridge (live, no car got a lane at all; FormationLapSimTests.TexasRunOnPastTheGreen).
             if (leaderAt != 0f) Set(dir, "maxAssignPerStep", 1);

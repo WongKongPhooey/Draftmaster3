@@ -528,7 +528,6 @@ public class AutoPlayerFlagSimTests
         _spawned.Add(laneGo);
         var laneDir = laneGo.AddComponent(laneDirType);
         Call(laneDir, "Awake");
-        laneDirType.GetField("_enabled", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, 1);
         sim.laneDirector = Step(laneDir);
         var watchGo = new GameObject("CautionWatch");
         _spawned.Add(watchGo);
