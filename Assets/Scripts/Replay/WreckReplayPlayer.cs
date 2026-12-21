@@ -13,6 +13,11 @@ using UnityEngine.Rendering;
 // has forceRenderingOff set, which leaves `enabled` to whatever else switches it (duct tape after a pit repair, a
 // retired car), and is cleared again when the replay stops.
 //
+// The effects come back too (ReplayFxClip): each particle the cars threw out - smoke, sparks, debris - is emitted
+// again into a copy of the system it came from at the moment in the clip it first did, the copies running at the
+// replay's speed (slowed with the slow pass, still while paused), and the tyre marks across the grass are drawn up to
+// the playhead, fading as they did. The live systems are hidden like the live cars while the replay is up.
+//
 // Runs on unscaled time, so a caution being fast-forwarded (FormationSkip) still replays at the speed it happened;
 // it holds still while the race is paused.
 public class WreckReplayPlayer : MonoBehaviour
@@ -73,6 +78,14 @@ public class WreckReplayPlayer : MonoBehaviour
     readonly HashSet<Renderer> _hidden = new();
     readonly List<Renderer> _scratch = new();
 
+    // Effects: a copy of each live system in the clip (null where the live one has gone), the next particle to emit, the
+    // playhead they have been played to, the speed the copies run at, and two lines per run of tyre marks.
+    readonly List<ParticleSystem> _fxCopies = new();
+    int _fxNext;
+    float _fxPlayhead = float.NegativeInfinity;
+    float _fxSpeed = -1f;
+    readonly List<LineRenderer> _markLines = new();
+
     void Awake()
     {
         if (Instance != null && Instance != this) { Destroy(this); return; }
@@ -98,6 +111,7 @@ public class WreckReplayPlayer : MonoBehaviour
         if (_puppets.Count == 0) { Stop(); return false; }
 
         HideLiveCars();
+        MakeFx();
         Pose(clip.start);
 
         _camera = camera;
@@ -126,6 +140,11 @@ public class WreckReplayPlayer : MonoBehaviour
 
         foreach (var r in _hidden) if (r != null) r.forceRenderingOff = false;
         _hidden.Clear();
+        _fxCopies.Clear();
+        _markLines.Clear();
+        _fxNext = 0;
+        _fxPlayhead = float.NegativeInfinity;
+        _fxSpeed = -1f;
         foreach (var p in _puppets) if (p.mesh != null) Destroy(p.mesh);
         _puppets.Clear();
         if (_root != null) Destroy(_root);
@@ -145,6 +164,7 @@ public class WreckReplayPlayer : MonoBehaviour
         SlowMotion = slow;
         float t = _clip.start + playhead;
         Pose(t);
+        StepFx(t, paused ? 0f : slow ? slowSpeed : 1f);
 
         HitOnScreen = false;
         foreach (float h in _clip.hitTimes)
@@ -214,6 +234,120 @@ public class WreckReplayPlayer : MonoBehaviour
             _hidden.Add(r);
         }
         _scratch.Clear();
+    }
+
+    // ---- Effects ----
+
+    void MakeFx()
+    {
+        var fx = _clip.fx;
+        if (fx == null) return;
+        foreach (var src in fx.systems)
+        {
+            ParticleSystem copy = null;
+            if (src != null)
+            {
+                var go = Instantiate(src.gameObject, _root.transform);
+                go.name = "Replay " + src.name;
+                copy = go.GetComponent<ParticleSystem>();
+                copy.Clear(true);
+                var emission = copy.emission;
+                emission.enabled = false;   // only what was emitted by hand, again
+                var main = copy.main;
+                main.useUnscaledTime = true;
+                copy.Play(true);
+                var r = src.GetComponent<ParticleSystemRenderer>();
+                if (r != null && !r.forceRenderingOff)
+                {
+                    r.forceRenderingOff = true;
+                    _hidden.Add(r);
+                }
+            }
+            _fxCopies.Add(copy);
+        }
+        foreach (var run in fx.marks)
+        {
+            _markLines.Add(MarkLine(run));
+            _markLines.Add(MarkLine(run));
+        }
+    }
+
+    LineRenderer MarkLine(ReplayFxClip.MarkRun run)
+    {
+        var go = new GameObject("Replay tyre mark");
+        go.transform.SetParent(_root.transform, false);
+        var lr = go.AddComponent<LineRenderer>();
+        lr.useWorldSpace = true;
+        lr.sharedMaterial = run.material;
+        lr.sortingOrder = run.sortingOrder;
+        lr.startWidth = lr.endWidth = run.width;
+        lr.numCapVertices = 2;
+        lr.shadowCastingMode = ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+        lr.positionCount = 0;
+        return lr;
+    }
+
+    // Play the effects to clip time `t`, the copies running at `speed` (0 paused).
+    void StepFx(float t, float speed)
+    {
+        var fx = _clip.fx;
+        if (fx == null) return;
+        if (!Mathf.Approximately(speed, _fxSpeed))
+        {
+            _fxSpeed = speed;
+            foreach (var c in _fxCopies)
+            {
+                if (c == null) continue;
+                var main = c.main;
+                main.simulationSpeed = speed;
+            }
+        }
+        // Back to the top of the clip: the smoke of the last pass goes with it.
+        if (t < _fxPlayhead - 1e-4f)
+        {
+            foreach (var c in _fxCopies) if (c != null) c.Clear(true);
+            _fxNext = 0;
+        }
+        _fxPlayhead = t;
+        var parts = fx.particles;
+        while (_fxNext < parts.Count && parts[_fxNext].time <= t)
+        {
+            var e = parts[_fxNext++];
+            var copy = e.system >= 0 && e.system < _fxCopies.Count ? _fxCopies[e.system] : null;
+            if (copy != null) copy.Emit(e.p, e.count);
+        }
+
+        for (int i = 0; i < fx.marks.Count; i++)
+        {
+            var run = fx.marks[i];
+            DrawMark(_markLines[i * 2], run, run.left, t);
+            DrawMark(_markLines[i * 2 + 1], run, run.right, t);
+        }
+    }
+
+    // The marks laid by `t` and not yet faded, oldest first, fading toward the old end as a TrailRenderer does.
+    static void DrawMark(LineRenderer lr, ReplayFxClip.MarkRun run, List<Vector3> points, float t)
+    {
+        if (lr == null) return;
+        int first = 0, last = -1;
+        float life = Mathf.Max(0.01f, run.life);
+        for (int k = 0; k < run.times.Count; k++)
+        {
+            float time = run.times[k];
+            if (time > t) break;
+            if (time < t - life) first = k + 1;
+            last = k;
+        }
+        int n = last - first + 1;
+        if (n < 2) { if (lr.positionCount != 0) lr.positionCount = 0; return; }
+        lr.positionCount = n;
+        for (int k = 0; k < n; k++) lr.SetPosition(k, points[first + k]);
+        Color c = run.color;
+        float tail = 1f - Mathf.Clamp01((t - run.times[first]) / life);
+        float head = 1f - Mathf.Clamp01((t - run.times[last]) / life);
+        lr.startColor = new Color(c.r, c.g, c.b, c.a * tail);
+        lr.endColor = new Color(c.r, c.g, c.b, c.a * head);
     }
 
     // ---- Stand-ins ----

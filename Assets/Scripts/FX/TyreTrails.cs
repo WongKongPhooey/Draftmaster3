@@ -61,6 +61,7 @@ public class TyreTrails : MonoBehaviour
 
         _left.transform.position = new Vector3(rear.x + side.x, rear.y + side.y, z);
         _right.transform.position = new Vector3(rear.x - side.x, rear.y - side.y, z);
+        bool startsRun = !_emitting;
         if (!_emitting)
         {
             // Wiped, so starting again doesn't draw a streak from wherever the last run ended.
@@ -68,6 +69,9 @@ public class TyreTrails : MonoBehaviour
             _right.Clear();
             SetEmitting(true);
         }
+        // On the caution replay's tape (ReplayFx): drawn again as the stand-in lays it.
+        ReplayFx.Mark(this, _left.transform.position, _right.transform.position, startsRun, _car.trailColor,
+                      _car.trailWidth, _car.trailTime, _left.sharedMaterial, _car.trailSortingOrder);
     }
 
     bool OnLooseGround()

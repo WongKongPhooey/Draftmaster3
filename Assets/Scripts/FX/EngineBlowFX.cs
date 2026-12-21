@@ -87,7 +87,7 @@ public class EngineBlowFX : MonoBehaviour
             p.startSize = oil ? Random.Range(0.12f, 0.3f) : Random.Range(0.06f, 0.16f);
             p.startLifetime = Random.Range(2.5f, 4f);
             p.rotation = Random.Range(0f, 360f);
-            _debris.Emit(p, 1);
+            ReplayFx.Emit(_debris, p, 1);
         }
 
         // The flash: a few hot puffs that burn out fast.
@@ -99,7 +99,7 @@ public class EngineBlowFX : MonoBehaviour
             p.startColor = flashColor;
             p.startSize = Random.Range(0.8f, 1.5f);
             p.startLifetime = Random.Range(0.25f, 0.45f);
-            _smoke.Emit(p, 1);
+            ReplayFx.Emit(_smoke, p, 1);
         }
 
         // And the ball of smoke.
@@ -130,7 +130,7 @@ public class EngineBlowFX : MonoBehaviour
         p.startColor = smokeColor;
         p.startSize = Random.Range(smokeSizeMin, smokeSizeMax) * sizeScale;
         p.startLifetime = Random.Range(smokeLifetime * 0.7f, smokeLifetime);
-        _smoke.Emit(p, 1);
+        ReplayFx.Emit(_smoke, p, 1);
     }
 
     ParticleSystem MakeSmoke()

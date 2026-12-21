@@ -135,7 +135,7 @@ public class DamageDebris : MonoBehaviour
                 : Color.Lerp(shardColorA, shardColorB, Random.value);
             p.startSize = Random.Range(sizeMin, sizeMax);
             p.startLifetime = lifetime * Random.Range(0.7f, 1.2f);
-            _ps.Emit(p, 1);
+            ReplayFx.Emit(_ps, p, 1);
         }
     }
 

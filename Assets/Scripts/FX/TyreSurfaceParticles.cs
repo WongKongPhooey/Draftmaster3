@@ -171,7 +171,7 @@ public class TyreSurfaceParticles : MonoBehaviour
             p.velocity = new Vector3(v.x, v.y, 0f);
             p.startColor = Color.Lerp(colA, colB, Random.value);
             p.startSize = Random.Range(sizeMin, sizeMax);
-            _ps.Emit(p, 1);
+            ReplayFx.Emit(_ps, p, 1);
         }
     }
 

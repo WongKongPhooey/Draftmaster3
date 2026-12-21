@@ -16,6 +16,9 @@ using UnityEngine;
 // It also names who the passes follow (Draftmaster.Sim.ReplayCast): the car that started it, then up to three more of
 // the cars in it, by the damage they took over the clip and their hardest hit.
 //
+// The effects go on a tape of their own (ReplayFxTape): every particle the car effects emit and the tyre marks on the
+// grass, cut with the clip so the replay shows the smoke and sparks again.
+//
 // A sample is what was drawn, not what the physics holds, so it is taken in LateUpdate. Nothing here touches a car:
 // it only reads transforms, and costs about half a megabyte for a full field.
 [DefaultExecutionOrder(200)]
@@ -64,6 +67,7 @@ public class WreckReplayRecorder : MonoBehaviour
     readonly List<Car> _cars = new();
     readonly Dictionary<Transform, int> _index = new();
     readonly List<ReplayHit> _hits = new();
+    readonly ReplayFxTape _fx = new();
     float _nextSample, _nextScan;
     float _flagAt = -1f, _cutAt = -1f;
     SafetyCar _safetyCar;
@@ -79,6 +83,7 @@ public class WreckReplayRecorder : MonoBehaviour
         VehicleCollision.AnyBarrierHit += OnBarrierHit;
         VehicleCollision.AnyCarHit += OnCarHit;
         RaceStart.PhaseChanged += OnPhaseChanged;
+        ReplayFx.Sink = _fx;
     }
 
     void OnDisable()
@@ -86,6 +91,8 @@ public class WreckReplayRecorder : MonoBehaviour
         VehicleCollision.AnyBarrierHit -= OnBarrierHit;
         VehicleCollision.AnyCarHit -= OnCarHit;
         RaceStart.PhaseChanged -= OnPhaseChanged;
+        if (ReplayFx.Sink == _fx) ReplayFx.Sink = null;
+        _fx.Recording = false;
         foreach (var c in _cars)
             if (c.body != null && c.onBodyChanged != null) c.body.BodyChanged -= c.onBodyChanged;
     }
@@ -113,6 +120,7 @@ public class WreckReplayRecorder : MonoBehaviour
 
     void LateUpdate()
     {
+        _fx.Recording = RaceStart.IsRunning;
         if (!RaceStart.IsRunning) return;
         float now = Time.time;
         if (now >= _nextScan) { _nextScan = now + 2f; Scan(); }
@@ -191,6 +199,7 @@ public class WreckReplayRecorder : MonoBehaviour
             c.shapes.PruneBefore(keepFrom);
             c.damage.PruneBefore(keepFrom);
         }
+        _fx.PruneBefore(keepFrom);
         int drop = 0;
         while (drop < _hits.Count && _hits[drop].time < keepFrom) drop++;
         if (drop > 0) _hits.RemoveRange(0, drop);
@@ -237,11 +246,12 @@ public class WreckReplayRecorder : MonoBehaviour
         if (clip.cars.Count == 0) return null;
         if (clip.focus < 0) clip.focus = 0;
         CastFor(clip, start, end);
+        clip.fx = _fx.Cut(start, end);
 
         var names = new System.Text.StringBuilder();
         foreach (int i in clip.cast) names.Append(names.Length > 0 ? ", " : "").Append(clip.cars[i].source.name);
         Debug.Log($"[WreckReplay] clip cut: {clip.Length:0.0} s, {clip.cars.Count} cars, following " +
-                  $"{names}, {clip.hitTimes.Count} hits");
+                  $"{names}, {clip.hitTimes.Count} hits, {clip.fx.particles.Count} particles, {clip.fx.marks.Count} tyre-mark runs");
         return clip;
     }
 
@@ -294,6 +304,7 @@ public class WreckReplayClip
     public int focus = -1;                    // index into cars: the car that started it
     public readonly List<int> cast = new();   // indices into cars: who each pass follows in turn, focus first
     public readonly List<float> hitTimes = new();
+    public ReplayFxClip fx = new();           // the smoke, sparks, debris and tyre marks in it
 
     public float Length => end - start;
 }

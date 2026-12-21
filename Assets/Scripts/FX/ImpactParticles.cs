@@ -240,7 +240,7 @@ public class ImpactParticles : MonoBehaviour
             p.startColor = Color.Lerp(colA, colB, Random.value);
             p.startSize = Random.Range(sizeMin, sizeMax);
             p.startLifetime = Mathf.Max(0.02f, lifetime * Random.Range(0.8f, 1.15f));
-            ps.Emit(p, 1);
+            ReplayFx.Emit(ps, p, 1);
         }
     }
 

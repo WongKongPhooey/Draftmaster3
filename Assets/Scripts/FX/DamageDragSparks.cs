@@ -123,7 +123,7 @@ public class DamageDragSparks : MonoBehaviour
             p.startColor = Color.Lerp(sparkColorA, sparkColorB, Random.value);
             p.startSize = Random.Range(sizeMin, sizeMax);
             p.startLifetime = lifetime * Random.Range(0.6f, 1.2f);
-            _ps.Emit(p, 1);
+            ReplayFx.Emit(_ps, p, 1);
         }
     }
 
