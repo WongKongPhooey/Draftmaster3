@@ -397,9 +397,8 @@ each physics step.
   by the director.
 - **Not on road courses** (`TryGetOvalLanes` fails there) and **not on plate tracks** (`TrackConditions.AiPackRacing`),
   which keep their three-wide pack AI. Cars given a lane by hand (the sim tests) are never taken back.
-- **A/B switch:** pause menu (`Esc`) > **Lane AI**, shown on ovals that race in lanes. Stored in PlayerPrefs
-  `OvalLaneAI`, default on. Turning it off hands every lane back at once (cars mid-move finish their move first).
-  **Oval lanes** next to it is just the drawing.
+- **Always on.** The pause menu's **Lane AI** A/B switch was removed 2026-12-21 (`OvalLaneDirector.Enabled` is now
+  always true; a stale `OvalLaneAI` PlayerPrefs key is ignored). **Oval lanes** in the pause menu is just the drawing.
 - EditMode tests never start it (it bootstraps at runtime), so every sim number above is unchanged.
 
 ### Verification: `OvalPassingTests.ATwoWidePackIsHandedItsLanesAtTheGreen`
@@ -544,6 +543,12 @@ Now, on a lane-AI oval (`OvalLaneDirector.Applies && Enabled`, so not the plate 
   (up to speed). Then it eases onto its racing lane over `startLaneReleaseSeconds` (3 s, smoothstep). A low car waits
   while a high car beside it (`startLanePartnerMetres`, 9 m) still holds, so the pair never closes. Hard cap
   `startLaneMaxHoldSeconds` (20 s). `SplineDriver.startLanes` off = the racing lanes from the green.
+- **Along the road, not across the dog-legs (2026-12-21)**: the start lanes are the lanes *before*
+  `StraightenFrontStretchBand` (`TrackBuilder.TryGetOvalLanesAlongRoad`), parallel to the road through a trioval. On
+  the straightened lanes the whole two-wide field swung 5 m down onto the apron together two seconds after the green
+  at Texas (Inside lane -3.2 -> -8.1 m through the second dog-leg). A car up to speed eases off only where its start
+  lane and racing lane stay within `startLaneReleaseMismatchMetres` (0.6 m) for the whole ease
+  (`StartLaneMeetsLaneAhead`), so the release is not a synchronised swing either. Measured live: Inside -3.6 -> -4.3 m.
 
 Measured (EditMode sims): `FormationLapSimTests` now steps an `OvalLaneDirector` (as the game does) and has FortWorth
 cases - Texas door to door at the green 2.40 m (was 1.07 m), tyres to grass 1.36 m, 0 contacts; Daytona, Darlington,

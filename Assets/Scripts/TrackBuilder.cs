@@ -826,6 +826,18 @@ public class TrackBuilder : MonoBehaviour
         return _ovalLanesOk;
     }
 
+    // The lanes as they were before StraightenFrontStretchBand pulled them across the front stretch's dog-legs: parallel
+    // to the road through a trioval. What a two-wide field holds from the pace lap until it is up to speed
+    // (SplineDriver's start lanes) - on the arcs the whole field, still in step two by two, swung 5 m down onto the apron
+    // at once two seconds after the green at Texas (Josh, 2026-12-21: "all of the cars turn sharply inwards at the same
+    // time"). Built afresh on each call: callers keep it.
+    public bool TryGetOvalLanesAlongRoad(List<Sample> samples, out float[] inside, out float[] outside)
+    {
+        inside = outside = null;
+        if (track == null || samples == null || samples.Count < 3) return false;
+        return BuildOvalLanes(samples, out inside, out outside, false);
+    }
+
     // The two start lanes on an oval: the field lines up two-wide on the racing lanes themselves, the inside column on
     // the Inside lane and the outside column on the Outside lane - or on the ideal, where that keeps a car's width and
     // daylight off the Inside lane all the way round (SplineDriver.StartHighLane, which knows the ideal; this does
@@ -886,7 +898,7 @@ public class TrackBuilder : MonoBehaviour
     [System.NonSerialized] float[] _ovalLanesInside, _ovalLanesOutside;
     [System.NonSerialized] (TrackInfoV2, long, int, float, bool, bool, int) _ovalLanesKey;
 
-    bool BuildOvalLanes(List<Sample> samples, out float[] inside, out float[] outside)
+    bool BuildOvalLanes(List<Sample> samples, out float[] inside, out float[] outside, bool straightenFrontStretch = true)
     {
         inside = outside = null;
         if (!Draftmaster.Tracks.OvalLanes.AppliesTo(track.name)) return false;
@@ -923,7 +935,7 @@ public class TrackBuilder : MonoBehaviour
             spec.insideEdgeMargin = spec.outsideEdgeMargin = SplineDriver.RoadEdgeMargin;
             Draftmaster.Tracks.OvalLanes.BuildFromLines(distance, width, left, right, insideSide, loopLength, spec,
                                                         out inside, out outside, 0f, frontStretch);
-            StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
+            if (straightenFrontStretch) StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
             return true;
         }
         var anchors = ovalLanesFromAiLines ? track.BuildRacingLineAnchors() : null;
@@ -940,12 +952,12 @@ public class TrackBuilder : MonoBehaviour
             Draftmaster.Tracks.OvalLanes.BuildFromLines(distance, width, left, right, insideSide, loopLength,
                                                         Draftmaster.Tracks.OvalLanes.Default, out inside, out outside,
                                                         -1f, frontStretch);
-            StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
+            if (straightenFrontStretch) StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
             return true;
         }
         Draftmaster.Tracks.OvalLanes.Build(distance, width, insideSide, loopLength,
                                            Draftmaster.Tracks.OvalLanes.Default, out inside, out outside);
-        StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
+        if (straightenFrontStretch) StraightenFrontStretchBand(samples, frontStretch, loopLength, inside, outside);
         return true;
     }
 

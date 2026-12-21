@@ -167,7 +167,7 @@ public class OptionsScreenTests
     {
         var kept = (string[])Game("CareerReset").GetField("KeptInts", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
         foreach (string key in new[] { "AIStrengthPercent", "AIAggressionPercent", "SingleRaceDifficultyPercent",
-                                       "TouchSteerButtons", "OvalLaneAI", "CameraMode" })
+                                       "TouchSteerButtons", "CameraMode" })
             CollectionAssert.Contains(kept, key);
     }
 

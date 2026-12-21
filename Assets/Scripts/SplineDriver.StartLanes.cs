@@ -135,6 +135,15 @@ public partial class SplineDriver
         }
         pair.idealGap = gap;
         pair.highIsIdeal = haveIdeal && gap >= startPairMinGapMetres;
+        // The lanes along the road, not pulled across a trioval's dog-legs (TrackBuilder.TryGetOvalLanesAlongRoad): the
+        // field holds them two-wide until each car eases onto its racing lane, which StepStartLane leaves until the two
+        // meet. Where nothing straightens the front stretch they are the racing lanes.
+        if (track.TryGetOvalLanesAlongRoad(_mainSamples, out var roadInside, out var roadOutside)
+            && roadInside != null && roadOutside != null && roadInside.Length == n && roadOutside.Length == n)
+        {
+            inside = roadInside;
+            outside = roadOutside;
+        }
         pair.low = inside;
         pair.middle = new float[n];
         for (int i = 0; i < n; i++) pair.middle[i] = Draftmaster.Tracks.OvalLanes.MiddleOf(inside[i], outside[i]);
@@ -218,7 +227,10 @@ public partial class SplineDriver
         {
             // (Not on the green's first steps: the launch flags are only set as the train's step sees the green.)
             bool upToSpeed = _startHeldSeconds > 0.5f && LaneFollowing && !_launchHold && !_trainLaunching && SecondsSinceLaunch >= 0f;
-            if (_startHeldSeconds > startLaneMaxHoldSeconds || upToSpeed && !(_startSide < 0 && HighLaneHeldBeside()))
+            // Not into a stretch where the start lane and the racing lane part (a trioval's dog-legs): eased off there,
+            // every car up to speed together moved across at once. Once they meet again the ease is a no-op.
+            if (_startHeldSeconds > startLaneMaxHoldSeconds
+                || upToSpeed && !(_startSide < 0 && HighLaneHeldBeside()) && StartLaneMeetsLaneAhead())
                 _startReleasing = true;
         }
         if (_startReleasing)
@@ -232,6 +244,23 @@ public partial class SplineDriver
                 _startWeight = 0f;
             }
         }
+    }
+
+    // The start lane and the racing lane the car is given are within startLaneReleaseMismatchMetres of each other from
+    // here to the end of the ease off it (startLaneReleaseSeconds at its speed, and a margin): easing off moves it no
+    // more than that sideways.
+    bool StartLaneMeetsLaneAhead()
+    {
+        if (!LaneFollowing || !(_mainLength > 0f)) return true;
+        float reach = Mathf.Max(10f, _currentMph * MphToMps) * startLaneReleaseSeconds + 20f;
+        float from = CentreDistanceOnTrack;
+        for (float x = 0f; x <= reach; x += 8f)
+        {
+            float d = from + x;
+            if (!TryStartLaneLateralAt(_startSide, d, out float start)) return true;
+            if (Mathf.Abs(start - LaneLateralAt(ovalLane, d)) > startLaneReleaseMismatchMetres) return false;
+        }
+        return true;
     }
 
     // Off the start lane now, for a lane the player has picked (TryStartChosenLane). The start lane is the lane the car

@@ -19,29 +19,14 @@ using UnityEngine;
 //
 // Not on road courses (SplineDriver ignores ovalLane there anyway) and not on the plate tracks, which keep their
 // three-wide pack AI. Cars a test or a scene set a lane on by hand are left alone. Self-bootstraps: no scene wiring.
-// Pause menu > "Lane AI" turns it off for an A/B (PlayerPrefs OvalLaneAI, default on).
+// Always on (the pause menu's "Lane AI" A/B switch was taken out 2026-12-21: a race with it off by accident wrecked at the green).
 [DefaultExecutionOrder(-60)]   // before SplineDriver's FixedUpdate, so a lane given this step is laid this step
 public class OvalLaneDirector : MonoBehaviour
 {
     public static OvalLaneDirector Instance { get; private set; }
 
-    public const string PrefKey = "OvalLaneAI";
-    static int _enabled = -1;   // cached pref: -1 unread
-
-    // On/off, surfaced in the pause menu. Persisted; applies live (off hands every lane back at once).
-    public static bool Enabled
-    {
-        get
-        {
-            if (_enabled < 0) _enabled = PlayerPrefs.GetInt(PrefKey, 1);
-            return _enabled == 1;
-        }
-        set
-        {
-            _enabled = value ? 1 : 0;
-            PlayerPrefs.SetInt(PrefKey, _enabled);
-        }
-    }
+    // Always on. Kept as a name so the call sites still read as "when the lane AI runs".
+    public static bool Enabled => true;
 
     // Whether lanes can be raced on the track the field is on right now (the pause menu offers the toggle then).
     public static bool Applies => Instance != null && Instance._lanesFor != null && !TrackConditions.AiPackRacing;
