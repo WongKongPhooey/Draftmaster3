@@ -67,6 +67,7 @@ public partial class SplineDriver
     // the lane itself — they were barely making the entry.
     public void ApproachPitEntry(float decelMps2, float lateralLeadM)
     {
+        _pitApproachCalledAt = Time.time;
         if (_onPit || track == null || track.track == null || _mainLength <= 0f) { ClearPitApproach(); return; }
 
         float gap = track.track.PitEntryDistanceOnLap - DistanceOnTrack;
@@ -377,6 +378,18 @@ public partial class SplineDriver
     // it is on the lane. Kept apart from the speed limits / tacticalLateralOffset because the racing brain rewrites
     // both every tick until the car is on the lane — which is exactly the stretch this has to cover.
     float _pitApproachCapMph = float.MaxValue;
+    float _pitApproachCalledAt = float.NegativeInfinity;
+
+    // A run-in nobody is driving any more: ApproachPitEntry sets the cap afresh every tick, so one left set with no call
+    // for a while belongs to a controller that stopped calling without clearing it. Texas 2026-12-21: AI_Riggs_36 ran a
+    // whole green lap at 72 mph (the pit entry speed) after a caution stop, the field stacking up behind it into a wreck.
+    const float PitApproachStaleSeconds = 0.5f;
+    void ExpireStalePitApproach()
+    {
+        if (_onPit) return;
+        bool set = _pitApproachCapMph < float.MaxValue || _pitApproachBlend > 0f || _pitRunInHold > 0f || _apronEntryActive;
+        if (set && Time.time - _pitApproachCalledAt > PitApproachStaleSeconds) ClearPitApproach();
+    }
     // Slowing for pit road, still on the track.
     public bool SlowingForPit => _pitApproachCapMph < float.MaxValue;
     float _pitApproachBlend;

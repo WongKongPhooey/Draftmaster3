@@ -51,6 +51,20 @@ public class VehicleCollision : MonoBehaviour
     readonly Collider2D[] _hits = new Collider2D[16];
 
     Vector2 _prevPos;
+    // Contact pushes moved this car since its velocity was last measured (depenetration, by this car or the other in a
+    // pair). Positional correction, not motion: taken back out of the position delta. Counted as speed, two cars handed
+    // back to their dynamic models overlapping at a restart read the 1.5 m shove apart as 75 m/s, the next contact's
+    // impulse was built on it and one car left the track at 130 m/s (Texas soak race, 2026-12-21).
+    Vector2 _pushedSinceMeasure;
+    [Tooltip("Measured speed (m/s) above which a step's position delta is a placement (a re-seed, a pile of pushes), not motion: the last believable velocity is kept.")]
+    public float maxMeasuredSpeedMps = 120f;
+
+    // A contact push moved this car's transform: not motion (see _pushedSinceMeasure).
+    public void NotePushed(Vector2 worldDelta) => _pushedSinceMeasure += worldDelta;
+
+    // A free-driven car's responder moves its transform by the push there and then; a SplineDriver only nudges its offset
+    // and the spline moves the car later, as motion.
+    static bool MovesOnPush(ICollisionResponder r) => r != null && !(r is SplineDriver);
     Vector2 _vel;                 // world velocity from position delta (kinematic body)
     public Vector2 Velocity => _vel;
 
@@ -179,7 +193,9 @@ public class VehicleCollision : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         Vector2 nowPos = transform.position;
         Vector2 lastPlaced = _prevPos;
-        _vel = dt > 0f ? (nowPos - _prevPos) / dt : Vector2.zero;
+        Vector2 measured = dt > 0f ? (nowPos - _prevPos - _pushedSinceMeasure) / dt : Vector2.zero;
+        _pushedSinceMeasure = Vector2.zero;
+        if (measured.sqrMagnitude <= maxMeasuredSpeedMps * maxMeasuredSpeedMps) _vel = measured;
         _prevPos = nowPos;
 
         var filter = new ContactFilter2D { useLayerMask = true, layerMask = collisionMask, useTriggers = false };
@@ -311,6 +327,8 @@ public class VehicleCollision : MonoBehaviour
 
                 _responder?.ApplyCarImpact(pushWorld * (mB / total), d.pointA, dvA, severity);
                 otherResponder.ApplyCarImpact(-pushWorld * (mA / total), d.pointB, dvB, severity);
+                if (MovesOnPush(_responder)) NotePushed(pushWorld * (mB / total));
+                if (otherVC != null && MovesOnPush(otherResponder)) otherVC.NotePushed(-pushWorld * (mA / total));
                 AnyCarHit?.Invoke(transform, other.transform, closingSpeed);
 
                 // Feed the rivalry system: genuine impacts (above the damage threshold) sour the two
@@ -329,6 +347,7 @@ public class VehicleCollision : MonoBehaviour
                 // Barrier (static): full correction on us. d.pointA is the contact on our body → lever arm for spin.
                 pushWorld = SameSidePush(other, pushWorld, d.pointB);
                 _responder?.ApplyContact(pushWorld, d.pointA, severity);
+                if (MovesOnPush(_responder)) NotePushed(pushWorld);
                 BarrierHit?.Invoke(closingSpeed);
                 AnyBarrierHit?.Invoke(transform, closingSpeed);
             }
@@ -514,7 +533,7 @@ public class VehicleCollision : MonoBehaviour
             if (hit.fraction <= 0f || !IsScenery(hit.collider)) continue;  // started inside it: nothing crossed
             Vector2 mtv = hit.normal * (Mathf.Max(0f, -Clearance(hit.point, hit.normal)) + 0.02f);
             _responder = PickResponder();
-            if (_responder != null) _responder.ApplyContact(mtv, hit.point, 0f);
+            if (_responder != null) { _responder.ApplyContact(mtv, hit.point, 0f); if (MovesOnPush(_responder)) NotePushed(mtv); }
             else transform.position += new Vector3(mtv.x, mtv.y, 0f);
             return;
         }

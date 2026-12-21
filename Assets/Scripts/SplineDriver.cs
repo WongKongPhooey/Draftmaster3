@@ -206,6 +206,8 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     public float startLaneReleaseSeconds = 3f;
     [Tooltip("Start lanes: the longest (s) any car keeps to its start lane after the green, up to speed or not.")]
     public float startLaneMaxHoldSeconds = 20f;
+    [Tooltip("Start lanes: a car up to speed eases off its start lane only where that and its racing lane stay within this (m) of each other for the whole ease - not into a trioval's dog-legs, where the racing lanes are pulled across toward the apron and the start lanes follow the road.")]
+    public float startLaneReleaseMismatchMetres = 0.6f;
     [Tooltip("Start lanes: a car in the low lane waits to ease off it while a car in the high lane within this (m, along the track) still holds - the low lane eases UP onto the inside racing lane, toward the car beside it.")]
     public float startLanePartnerMetres = 9f;
 
@@ -571,6 +573,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
             }
             else if (_speedProfile != null)
             {
+                ExpireStalePitApproach();
                 // The profile is baked at _profilePace; between (rate-limited) rebuilds the residual
                 // ratio keeps the response live, so formation ramps and slider drags act immediately.
                 float paceNow = Mathf.Max(0.1f, paceMultiplier);

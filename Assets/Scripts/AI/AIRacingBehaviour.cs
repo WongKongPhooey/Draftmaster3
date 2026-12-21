@@ -78,6 +78,12 @@ public class AIRacingBehaviour : MonoBehaviour
     public float followDecelMps2 = 11f;
     [Tooltip("Gap (m) at which we back off BELOW the car ahead's speed so we don't tap it.")]
     public float hardFollowGap = 6f;
+    [Tooltip("A car in our lane this much slower than us (share of our speed) is braked for along a stopping curve (followStopBrakeShare) instead of being matched at once.")]
+    [Range(0.2f, 1f)] public float followCurveBelowShare = 0.7f;
+    [Tooltip("Share of followDecelMps2 the stopping curve to a much slower car ahead is planned on. 0 = off: match its speed at once (the old behaviour, a full stop at 186 mph for a car stopped 350 m up the lane).")]
+    [Range(0f, 1f)] public float followStopBrakeShare = 0.6f;
+    [Tooltip("A wreck still moving (sliding or spinning down the road) is stopped short of as if it kept this share of its speed - it is scrubbing speed fast, but it is not parked.")]
+    [Range(0f, 1f)] public float movingWreckSpeedShare = 0.5f;
     [Tooltip("Lateral separation (m) below which a car ahead fully blocks our corridor — the follow cap applies at full strength. A car is ~2 m wide, so below this they would be bumper to bumper.")]
     public float corridorOverlapWidth = 1.6f;
     [Tooltip("Lateral separation (m) beyond which a car ahead no longer caps our speed at all — we're clear to drive past. The cap fades between the two widths. This is what lets a committed overtake actually PASS a slow or wrecked car instead of matching its speed until it fully stops, and what lets a car in the next lane run alongside instead of being held to the speed of the one beside it (it was 3.4 m - a whole lane on an 11 m superspeedway - which strung every pack out single file).")]
@@ -873,7 +879,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (step.wantOvertake) SetPassTarget(stoppedCar, aroundAt, aroundClear);
                 if (step.wantOvertake && stoppedCar && (step.keepSpeed || aheadWrecking))
                     step.stopShortCap = Mathf.Min(step.stopShortCap, StopShortCap(aheadGap, stoppedLat, step.keepSpeed ? ovalIncidentBrakeShare : 0.6f,
-                                                                        ClearanceFor(ahead.transform, aheadSpeed)));
+                                                                        ClearanceFor(ahead.transform, aheadSpeed), aheadSpeed));
                 if (step.wantOvertake) _passPaceDelta = _spline.DesiredMph - ahead.DesiredMph;
                 if (step.wantOvertake && !Lanes) _roadPassCar = stoppedCar ? null : ahead;
             }
@@ -1086,7 +1092,7 @@ public class AIRacingBehaviour : MonoBehaviour
             // Not out of its way yet: never arrive faster than we could stop short of it. On an oval that is planned
             // on the latest braking that stops, so the swerve has every metre first.
             float stopCap = StopShortCap(wreckGap, incidentLat, step.keepSpeed ? ovalIncidentBrakeShare : 0.6f,
-                                         ClearanceFor(wreckCar, SpeedOfCar(wreckCar)));
+                                         ClearanceFor(wreckCar, SpeedOfCar(wreckCar)), SpeedOfCar(wreckCar));
             if (UnderYellow && wreckCar == step.incidentCar) step.incidentStopCap = stopCap;
             else step.stopShortCap = Mathf.Min(step.stopShortCap, stopCap);
         }
@@ -1746,6 +1752,18 @@ public class AIRacingBehaviour : MonoBehaviour
             // Ease from the blocker's speed (at reqGap) down to a touch under it (at hardFollowGap).
             float close01 = Mathf.InverseLerp(reqGap, hardFollowGap, blockGap);
             float followCap = Mathf.Lerp(blockerMph, Mathf.Max(0f, blockerMph - 6f), close01);
+            // A car far slower than us - stopped, spun, crawling: brake down to it along a curve that arrives at its speed
+            // at hardFollowGap, not to its speed at once. reqGap grows with the closing speed squared, so at 186 mph a car
+            // stopped 350 m up the lane asked for 0 straight away; the follower stood on its brakes in the middle of the
+            // pack and the cars behind ran into it, one spin taking 10-24 cars with it (Daytona and Texas soak races,
+            // 2026-12-21). Following a car near our own speed is left to the ease above.
+            if (followStopBrakeShare > 0f && blockerMph < _spline.CurrentMph * followCurveBelowShare)
+            {
+                float room = Mathf.Max(0f, blockGap - hardFollowGap);
+                float blockerMps = blockerMph * MphToMps;
+                float curveMph = Mathf.Sqrt(blockerMps * blockerMps + 2f * followDecelMps2 * followStopBrakeShare * room) / MphToMps;
+                followCap = Mathf.Max(followCap, Mathf.Min(curveMph, _spline.DesiredMph));
+            }
             // Rolling start: blend from our own race pace toward the follow cap over the launch window.
             followCap = Mathf.Lerp(_spline.DesiredMph, followCap, launchCapBlend);
             // Laterally clearing the blocker fades the cap back to race pace — drive past, don't shadow it.
@@ -2399,14 +2417,19 @@ public class AIRacingBehaviour : MonoBehaviour
     // whatever stops us short of it braking at `brakeShare` of followDecelMps2. Never a dead stop - a car only moves
     // sideways while it is rolling, and holding 0 inside the last 6 m turned one wreck into a stopped queue. Clear of
     // it already: no cap.
-    float StopShortCap(float gap, float lat, float brakeShare, float clearance)
+    // A wreck still moving down the road (obstacleMph) is stopped short of as if it kept movingWreckSpeedShare of that speed:
+    // read as parked, a car sliding at 170 mph six metres ahead asked the one behind for 5 mph, and that stamp on the brakes
+    // in the pack was what the rest of the field ran into (Daytona and Texas soak races, 2026-12-21).
+    float StopShortCap(float gap, float lat, float brakeShare, float clearance, float obstacleMph = 0f)
     {
         // Clear of it by where our body is, not where our plan has got to: steering out round it the plan leads the car
         // across by a couple of metres, and reading the plan let a stall recovery at Watkins Glen accelerate to 29 mph
         // with the body still in line with the wreck (2026-11-27).
         if (Mathf.Abs(_spline.CarLateral - lat) >= clearance - 0.8f) return float.MaxValue;
         float room = Mathf.Max(0f, gap - 6f);
-        return Mathf.Max(room > 0f ? 8f : stoppedCreepMph, Mathf.Sqrt(2f * followDecelMps2 * brakeShare * room) / MphToMps);
+        float aheadMps = Mathf.Max(0f, obstacleMph) * movingWreckSpeedShare * MphToMps;
+        return Mathf.Max(room > 0f ? 8f : stoppedCreepMph,
+                         Mathf.Sqrt(aheadMps * aheadMps + 2f * followDecelMps2 * brakeShare * room) / MphToMps);
     }
 
     // Whether `car` is in the middle of a crash (CautionWatch.Wrecks).
