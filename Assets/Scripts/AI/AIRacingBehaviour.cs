@@ -78,6 +78,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float followDecelMps2 = 11f;
     [Tooltip("Gap (m) at which we back off BELOW the car ahead's speed so we don't tap it.")]
     public float hardFollowGap = 6f;
+    [Tooltip("Oval lanes: a car called in to pit moves to the Inside lane while it runs round to the pit entry (the player's lane-pick move, with its room checks), so the drop to the apron is short and below the field.")]
+    public bool pitToInsideLane = true;
     [Tooltip("A car in our lane this much slower than us (share of our speed) is braked for along a stopping curve (followStopBrakeShare) instead of being matched at once.")]
     [Range(0.2f, 1f)] public float followCurveBelowShare = 0.7f;
     [Tooltip("Share of followDecelMps2 the stopping curve to a much slower car ahead is planned on. 0 = off: match its speed at once (the old behaviour, a full stop at 186 mph for a car stopped 350 m up the lane).")]
@@ -597,8 +599,9 @@ public class AIRacingBehaviour : MonoBehaviour
     void FixedUpdate()
     {
         if (_spline == null || _spline.TrackLength <= 0f) return;
-        // The player's lane, as the oval lane AI names it (SplineDriver moves the car into it when it holds lanes).
-        _spline.forcedOvalLane = PlayerOvalLane();
+        // The player's lane, as the oval lane AI names it (SplineDriver moves the car into it when it holds lanes) - or,
+        // for a car on its way in to pit, the Inside lane.
+        _spline.forcedOvalLane = WantedOvalLane();
         if (!RaceStart.IsGreen)
         {
             StandDown();
@@ -2549,6 +2552,32 @@ public class AIRacingBehaviour : MonoBehaviour
     // The middle pick was the ideal until the ovals had a Middle lane of their own; at Texas the ideal runs by the wall
     // down the straights and dives across the track into the turns, so a car told "Middle" flicked out to the wall off
     // turn 2 and ran down onto the car inside it into turn 3 (Josh, 2026-11-30).
+    // The lane this car is to be moved into, None for its own choice: the player's pick, else the Inside lane for a car
+    // that has been called in and is still on the track (pitToInsideLane). From the Inside lane the drop to the apron or
+    // pit road is a short one, below the field. Without it a car called in from the Middle or Outside lane cut down
+    // through a three-wide field in turns 3 and 4 at Texas, the drop timed to start ~600 m out (Texas soak 2026-12-21:
+    // a car beside one dropping steered away, slid and spun at 2013 m, the field stacking up behind it; Josh had seen
+    // the same - "cars slow down on the apron to enter the pits, and other cars not pitting end up wrecking").
+    Draftmaster.Tracks.OvalLanes.Lane WantedOvalLane()
+    {
+        var player = PlayerOvalLane();
+        if (player != Draftmaster.Tracks.OvalLanes.Lane.None) return player;
+        if (pitToInsideLane && HeadingInToPit) return Draftmaster.Tracks.OvalLanes.Lane.Inside;
+        return Draftmaster.Tracks.OvalLanes.Lane.None;
+    }
+
+    PitStopController _pitStop;
+    bool _pitStopLooked;
+    bool HeadingInToPit
+    {
+        get
+        {
+            if (!_pitStopLooked) { _pitStopLooked = true; _pitStop = GetComponent<PitStopController>(); }
+            return _pitStop != null && _pitStop.isActiveAndEnabled && _pitStop.IsPitting && !PitRoad.IsDrivingDown(_spline)
+                   && !_spline.PitEntryWavedOff;
+        }
+    }
+
     Draftmaster.Tracks.OvalLanes.Lane PlayerOvalLane()
     {
         if (!HasPlayerLane) return Draftmaster.Tracks.OvalLanes.Lane.None;
