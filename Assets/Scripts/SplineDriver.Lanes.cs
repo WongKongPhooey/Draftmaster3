@@ -481,6 +481,17 @@ public partial class SplineDriver
         else inner = Draftmaster.Tracks.OvalLanes.Lane.Middle;
     }
 
+    // The lane next toward the infield of / away from a side lane: None past the edge (or for the ideal, which crosses them).
+    static Draftmaster.Tracks.OvalLanes.Lane LaneInsideOf(Draftmaster.Tracks.OvalLanes.Lane lane) =>
+        lane == Draftmaster.Tracks.OvalLanes.Lane.Outside ? Draftmaster.Tracks.OvalLanes.Lane.Middle
+        : lane == Draftmaster.Tracks.OvalLanes.Lane.Middle ? Draftmaster.Tracks.OvalLanes.Lane.Inside
+        : Draftmaster.Tracks.OvalLanes.Lane.None;
+
+    static Draftmaster.Tracks.OvalLanes.Lane LaneOutsideOf(Draftmaster.Tracks.OvalLanes.Lane lane) =>
+        lane == Draftmaster.Tracks.OvalLanes.Lane.Inside ? Draftmaster.Tracks.OvalLanes.Lane.Middle
+        : lane == Draftmaster.Tracks.OvalLanes.Lane.Middle ? Draftmaster.Tracks.OvalLanes.Lane.Outside
+        : Draftmaster.Tracks.OvalLanes.Lane.None;
+
     bool StepPairLanes()
     {
         const Draftmaster.Tracks.OvalLanes.Lane Ideal = Draftmaster.Tracks.OvalLanes.Lane.Ideal,
@@ -515,6 +526,17 @@ public partial class SplineDriver
                 PairLanes(s_beside[0], out var inner, out var outer);
                 target = rank == 0 ? inner : outer;
                 if (ovalLane != Ideal && (ovalLane == inner || ovalLane == outer) && s_beside[0].lane != ovalLane) target = ovalLane;
+                // Never the lane the car beside already holds: it keeps a lane of the pair it is in (above, from its own
+                // side), so a pair hashed Middle + Outside with the car further out already in the Middle sent the car
+                // on the ideal inside it into the Middle too - at once, being on the ideal - and across into its door
+                // (Texas turn 3, 2026-12-21: Gragson into Grala, Haley into Ware, both full-course cautions). The lane
+                // on my side of theirs instead.
+                var theirs = s_beside[0].lane;
+                if (target == theirs)
+                {
+                    var mySide = rank == 0 ? LaneInsideOf(theirs) : LaneOutsideOf(theirs);
+                    if (mySide != Draftmaster.Tracks.OvalLanes.Lane.None) target = mySide;
+                }
             }
             // Where the ideal and the Inside lane are a pair of their own (IdealPairsWithInside), a car on the ideal
             // with one inside it stays put: the two are already side by side on two lanes.
