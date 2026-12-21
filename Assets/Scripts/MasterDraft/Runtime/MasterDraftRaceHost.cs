@@ -208,6 +208,7 @@ public class MasterDraftRaceHost : MonoBehaviour
         ReleaseCar();   // a victory lap after the flag runs stock
 
         var outcome = new MasterDraftSession.SeriesOutcome { plan = _series };
+        RecordVenue();
         try
         {
             var def = _session.Series?.Get(_series.seriesId);
@@ -231,6 +232,7 @@ public class MasterDraftRaceHost : MonoBehaviour
         ReleaseCar();   // a victory lap after the flag runs stock
 
         var outcome = new MasterDraftSession.ChallengeOutcome { plan = _challenge };
+        RecordVenue();
         try
         {
             outcome.rewards = ChallengeRace.RecordResult(_session.Profile, _session.Challenges, _challenge,
@@ -244,6 +246,16 @@ public class MasterDraftRaceHost : MonoBehaviour
         _session.LastChallenge = outcome;
         _challengeOutcome = outcome;
         if (outcome.rewards != null && _session.Backend != null) await _session.Backend.SaveProfile();
+    }
+
+    // A daily mission may want a race at a kind of track; Core's scoring doesn't know the venue, so tell it here.
+    void RecordVenue()
+    {
+        var profile = _session?.Profile;
+        string id = _session?.Pending?.trackId ?? TrackSelection.CurrentId;
+        if (profile == null || string.IsNullOrEmpty(id)) return;
+        if (Draftmaster.Tracks.TrackDimensions.TryGet(id, out var row))
+            Retention.RecordVenue(profile, (Draftmaster.MasterDraft.TrackKind)(int)row.kind);
     }
 
     string ChallengeLine()
@@ -282,6 +294,7 @@ public class MasterDraftRaceHost : MonoBehaviour
             position = position,
             fieldSize = RaceDirector.ClassifiedCount,
         };
+        RecordVenue();   // in memory: AwardRace saves it
         var result = await _session.Backend.AwardRace(position);
         outcome.coinsAwarded = result.ok ? result.awarded : 0;
         _session.LastRace = outcome;

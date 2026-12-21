@@ -41,6 +41,9 @@ namespace Draftmaster.MasterDraft
         public List<DraftBuild> builds = new();                    // the Garage's Builds tab, up to BuildRules.MaxBuilds
         public ProfileMigration migration = new();                 // what converting an older save did; empty if none
 
+        // --- The daily systems: reward calendar, missions, free packs, season track, trophies (Retention/) ---
+        public RetentionState retention = new();
+
         // --- Schema 1: the card mode (retires in rework row 9) ---
         public bool starterClaimed;
         public int nextUid = 1;
@@ -197,6 +200,8 @@ namespace Draftmaster.MasterDraft
             paints ??= new List<string>();
             builds ??= new List<DraftBuild>();
             migration ??= new ProfileMigration();
+            retention ??= new RetentionState();
+            retention.RestoreLists();
         }
 
         // Brings a profile read from disk (or hand-edited) back inside the rules: one entry per car, series and
@@ -236,6 +241,7 @@ namespace Draftmaster.MasterDraft
 
             BuildRules.Sanitise(this);
             BuildRules.Ensure(this);
+            retention.Sanitise();
 
             StarterCars.Ensure(this, cars);
             if (!Owns(selectedCar)) selectedCar = garage.Count > 0 ? garage[0].id : "";
@@ -319,6 +325,14 @@ namespace Draftmaster.MasterDraft
             return Open(profile, catalog, PackKind.Standard, paints);
         }
 
+        // Open a Standard pack from the unopened pile (daily rewards, missions, the free-pack timer, the season).
+        public static DraftResult OpenOwnedPack(MasterDraftProfile profile, CardCatalog catalog, PaintCatalog paints = null)
+        {
+            if (profile.retention.packsOwned <= 0) return DraftResult.Fail("No packs waiting to be opened.");
+            profile.retention.packsOwned--;
+            return Open(profile, catalog, PackKind.Standard, paints);
+        }
+
         static DraftResult Open(MasterDraftProfile profile, CardCatalog catalog, PackKind kind, PaintCatalog paints)
         {
             var defs = PackGenerator.Open(kind, catalog, profile.NextPackSeed(), paints);
@@ -330,6 +344,7 @@ namespace Draftmaster.MasterDraft
                 result.cards.Add(profile.Add(d));
                 if (d.Shiny) PaintCollection.Award(profile.paints, paints, d.paint);   // a duplicate is just the card
             }
+            Retention.RecordPackOpened(profile, defs.Count);
             result.coins = profile.coins;
             return result;
         }
@@ -340,6 +355,7 @@ namespace Draftmaster.MasterDraft
             profile.coins += coins;
             profile.racesRun++;
             if (position == 1) profile.wins++;
+            Retention.RecordRace(profile, position);
             return new DraftResult { ok = true, awarded = coins, coins = profile.coins };
         }
     }

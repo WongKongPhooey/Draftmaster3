@@ -25,7 +25,8 @@ HUD have not been play-tested (see "Play-test checklist").
 
 ```
 TitleScreen ─MASTER DRAFT─▶ MasterDraft.unity ─ Home / Garage / Series / My Team / Packs / Trades
-                                │  Esc/B from Garage ──▶ TitleScreen
+                                │  (first visit of a day: the Daily Reward popup over Home)
+                                │  Esc/B from Home, or Home's Exit ──▶ TitleScreen
                                 └─ Series ▸ a node ▸ Start Championship / Start Challenge ──▶ RaceScene
                                                        └─ results ▸ Back to Master Draft ──▶ MasterDraft.unity
 ```
@@ -124,6 +125,32 @@ right.
    offline).
 
 ---
+
+### Home and the daily systems (2026-12-21)
+
+The mode opens on **Home**, a hub, and has the usual mobile reasons to come back each day. The rules are pure
+and clock-in (`Core/Retention/`, headless-tested in `MasterDraftRetentionTests`); every claim is a backend intent
+(`IMasterDraftBackend.RefreshRetention / Claim / OpenOwnedPack`), so online they move to Cloud Code and the
+**server's clock** decides. The screens are `MasterDraftUI.Hub.cs`.
+
+| System | Rule |
+| --- | --- |
+| Daily reward | A 7-day calendar, one claim per local day: 2K, 3K, a pack, 4K, 5K, 6K, 5K + 2 packs, each + 100 season XP. Missing a day never loses calendar progress (the next claim pays the next day) but breaks the login streak. After day 7 it restarts. The first visit of a day opens it as a popup |
+| Daily missions | Three a day from a weighted pool (`Missions.Pool`: finish races, top 5, win, a kind of track, open packs, collect cards, upgrade a car), seeded by player and day, no two of a kind, at most one "race on a ..." mission. Coins + season XP each; all three claimed pays a bonus pack + 300 XP. One free **Swap** a day |
+| Free pack | A Standard pack every 4 hours of real time, up to 2 banked; the clock stops while the bank is full. A new player's first is ready at once. Opens straight into the pack screen |
+| Unopened packs | `retention.packsOwned`: rewards pay packs, opened from Packs whenever the player likes. The header shows packs and coins |
+| Season track | 28-day seasons (Season 1 started Monday 14 Dec 2026), 30 tiers at 1,000 season XP each. Coins every tier, a pack every 5th, a shiny alt paint at 15 and 30. Races pay 100 XP (+50 top 5, +100 win). Tiers reached and not taken when a season ends are paid out, not lost. Free track only, nothing paid |
+| Trophies | Ten lifetime counts (races, wins, top 5s, titles, packs opened, cards, paints, upgrades, missions, best streak), each Bronze / Silver / Gold, claimed one tier at a time |
+| Badges | Red counts on the tab bar (Home: daily + missions + season + trophies; Packs: free + unopened) |
+
+A paint reward picks an alt paint the player hasn't got (seeded, so a claim always gives the same one), or 5,000
+coins when they have them all. Mission progress comes from `RaceRewards.Finish` / `ProfileOps.AwardRace` (races),
+`ProfileOps.Open` (packs, cards), `UpgradeSelectedCar` (upgrades) and `MasterDraftRaceHost.RecordVenue` (the kind
+of track, which Core's scoring doesn't know). Dev: `LocalMasterDraftBackend.ClockOffset` moves the clock.
+
+Not done: local push notifications ("your free pack is ready", "keep your streak") need the
+`com.unity.mobile.notifications` package, which isn't installed; `FreePacks.UntilNext` and
+`DraftClock.UntilNextDay` are the times to schedule them at.
 
 ## Rules and numbers
 
@@ -272,6 +299,8 @@ outcome.
 | `  MasterDraftUI.PackOpening.cs` | The pack opening screen (sealed pack, deal, flip) |
 | `  MasterDraftUI.CardDetail.cs` | The Card Detail screen (stats, trait, upgrade, set as race car) |
 | `  MasterDraftUI.SeriesMap.cs` | The Series tab's tree map (tiles, links, scrolling, tree navigation) |
+| `  MasterDraftUI.Hub.cs` | The chrome (header bar, bottom tab bar with badges), Home, Packs, and the Daily / Reward / Season / Trophies screens |
+| `Assets/Scripts/MasterDraft/Core/Retention/` | `RetentionModel.cs` (saved state, `RewardBundle`, `DraftClock`), `RetentionRules.cs` (daily reward, missions, free packs, season, trophies, `RetentionOps.Claim`) |
 | `Assets/Scripts/MasterDraft/Core/SeriesTree.cs` | The series tree: nodes, open/cleared rules, starter cars, `Apply`, `Validate` |
 | `Assets/Resources/MasterDraft/SeriesTree.json` | The tree (hand-authored) |
 | `  MasterDraftRaceLauncher.cs` | GO → RaceScene |
@@ -304,8 +333,9 @@ Touched outside the mode: `GameSession` (`Mode.MasterDraft` appended, `IsMasterD
 ## Controls
 
 **Menu**: arrows / WASD / d-pad move to the nearest item; Enter / Space / E / A select; Esc / Backspace / B
-back (overlay → screen → Garage → title); Tab / Shift+Tab, 1-6 or LB/RB change screen; R / Y = Reveal All
-while opening a pack, Auto Pick on My Team. Every item is tappable.
+back (overlay → screen → Home → title); Tab / Shift+Tab, 1-6 or LB/RB change screen; R / Y = Reveal All
+while opening a pack, Auto Pick on My Team, Claim All on the season track. Every item is tappable; the bottom tab
+bar is too.
 
 **Race**: no Master Draft controls — the team's cards apply on their own.
 
@@ -317,6 +347,9 @@ while opening a pack, Auto Pick on My Team. Every item is tappable.
 * Race: the car card's power/grip/draft trim and the crew chief's pit/fuel/tyre trim are applied.
 * Flag: coins paid once; Back to Master Draft shows the Race Result; the career's track/driver are
   unchanged on returning to CAREER.
+* Daily systems: a finished race moves the race / top-5 / win / track-kind missions and season XP; the Daily
+  Reward popup comes back the next day (set `LocalMasterDraftBackend.ClockOffset`); the free pack timer counts
+  down and banks.
 
 ## Open questions
 

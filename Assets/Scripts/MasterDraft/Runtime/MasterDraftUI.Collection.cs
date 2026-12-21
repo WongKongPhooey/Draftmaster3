@@ -72,10 +72,11 @@ public partial class MasterDraftUI
     const int CollectionVisibleRows = 2;     // whole rows on screen; the top of a third peeks under them
 
     // The Garage tab gets a taller content area than the other screens (two rows of cards and the peek need it):
-    // it starts right under the tab row and runs down to the help line, and the status line borrows the help
-    // line's place while it shows.
-    static readonly Vector2 CollectionContentPos = new Vector2(20f, -70f), CollectionContentSize = new Vector2(600f, 268f);
-    static readonly Vector2 DefaultContentPos = new Vector2(20f, -78f), DefaultContentSize = new Vector2(600f, 236f);
+    // it starts right under the header bar and runs down to the help line over the tab bar, and the status line
+    // borrows the help line's place while it shows. Home, Packs and the season and trophy screens use it too
+    // (MasterDraftUI.Hub.cs, TallLayout).
+    static readonly Vector2 CollectionContentPos = new Vector2(20f, -36f), CollectionContentSize = new Vector2(600f, 268f);
+    static readonly Vector2 DefaultContentPos = new Vector2(20f, -44f), DefaultContentSize = new Vector2(600f, 236f);
 
     GarageTab _garageTab = GarageTab.Cars;
     int _collectionRarity;                      // 0 = all
@@ -227,6 +228,7 @@ public partial class MasterDraftUI
         var check = CarProgression.TryUpgrade(owned, ref p.coins);
         var def = Cars?.Get(owned.id);
         string name = def != null ? $"#{def.number} {def.driver}" : owned.id;
+        if (check == UpgradeCheck.Ok) Retention.RecordUpgrade(p);
         if (check == UpgradeCheck.Ok) SaveTeam($"{name} is now Class {CardCollection.ClassLetter(owned.carClass)}.");
         else SetStatus(UpgradeReason(owned, check, p.coins));
         return check;
@@ -254,9 +256,10 @@ public partial class MasterDraftUI
 
         PrepareCarDetailLayer();
         _collectionLayout = OnCollection && P != null;
+        bool tall = _collectionLayout || (P != null && TallLayout);
         if (_content != null)
-            TopLeft(_content, _collectionLayout ? CollectionContentPos : DefaultContentPos,
-                    _collectionLayout ? CollectionContentSize : DefaultContentSize);
+            TopLeft(_content, tall ? CollectionContentPos : DefaultContentPos,
+                    tall ? CollectionContentSize : DefaultContentSize);
         PlaceStatusLine();
     }
 
@@ -265,11 +268,12 @@ public partial class MasterDraftUI
         if (_status == null) return;
         bool showing = !string.IsNullOrEmpty(_status.text);
         // The Card Detail layer covers the menu: both lines move onto its footer strip, over the layer.
-        Bottom(_status.rectTransform, _detailLayout ? 8f : _collectionLayout ? 6f : 24f);
+        bool tall = _collectionLayout || (P != null && TallLayout);
+        Bottom(_status.rectTransform, _detailLayout ? 8f : tall ? HelpY : StatusY);
         if (_help != null)
         {
-            _help.enabled = !((_collectionLayout || _detailLayout) && showing);
-            Bottom(_help.rectTransform, _detailLayout ? 9f : 6f);
+            _help.enabled = !((tall || _detailLayout) && showing);
+            Bottom(_help.rectTransform, _detailLayout ? 9f : HelpY);
         }
         if (_detailLayout)
         {

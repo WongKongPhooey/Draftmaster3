@@ -34,7 +34,7 @@ public partial class MasterDraftUI : MonoBehaviour
     public string titleSceneName = "TitleScreen";
 
     enum Tab { Home, Garage, Series, MyTeam, Packs, Trades }
-    enum Overlay { None, Reveal, Detail, Picker, WantType, Result, SeriesResult, ChallengeResult, CarDetail }
+    enum Overlay { None, Reveal, Detail, Picker, WantType, Result, SeriesResult, ChallengeResult, CarDetail, Daily, Reward, Season, Trophies }
 
     static readonly string[] TabNames = { "Home", "Garage", "Series", "My Team", "Packs", "Trades" };
 
@@ -48,7 +48,7 @@ public partial class MasterDraftUI : MonoBehaviour
 
     // ---- chrome
     RectTransform _root, _content, _tabsRow;
-    TextMeshProUGUI _title, _subtitle, _coins, _badge, _status, _help;
+    TextMeshProUGUI _title, _subtitle, _badge, _status, _help;
     int _helpVersion = -1;
     float _statusUntil;
 
@@ -59,7 +59,7 @@ public partial class MasterDraftUI : MonoBehaviour
     Func<Vector2, bool> _navOverride;
 
     // ---- state
-    Tab _tab = Tab.Garage;
+    Tab _tab = Tab.Home;
     Overlay _overlay = Overlay.None;
     bool _busy = true, _leaving;
 
@@ -148,6 +148,13 @@ public partial class MasterDraftUI : MonoBehaviour
             _treeNode = TreeData?.ForChapter(_challengeChapter, _challengeEvent)?.id;
             ScrollMapTo(TreeData?.Get(_treeNode));
         }
+
+        // The daily systems: today's missions, the season, the free-pack clock - and the welcome popup when today's
+        // reward is waiting (not over a race result).
+        _busy = true;
+        await EnterRetention(showWelcome: _overlay == Overlay.None);
+        if (this == null) return;
+        _busy = false;
         SetStatus("");
         Rebuild();
     }
@@ -164,6 +171,7 @@ public partial class MasterDraftUI : MonoBehaviour
         if (_statusUntil > 0f && Time.unscaledTime >= _statusUntil) SetStatus("");
 
         PackUpdate(Time.unscaledDeltaTime);
+        HubUpdate(Time.unscaledDeltaTime);
         if (_busy) return;
 
         var kb = Keyboard.current;
@@ -207,6 +215,7 @@ public partial class MasterDraftUI : MonoBehaviour
     {
         string shortcut = _overlay == Overlay.Reveal ? "Reveal All"
             : _overlay == Overlay.CarDetail ? "Upgrade"
+            : _overlay == Overlay.Season && P != null && Season.ClaimableCount(P.retention) > 0 ? "Claim All"
             : _overlay != Overlay.None ? ""
             : _tab == Tab.MyTeam ? "Auto Pick"
             : _tab == Tab.Garage && _garageTab == GarageTab.Builds ? "Auto Fill" : "";
@@ -263,6 +272,16 @@ public partial class MasterDraftUI : MonoBehaviour
             case Overlay.Reveal:
                 PackBack();
                 return;
+            case Overlay.Reward:
+                CollectReward();
+                return;
+            case Overlay.Daily:
+            case Overlay.Season:
+            case Overlay.Trophies:
+                _lastFocusKey = _overlay == Overlay.Season ? "home.season" : _overlay == Overlay.Trophies ? "home.trophies" : null;
+                _overlay = Overlay.None;
+                Rebuild();
+                return;
             case Overlay.Picker:
             case Overlay.WantType:
                 if (_overlay == Overlay.Picker && _pickReturnKey != null) _lastFocusKey = _pickReturnKey;
@@ -273,7 +292,7 @@ public partial class MasterDraftUI : MonoBehaviour
                 return;
         }
 
-        if (_tab != Tab.Garage) { SetTab(Tab.Garage); return; }
+        if (_tab != Tab.Home) { SetTab(Tab.Home); return; }
         LeaveToTitle();
     }
 
@@ -296,6 +315,8 @@ public partial class MasterDraftUI : MonoBehaviour
         if (_tab == Tab.MyTeam && _overlay == Overlay.None) AutoPick();
         if (_tab == Tab.Garage && _garageTab == GarageTab.Builds && _overlay == Overlay.None && P != null && P.cards.Count > 0) AutoFillBuild();
         if (_overlay == Overlay.CarDetail) UpgradeSelectedCar();
+        if (_overlay == Overlay.Season && P != null && Season.ClaimableCount(P.retention) > 0)
+            ClaimRetention(ClaimKind.SeasonTier, 0, null, $"Season {Season.Number(P.retention.seasonId)}", null);
     }
 
     void Confirm()
@@ -378,6 +399,7 @@ public partial class MasterDraftUI : MonoBehaviour
         _focusFrame = null;
         _navOverride = null;
 
+        PrepareHub();
         PreparePackLayer();
         PrepareCollectionLayout();
         DrawChromeState();
@@ -399,6 +421,10 @@ public partial class MasterDraftUI : MonoBehaviour
             case Overlay.SeriesResult: BuildSeriesResult(); break;
             case Overlay.ChallengeResult: BuildChallengeResult(); break;
             case Overlay.CarDetail: BuildCarDetail(); break;
+            case Overlay.Daily: BuildUnderModal(); BuildDailyModal(); break;
+            case Overlay.Reward: BuildUnderModal(); BuildRewardModal(); break;
+            case Overlay.Season: BuildSeasonTrack(); break;
+            case Overlay.Trophies: BuildTrophies(); break;
             default:
                 switch (_tab)
                 {
@@ -1106,80 +1132,20 @@ public partial class MasterDraftUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Home
 
-    void BuildHome()
-    {
-        var p = P;
-        var win = IronOvalUI.Window(_content, "Profile", new Vector2(300f, 236f));
-        TopLeft(win, Vector2.zero, new Vector2(300f, 236f));
-
-        Text(win, p.displayName, IronOvalUI.Role.Header, T.gold, new Vector2(12f, -10f), new Vector2(276f, 20f));
-        var lines = new List<string>
-        {
-            $"Coins  {p.coins}",
-            $"Cards  {p.cards.Count}",
-            $"  Drivers {p.CountOf(CardType.Driver)}  Cars {p.CountOf(CardType.Car)}",
-            $"  Chiefs {p.CountOf(CardType.CrewChief)}",
-            $"Team OVR  {TeamRules.Rating(p.team, p)}",
-            $"Races  {p.racesRun}   Wins  {p.wins}",
-            $"Server  {S.Backend.Name}",
-        };
-        Text(win, string.Join("\n", lines), IronOvalUI.Role.Data, T.text, new Vector2(12f, -36f), new Vector2(276f, 130f), wrap: true);
-
-        var badge = Text(win, MasterDraftOnline.BadgeText, IronOvalUI.Role.Data,
-                         MasterDraftOnline.Enabled ? T.confirm : T.caution, new Vector2(12f, -170f), new Vector2(276f, 18f));
-        badge.name = "OnlineBadge";
-
-        var problems = TeamRules.Validate(p.team, p);
-        Text(win, problems.Count == 0 ? "Your team is ready to race." : problems[0], IronOvalUI.Role.Data,
-             problems.Count == 0 ? T.confirm : T.danger, new Vector2(12f, -192f), new Vector2(276f, 36f), wrap: true);
-
-        float x = 330f, y = 0f;
-        if (!p.starterClaimed)
-        {
-            ButtonItem(_content, "home.starter", "Open Starter Pack", new Vector2(x, y), 240f, () => { SetTab(Tab.Packs); OpenPack(PackKind.Starter); });
-            y -= 34f;
-        }
-        ButtonItem(_content, "home.series", "Series", new Vector2(x, y), 240f, () => SetTab(Tab.Series)); y -= 34f;
-        ButtonItem(_content, "home.team", "My Team", new Vector2(x, y), 240f, () => SetTab(Tab.MyTeam)); y -= 34f;
-        ButtonItem(_content, "home.packs", "Packs", new Vector2(x, y), 240f, () => SetTab(Tab.Packs)); y -= 34f;
-        ButtonItem(_content, "home.trades", "Trades", new Vector2(x, y), 240f, () => SetTab(Tab.Trades)); y -= 34f;
-        ButtonItem(_content, "home.title", "Back to Title", new Vector2(x, y), 240f, LeaveToTitle);
-    }
+    // The hub (MasterDraftUI.Hub.cs).
+    void BuildHome() => BuildHub();
 
     // ------------------------------------------------------------------ Packs
 
-    void BuildPacks()
+    void BuildPacks() => BuildShop();
+
+    // What a popup sits over: the hub or the shop, drawn but not focusable.
+    void BuildUnderModal()
     {
-        var p = P;
-        PackTile("pack.starter", "Starter Pack", new Vector2(0f, 0f), T.gold,
-                 p.starterClaimed ? "Opened" : "Free", $"{PackGenerator.StarterSize} cards", !p.starterClaimed,
-                 () => OpenPack(PackKind.Starter));
-
-        int price = Economy.PriceOf(PackKind.Standard);
-        PackTile("pack.standard", "Standard Pack", new Vector2(160f, 0f), T.info,
-                 $"{price} Coins", $"{PackGenerator.StandardSize} cards", true,
-                 () => OpenPack(PackKind.Standard));
-
-        string about =
-            "The Starter Pack is free, once. It guarantees two drivers, a car and a crew chief — a team that can race.\n\n" +
-            $"A Standard Pack holds {PackGenerator.StandardSize} cards, the last one Rare or better.\n\n" +
-            $"You have {p.coins} coins. Races pay coins by finishing position.";
-        Text(_content, about, IronOvalUI.Role.Data, T.textDim, new Vector2(330f, 0f), new Vector2(270f, 230f), wrap: true);
-    }
-
-    void PackTile(string key, string title, Vector2 pos, Color frame, string price, string size, bool enabled, Action open)
-    {
-        var tile = new GameObject(key, typeof(RectTransform), typeof(Image));
-        tile.transform.SetParent(_content, false);
-        var rt = (RectTransform)tile.transform;
-        TopLeft(rt, pos, new Vector2(140f, 200f));
-        tile.GetComponent<Image>().color = enabled ? frame : T.plateLight;
-        var inner = MasterDraftCardView.Box(rt, "Inner", T.plateDeep, 4f);
-
-        Text(inner, title, IronOvalUI.Role.Header, enabled ? frame : T.textDisabled, new Vector2(8f, -10f), new Vector2(116f, 44f), wrap: true);
-        Text(inner, size, IronOvalUI.Role.Data, T.textDim, new Vector2(8f, -70f), new Vector2(116f, 18f));
-        Text(inner, price, IronOvalUI.Role.Body, enabled ? T.text : T.textDisabled, new Vector2(8f, -150f), new Vector2(116f, 20f));
-        AddItem(rt, key, open, enabled);
+        if (_overlay == Overlay.Reward && _rewardReturn == Overlay.Season) BuildSeasonTrack();
+        else if (_overlay == Overlay.Reward && _rewardReturn == Overlay.Trophies) BuildTrophies();
+        else if (_tab == Tab.Packs) BuildShop();
+        else { _tab = Tab.Home; BuildHub(); }
     }
 
     async void OpenPack(PackKind kind)
@@ -1696,37 +1662,52 @@ public partial class MasterDraftUI : MonoBehaviour
         backdrop.color = T.ink;
         MasterDraftCardView.Fill(backdrop.rectTransform, 0f);
 
-        _title = Text(_root, "Master Draft", IronOvalUI.Role.Header, T.gold, new Vector2(20f, -12f), new Vector2(200f, 22f));
-        _subtitle = Text(_root, "", IronOvalUI.Role.Data, T.textDim, new Vector2(150f, -12f), new Vector2(200f, 18f));
-        _badge = Text(_root, "", IronOvalUI.Role.Data, T.caution, new Vector2(190f, -14f), new Vector2(180f, 18f));
-
-        _coins = Text(_root, "", IronOvalUI.Role.Data, T.gold, new Vector2(400f, -14f), new Vector2(220f, 18f));
-        _coins.alignment = TextAlignmentOptions.TopRight;
-
-        _tabsRow = new GameObject("Tabs", typeof(RectTransform)).GetComponent<RectTransform>();
-        _tabsRow.SetParent(_root, false);
-        TopLeft(_tabsRow, new Vector2(20f, -40f), new Vector2(600f, UIButton.KitPx));
+        BuildHubChrome();
+        _title = Text(_header, "Master Draft", IronOvalUI.Role.Header, PackStyle.Cream, new Vector2(14f, -6f), new Vector2(200f, 18f));
+        _subtitle = Small(_header, "", CollectionStyle.Meta, new Vector2(150f, -11f), new Vector2(240f, 10f));
+        _badge = Small(_header, "", T.caution, new Vector2(190f, -11f), new Vector2(120f, 10f));
 
         _content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
         _content.SetParent(_root, false);
-        TopLeft(_content, new Vector2(20f, -78f), new Vector2(600f, 236f));
+        TopLeft(_content, DefaultContentPos, DefaultContentSize);
 
         _status = Text(_root, "", IronOvalUI.Role.Body, T.text, Vector2.zero, new Vector2(600f, 18f));
-        Bottom(_status.rectTransform, 24f);
+        Bottom(_status.rectTransform, StatusY);
         _help = Text(_root, "", IronOvalUI.Role.Data, T.textDim, Vector2.zero, new Vector2(600f, 16f));
-        Bottom(_help.rectTransform, 6f);
+        Bottom(_help.rectTransform, HelpY);
     }
+
+    const float HelpY = TabBarH + 4f, StatusY = TabBarH + 22f;
 
     void DrawChromeState()
     {
-        _badge.text = MasterDraftOnline.BadgeText;
-        _badge.color = MasterDraftOnline.Enabled ? T.confirm : T.caution;
+        // The dev badge stays small and only says something while the mode is offline.
+        _badge.text = MasterDraftOnline.Enabled ? "" : "Offline";
+        _badge.color = T.caution;
 
         // The Garage tab is the Card Collection: the design's header, "Card Collection  10 / 48 collected", in the
         // title row; the badge moves along after it.
         bool collection = _tab == Tab.Garage && (_overlay == Overlay.None || _overlay == Overlay.CarDetail) && P != null;
-        _title.text = collection ? "Card Collection" : "Master Draft";
+        _title.text = collection ? "Card Collection"
+            : _overlay == Overlay.Season ? "Season Track"
+            : _overlay == Overlay.Trophies ? "Trophies"
+            : _overlay == Overlay.None && _tab == Tab.Packs ? "Packs"
+            : _overlay == Overlay.None && _tab == Tab.Series ? "Series"
+            : _overlay == Overlay.None && _tab == Tab.MyTeam ? "My Team"
+            : _overlay == Overlay.None && _tab == Tab.Trades ? "Trades"
+            : "Master Draft";
         _subtitle.text = "";
+        if (P != null && _overlay == Overlay.Season)
+        {
+            int left = Season.DaysLeft(Today);
+            _subtitle.text = $"Season {Season.Number(P.retention.seasonId)}  -  {(left == 1 ? "ends tomorrow" : $"ends in {left} days")}";
+        }
+        else if (P != null && _overlay == Overlay.Trophies)
+        {
+            int got = 0;
+            foreach (var t in Trophies.All) got += Trophies.TierClaimed(P.retention, t.id);
+            _subtitle.text = $"{got} / {Trophies.All.Length * Trophies.TierCount} earned";
+        }
         if (collection && _garageTab == GarageTab.Cars && Paints != null)
             _subtitle.text = $"{PaintCollection.Collected(Paints, P.paints)} / {Paints.Count} collected";
         else if (collection && _garageTab == GarageTab.Drivers)
@@ -1735,30 +1716,18 @@ public partial class MasterDraftUI : MonoBehaviour
             _subtitle.text = $"{P.CountOf(CardType.CrewChief)} collected";
         else if (collection && _garageTab == GarageTab.Builds)
             _subtitle.text = $"{BuildRules.MaxBuilds} builds";
+        bool exitPill = _tab == Tab.Home && _overlay == Overlay.None && P != null;
+        float titleX = exitPill ? 62f : 14f;
+        _title.rectTransform.anchoredPosition = new Vector2(titleX, -6f);
         float titleW = Mathf.Ceil(_title.GetPreferredValues(_title.text).x);
         float subtitleW = _subtitle.text.Length > 0 ? Mathf.Ceil(_subtitle.GetPreferredValues(_subtitle.text).x) : 0f;
-        _subtitle.rectTransform.anchoredPosition = new Vector2(20f + titleW + 12f, -12f);
+        _subtitle.rectTransform.anchoredPosition = new Vector2(titleX + titleW + 12f, -11f);
         _badge.rectTransform.anchoredPosition =
-            new Vector2(Mathf.Max(190f, subtitleW > 0f ? 20f + titleW + 12f + subtitleW + 16f : 0f), -14f);
-        _coins.text = P != null ? $"Coins  {P.coins}" : "";
+            new Vector2(titleX + titleW + 12f + (subtitleW > 0f ? subtitleW + 14f : 0f), -11f);
 
-        ClearChildren(_tabsRow);
-        for (int i = 0; i < TabNames.Length; i++)
-        {
-            var tab = (Tab)i;
-            var face = IronOvalUI.TabButton(_tabsRow, "Tab_" + TabNames[i], TabNames[i], new Vector2(TabWidth, 0f),
-                                            tab == _tab && _overlay == Overlay.None);
-            TopLeft((RectTransform)face.transform.parent, new Vector2(i * (TabWidth + 4f), 0f), new Vector2(TabWidth, UIButton.KitPx));
-            face.navigation = new Navigation { mode = Navigation.Mode.None };
-            face.onClick.AddListener(() =>
-            {
-                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-                SetTab(tab);
-            });
-        }
+        DrawHubChrome();
     }
 
-    const float TabWidth = 96f;   // six tabs across the 600 px content width
 
     void SetStatus(string message, float seconds = 4f)
     {

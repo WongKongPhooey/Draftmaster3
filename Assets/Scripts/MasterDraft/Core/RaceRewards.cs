@@ -282,6 +282,7 @@ namespace Draftmaster.MasterDraft
             AddXp(profile, s.xp);
             profile.racesRun++;
             if (position == 1) profile.wins++;
+            Retention.RecordRace(profile, position);
             s.levelAfter = profile.level;
             s.coins = profile.coins;
             return s;

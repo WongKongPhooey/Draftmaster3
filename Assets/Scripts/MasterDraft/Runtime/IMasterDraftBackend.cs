@@ -27,6 +27,13 @@ public interface IMasterDraftBackend
     Task<DraftResult> BuyAndOpenPack(PackKind kind);
     Task<DraftResult> AwardRace(int position);
 
+    // The daily systems (Core/Retention). Refresh brings missions, the season and the free-pack clock up to now and
+    // saves; Claim takes a daily reward, mission, bonus, reroll, free pack, season tier or trophy; OpenOwnedPack
+    // opens one from the unopened pile. Online the server's clock must decide, not the device's.
+    Task<RetentionRefresh> RefreshRetention();
+    Task<ClaimResult> Claim(ClaimKind kind, int index = 0, string id = null);
+    Task<DraftResult> OpenOwnedPack();
+
     Task<List<TradeOffer>> ListTradeOffers();
     Task<DraftResult> ProposeTrade(string myCardUid, CardType wantType, Rarity wantMinRarity);
     Task<DraftResult> AcceptTrade(string offerId, string myCardUid);

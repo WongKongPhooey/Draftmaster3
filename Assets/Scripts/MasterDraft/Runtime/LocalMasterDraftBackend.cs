@@ -138,6 +138,28 @@ public class LocalMasterDraftBackend : IMasterDraftBackend
     public Task<DraftResult> AwardRace(int position) =>
         Run(p => ProfileOps.AwardRace(p, position));
 
+    // Added to the device clock for the daily systems: the dev panel's "skip a day" (never set in a build).
+    public static TimeSpan ClockOffset;
+    public static DateTime LocalNow => DateTime.Now + ClockOffset;
+    public static DateTime UtcNow => DateTime.UtcNow + ClockOffset;
+
+    public Task<RetentionRefresh> RefreshRetention()
+    {
+        if (_profile == null) return Task.FromResult(new RetentionRefresh());
+        var report = Retention.Refresh(_profile, LocalNow, UtcNow, Paints);
+        Write();
+        return Task.FromResult(report);
+    }
+
+    public Task<ClaimResult> Claim(ClaimKind kind, int index = 0, string id = null)
+    {
+        var result = RetentionOps.Claim(_profile, kind, index, id, LocalNow, UtcNow, Paints);
+        if (_profile != null) Write();   // a refresh may have rolled missions even when the claim failed
+        return Task.FromResult(result);
+    }
+
+    public Task<DraftResult> OpenOwnedPack() => Run(p => ProfileOps.OpenOwnedPack(p, _catalog, Paints));
+
     public Task<List<TradeOffer>> ListTradeOffers()
     {
         if (_profile == null) return Task.FromResult(new List<TradeOffer>());

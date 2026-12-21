@@ -119,6 +119,11 @@ public class UgsMasterDraftBackend : IMasterDraftBackend
         return _local.AwardRace(position);
     }
 
+    // TODO Cloud Code: these must run on the server, against the server's clock.
+    public Task<RetentionRefresh> RefreshRetention() => _local.RefreshRetention();
+    public Task<ClaimResult> Claim(ClaimKind kind, int index = 0, string id = null) => _local.Claim(kind, index, id);
+    public Task<DraftResult> OpenOwnedPack() => _local.OpenOwnedPack();
+
     public Task<List<TradeOffer>> ListTradeOffers()
     {
 #if MASTERDRAFT_UGS
