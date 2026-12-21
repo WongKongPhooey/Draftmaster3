@@ -289,6 +289,60 @@ namespace Draftmaster.Sim
         }
     }
 
+    // Who a caution replay follows, pass by pass: the car that started the wreck, then up to `others` more of the cars in
+    // it, the worst hit first, then round to the start again (Josh, 2026-12-21).
+    public static class ReplayCast
+    {
+        // A car in the clip: an index the caller chose, the damage it took over the clip (0..1) and its hardest hit (m/s).
+        public struct Involved
+        {
+            public int car;
+            public float damage;
+            public float impactMps;
+
+            public Involved(int car, float damage, float impactMps)
+            {
+                this.car = car;
+                this.damage = damage;
+                this.impactMps = impactMps;
+            }
+        }
+
+        // A hit this hard (m/s closing) ranks with a car wrecked outright (damage 1).
+        public const float ImpactForFullDamage = 40f;
+
+        // How badly the wreck treated a car: damage taken, plus its hardest hit on the same scale.
+        public static float Score(Involved c) => Math.Max(0f, c.damage) + Math.Max(0f, c.impactMps) / ImpactForFullDamage;
+
+        // The order the passes follow: `lead` first (none when below 0), then the `others` worst-hit of `involved`, worst
+        // first. A car with no damage and no hit was not in it. Ties keep the order given.
+        public static List<int> Order(int lead, IReadOnlyList<Involved> involved, int others = 3)
+        {
+            var cast = new List<int>();
+            if (lead >= 0) cast.Add(lead);
+            if (involved == null || others <= 0) return cast;
+            var ranked = new List<Involved>();
+            for (int i = 0; i < involved.Count; i++)
+            {
+                var c = involved[i];
+                if (c.car == lead || Score(c) <= 0f) continue;
+                bool dup = false;
+                for (int j = 0; j < ranked.Count; j++) if (ranked[j].car == c.car) { dup = true; break; }
+                if (!dup) ranked.Add(c);
+            }
+            // Stable: insertion sort by score, worst first.
+            for (int i = 1; i < ranked.Count; i++)
+            {
+                var x = ranked[i];
+                int j = i - 1;
+                while (j >= 0 && Score(ranked[j]) < Score(x)) { ranked[j + 1] = ranked[j]; j--; }
+                ranked[j + 1] = x;
+            }
+            for (int i = 0; i < ranked.Count && i < others; i++) cast.Add(ranked[i].car);
+            return cast;
+        }
+    }
+
     // The playhead of a looping replay: the wreck at full speed, a hold on the last frame, the wreck again in slow
     // motion, a hold, and round again - until the caution ends.
     public static class ReplayLoop
@@ -308,6 +362,20 @@ namespace Draftmaster.Sim
             if (t < fast) return Math.Min(t, clipSeconds);
             slow = true;
             return Math.Min((t - fast) * slowSpeed, clipSeconds);
+        }
+
+        // How many passes have started before this one (0 for the first): fast and slow passes both count, so the
+        // camera can move on to the next car of the cast (ReplayCast) each time the wreck starts again.
+        public static int Pass(float elapsed, float clipSeconds, float slowSpeed, float holdSeconds)
+        {
+            if (clipSeconds <= 0f) return 0;
+            if (slowSpeed <= 0f) slowSpeed = 1f;
+            if (holdSeconds < 0f) holdSeconds = 0f;
+            if (elapsed < 0f) elapsed = 0f;
+            float fast = clipSeconds + holdSeconds;
+            float cycle = fast + clipSeconds / slowSpeed + holdSeconds;
+            int cycles = (int)Math.Floor(elapsed / cycle);
+            return cycles * 2 + (elapsed - cycles * cycle >= fast ? 1 : 0);
         }
 
         // Whether the loop has just come round to the start of a pass (between `prevElapsed` and `elapsed`), so the

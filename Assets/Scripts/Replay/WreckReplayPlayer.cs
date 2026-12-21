@@ -4,7 +4,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Plays a caution's wreck back (WreckReplayRecorder.Clip) for BroadcastController: on a loop, once at full speed and
-// once in slow motion, until it is told to stop.
+// once in slow motion, until it is told to stop. Each pass follows the next car of the clip's cast - the car that
+// started the wreck, then up to three of the worst hit - and then the first again.
 //
 // The live race is never touched. Each car in the clip gets a stand-in - a bare copy of its looks (the bodywork mesh
 // and material, or the sprite), with no physics and no scripts - moved through the recorded poses and bent into the
@@ -27,8 +28,28 @@ public class WreckReplayPlayer : MonoBehaviour
 
     public bool Playing => _clip != null;
     public WreckReplayClip Clip => _clip;
-    // The live car the replay follows (for the caption), and whether this pass is the slow one.
-    public Transform FocusSource => _clip != null && _clip.focus >= 0 ? _clip.cars[_clip.focus].source : null;
+    // The live car this pass follows (for the caption), and whether this pass is the slow one.
+    public Transform FocusSource
+    {
+        get
+        {
+            int i = FocusIndex;
+            return i >= 0 ? _clip.cars[i].source : null;
+        }
+    }
+
+    // Index into the clip's cars of the one this pass follows: the cast in turn, one a pass, round and round.
+    int FocusIndex
+    {
+        get
+        {
+            if (_clip == null) return -1;
+            if (_clip.cast.Count == 0) return _clip.focus;
+            int pass = ReplayLoop.Pass(_elapsed, _clip.Length, slowSpeed, holdSeconds);
+            int i = _clip.cast[pass % _clip.cast.Count];
+            return i >= 0 && i < _clip.cars.Count ? i : _clip.focus;
+        }
+    }
     public bool SlowMotion { get; private set; }
     // A hit in the clip has just happened on screen.
     public bool HitOnScreen { get; private set; }
@@ -161,8 +182,10 @@ public class WreckReplayPlayer : MonoBehaviour
     Transform FocusPuppet()
     {
         if (_clip == null) return null;
-        foreach (var p in _puppets)
-            if (p.car == _clip.cars[_clip.focus] && p.go != null) return p.go.transform;
+        int focus = FocusIndex;
+        if (focus >= 0)
+            foreach (var p in _puppets)
+                if (p.car == _clip.cars[focus] && p.go != null) return p.go.transform;
         return _puppets.Count > 0 && _puppets[0].go != null ? _puppets[0].go.transform : null;
     }
 

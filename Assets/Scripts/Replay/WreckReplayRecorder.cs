@@ -13,6 +13,8 @@ using UnityEngine;
 // When the caution flies (RaceStart.Phase.Caution) the recorder waits out the aftermath, then cuts the clip: from a
 // moment before the first hit of the wreck that brought it out to a few seconds after the flag
 // (Draftmaster.Sim.ReplayWindow), following the car that started it. The clip is there until the race goes green.
+// It also names who the passes follow (Draftmaster.Sim.ReplayCast): the car that started it, then up to three more of
+// the cars in it, by the damage they took over the clip and their hardest hit.
 //
 // A sample is what was drawn, not what the physics holds, so it is taken in LateUpdate. Nothing here touches a car:
 // it only reads transforms, and costs about half a megabyte for a full field.
@@ -31,6 +33,8 @@ public class WreckReplayRecorder : MonoBehaviour
     public float aftermathSeconds = 5f;
     [Tooltip("Longest clip (s); a longer wreck keeps its end.")]
     public float maxClipSeconds = 20f;
+    [Tooltip("Cars the replay moves on to after the one that started the wreck, one a pass, worst hit first.")]
+    public int castOthers = 3;
 
     public static WreckReplayRecorder Instance { get; private set; }
 
@@ -51,6 +55,7 @@ public class WreckReplayRecorder : MonoBehaviour
         public VehicleDamage body;
         public ReplayTape tape;
         public ReplayKeys<Vector3[]> shapes;
+        public ReplayKeys<float> damage;   // VehicleDamage.DamageLevel, a key each time the bodywork changed
         public bool shapeDirty;
         public System.Action onBodyChanged;
         public float z;
@@ -148,6 +153,7 @@ public class WreckReplayRecorder : MonoBehaviour
             body = tf.GetComponent<VehicleDamage>(),
             tape = new ReplayTape(Mathf.CeilToInt(tapeSeconds * Mathf.Max(1f, sampleHz)) + 2),
             shapes = new ReplayKeys<Vector3[]>(),
+            damage = new ReplayKeys<float>(),
             z = tf.position.z,
         };
         c.main = WreckReplayPlayer.MainRenderer(tf);
@@ -156,6 +162,7 @@ public class WreckReplayRecorder : MonoBehaviour
             c.onBodyChanged = () => c.shapeDirty = true;
             c.body.BodyChanged += c.onBodyChanged;
             c.shapeDirty = true;   // the shape it has now is the first key
+            c.damage.Add(Time.time, c.body.DamageLevel);
         }
         _index[tf] = _cars.Count;
         _cars.Add(c);
@@ -178,9 +185,11 @@ public class WreckReplayRecorder : MonoBehaviour
             if (c.shapeDirty && c.body != null && c.body.CurrentVertices != null)
             {
                 c.shapes.Add(now, (Vector3[])c.body.CurrentVertices.Clone());
+                c.damage.Add(now, c.body.DamageLevel);
                 c.shapeDirty = false;
             }
             c.shapes.PruneBefore(keepFrom);
+            c.damage.PruneBefore(keepFrom);
         }
         int drop = 0;
         while (drop < _hits.Count && _hits[drop].time < keepFrom) drop++;
@@ -227,10 +236,35 @@ public class WreckReplayRecorder : MonoBehaviour
             if (h.time >= start && h.time <= end) clip.hitTimes.Add(h.time);
         if (clip.cars.Count == 0) return null;
         if (clip.focus < 0) clip.focus = 0;
+        CastFor(clip, start, end);
 
+        var names = new System.Text.StringBuilder();
+        foreach (int i in clip.cast) names.Append(names.Length > 0 ? ", " : "").Append(clip.cars[i].source.name);
         Debug.Log($"[WreckReplay] clip cut: {clip.Length:0.0} s, {clip.cars.Count} cars, following " +
-                  $"{clip.cars[clip.focus].source.name}, {clip.hitTimes.Count} hits");
+                  $"{names}, {clip.hitTimes.Count} hits");
         return clip;
+    }
+
+    // Who the passes follow: the car that started it (clip.focus), then the worst hit of the rest - the damage each took
+    // over the clip and its hardest hit in it (ReplayCast). The safety car is never one of them.
+    void CastFor(WreckReplayClip clip, float start, float end)
+    {
+        var involved = new List<ReplayCast.Involved>();
+        for (int k = 0; k < clip.cars.Count; k++)
+        {
+            var src = clip.cars[k].source;
+            if (src == null || !_index.TryGetValue(src, out int ci)) continue;
+            if (_safetyCar != null && src == _safetyCar.transform) continue;
+            var c = _cars[ci];
+            float hardest = 0f;
+            foreach (var h in _hits)
+                if (h.car == ci && h.time >= start && h.time <= end && h.closingMps > hardest) hardest = h.closingMps;
+            float took = c.damage != null && c.damage.Count > 0 ? Mathf.Max(0f, c.damage.At(end) - c.damage.At(start)) : 0f;
+            involved.Add(new ReplayCast.Involved(k, took, hardest));
+        }
+        clip.cast.Clear();
+        clip.cast.AddRange(ReplayCast.Order(clip.focus, involved, castOthers));
+        if (clip.cast.Count == 0) clip.cast.Add(clip.focus);
     }
 
     // A caution with no hits on the tape (a car spun and stopped): the car that is stopped.
@@ -257,7 +291,8 @@ public class WreckReplayClip
 
     public float start, end;
     public readonly List<Car> cars = new();
-    public int focus = -1;                    // index into cars: who the camera follows
+    public int focus = -1;                    // index into cars: the car that started it
+    public readonly List<int> cast = new();   // indices into cars: who each pass follows in turn, focus first
     public readonly List<float> hitTimes = new();
 
     public float Length => end - start;

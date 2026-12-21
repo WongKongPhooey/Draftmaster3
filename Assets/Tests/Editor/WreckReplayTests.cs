@@ -249,4 +249,47 @@ public class WreckReplayTests
         Assert.IsTrue(ReplayLoop.Restarted(10.9f, 11.1f, clip, slow, hold));   // into the slow pass
         Assert.IsTrue(ReplayLoop.Restarted(31.9f, 32.1f, clip, slow, hold));   // round to full speed
     }
+
+    // ---- Who each pass follows ----
+
+    [Test]
+    public void Pass_CountsEveryStartOfTheWreck_FastAndSlow()
+    {
+        float clip = 10f, slow = 0.5f, hold = 1f;   // fast pass 0-11 s, slow pass 11-32 s, then round again
+        Assert.AreEqual(0, ReplayLoop.Pass(0f, clip, slow, hold));
+        Assert.AreEqual(0, ReplayLoop.Pass(10.9f, clip, slow, hold));
+        Assert.AreEqual(1, ReplayLoop.Pass(11.1f, clip, slow, hold));
+        Assert.AreEqual(1, ReplayLoop.Pass(31.9f, clip, slow, hold));
+        Assert.AreEqual(2, ReplayLoop.Pass(32.1f, clip, slow, hold));
+        Assert.AreEqual(3, ReplayLoop.Pass(43.5f, clip, slow, hold));
+    }
+
+    [Test]
+    public void Cast_StartsWithWhoStartedIt_ThenTheWorstHitThree()
+    {
+        var involved = new List<ReplayCast.Involved>
+        {
+            new ReplayCast.Involved(0, 0.05f, 9f),    // who started it: first whatever its numbers
+            new ReplayCast.Involved(1, 0.10f, 10f),   // 0.35
+            new ReplayCast.Involved(2, 0.60f, 20f),   // 1.10 - worst
+            new ReplayCast.Involved(3, 0.00f, 0f),    // not in it
+            new ReplayCast.Involved(4, 0.30f, 12f),   // 0.60
+            new ReplayCast.Involved(5, 0.00f, 30f),   // 0.75 - a hard hit with no damage still counts
+            new ReplayCast.Involved(6, 0.02f, 8f),    // 0.22 - fifth worst: left out
+        };
+        CollectionAssert.AreEqual(new[] { 0, 2, 5, 4 }, ReplayCast.Order(0, involved));
+    }
+
+    [Test]
+    public void Cast_FewerCarsInIt_FewerPasses_AndNoLeadStillRanks()
+    {
+        var involved = new List<ReplayCast.Involved>
+        {
+            new ReplayCast.Involved(7, 0.2f, 0f),
+            new ReplayCast.Involved(3, 0.0f, 0f),
+        };
+        CollectionAssert.AreEqual(new[] { 3, 7 }, ReplayCast.Order(3, involved));
+        CollectionAssert.AreEqual(new[] { 7 }, ReplayCast.Order(-1, involved));
+        CollectionAssert.AreEqual(new[] { 3 }, ReplayCast.Order(3, null));
+    }
 }
