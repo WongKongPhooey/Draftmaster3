@@ -29,6 +29,11 @@ using Draftmaster.Sim;
 // not mid-corner with the camera just back on them. A player already on Auto stays on Auto. A player on foot is
 // stood still until the broadcast ends. Taking the car back some other way (V and a pedal) ends the broadcast.
 //
+// Under a full-course caution, once the wreck that brought it out has been recorded (WreckReplayRecorder - a few
+// seconds after the flag), the director stands down and the wreck plays on a loop, at full speed and then in slow
+// motion (WreckReplayPlayer), with REPLAY under the ticker and the car that started it named, until the race goes
+// green again. Live hits don't cut away from it.
+//
 // Only during the player's own race (RaceWeekend.SessionLive, race session): practice and qualifying have no running
 // order to broadcast. Broadcast and the pit wall are both a camera away from the car, so one at a time: each hands
 // over to the other without giving the car back in between.
@@ -134,6 +139,9 @@ public class BroadcastController : MonoBehaviour
         if (cameraFollow == null && Camera.main != null) cameraFollow = Camera.main.GetComponent<CameraFollow>();
         // With no headset on the HUD (a Master Draft race), the TV takes its corner spot.
         if (!GameSession.OnFootAllowed && !GameSession.IsSingleRace) buttonCorner.x = 92f;
+        // The caution replay records from the start of the race whether anyone is watching yet.
+        if (GetComponent<WreckReplayRecorder>() == null) gameObject.AddComponent<WreckReplayRecorder>();
+        if (GetComponent<WreckReplayPlayer>() == null) gameObject.AddComponent<WreckReplayPlayer>();
         BuildButton();
         UpdateButton();
     }
@@ -173,17 +181,20 @@ public class BroadcastController : MonoBehaviour
         // Something else put them on the pit wall without asking us first.
         if (CrewChiefController.IsCrewChief) { Exit(giveCarBack: false); return; }
 
-        _shotTime += Time.deltaTime;
-        // A car that has retired is parked out of the race: nothing to watch. One due to retire is only held for
-        // the end of its own crash shot - the camera staying on it is what keeps it from being moved.
-        bool lost = _watching == null || !_watching.gameObject.activeInHierarchy
-                    || AIRetirement.IsRetired(_watching) || (!_showingHit && AIRetirement.IsOutOfRace(_watching));
-        float hold = _showingHit ? incidentHoldSeconds : _trackside ? tracksideSeconds : shotSeconds;
-        if (lost || _shotTime >= hold) NextShot();
+        if (!UpdateReplay())
+        {
+            _shotTime += Time.deltaTime;
+            // A car that has retired is parked out of the race: nothing to watch. One due to retire is only held for
+            // the end of its own crash shot - the camera staying on it is what keeps it from being moved.
+            bool lost = _watching == null || !_watching.gameObject.activeInHierarchy
+                        || AIRetirement.IsRetired(_watching) || (!_showingHit && AIRetirement.IsOutOfRace(_watching));
+            float hold = _showingHit ? incidentHoldSeconds : _trackside ? tracksideSeconds : shotSeconds;
+            if (lost || _shotTime >= hold) NextShot();
 
-        Transform subject = _trackside && _tracksideSpot != null ? _tracksideSpot : _watching;
-        if (cameraFollow != null && subject != null && cameraFollow.target != subject)
-            cameraFollow.target = subject;
+            Transform subject = _trackside && _tracksideSpot != null ? _tracksideSpot : _watching;
+            if (cameraFollow != null && subject != null && cameraFollow.target != subject)
+                cameraFollow.target = subject;
+        }
 
         _tickerOffset = BroadcastShots.Scroll(_tickerOffset, tickerSpeed, Time.deltaTime, _stripWidthUi);
         _tickerItemsAge += Time.unscaledDeltaTime;
@@ -256,6 +267,7 @@ public class BroadcastController : MonoBehaviour
     // wall with the AI still driving it.
     void Exit(bool giveCarBack)
     {
+        StopReplay();
         _active = false;
         IsBroadcasting = false;
         _watching = null;
@@ -302,6 +314,42 @@ public class BroadcastController : MonoBehaviour
         wasDriving = _wasDriving;
         Exit(giveCarBack: false);
         return true;
+    }
+
+    // ---- The caution replay ----
+
+    WreckReplayClip _replayFailed;   // a clip that would not play, so it is not retried every frame
+
+    bool Replaying => WreckReplayPlayer.Instance != null && WreckReplayPlayer.Instance.Playing;
+
+    // Under a caution with its wreck recorded: keep the replay looping (starting it if need be) and answer true, so the
+    // director leaves the camera alone. Otherwise end any replay - the green is out - and answer false.
+    bool UpdateReplay()
+    {
+        var player = WreckReplayPlayer.Instance;
+        var recorder = WreckReplayRecorder.Instance;
+        var clip = player != null && recorder != null && RaceStart.IsCaution ? recorder.Clip : null;
+        if (clip == null || clip == _replayFailed)
+        {
+            if (Replaying) { StopReplay(); NextShot(); }
+            return false;
+        }
+        if (player.Clip != clip)
+        {
+            DropTracksideSpot();
+            _trackside = false;
+            if (!player.Play(clip, cameraFollow)) { _replayFailed = clip; return false; }
+        }
+        _watching = player.FocusSource;   // the ticker and caption name the car the replay follows
+        _showingHit = player.HitOnScreen;
+        return true;
+    }
+
+    void StopReplay()
+    {
+        if (!Replaying) return;
+        WreckReplayPlayer.Instance.Stop();
+        _showingHit = false;
     }
 
     // ---- The director ----
@@ -394,7 +442,8 @@ public class BroadcastController : MonoBehaviour
     void ConsiderHit(Transform car, float closingMps)
     {
         if (!_active || car == null || !RaceStart.IsRunning) return;
-        if (closingMps < bigHitMps) return;   // the cheap test first: contacts fire every physics step
+        if (closingMps < bigHitMps) return;
+        if (Replaying) return;   // the wreck on replay holds the screen until the green   // the cheap test first: contacts fire every physics step
         // The same incident, still going: remember how hard it got, but stay on it.
         if (_showingHit && car == _watching) { _hitMps = Mathf.Max(_hitMps, closingMps); return; }
         if (!BroadcastShots.CutToHit(closingMps, bigHitMps, _shotTime, minShotSeconds, _showingHit, _hitMps)) return;
@@ -525,6 +574,17 @@ public class BroadcastController : MonoBehaviour
         var plate = new Rect(PixelGUI.Px(8f), y, w, h);
         PixelGUI.Fill(plate, new Color(PixelGUI.PlateDeep.r, PixelGUI.PlateDeep.g, PixelGUI.PlateDeep.b, 0.92f));
         DrawText(new Rect(plate.x + pad, y, w, h), who, PixelGUI.Text, _sLabel);
+
+        // On the caution replay: a steady REPLAY plate after the name.
+        if (Replaying)
+        {
+            string replay = WreckReplayPlayer.Instance.SlowMotion ? "REPLAY  SLOW MOTION" : "REPLAY";
+            float rw = PixelGUI.SnapUp(_sLabel.CalcSize(PixelGUI.TempContent(replay)).x + pad * 2f);
+            var replayRect = new Rect(plate.xMax, y, rw, h);
+            PixelGUI.Fill(replayRect, PixelGUI.Gold);
+            DrawText(new Rect(replayRect.x + pad, y, rw, h), replay, PixelGUI.Ink, _sLabel);
+            plate.xMax = replayRect.xMax;
+        }
         if (!_showingHit) return;
 
         const string tag = "CONTACT";
