@@ -141,6 +141,7 @@ public class DriveModeController : MonoBehaviour
         UpdateHandBack();
         UpdateChiefFuelCall();
         UpdateDeadEnginePitCall();
+        UpdateWreckDamagePitCall();
         // Lanes put the car on Auto on the grid, before GridSpawner has published the player's pit box, and the one try
         // at fitting the pit brain then gave up for the race (Daytona, 2026-11-21). Tried again until it sticks; once
         // fitted this returns at once.
@@ -720,6 +721,35 @@ public class DriveModeController : MonoBehaviour
         if (_driving) { PressPit(); return; }
         EnsureAutoPitBrain();
         var pit = playerCar.GetComponent<PitStopController>();
+        if (pit != null && pit.enabled && !PitRoad.IsStopping(pit)) pit.RequestStop();
+    }
+
+    // A wreck that has done the player's car more than 15% damage (Draftmaster.Sim.WreckDamageCall): PIT is pressed for
+    // them, once a wreck, as the button would be - on Auto the stop is booked and the button reads IN; from the wheel the
+    // car goes on Auto for the stop and is handed back once it is out again (Josh, 2026-12-21). Not on the last lap, and
+    // not when the stop is already booked or under way. The player can still call it off with the button.
+    Draftmaster.Sim.WreckDamageCall _wreckCall;
+    GameObject _wreckCallCar;
+    VehicleDamage _wreckCallBody;
+
+    void UpdateWreckDamagePitCall()
+    {
+        if (playerCar == null || !RaceStart.IsRunning || RaceWeekend.IsPracticeLike) { _wreckCallCar = null; return; }
+        if (_wreckCallCar != playerCar)
+        {
+            _wreckCallCar = playerCar;
+            _wreckCallBody = playerCar.GetComponent<VehicleDamage>();
+            _wreckCall = new Draftmaster.Sim.WreckDamageCall();
+        }
+        if (_wreckCallBody == null) return;
+        if (!_wreckCall.Step(Time.time, _wreckCallBody.DamageLevel)) return;
+        if (!PitButtonShown || PitStopController.LastLapOfRace) return;
+        var pit = playerCar.GetComponent<PitStopController>();
+        if (PitRoad.IsStopping(pit)) return;
+        Debug.Log($"[Pit] {playerCar.name}: {_wreckCall.WreckDamage:P0} damage in the wreck - PIT set to IN");
+        if (_driving) { PressPit(); return; }
+        EnsureAutoPitBrain();
+        pit = playerCar.GetComponent<PitStopController>();
         if (pit != null && pit.enabled && !PitRoad.IsStopping(pit)) pit.RequestStop();
     }
 
