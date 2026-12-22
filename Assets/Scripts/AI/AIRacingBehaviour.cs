@@ -180,6 +180,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packLaneDwellSeconds = 6f;
     [Tooltip("A car that pulled out to make a new lane and is not yet alongside the car it pulled out from behind after this many seconds gives up and drops back into its old lane, if there is room (NR2003 gives up a pass set-up after 135 ticks, 3.75 s).")]
     public float packNewLaneGiveUpSeconds = 3.75f;
+    [Tooltip("In a pack, a car overlapping us across the road is in line with us (followed or led, not a wall beside us) down to this share of a car length between centres. Under 1, so a bump draft is still nose to tail.")]
+    [Range(0.5f, 1f)] public float packInLineShare = 0.75f;
     [Tooltip("Teammates stick together: a lane whose car ahead is a teammate scores this much (mph) better, a car always goes with a teammate leading its line, and never gambles out from behind one without a run.")]
     public float packTeammateBonusMph = 2f;
     [Tooltip("Chance a car on the bumper goes with the car ahead when it changes lane (the line follows its leader), at aggression 0. Aggressive drivers stay put and take the gap a little more often.")]
@@ -1852,7 +1854,12 @@ public class AIRacingBehaviour : MonoBehaviour
         // follow or lead. At Daytona's start the car a row behind in our own column (6.5 m back) counted as a wall the
         // moment we drifted a few tenths off the column - with the real neighbour on the other side that "squeezed"
         // us, the squeezed car held wherever it had drifted to, and drifted on into its neighbour (2026-11-21).
-        if (Mathf.Abs(side) < CarWidth && Mathf.Abs(gap) > CarLength) return;
+        // In a pack the cars push each other: bumper to bumper the gap is a car length or a touch under it, and that is
+        // still nose to tail. Counted as alongside from there, a car nudged 0.3 m off its groove by the bump took the car
+        // it was pushing for a wall on one side, had its real neighbour on the other, and steered for the middle of the
+        // two - half a lane out, wedged for up to 11 s, until it clipped somebody (both cautions of the 11:17 Daytona
+        // soak, 2026-12-22).
+        if (RaceCraft.InLineNotAlongside(side, gap, CarWidth, CarLength, Pack ? packInLineShare : 1f)) return;
         // Already closer than the gap: off a pack track, hold where we are rather than lurch away. In a pack, "where we
         // are" is where the car has drifted to - the brain follows the dynamic car - so holding it ratcheted a car down
         // the banking into the door of the one beside it at Daytona's green, each step's drift becoming the new wall

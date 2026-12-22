@@ -200,6 +200,16 @@ public class RaceCraftTests
     // Grooves 0, 1, 2 at -3.75, 0, +3.75. A lapped car moves a whole groove or not at all: between two is a car in the way
     // of both (Daytona soak race, 2026-12-21).
     [Test]
+    public void ACarBeingPushedIsInLineNotAlongside()
+    {
+        // Gragson on Elliott's bumper at Daytona, nudged half a metre off the groove.
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, 4.9f, 2f, 5f, 0.75f), "bumper to bumper");
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, -4.9f, 2f, 5f, 0.75f), "being pushed");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-2.1f, 4.9f, 2f, 5f, 0.75f), "clear of it across the road");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-1.5f, 2f, 2f, 5f, 0.75f), "doors overlapping");
+    }
+
+    [Test]
     public void ABrushWithTheWallIsNoWreck()
     {
         // Byron at Daytona: 5.5 deg off the road, 184 mph having hit it at 186.

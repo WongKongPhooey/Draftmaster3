@@ -127,6 +127,11 @@ namespace Draftmaster.Sim
             return myLane;
         }
 
+        // Is a car `side` metres across and `gap` metres up (or down) the road in line with us - one we follow or lead -
+        // rather than alongside? Overlapping us across the road, and more than `share` of a car length away along it.
+        public static bool InLineNotAlongside(float side, float gap, float carWidth, float carLength, float share)
+            => Mathf.Abs(side) < carWidth && Mathf.Abs(gap) > carLength * share;
+
         // Pace multiplier while yielding: a small lift so the pass actually completes, never a parked car.
         // liftFactor is the multiplier applied at full strength (e.g. 0.94 = 6% off the pace).
         public static float YieldSpeedFactor(float strength01, float liftFactor)
