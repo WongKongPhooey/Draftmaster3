@@ -1,13 +1,17 @@
 using UnityEngine;
+using Draftmaster.Sim;
 
-// Contact FX. Listens to VehicleCollision.Contacted and throws two kinds of particle at the contact point:
+// Contact FX. Listens to VehicleCollision.Contacted and throws three kinds of particle at the contact point:
 //
 //   Sparks  — bright, short-lived, fast. Fire on any real contact AND while scraping along a barrier
 //             (grinding down the wall has almost no closing speed but should still light up).
+//   Crash   — a real hit (CrashSparks.Strength) adds a big burst on top: fast streaks fanned wide off the
+//             contact and slower embers that hang about after them. For a moment afterwards the ordinary
+//             sparks run thicker too, so the car pours them out as it grinds to a stop.
 //   Debris  — bodywork shed by the car: darker, bigger, tumbling, slower. Only on genuine impacts, so a
 //             gentle nudge doesn't shower the track with panels.
 //
-// Both burst OUT of the obstacle (along -normal) in a cone, and carry a share of the car's own motion so
+// All burst OUT of the obstacle (along -normal) in a cone, and carry a share of the car's own motion so
 // the shower trails the way the car was going. Self-installed by PlayerVehicleController (`impactDebris`)
 // on player and AI cars alike. Emitters live at the scene root so a scaled car can't distort them.
 public class ImpactParticles : MonoBehaviour
@@ -36,6 +40,35 @@ public class ImpactParticles : MonoBehaviour
     public float sparkSize = 0.10f;
     [Tooltip("Spark cone half-angle (deg) around the rebound direction.")]
     public float sparkSpreadDeg = 45f;
+
+    [Header("Crash Sparks")]
+    [Tooltip("Closing speed (m/s) above which a contact is a crash and throws the big burst. Racing contact stays under it.")]
+    public float crashMinClosingSpeed = 5f;
+    [Tooltip("Closing speed (m/s) at which the burst is as big as it gets.")]
+    public float crashFullClosingSpeed = 18f;
+    [Tooltip("How much speed ALONG the contact adds to the size of a crash (m/s of closing speed per m/s of scrape).")]
+    [Range(0f, 0.5f)] public float crashScrapeWeight = 0.1f;
+    [Tooltip("Fast streaks thrown by the hardest crash.")]
+    public int crashStreakMax = 70;
+    [Tooltip("Slower embers thrown by the hardest crash, which burn on after the streaks have gone.")]
+    public int crashEmberMax = 45;
+    public float crashStreakSpeedMin = 10f;
+    public float crashStreakSpeedMax = 38f;
+    public float crashStreakLifetime = 0.6f;
+    public float crashEmberSpeedMin = 2f;
+    public float crashEmberSpeedMax = 13f;
+    public float crashEmberLifetime = 1.2f;
+    public float crashSizeMin = 0.08f;
+    public float crashSizeMax = 0.17f;
+    public Color crashEmberColor = new Color(1f, 0.35f, 0.08f);
+    [Tooltip("Crash fan half-angle (deg) around the rebound direction. Under 90, so none go into the wall.")]
+    [Range(0f, 90f)] public float crashSpreadDeg = 80f;
+    [Tooltip("Seconds between bursts while a crush goes on. A clearly harder hit gets through sooner.")]
+    public float crashInterval = 0.3f;
+    [Tooltip("How many times thicker the ordinary contact sparks run straight after the hardest crash.")]
+    [Range(1f, 5f)] public float hotStreamBoost = 2.5f;
+    [Tooltip("Seconds for that to die away by half.")]
+    public float hotHalfLife = 0.8f;
 
     [Header("Debris")]
     public int debrisCountMax = 12;
@@ -72,7 +105,10 @@ public class ImpactParticles : MonoBehaviour
 
     VehicleCollision _collision;
     ParticleSystem _sparks, _debris;
-    float _nextSpark, _nextDebris;
+    ParticleSystem _crash;   // built on the first real hit, so a clean car never pays for one
+    float _nextSpark, _nextDebris, _nextCrash;
+    float _lastCrash;        // strength of the last burst
+    float _heat, _heatTime;  // how hot the car is from a crash (0..1) and when that was true
 
     void Start()
     {
@@ -100,7 +136,8 @@ public class ImpactParticles : MonoBehaviour
         if (_collision != null) { _collision.Contacted -= OnContact; _collision.Contacted += OnContact; }
     }
 
-    ParticleSystem MakeSystem(string name, float lifetime, float sizeMin, float sizeMax, bool tumble)
+    ParticleSystem MakeSystem(string name, float lifetime, float sizeMin, float sizeMax, bool tumble,
+                              float sparkDrag = 0.14f, int maxParticles = 400)
     {
         var go = new GameObject(name);
         RuntimeHierarchy.Adopt(go, HierarchyGroup.Particles); // stays off the car, but out of the scene root
@@ -113,7 +150,7 @@ public class ImpactParticles : MonoBehaviour
         main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
         main.startSpeed = 0f;      // every particle's velocity is supplied per-emit
         main.gravityModifier = 0f; // top-down view
-        main.maxParticles = 400;
+        main.maxParticles = maxParticles;
         main.playOnAwake = false;
 
         var em = ps.emission;
@@ -125,7 +162,7 @@ public class ImpactParticles : MonoBehaviour
         // Air drag: sparks die back almost instantly, debris skitters a bit further.
         var limit = ps.limitVelocityOverLifetime;
         limit.enabled = true;
-        limit.dampen = tumble ? 0.06f : 0.14f;
+        limit.dampen = tumble ? 0.06f : sparkDrag;
         limit.limit = new ParticleSystem.MinMaxCurve(tumble ? 1.5f : 0.5f);
 
         var col = ps.colorOverLifetime;
@@ -176,6 +213,11 @@ public class ImpactParticles : MonoBehaviour
         float z = transform.position.z;
         Vector2 carVel = _collision != null ? _collision.Velocity : Vector2.zero;
 
+        float crash = CrashSparks.Strength(c.crashSpeed, c.scrapeSpeed, crashMinClosingSpeed, crashFullClosingSpeed,
+                                           crashScrapeWeight);
+        if (crash > 0f && (now >= _nextCrash || crash > _lastCrash + 0.25f))
+            CrashBurst(c, crash, outward, carVel, z, now);
+
         // Intensity blends a head-on hit with a wall scrape, so both a heavy shunt and a long grind spark.
         float hit = Mathf.Clamp01((c.closingSpeed - sparkMinClosingSpeed) / 8f);
         float scrape = Mathf.Clamp01((c.scrapeSpeed - scrapeMinSpeed) / 15f);
@@ -185,7 +227,9 @@ public class ImpactParticles : MonoBehaviour
         if (intensity > 0.01f && now >= _nextSpark)
         {
             _nextSpark = now + sparkInterval;
-            int count = Mathf.Max(1, Mathf.RoundToInt(sparkCountMax * intensity));
+            float heat = BodyworkDebris.Settle(_heat, now - _heatTime, hotHalfLife);
+            int count = Mathf.Max(1, Mathf.RoundToInt(sparkCountMax * intensity
+                                                      * CrashSparks.StreamBoost(heat, hotStreamBoost)));
             // Sparks fly out of the contact but are dragged along by the scrape — a car grinding the wall
             // leaves its sparks behind it, not in a neat fan.
             Vector2 bias = carVel * (inheritVelocity * 0.5f);
@@ -205,6 +249,31 @@ public class ImpactParticles : MonoBehaviour
                 debrisSpeedMin * spd, debrisSpeedMax * spd, debrisLifetime * life,
                 debrisColorA, debrisColorB, debrisSizeMin * sz, debrisSizeMax * sz);
         }
+    }
+
+    // The big one: streaks out of the contact, embers behind them, and the car left hot.
+    void CrashBurst(VehicleCollision.ContactEvent c, float strength, Vector2 outward, Vector2 carVel, float z, float now)
+    {
+        _nextCrash = now + crashInterval;
+        _lastCrash = strength;
+        _heat = Mathf.Max(strength, BodyworkDebris.Settle(_heat, now - _heatTime, hotHalfLife));
+        _heatTime = now;
+        if (_crash == null) _crash = MakeSystem("CrashSparks", crashStreakLifetime, crashSizeMin, crashSizeMax, false, 0.06f, 600);
+
+        // The shower goes along with the car, but not on into the thing it hit.
+        Vector2 bias = carVel * inheritVelocity;
+        float into = Vector2.Dot(bias, outward);
+        if (!c.otherIsCar && into < 0f) bias -= outward * into;
+
+        // Both cars in a contact throw their own burst, so each throws a share of it.
+        float scale = c.otherIsCar ? carContactSparkScale : 1f;
+        Response(strength, out float spd, out float life, out float sz);
+        Burst(_crash, c.point, z, outward, bias, CrashSparks.Count(strength * scale, crashStreakMax), crashSpreadDeg,
+            crashStreakSpeedMin * spd, crashStreakSpeedMax * spd, crashStreakLifetime * life,
+            sparkColorA, sparkColorB, crashSizeMin * sz, crashSizeMax * sz);
+        Burst(_crash, c.point, z, outward, bias, CrashSparks.Count(strength * scale, crashEmberMax), crashSpreadDeg,
+            crashEmberSpeedMin * spd, crashEmberSpeedMax * spd, crashEmberLifetime * life,
+            sparkColorB, crashEmberColor, crashSizeMin * sz, crashSizeMax * sz);
     }
 
     // Map a 0..1 contact strength onto the three multipliers that make the burst read as harder or softer.
@@ -248,5 +317,6 @@ public class ImpactParticles : MonoBehaviour
     {
         if (_sparks != null) Destroy(_sparks.gameObject);
         if (_debris != null) Destroy(_debris.gameObject);
+        if (_crash != null) Destroy(_crash.gameObject);
     }
 }

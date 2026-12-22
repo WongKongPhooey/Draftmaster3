@@ -29,6 +29,8 @@ public class DamageDragSparks : MonoBehaviour
     [Header("Sparks")]
     [Tooltip("Sparks per second at full drag and full speed.")]
     public float maxRate = 160f;
+    [Tooltip("How many times thicker the stream gets when the car is sliding broadside or backwards (1 = no thicker).")]
+    [Range(1f, 5f)] public float slideBoost = 2.5f;
     [Tooltip("How much the bodywork bounces: 0 = a steady stream, 1 = it lifts clear of the ground at times.")]
     [Range(0f, 1f)] public float bounce = 0.6f;
     [Tooltip("How fast the bounce comes and goes (Hz).")]
@@ -47,7 +49,7 @@ public class DamageDragSparks : MonoBehaviour
     public float sizeMax = 0.11f;
     [Tooltip("Sorting order. The car body is 5 — the scrape is underneath the car, but the sparks fly out past it.")]
     public int sortingOrder = 6;
-    public int maxParticles = 400;
+    public int maxParticles = 600;
 
     PlayerVehicleController _car;
     VehicleDamage _bodywork;
@@ -82,6 +84,10 @@ public class DamageDragSparks : MonoBehaviour
         float speed = _car.SpeedMps;
         float rate = DamageDrag.Rate(intensity, speed, minSpeed, fullSpeed, maxRate);
         if (rate <= 0f) { _spawnAccum = 0f; return; }
+        // A wrecked car sliding sideways has its whole flank on the road, so it throws far more than one limping home.
+        float hr = _car.HeadingDeg * Mathf.Deg2Rad;
+        Vector2 nose = new Vector2(Mathf.Cos(hr), Mathf.Sin(hr));
+        if (vel.sqrMagnitude > 1f) rate *= CrashSparks.SlideBoost(Vector2.Angle(nose, vel), slideBoost);
 
         // The panel bounces on the asphalt: noise in ~0..1, and at full bounce the low part of its swing
         // lifts the metal clear and the stream stops for a moment.
@@ -96,16 +102,12 @@ public class DamageDragSparks : MonoBehaviour
         if (_ps == null) _ps = MakeSystem();
 
         // Straight back along the way the car is travelling (its nose if it is barely moving sideways).
-        float hr = _car.HeadingDeg * Mathf.Deg2Rad;
-        Vector2 travel = vel.sqrMagnitude > 1f ? vel.normalized : new Vector2(Mathf.Cos(hr), Mathf.Sin(hr));
+        Vector2 travel = vel.sqrMagnitude > 1f ? vel.normalized : nose;
         float backAngle = Mathf.Atan2(-travel.y, -travel.x);
         // The rim of the front wheel that has gone (WheelHubs), or the lowest-hanging metal.
         Vector2 point;
         if (blown >= 0)
-        {
-            Vector2 fwd = new Vector2(Mathf.Cos(hr), Mathf.Sin(hr));
-            point = pos + fwd * 1.65f + new Vector2(-fwd.y, fwd.x) * (blown == TireModel.FL ? 1f : -1f);
-        }
+            point = pos + nose * 1.65f + new Vector2(-nose.y, nose.x) * (blown == TireModel.FL ? 1f : -1f);
         else point = _bodywork.DragPointWorld;
         float z = transform.position.z;
 

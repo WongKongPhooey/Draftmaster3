@@ -104,6 +104,7 @@ public class VehicleCollision : MonoBehaviour
         public float closingSpeed;  // m/s along the normal — how hard we drove into it
         public float scrapeSpeed;   // m/s tangent to the contact — how fast we're sliding along it
         public float severity;      // 0..1, closingSpeed normalised by damageSpeedFull
+        public float crashSpeed;    // m/s, closingSpeed as the bodywork feels it (less a car on rails easing back to its path)
         public bool otherIsCar;     // false = static barrier
     }
     public event System.Action<ContactEvent> Contacted;
@@ -395,6 +396,7 @@ public class VehicleCollision : MonoBehaviour
                     closingSpeed = closingSpeed,
                     scrapeSpeed = scrape.magnitude,
                     severity = severity,
+                    crashSpeed = bodySpeed,
                     otherIsCar = otherResponder != null,
                 });
             }
