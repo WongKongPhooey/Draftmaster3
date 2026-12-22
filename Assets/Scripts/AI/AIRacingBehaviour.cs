@@ -512,10 +512,12 @@ public class AIRacingBehaviour : MonoBehaviour
         if (_spline != null && _byDriver.TryGetValue(_spline, out var me) && me == this) _byDriver.Remove(_spline);
     }
 
-    // Where another car is headed across the road: the lane it has committed to in a pack, else where it is.
+    // Where another car is headed across the road: the lane it has committed to in a pack, else where it is. Not a car
+    // gone down to the apron to pit: called in part way through a lane change it kept that lane as its aim all the way
+    // down pit road's queue, and cars up in the lane braked from 185 to 115 mph for it (Daytona soak 2026-12-22).
     float HeadedLateral(SplineDriver other)
     {
-        if (Pack && _byDriver.TryGetValue(other, out var b) && b != null && b._packMoving && b._packLane >= 0)
+        if (Pack && !other.LeftTheLanes && _byDriver.TryGetValue(other, out var b) && b != null && b._packMoving && b._packLane >= 0)
             return LaneLateral(b._packLane);
         return other.LateralOnTrack;
     }
@@ -1986,7 +1988,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // Where another car is going across the road, if it has committed to a move (NaN = staying put).
     float FieldHeading(SplineDriver other)
     {
-        if (!_byDriver.TryGetValue(other, out var b) || b == null) return float.NaN;
+        if (other.LeftTheLanes || !_byDriver.TryGetValue(other, out var b) || b == null) return float.NaN;
         if (b.FieldMoving) return b._fieldTarget;
         if (b._packMoving && b._packLane >= 0) return LaneLateral(b._packLane);
         return float.NaN;

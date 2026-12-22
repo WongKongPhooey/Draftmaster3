@@ -281,6 +281,10 @@ public partial class SplineDriver
     // there to go in. The oval lane the car has been given is the one it will come back up to, not where it is.
     public bool HoldingApron => !_onPit && (_apronExitBlend > 0f && !_apronExitMerging || DownOnApron);
 
+    // Out of the racing lanes on the apron run, either way: dropping to the apron or down on it to go in, or out of the
+    // pits and not yet coming back up. Whatever racing lane it was last moving for, it is not headed there now.
+    public bool LeftTheLanes => !_onPit && (_apronEntryActive || _apronExitBlend > 0f && !_apronExitMerging);
+
     // Off the pit lane onto the apron: hold the apron lane to the back straight, then merge back up.
     void BeginApronExit()
     {
