@@ -28,6 +28,8 @@ public partial class SplineDriver
     // the car makes no lane changes of its own - no passes, no side-by-side splits - and moves into this lane when the
     // corner and the room allow. None = the lane AI decides.
     [System.NonSerialized] public Draftmaster.Tracks.OvalLanes.Lane forcedOvalLane = Draftmaster.Tracks.OvalLanes.Lane.None;
+    // forcedOvalLane is for a car called in to pit (AIRacingBehaviour.WantedOvalLane), not the player's pick.
+    [System.NonSerialized] public bool forcedLaneForPit;
 
     // The driver's aggression for lane moves (0..1): AIRacingBehaviour writes its race-phase aggression here each step
     // (the player's own Aggression on Auto, AIHandover). Read through Draftmaster.Sim.LaneCommit.
@@ -177,15 +179,18 @@ public partial class SplineDriver
             _passWaitSeconds = 0f;
             if (forcedOvalLane != _chosenWaitFor) { _chosenWaitFor = forcedOvalLane; _chosenWaitSeconds = 0f; _chosenBlockedSeconds = 0f; }
             bool waiting = false;
+            // A stop just waved off is no longer a reason to move down, though the lane asked for is a step behind.
             if (LaneFollowing && !_onPit && !usePitLane && _pitApproachBlend <= 0f
-                && !_apronEntryActive && _apronExitBlend <= 0f && RaceStart.IsGreen)
+                && !(forcedLaneForPit && _apronWaveOff) && !_apronEntryActive && _apronExitBlend <= 0f && RaceStart.IsGreen)
             {
                 bool launching = _startSide != 0 || _pickLeftStart;
                 bool fold = idealWhenSingleFile && !launching && ChosenLaneFoldsToIdeal();
                 var want = fold ? Draftmaster.Tracks.OvalLanes.Lane.Ideal : forcedOvalLane;
                 // The field is two-wide on Inside + Middle here: a pick from the inside column to the Outside goes by way of
-                // the Middle, with its own room check, rather than across in one move through the car beside it.
-                if (launching && _middleLaneLine != null
+                // the Middle, with its own room check, rather than across in one move through the car beside it. So does a car
+                // on its way in to pit at any time: Preece, called in on the Outside at Texas, came across to the Inside
+                // over a car 8 m back in the Middle (soak 2026-12-22).
+                if ((launching || forcedLaneForPit) && _middleLaneLine != null
                     && (ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Inside && want == Draftmaster.Tracks.OvalLanes.Lane.Outside
                         || ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Outside && want == Draftmaster.Tracks.OvalLanes.Lane.Inside))
                     want = Draftmaster.Tracks.OvalLanes.Lane.Middle;

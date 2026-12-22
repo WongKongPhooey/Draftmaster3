@@ -602,6 +602,8 @@ public class AIRacingBehaviour : MonoBehaviour
         // The player's lane, as the oval lane AI names it (SplineDriver moves the car into it when it holds lanes) - or,
         // for a car on its way in to pit, the Inside lane.
         _spline.forcedOvalLane = WantedOvalLane();
+        _spline.forcedLaneForPit = _spline.forcedOvalLane != Draftmaster.Tracks.OvalLanes.Lane.None
+                                   && PlayerOvalLane() == Draftmaster.Tracks.OvalLanes.Lane.None;
         if (!RaceStart.IsGreen)
         {
             StandDown();

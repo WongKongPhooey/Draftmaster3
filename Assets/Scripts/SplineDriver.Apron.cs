@@ -29,6 +29,7 @@ public partial class SplineDriver
     float _apronCutInPastNode = -1f; // main metres past the entry node where pit road meets the apron (-1 = at the node)
     bool _apronEntryActive;
     float _apronEntryLat;            // the commanded lateral on the drop to the apron, moved at apronDropRate
+    float _apronEntryLine;           // the car's own line (lateral) on the last step of the drop
     float _apronExitBlend;           // 1 = on the apron after pit exit, eased to 0 to merge back up
     bool _apronExitMerging;
     float _apronExitToGo;            // metres still to run to the back straight
@@ -214,8 +215,9 @@ public partial class SplineDriver
 
     // The run-in on an apron oval. Hold race speed and move down to the apron lane at apronDropRate, starting
     // far enough out that the move is done (plus apronSettleM) before the braking for pit road begins; the speed
-    // cap set by ApproachPitEntry only bites inside that braking distance. Pauses the move while a car is in
-    // the way below.
+    // cap set by ApproachPitEntry only bites inside that braking distance. Under green it does not begin until the
+    // way down is clear: until then the car stays in its lane, and the lane AI goes on trying to get it to the
+    // Inside one. A car that comes into the way below pauses the move, the car keeping station on its own line.
     void ApproachOnApron(float gap, float pitMps, float decelMps2)
     {
         _pitApproachBlend = 0f;
@@ -228,27 +230,48 @@ public partial class SplineDriver
             float here = _hasPrevLateral ? _prevLateral - _mergeLatBias : lateralOffset;
             float moveM = v * Mathf.Abs(lane - here) / Mathf.Max(0.5f, apronDropRate);
             if (gap > brakeM + moveM + apronSettleM) return;
+            // Boxed in: the drop used to begin anyway and pause at once, holding the car at a fixed lateral while its
+            // lane curved away under it - across the cars beside it, for 500 m of turns 3 and 4 (Texas soak 2026-12-22,
+            // two cautions in two races). And one begun too late to finish is not worth beginning.
+            if (RaceStart.IsGreen && (gap < brakeM + moveM || ApronTraffic(here, lane, 2f)))
+            {
+                if (gap < Mathf.Max(brakeM, apronSettleM)) WaveOffApronEntry(Mathf.Abs(lane - here), gap, v);
+                return;
+            }
             _apronEntryActive = true;
             _apronEntryLat = here;
+            _apronEntryLine = OwnLineLateral();
         }
+
+        float line = OwnLineLateral();
+        float lineMoved = line - _apronEntryLine;
+        _apronEntryLine = line;
 
         bool dropping = Mathf.Abs(lane - _apronEntryLat) > 0.01f;
         if (!dropping)
             _apronEntryLat = lane;   // down there: follow the lane as the road width changes
         else if (!ApronTraffic(_apronEntryLat, lane, 2f))
             _apronEntryLat = Mathf.MoveTowards(_apronEntryLat, lane, apronDropRate * Time.fixedDeltaTime);
+        else
+            _apronEntryLat += lineMoved * Mathf.Clamp01(Mathf.Abs(_apronEntryLat - lane) / Mathf.Max(0.5f, Mathf.Abs(line - lane)));
 
         // Still up in the lanes where the braking has to begin: braking there is what wrecked the pack behind
         // (Texas, 2026-11-30 - cars called in at the end of lap 1, the field still three wide). Wave it off.
         if (Mathf.Abs(lane - _apronEntryLat) > apronWaveOffSlackM && gap < brakeM)
-        {
-            _apronWaveOff = true;
-            _apronEntryActive = false;
-            _pitApproachCapMph = float.MaxValue;
-            usePitLane = false;
-            Debug.Log($"[Pit] {name} waved off the pit entry: {Mathf.Abs(lane - _apronEntryLat):0.0} m short of the apron " +
-                      $"{gap:0} m out at {v * MpsToMph:0} mph - round again.");
-        }
+            WaveOffApronEntry(Mathf.Abs(lane - _apronEntryLat), gap, v);
+    }
+
+    // The lateral of the line this car would be on here if it were not coming in.
+    float OwnLineLateral() => LateralAt(_distance) + LaneShiftAt(_distance) + lateralOffset + TacticalLateral;
+
+    void WaveOffApronEntry(float shortBy, float gap, float mps)
+    {
+        _apronWaveOff = true;
+        _apronEntryActive = false;
+        _pitApproachCapMph = float.MaxValue;
+        usePitLane = false;
+        Debug.Log($"[Pit] {name} waved off the pit entry: {shortBy:0.0} m short of the apron " +
+                  $"{gap:0} m out at {mps * MpsToMph:0} mph - round again.");
     }
 
     // Off the pit lane onto the apron: hold the apron lane to the back straight, then merge back up.
