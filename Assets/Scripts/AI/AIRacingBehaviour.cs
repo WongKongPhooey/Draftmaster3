@@ -78,7 +78,7 @@ public class AIRacingBehaviour : MonoBehaviour
     public float followDecelMps2 = 11f;
     [Tooltip("Gap (m) at which we back off BELOW the car ahead's speed so we don't tap it.")]
     public float hardFollowGap = 6f;
-    [Tooltip("Oval lanes: a car called in to pit moves to the Inside lane while it runs round to the pit entry (the player's lane-pick move, with its room checks), so the drop to the apron is short and below the field.")]
+    [Tooltip("Ovals: a car called in to pit moves to the Inside lane (in a pack, down to the inside groove) while it runs round to the pit entry (the player's lane-pick move, with its room checks), so the drop to the apron is short and below the field.")]
     public bool pitToInsideLane = true;
     [Tooltip("A car in our lane this much slower than us (share of our speed) is braked for along a stopping curve (followStopBrakeShare) instead of being matched at once.")]
     [Range(0.2f, 1f)] public float followCurveBelowShare = 0.7f;
@@ -2085,6 +2085,19 @@ public class AIRacingBehaviour : MonoBehaviour
         }
         _packLane = cur;   // settled: whatever lane we are in is our lane
         if (_packDwell > 0f) _packDwell -= dt;
+
+        // Called in to pit: down to the inside groove and nothing else, as on the lane ovals (pitToInsideLane). From the
+        // middle or the outside the drop to the apron is 7-11 m, too far to make in the run-in with cars beside it: 20 of
+        // the 24 cars waved off the pit entry in one Daytona fuel window were up there, and one ran dry on its third lap
+        // of trying and stopped on the track (soak 2026-12-22).
+        if (pitToInsideLane && HeadingInToPit)
+        {
+            _newLaneRival = null;
+            int down = RaceCraft.PackPitLane(cur, _spline.InfieldSide > 0f ? count - 1 : 0, _packLaneFree ??= PackLaneClear);
+            if (down != cur) return MoveTo(down, out lateral);
+            lateral = LaneLateral(cur);
+            return true;
+        }
 
         float myMph = _spline.CurrentMph;
         var lead = AheadInLane(cur, packEmptyLaneMetres, out float leadGap);

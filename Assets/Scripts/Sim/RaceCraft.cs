@@ -140,6 +140,15 @@ namespace Draftmaster.Sim
                                         float leadSeconds)
             => gap <= -(behindM + Mathf.Max(0f, closingBehindMps) * leadSeconds)
                || gap >= aheadM + Mathf.Max(0f, closingAheadMps) * leadSeconds;
+        // The groove a pack car called in to pit should be in: down to the `inside` one, a groove at a time as each is free,
+        // and there it stays. laneFree(lane) = a car could move into that groove now.
+        public static int PackPitLane(int myLane, int inside, System.Func<int, bool> laneFree)
+        {
+            if (myLane == inside) return myLane;
+            int next = myLane + (inside > myLane ? 1 : -1);
+            return laneFree(next) ? next : myLane;
+        }
+
 
         // Pace multiplier while yielding: a small lift so the pass actually completes, never a parked car.
         // liftFactor is the multiplier applied at full strength (e.g. 0.94 = 6% off the pace).
