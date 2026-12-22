@@ -160,7 +160,19 @@ public class SplineInputDriver : MonoBehaviour
     public float recoveryEnterDeg = 60f;
     [Tooltip("Heading error (deg) below which recovery ends (hysteresis so it doesn't flicker).")]
     public float recoveryExitDeg = 25f;
-    [Tooltip("Speed cap (m/s) while recovering.")]
+    [Tooltip("Tightest circle (m, radius at the rear axle) a recovering car turns round on: a 14 m turning circle, a real stock car's. It used to use full lock and spin round almost on the spot.")]
+    public float recoveryTurnRadiusM = 7f;
+    [Tooltip("Speed cap (m/s) while recovering: walking the car round, not a power slide.")]
+    public float recoveryDriveMps = 5f;
+    [Tooltip("Cornering (m/s²) a recovering car uses at most: above the speed this allows on recoveryTurnRadiusM it turns less.")]
+    public float recoveryLateralMps2 = 4.5f;
+    [Tooltip("How far up the road (m) a recovering car, and one just rejoining, aims. More than its turning circle: aiming closer it turned round past the road and swung back.")]
+    public float recoveryAimM = 16f;
+    [Tooltip("Fastest a recovering car winds its steering on (full scale per second).")]
+    public float recoverySteerPerSec = 2f;
+    [Tooltip("Seconds of trying to move and going nowhere before the car counts as stuck. Only then is it freed the old, unrealistic way: full lock, recoverySpeedMps, and swung round on the spot by a wall it is resting on.")]
+    public float recoveryStuckSeconds = 4f;
+    [Tooltip("Speed cap (m/s) while freeing a stuck car, and while recovering on pit road.")]
     public float recoverySpeedMps = 8f;
     [Tooltip("Once the car has started to spin (spinScrubStartDeg), the driver stays off the throttle and on the brakes until it is down to this speed (mph), even if it comes back pointing the right way sooner. Without it a car could spin right round and carry on at racing speed. 0 = off.")]
     public float spinScrubToMph = 60f;
@@ -207,6 +219,11 @@ public class SplineInputDriver : MonoBehaviour
     TireState _tireState;
     bool _seeded;
     bool _recovering;
+    bool _gathering;       // recovering, and still sliding or rolling backwards: on the brakes
+    bool _rejoining;       // out of recovery, not yet back on its line: still aims recoveryAimM ahead
+    float _turnSide;       // the way round it is turning (RecoveryTurn.Side); 0 = not recovering
+    Draftmaster.Sim.RecoveryTurn.Stuck _stuck;
+    AIRetirement _retirement;
     bool _spinScrubbing;   // started to spin, not yet down to spinScrubToMph
     float _prevHeadingError;
     bool _hasPrevError;
@@ -219,6 +236,8 @@ public class SplineInputDriver : MonoBehaviour
     // What the controller decided on its last physics step, for AIIncidentRecorder and anything else that
     // wants to see WHY a car did what it did. Read-only telemetry; nothing drives off it.
     public bool IsRecovering => _recovering;
+    // Has been trying to move for recoveryStuckSeconds and gone nowhere.
+    public bool IsStuck => _stuck.Is;
     // Has started to spin and is still braking down to spinScrubToMph. CautionWatch counts it as still wrecking, so
     // the cars behind keep clear of a car standing on its brakes.
     public bool IsSpinScrubbing => _spinScrubbing;
@@ -261,6 +280,7 @@ public class SplineInputDriver : MonoBehaviour
         // standstill - the whole field stopped dead on top of itself at the green.
         if (_spline != null) _spline.externalActualSpeedMps = _spline.CommandedSpeedMps;
         _recovering = false;
+        ForgetRecovery();
         _spinScrubbing = false;
         mistakeLiftShare = 1f;
         _hasPrevError = false;
@@ -271,7 +291,24 @@ public class SplineInputDriver : MonoBehaviour
 
     void OnDisable()
     {
-        if (_car != null) _car.CarImpactApplied -= OnCarImpact;
+        if (_car == null) return;
+        _car.CarImpactApplied -= OnCarImpact;
+        _car.wallMayPivot = true;
+    }
+
+    void ForgetRecovery()
+    {
+        _gathering = _rejoining = false;
+        _turnSide = 0f;
+        _stuck.Reset();
+    }
+
+    // Nobody can drive this one off: it is stopped because it is finished, not stuck.
+    bool CannotDrive()
+    {
+        if (_car.FuelDry || _car.EngineBlown || _car.WheelOff) return true;
+        if (_retirement == null) _retirement = GetComponent<AIRetirement>();
+        return _retirement != null && _retirement.BrokenDown;
     }
 
     // A car-vs-car hit landed this step (VehicleCollision runs after us, so LastSteer/Throttle/Brake are what the
@@ -356,6 +393,7 @@ public class SplineInputDriver : MonoBehaviour
             _spline.externalActualSpeedMps = _spline.CommandedSpeedMps;
             _seeded = true;
             _spinScrubbing = false;
+            ForgetRecovery();
             return;
         }
 
@@ -398,7 +436,13 @@ public class SplineInputDriver : MonoBehaviour
         float radius = _spline.CurvatureRadiusAhead(curvatureScan);
         if (radius < float.MaxValue)
             lookahead = Mathf.Min(lookahead, Mathf.Max(lookaheadMin, radius * radiusLookaheadFactor));
-        if (_recovering) lookahead = lookaheadMin; // aim close: get back ON the line, not down the road
+        // A crashed car drives round like a real one (RecoveryTurn), unless it is stuck. Not on pit road, where the box
+        // moves are made at a crawl on full lock.
+        bool onPitRoad = PitRoad.IsDrivingDown(_spline);
+        bool likeARealCar = !_stuck.Is && !onPitRoad;
+        if (onPitRoad) _rejoining = false;
+        if (_recovering && !likeARealCar) lookahead = lookaheadMin; // aim close: get back ON the line, not down the road
+        else if (_recovering || _rejoining) lookahead = Mathf.Max(lookahead, recoveryAimM);
         Vector2 aheadLocal;
         // Turning into a pit box: aim pitBoxAimM down the lane from the car itself, on the move it is making.
         if (_spline.PitLateralPathActive && _spline.ProjectOntoPit(transform.position, out float carPitD, out _))
@@ -418,7 +462,7 @@ public class SplineInputDriver : MonoBehaviour
             // Recovery hysteresis: a spun car (nose way off the path direction) creeps and steers hard until
             // realigned, instead of chasing its old commanded speed while pointing across the track.
             if (!_recovering && Mathf.Abs(noseErrorDeg) > recoveryEnterDeg) _recovering = true;
-            else if (_recovering && Mathf.Abs(noseErrorDeg) < recoveryExitDeg) _recovering = false;
+            else if (_recovering && Mathf.Abs(noseErrorDeg) < recoveryExitDeg) { _recovering = false; _rejoining = likeARealCar; }
 
             // Steering reference blends from the nose to the COURSE (nose + slip) as a slide builds: at full
             // slide the controller aims the velocity vector at the path rather than the nose. Note this ADDS lock
@@ -520,6 +564,21 @@ public class SplineInputDriver : MonoBehaviour
             if (steerSmoothingSeconds > 0f && !_recovering && _upset <= 0f && slide01 < 0.25f && !_spline.PitLateralPathActive
                 && !TrackConditions.AiPackRacing && _hasSmoothSteer)
                 steerInput = Mathf.Lerp(_smoothSteer, steerInput, 1f - Mathf.Exp(-Time.fixedDeltaTime / steerSmoothingSeconds));
+            _gathering = _recovering && likeARealCar && Draftmaster.Sim.RecoveryTurn.Gathering(_gathering, _car.TravelAngleDeg, speed);
+            // The way round is picked once it has stopped spinning, not from wherever the nose was on its way past.
+            _turnSide = _recovering && !_gathering ? Draftmaster.Sim.RecoveryTurn.Side(_turnSide, noseErrorDeg) : 0f;
+            if (_recovering && likeARealCar)
+            {
+                // Wheels straight until it has stopped sliding, then round on a real car's turning circle.
+                float lockDeg = _gathering ? 0f
+                    : Draftmaster.Sim.RecoveryTurn.LockDeg(speed, _spline.vehicleInfo.wheelbase, recoveryTurnRadiusM, recoveryLateralMps2, maxSteer);
+                float turnDeg = _turnSide * Mathf.Min(lockDeg, Mathf.Abs(noseErrorDeg) * steerGain);
+                float want = Mathf.Clamp(-turnDeg / maxSteer + _car.DamagePullSteerInput, -1f, 1f);
+                steerInput = _hasSmoothSteer ? Mathf.MoveTowards(_smoothSteer, want, recoverySteerPerSec * Time.fixedDeltaTime) : want;
+            }
+            else if (_rejoining && (speed > recoveryAimM / Mathf.Max(0.1f, lookaheadTime)
+                                    || (haveOffset && Mathf.Abs(LastCrossTrackMetres) < 1.5f && Mathf.Abs(noseErrorDeg) < 10f)))
+                _rejoining = false;
             _smoothSteer = steerInput;
             _hasSmoothSteer = true;
             _packSteer = steerInput;
@@ -562,8 +621,9 @@ public class SplineInputDriver : MonoBehaviour
         float lapseMps = commandedMps * mistakeLiftShare;
         if (_recovering)
         {
-            commandedMps = Mathf.Min(commandedMps, recoverySpeedMps);
-            brakeToMps = Mathf.Min(brakeToMps, recoverySpeedMps);
+            float recoverMps = likeARealCar ? recoveryDriveMps : recoverySpeedMps;
+            commandedMps = Mathf.Min(commandedMps, recoverMps);
+            brakeToMps = Mathf.Min(brakeToMps, recoverMps);
         }
 
         float speedError = commandedMps - speed;
@@ -657,7 +717,10 @@ public class SplineInputDriver : MonoBehaviour
         // Once it has really started to spin they stay in until the car is down to spinScrubToMph, bite or no bite.
         _spinScrubbing = spinScrubToMph > 0f && !PitRoad.IsDrivingDown(_spline)
             && Draftmaster.Sim.SpinSlide.MustScrub(_spinScrubbing, _car.TravelAngleDeg, speed, spinScrubStartDeg, spinScrubToMph / 2.237f);
-        if (_car.IsSpinSliding || _spinScrubbing) { throttle = 0f; brake = 1f; }
+        if (_car.IsSpinSliding || _spinScrubbing || _gathering) { throttle = 0f; brake = 1f; }
+
+        _stuck.Step(transform.position, throttle > 0.05f && !onPitRoad && !CannotDrive(), dtStep, recoveryStuckSeconds);
+        _car.wallMayPivot = _stuck.Is;
 
         // Still reacting to a hit: the driver hasn't moved their hands or feet yet.
         if (holding)

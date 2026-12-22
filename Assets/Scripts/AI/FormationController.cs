@@ -442,8 +442,9 @@ public class FormationController : MonoBehaviour
 
         // The yellow comes out with the crash still going on: a car in it spins and slides to the end of it on its own
         // model, then joins the queue. Taken over now it would straighten up and drive off.
-        bool crashing = phase == RaceStart.Phase.Caution && _wreckUntil == 0f && StillCrashing();
+        bool crashing = phase == RaceStart.Phase.Caution && _wreckUntil == 0f && (StillCrashing() || StillTurningRound());
         _wreckUntil = crashing ? Time.time + wreckSettleSeconds : 0f;
+        _turnRoundFor = _blockedTurningFor = 0f;
         if (crashing) return;
 
         // Out of fuel and already on its own model: it stays there to coast down, or sit where it has stopped.
@@ -556,6 +557,34 @@ public class FormationController : MonoBehaviour
         _pvc != null && _pvc.enabled && _input != null && _input.enabled && _pvc.SpeedMps > WreckStoppedMps
         && CautionWatch.Instance != null && CautionWatch.Instance.IsWrecking(transform);
 
+    [Tooltip("...and once it is out of it but pointing the wrong way, it drives itself round on its own model before joining the queue, for up to this long (s). A stuck car is taken at once. Taken over facing backwards it was swung to face down the road on the spot.")]
+    public float turnRoundMaxSeconds = 20f;
+    const float QueueFacingDeg = 45f;        // off the road: what the queue's merge can take over without a jump (SplineDriver.MergeMaxArrivingDeg)
+    const float TurnRoundBlockedSeconds = 4f;
+    float _turnRoundFor, _blockedTurningFor;
+
+    bool StillTurningRound() =>
+        _pvc != null && _pvc.enabled && _input != null && _input.enabled && _spline != null && _spline.TrackLength > 0f
+        && !PitRoad.IsDrivingDown(_spline) && !_pvc.FuelDry && !_pvc.EngineBlown && !_input.IsStuck
+        && _turnRoundFor < turnRoundMaxSeconds && _blockedTurningFor < TurnRoundBlockedSeconds
+        && Mathf.Abs(Mathf.DeltaAngle(_spline.MainTangentWorldDeg(_spline.CentreDistanceOnTrack), _pvc.HeadingDeg)) > QueueFacingDeg;
+
+    // A car just in front of the nose while turning round: wait for it. The racing brain, which would, is off under a caution.
+    bool CarAtTheNose()
+    {
+        float h = _pvc.HeadingDeg * Mathf.Deg2Rad;
+        Vector2 forward = new Vector2(Mathf.Cos(h), Mathf.Sin(h)), me = transform.position;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            if (drivers[i] == null || drivers[i] == _spline) continue;
+            Vector2 to = (Vector2)drivers[i].transform.position - me;
+            float ahead = Vector2.Dot(to, forward);
+            if (ahead > 0f && ahead < 9f && Mathf.Abs(forward.x * to.y - forward.y * to.x) < 2.5f) return true;
+        }
+        return false;
+    }
+
     // What the parts of FixedUpdate hand on to each other: made afresh every step and passed by reference, so it costs no
     // garbage.
     struct Step
@@ -652,13 +681,18 @@ public class FormationController : MonoBehaviour
         SayWhereHeading(in step);
     }
 
-    // Caught in the crash the caution came out for, and still spinning or sliding: true while it is left to its own model.
+    // Caught in the crash the caution came out for, and still spinning, sliding or turning itself round: true while it is left to its own model.
     bool WaitOutCrash()
     {
         if (_wreckUntil <= 0f) return false;
-        if (Time.time < _wreckUntil && StillCrashing())
+        bool crashing = Time.time < _wreckUntil && StillCrashing();
+        if (crashing || StillTurningRound())
         {
-            _spline.SetSpeedLimit(AISystem.Formation, FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph);
+            bool blocked = !crashing && CarAtTheNose();
+            if (!crashing) _turnRoundFor += Time.fixedDeltaTime;
+            _blockedTurningFor = blocked ? _blockedTurningFor + Time.fixedDeltaTime : 0f;
+            _spline.SetSpeedLimit(AISystem.Formation, blocked ? 0f
+                : FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph);
             HasPlan = false;
             return true;
         }
