@@ -501,7 +501,7 @@ for the car ahead the moment the green fell. Now:
   of the speed of a car ahead that is itself up to speed; at most `launchMaxSeconds` 30 s after the green), it is held
   only by `launchGap` (7.5 m centre to centre). That hold is the approach term alone, so it lifts only when it is
   closing too fast to stop short of 7.5 m on a lift. A car that joins more than 30 s after the green never launches.
-- Once up to speed, the time gap wanted starts from the gap the car has (never under `launchHeadwayMin`, 0.1 s) and
+- Once up to speed, the time gap wanted starts from the gap the car has (never under `launchHeadwayMin`, 0.04 s) and
   grows by `launchHeadwayGrowth` (0.004 s a second) back to 0.3 s, about 1.5 laps at Texas. It grows in time, not
   metres, so the law keeps its speed term (its damping). Two values were tried and dropped. Opening the gap at
   1 m/s a car compounded down the train: the eighth car in line ran 10 m/s under its plan out of turn 2. With no
@@ -618,6 +618,9 @@ grooves, untouched). It replaces "single file on the ideal, side by side inside 
   laps Texas in 28.85 s against 29.22 s for the old whole-road ideal. Snapping it onto a lane wherever it runs just off
   one was tried and dropped: the snap's ends bent the line against the lap and the plan went to 29.3-38.4 s. Lines
   within `OvalTrain.LineClearance` (2.4 m) are one line to the train and lane-change checks anyway.
+- A car **down on the apron** (`SplineDriver.HoldingApron`: out of the pits and not yet merging, or there to go in) keeps its
+  lane name but is not in the lane: `OvalTrain.TryFindAhead`, `LinesMeet` and `FindAlongside` leave it out until it starts
+  back up. Counted, the Inside lane braked from 180 to 100 mph into turn 1 for every car leaving pit road (soak 2026-12-22).
 - **Two level** (`OvalPass.FindAlongside`, the same 6.5 / 9 m windows): Inside + Outside. **Three level**: Inside /
   Middle / Outside. Cars are ranked by how far toward the infield they are, so moves never cross. A move is made at
   once (a split, never turned back) when staying put is a risk: on the ideal, a car beside us in our lane, or one

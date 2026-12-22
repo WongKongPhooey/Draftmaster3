@@ -58,7 +58,10 @@ public static class OvalTrain
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             bool stopped = SpeedOf(d) < StoppedMps || watch != null && watch.IsWrecking(d.transform);
             if (stopped && self.avoidingStopped) continue;
-            bool inLane = d.LaneFollowing && d.ovalLane == self.ovalLane && !stopped
+            // Nor is a car down on the apron in the lane it was given. The Inside lane braked from 180 to 100 mph going into
+            // turn 1 for every car leaving pit road at 60 mph beside it, 17 m below, and the cars behind ran into each
+            // other (Texas soak 2026-12-22, 14 to 37 such stops a race).
+            bool inLane = d.LaneFollowing && d.ovalLane == self.ovalLane && !stopped && !d.HoldingApron && !self.HoldingApron
                           || Mathf.Abs(d.CarLateral - myLat) < CorridorWidth;
             float g = Ahead(d.CentreDistanceOnTrack - myD, len);
             if (g <= 0f || g >= gap) continue;
@@ -128,6 +131,7 @@ public static class OvalTrain
     {
         const Draftmaster.Tracks.OvalLanes.Lane None = Draftmaster.Tracks.OvalLanes.Lane.None;
         if (self == null || other == null || !self.LaneFollowing || !other.LaneFollowing) return false;
+        if (self.HoldingApron || other.HoldingApron) return false;   // down on the apron, on neither line
         if (myLane == None || theirs == None) return false;
         if (theirs == myLane) return true;
         for (float x = from; ; x += LineStepMetres)

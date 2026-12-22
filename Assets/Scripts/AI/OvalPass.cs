@@ -132,6 +132,10 @@ public static class OvalPass
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
             float along = Along(d.CentreDistanceOnTrack - myD, len);
             if (Mathf.Abs(along) >= window) continue;
+            // Down on the apron, clear of our side: not a car to share the lanes with. One slowing there to pit counted as
+            // the car on the Inside, and the Inside car coming past it was moved up into the Middle, into the back of the
+            // car in it (van Gisbergen and Gilliland, Texas soak 2026-12-22).
+            if (d.HoldingApron && !self.HoldingApron && Mathf.Abs(d.CarLateral - self.CarLateral) >= OvalTrain.LineClearance) continue;
             into.Add(new Beside { lateral = d.CarLateral, lane = d.LaneFollowing ? d.ovalLane : OvalLanes.Lane.None, along = along, car = d });
         }
         var obstacles = RaceObstacles.All;

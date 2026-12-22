@@ -277,6 +277,10 @@ public partial class SplineDriver
     // On the run-in, the drop done: at the apron lane, out of the racing lanes.
     bool DownOnApron => _apronEntryActive && Mathf.Abs(ApronLaneAt(DistanceOnTrack) - _apronEntryLat) <= apronWaveOffSlackM;
 
+    // Holding the apron lane, 10 m and more below the racing lanes: out of the pits and not yet coming back up, or down
+    // there to go in. The oval lane the car has been given is the one it will come back up to, not where it is.
+    public bool HoldingApron => !_onPit && (_apronExitBlend > 0f && !_apronExitMerging || DownOnApron);
+
     // Off the pit lane onto the apron: hold the apron lane to the back straight, then merge back up.
     void BeginApronExit()
     {
