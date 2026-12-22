@@ -12,6 +12,24 @@ using UnityEngine;
 // slows, and a car leaving pit road stays down there until the back straight before it merges back up.
 public class OvalPitApronTests
 {
+    [Test]
+    public void TheMergeOffTheApronLooksAsFarAsTheNextGroove()
+    {
+        // Daytona: apron lane 7.3 m left of the middle, inside groove at -3.6.
+        Assert.AreEqual(-3.7f, OvalPitApron.MergeTo(-7.3f, -6.9f, -1f, 3.6f), 1e-3f, "own line held down on the apron");
+        Assert.AreEqual(0f, OvalPitApron.MergeTo(-7.3f, 0f, -1f, 3.6f), 1e-3f, "a line further up: all the way to it");
+        Assert.AreEqual(3.7f, OvalPitApron.MergeTo(7.3f, 6.9f, 1f, 3.6f), 1e-3f, "infield on the right");
+    }
+
+    [Test]
+    public void TheMergeOffTheApronTakesASmallerGapAsTheStraightRunsOut()
+    {
+        Assert.AreEqual(3f, OvalPitApron.MergeLookSec(0f, 500f, 3f), 1e-3f);
+        Assert.AreEqual(1.5f, OvalPitApron.MergeLookSec(200f, 500f, 3f), 1e-3f);
+        Assert.AreEqual(0f, OvalPitApron.MergeLookSec(400f, 500f, 3f), 1e-3f, "only a car alongside is in the way");
+        Assert.AreEqual(0f, OvalPitApron.MergeLookSec(480f, 500f, 3f), 1e-3f);
+    }
+
     static Type Runtime(string name)
     {
         var type = Type.GetType(name + ", Assembly-CSharp");

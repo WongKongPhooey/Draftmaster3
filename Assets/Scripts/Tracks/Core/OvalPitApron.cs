@@ -37,6 +37,17 @@ namespace Draftmaster.Tracks
             return Mathf.Sign(insideSide == 0f ? -1f : insideSide) * fromCentre;
         }
 
+        // How far across the road a car on the apron has to find clear before it merges back up: to its own line (`target`),
+        // and never less than `reachM` up from the apron lane - the groove next to it. A car kept down by the cars alongside
+        // it has its line on the apron too, and judged by that alone the way up was clear because it was not.
+        public static float MergeTo(float apronLane, float target, float insideSide, float reachM) =>
+            insideSide > 0f ? Mathf.Min(target, apronLane - reachM) : Mathf.Max(target, apronLane + reachM);
+
+        // Seconds of closing speed to allow a car coming from behind, `waited` m into a wait of at most `maxWait`: the full
+        // `lookSec` at first, less as the straight runs out, and only a car alongside is in the way for the last fifth of it.
+        public static float MergeLookSec(float waited, float maxWait, float lookSec) =>
+            maxWait <= 0f ? lookSec : lookSec * Mathf.Clamp01(1f - waited / (0.8f * maxWait));
+
         // Where the back straight begins after `from` (m along the lap): walk forward until the road has turned
         // through at least `minTurnDeg` (the turns after the pit exit), then stop at the first point from which it
         // runs straight - heading within `straightTolDeg` - for the next `straightLookM`. `distance` and

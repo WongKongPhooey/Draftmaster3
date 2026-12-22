@@ -123,8 +123,10 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     public float apronExitMergeM = 80f;
     [Tooltip("Longest (m) a car leaving the pits waits on the apron past the start of the back straight for a gap before it merges anyway.")]
     public float apronMergeMaxWaitM = 500f;
-    [Tooltip("Seconds of closing speed a car coming from behind is given before the merge back up onto the racing surface is called clear.")]
+    [Tooltip("Seconds of closing speed a car coming from behind is given before the merge back up onto the racing surface is called clear. Shrinks as the wait goes on: over the last fifth of it only a car alongside counts.")]
     public float apronMergeLookSec = 3f;
+    [Tooltip("The least width of road (m, up from the apron lane) that has to be clear for that merge: the groove next to the apron, even when the car's own line is still down on the apron. Heim came up into three cars at Daytona, 25 mph slower than they were (soak 2026-12-22).")]
+    public float apronMergeReachM = 3.6f;
 
     [Header("Pit Exit")]
     [Tooltip("In a green race, past the pit exit line, run the rest of pit road as fast as its own bends allow on LEVEL ground, instead of holding the pit speed limit to the end of the lane.")]

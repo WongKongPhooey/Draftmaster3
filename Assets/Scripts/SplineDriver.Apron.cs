@@ -307,7 +307,10 @@ public partial class SplineDriver
             // Up onto the racing line only when nothing is coming through the lanes between here and there - or
             // when the wait has run on long enough that the straight is nearly gone.
             float target = LateralAt(_distance) + lateralOffset + tacticalLateralOffset;
-            if (_apronExitWaited >= apronMergeMaxWaitM || !ApronTraffic(ApronLaneAt(_distance), target, apronMergeLookSec))
+            float lane = ApronLaneAt(_distance);
+            target = Draftmaster.Tracks.OvalPitApron.MergeTo(lane, target, _apronInsideSide, apronMergeReachM);
+            float look = Draftmaster.Tracks.OvalPitApron.MergeLookSec(_apronExitWaited, apronMergeMaxWaitM, apronMergeLookSec);
+            if (_apronExitWaited >= apronMergeMaxWaitM || !ApronTraffic(lane, target, look))
                 _apronExitMerging = true;
             else return;
         }
