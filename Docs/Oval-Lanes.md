@@ -633,6 +633,13 @@ grooves, untouched). It replaces "single file on the ideal, side by side inside 
 - A car **down on the apron** (`SplineDriver.HoldingApron`: out of the pits and not yet merging, or there to go in) keeps its
   lane name but is not in the lane: `OvalTrain.TryFindAhead`, `LinesMeet` and `FindAlongside` leave it out until it starts
   back up. Counted, the Inside lane braked from 180 to 100 mph into turn 1 for every car leaving pit road (soak 2026-12-22).
+- A car **called in to pit** works its way down to the Inside lane (`SplineDriver.TryStartPitLane`, rules in
+  `Draftmaster.Sim.PitLaneMove`), one lane at a time and off the turns, only into a gap that makes nobody lift: 0.9 of a
+  following gap to the cars ahead and behind, plus 3 s of closing speed. To find one it eases at most 3 mph under its own
+  speed. The drop to the apron gives the cars it crosses the same room. With no gap by the pit entry the stop is waved off
+  and it comes round again; without the fuel for another lap it settles for 0.6 of the gap and eases up to 6 mph
+  (`PitStopController.EntryUrgency01`). It used to make the player's lane pick (`LaneCommit`: a car length, and 6-10 mph
+  off), which held up and wrecked the cars behind it at Texas (soak 2026-12-22). The player's own pick is unchanged.
 - **Two level** (`OvalPass.FindAlongside`, the same 6.5 / 9 m windows): Inside + Outside. **Three level**: Inside /
   Middle / Outside. Cars are ranked by how far toward the infield they are, so moves never cross. A move is made at
   once (a split, never turned back) when staying put is a risk: on the ideal, a car beside us in our lane, or one

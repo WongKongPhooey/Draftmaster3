@@ -233,7 +233,10 @@ public partial class SplineDriver
             // Boxed in: the drop used to begin anyway and pause at once, holding the car at a fixed lateral while its
             // lane curved away under it - across the cars beside it, for 500 m of turns 3 and 4 (Texas soak 2026-12-22,
             // two cautions in two races). And one begun too late to finish is not worth beginning.
-            if (RaceStart.IsGreen && (gap < brakeM + moveM || ApronTraffic(here, lane, 2f)))
+            // Out of a racing lane with more under it, the cars down there get the room a lane change would give them:
+            // dropped across 6 m ahead of one, it braked for a car that was gone a second later.
+            if (RaceStart.IsGreen && (gap < brakeM + moveM || ApronTraffic(here, lane, 2f)
+                                      || LaneFollowing && !PitDropClear(here, lane)))
             {
                 if (gap < Mathf.Max(brakeM, apronSettleM)) WaveOffApronEntry(Mathf.Abs(lane - here), gap, v);
                 return;
@@ -335,6 +338,26 @@ public partial class SplineDriver
                 return true;
         }
         return false;
+    }
+
+    // Whether the cars in the lanes between here and the apron have room behind this one to be crossed in front of.
+    bool PitDropClear(float here, float lane)
+    {
+        float lo = Mathf.Min(here, lane) - 1f, hi = Mathf.Max(here, lane) + 1f;
+        float myD = CentreDistanceOnTrack, myMps = OvalTrain.SpeedOf(this);
+        float share = Draftmaster.Sim.PitLaneMove.RoomShare(pitLaneUrgency01);
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var o = drivers[i];
+            if (o == null || o == this || !o.isActiveAndEnabled || PitRoad.IsDrivingDown(o) || o.OnApronRun) continue;
+            float lat = o.CarLateral;
+            if (lat < lo || lat > hi || Mathf.Abs(lat - here) < OvalTrain.CorridorWidth) continue;   // my own lane: a train
+            float along = Mathf.Repeat(o.CentreDistanceOnTrack - myD + _mainLength * 0.5f, _mainLength) - _mainLength * 0.5f;
+            if (along > 0f) continue;   // ahead: ApronTraffic has the ones alongside
+            if (!Draftmaster.Sim.PitLaneMove.Clears(OvalTrain.Spec, along, OvalTrain.SpeedOf(o), myMps, share)) return false;
+        }
+        return true;
     }
 
     static bool ApronCarInWay(float rel, float lat, float theirMps, float myMps, float half, float myLat,

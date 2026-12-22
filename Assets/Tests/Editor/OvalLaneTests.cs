@@ -745,6 +745,65 @@ public class OvalLaneTests
         }
     }
 
+    // A car called in to pit with a car level with it in the Inside lane (2026-12-22, Texas): it never brakes in its lane to
+    // find a gap - it used to run 6-10 mph under the car beside it, with the cars behind it braking too - and comes down
+    // with a following gap between them, not a car length.
+    [Test]
+    public void ACarCalledInFindsItsGapWithoutBraking_AtTexas()
+    {
+        var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
+        var raceStart = Runtime("RaceStart");
+        try
+        {
+            calib.Invoke(null, new object[] { TrackId });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+            float aiPace = (float)Runtime("TrackConditions").GetField("AiPaceMultiplier").GetValue(null);
+            SpawnTrack(TrackId);
+            var me = BuildLaneCar("Middle", aiPace, out _, out var mePvc, out var meInput);
+            var them = BuildLaneCar("Inside", aiPace, out _, out var themPvc, out var themInput);
+            Call(me, "OnEnable");
+            Call(them, "OnEnable");
+            var type = me.GetType();
+            var laneField = type.GetField("ovalLane");
+            object Lane(string n) => Enum.Parse(laneField.FieldType, n);
+            type.GetField("forcedOvalLane").SetValue(me, Lane("Middle"));
+            Set(them, "lanePassing", false);
+            var centre = type.GetProperty("CentreDistanceOnTrack");
+            var trainCap = type.GetProperty("TrainCapMps");
+            var desired = type.GetProperty("DesiredMph");
+            float len = (float)type.GetProperty("TrackLength").GetValue(me), dt = Time.fixedDeltaTime;
+            var steps = new[] { Step(meInput), Step(mePvc), Step(me), Step(themInput), Step(themPvc), Step(them) };
+            float Along() => Mathf.Repeat((float)centre.GetValue(them) - (float)centre.GetValue(me) + len * 0.5f, len) - len * 0.5f;
+            for (float t = 0f; t < 30f; t += dt)
+            {
+                foreach (var a in steps) a();
+                if (t >= 3f && Mathf.Abs(Along()) < 1f) break;
+            }
+            float startAlong = Along();
+            type.GetField("forcedOvalLane").SetValue(me, Lane("Inside"));
+            type.GetField("forcedLaneForPit").SetValue(me, true);
+            float movedAt = -1f, gapAtMove = 0f, mostLift = 0f;
+            for (float t = 0f; t < 60f && movedAt < 0f; t += dt)
+            {
+                foreach (var a in steps) a();
+                if (Equals(laneField.GetValue(me), Lane("Inside"))) { movedAt = t; gapAtMove = Mathf.Abs(Along()); }
+                else mostLift = Mathf.Max(mostLift, (float)desired.GetValue(me) - (float)trainCap.GetValue(me) * 2.237f);
+            }
+            string report = $"level by {startAlong:0.0} m when called in, down after {movedAt:0.0} s with {gapAtMove:0.0} m between them, " +
+                            $"most asked off its speed {mostLift:0.0} mph";
+            Debug.Log("[PitLaneMove] " + report);
+            Assert.Less(Mathf.Abs(startAlong), 4f, "The cars weren't level when it was called in. " + report);
+            Assert.GreaterOrEqual(movedAt, 0f, "Never got down to the Inside lane. " + report);
+            Assert.Greater(gapAtMove, 10f, "Came down on top of the other car. " + report);
+            Assert.Less(mostLift, 5f, "Slowed the lane behind it to find a gap. " + report);
+        }
+        finally
+        {
+            calib.Invoke(null, new object[] { "" });
+            raceStart.GetMethod("ResetToDefault").Invoke(null, null);
+        }
+    }
+
     // The player's pick is the lane through the turns: alone on the track, a car picked onto the Inside lane is in it
     // through the middle of every turn, folds onto the ideal down the straights, and is back in its lane by turn-in
     // (Josh, 2026-11-28). Two laps at Texas, one car.

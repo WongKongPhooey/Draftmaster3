@@ -1777,6 +1777,19 @@ public class PitStopController : MonoBehaviour
         return avgWear >= (caution ? _threshold * cautionWearShare : _threshold);
     }
 
+    // How much making this pass of the pit entry matters (0..1, PitLaneMove.Urgency): fuel to come round again, or not. A
+    // car on a blown tyre never has the time.
+    public float EntryUrgency01
+    {
+        get
+        {
+            if (_tires != null && _tires.BlownTyre >= 0) return 1f;
+            float lap = _spline != null ? _spline.TrackLength : 0f, toEntry = lap > 0f ? ToPitEntry() : float.MaxValue;
+            if (_fuel == null || !_fuel.Planned || _fuel.LitresPerLapFull <= 0f || toEntry >= float.MaxValue) return 0f;
+            return Draftmaster.Sim.PitLaneMove.Urgency(_fuel.fuelLitres / _fuel.LitresPerLapFull, toEntry / lap);
+        }
+    }
+
     // On the run in to the pit entry: inside the approach lead, plus room to start it.
     bool NearPitEntry()
     {

@@ -30,6 +30,8 @@ public partial class SplineDriver
     [System.NonSerialized] public Draftmaster.Tracks.OvalLanes.Lane forcedOvalLane = Draftmaster.Tracks.OvalLanes.Lane.None;
     // forcedOvalLane is for a car called in to pit (AIRacingBehaviour.WantedOvalLane), not the player's pick.
     [System.NonSerialized] public bool forcedLaneForPit;
+    // How much making this pass of the pit entry matters to that car (0..1, Draftmaster.Sim.PitLaneMove.Urgency).
+    [System.NonSerialized] public float pitLaneUrgency01;
 
     // The driver's aggression for lane moves (0..1): AIRacingBehaviour writes its race-phase aggression here each step
     // (the player's own Aggression on Auto, AIHandover). Read through Draftmaster.Sim.LaneCommit.
@@ -38,7 +40,9 @@ public partial class SplineDriver
     Draftmaster.Tracks.OvalLanes.Lane _chosenWaitFor;          // ...for this lane
     float _chosenBlockedSeconds;                               // ...of it held up by a car in that lane (not the corner)
     float _huntCapMps = float.MaxValue;                        // this step's lift to drop in behind that car
+    float _huntLiftMps;                                        // ...no further than this under its own speed (0 = no limit)
     float _playerMoveRoom;                                     // the room the player's move under way started with
+    float _pitMoveShare;                                       // the move under way is a called-in car's, begun at this share of room (0 = not one)
     float _passWaitSeconds;                                    // how long an AI pass has wanted out and waited
     // The player's pick has been waiting this long for room (0 when it is in its lane or moving), and how keen it now
     // is (Draftmaster.Sim.LaneCommit.Eagerness) - for the HUD and the tests.
@@ -144,7 +148,8 @@ public partial class SplineDriver
             // back into the lane for it, from wherever the move has got to.
             if (ChosenFoldMustTurnBack()
                 || !_laneAborting && !_laneSplit && Draftmaster.Sim.LaneChange.CanAbort(spec, _laneP, _laneRate, spacing)
-                && !(_laneMoveByPlayer ? PlayerLaneHasRoom(ovalLane, _playerMoveRoom, out _, out _)
+                && !(_pitMoveShare > 0f ? OvalPass.TargetLaneClear(this, ovalLane, 0f, _pitMoveShare * spec.abortShare, true)
+                     : _laneMoveByPlayer ? PlayerLaneHasRoom(ovalLane, _playerMoveRoom, out _, out _)
                                        : OvalPass.TargetLaneClear(this, ovalLane, 0f, spec.abortShare)))   // 0: a train gap ahead, not the pass
             {
                 var back = _laneFrom;
@@ -173,6 +178,7 @@ public partial class SplineDriver
         // lanes, so there is nothing to wait for. Only the fold onto the ideal - the car's own doing, not a pick - still
         // waits until it is up to speed, with the field two-wide around it.
         _huntCapMps = float.MaxValue;
+        _huntLiftMps = 0f;
         if (forcedOvalLane != Draftmaster.Tracks.OvalLanes.Lane.None)
         {
             _passAdvantage = 0f;
@@ -197,6 +203,10 @@ public partial class SplineDriver
                     && (ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Inside && want == Draftmaster.Tracks.OvalLanes.Lane.Outside
                         || ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Outside && want == Draftmaster.Tracks.OvalLanes.Lane.Inside))
                     want = Draftmaster.Tracks.OvalLanes.Lane.Middle;
+                // The ideal runs the Outside lane's line down a straight: from there it is the same two moves.
+                if (forcedLaneForPit && _middleLaneLine != null && ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Ideal
+                    && want == Draftmaster.Tracks.OvalLanes.Lane.Inside && IdealOutsideTheMiddle(CentreDistanceOnTrack))
+                    want = Draftmaster.Tracks.OvalLanes.Lane.Middle;
                 // The fold and the way back from it are timed off the turns (CornerMask) already - the way back has to
                 // be made with the turn in reach - so they skip the curvature check a pick's move otherwise waits on.
                 // Not a move the player asked for (a new pick off the ideal mid-turn still waits for the corner).
@@ -205,7 +215,8 @@ public partial class SplineDriver
                 {
                     // The player's own pick waits keener by the second (LaneCommit); the fold and the way back keep the
                     // comfortable room - they are the car's own tidying, not a move anyone asked for.
-                    TryStartChosenLane(want, !timed, !timed);
+                    if (forcedLaneForPit) TryStartPitLane(want);
+                    else TryStartChosenLane(want, !timed, !timed);
                     if (fold && ovalLane == want) _chosenFolded = true;
                     waiting = !timed && ovalLane != want;
                     // Called in while on the ideal, with no room on the Inside yet: a car level with us still means a side
@@ -363,6 +374,46 @@ public partial class SplineDriver
         _chosenBlockedSeconds = 0f;
     }
 
+    // Toward the Inside lane for a car called in to pit: only into a gap that makes nobody lift, off the turns, easing a
+    // little at most to find one (Draftmaster.Sim.PitLaneMove). Asked again every step; not down there by the pit entry,
+    // the stop is waved off and it comes round again.
+    void TryStartPitLane(Draftmaster.Tracks.OvalLanes.Lane target)
+    {
+        float here = CentreDistanceOnTrack;
+        float spacing = Mathf.Abs(LaneLateralAt(target, here) - LaneLateralAt(ovalLane, here));
+        float share = Draftmaster.Sim.PitLaneMove.RoomShare(pitLaneUrgency01);
+        if (spacing > 0.05f)
+        {
+            float v = OvalTrain.SpeedOf(this);
+            if (!OvalPass.TargetLaneClear(this, target, 0f, share, true))
+            {
+                if (PlayerLaneHasRoom(target, PitHuntLookMetres, out float blockAlong, out float blockMps)) return;
+                _huntLiftMps = Draftmaster.Sim.PitLaneMove.LiftMps(pitLaneUrgency01);
+                _huntCapMps = Draftmaster.Sim.LaneCommit.GapHuntCap(blockAlong, blockMps, v, _huntLiftMps);
+                return;
+            }
+            var spec = OvalPass.Spec;
+            float cornerAccel = Draftmaster.Sim.LaneCommit.Tighten(spec.maxCornerAccel, playerLaneCornerAccelMax, pitLaneUrgency01);
+            spec.maxLateralSpeed *= playerLaneSpeedScale;
+            spec.lateralAccel *= playerLaneSpeedScale;
+            if (!CornerAllowsLaneChange(v, Draftmaster.Sim.LaneChange.MoveDuration(spec, spacing), cornerAccel)) return;
+        }
+        LeaveStartLaneForPick();
+        BeginLaneMove(target, null, false);
+        _laneMoveByPlayer = true;
+        _pitMoveShare = share;
+    }
+
+    const float PitHuntLookMetres = 20f;   // m either way: a car in the lane further off than this is not one to ease for
+
+    // The ideal is out beyond the Middle lane here, so the way from it to the Inside lane is across the Middle.
+    bool IdealOutsideTheMiddle(float here)
+    {
+        float inside = LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Inside, here);
+        return Mathf.Abs(LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Ideal, here) - inside)
+               > Mathf.Abs(LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Middle, here) - inside) + 1f;
+    }
+
     // Whether the player's chosen lane gives way to the ideal here: off a turn, nobody level with the car, no car close
     // by whose lane the ideal runs into, and the next turn far enough ahead for the move back into the chosen lane to
     // land by turn-in (chosenLaneTurnInMarginMetres early) - plus chosenLaneMinIdealSeconds on the ideal before
@@ -458,6 +509,7 @@ public partial class SplineDriver
         _laneAborting = false;
         _laneSplit = split;
         _laneMoveByPlayer = false;
+        _pitMoveShare = 0f;
         if (passing != null) { _pairPassing = passing; _pairPassTimer = 0f; }
         else if (target == Draftmaster.Tracks.OvalLanes.Lane.Ideal) _pairPassing = null;
         LaneChanging = true;

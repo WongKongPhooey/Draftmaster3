@@ -20,7 +20,8 @@ public static class OvalPass
     // Whether `target` lane is clear for `self` to move into: every car in it (or physically on its line, or itself
     // mid lane change) far enough ahead and behind. share = 1 to start a move, LaneChange.Spec.abortShare while one
     // is under way. gapToCarAhead = the gap to the car being passed (m, centre to centre).
-    public static bool TargetLaneClear(SplineDriver self, OvalLanes.Lane target, float gapToCarAhead, float share)
+    // forPit: a car called in, on its way down to the Inside lane - the room is PitLaneMove's, not a pass's.
+    public static bool TargetLaneClear(SplineDriver self, OvalLanes.Lane target, float gapToCarAhead, float share, bool forPit = false)
     {
         if (self == null || self.TrackLength <= 0f) return false;
         float len = self.TrackLength;
@@ -39,7 +40,8 @@ public static class OvalPass
             var d = drivers[i];
             if (d == null || d == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - len) > 0.5f) continue;
-            bool inTarget = d.LaneFollowing && (d.ovalLane == target || d.LaneChanging)
+            // One down on the apron is not in the lane it was given: slowing there for its own stop, it is not in the way.
+            bool inTarget = d.LaneFollowing && (d.ovalLane == target || d.LaneChanging) && !(forPit && d.HoldingApron)
                             || Mathf.Abs(d.CarLateral - targetLat) < OvalTrain.CorridorWidth;
             float along = Along(d.CentreDistanceOnTrack - myD, len);
             // A car in another lane whose line the target line runs into over the stretch the move covers (and the
@@ -47,7 +49,8 @@ public static class OvalPass
             if (!inTarget && along > -MeetBehindMetres && along < MeetAheadMetres)
                 inTarget = OvalTrain.LinesMeet(self, target, d, myD + Mathf.Min(0f, along), myD + Mathf.Max(0f, along) + reach);
             if (!inTarget) continue;
-            if (!LaneChange.Clears(Spec, train, along, OvalTrain.SpeedOf(d), myV, gapToCarAhead, share)) return false;
+            if (forPit ? !PitLaneMove.Clears(train, along, OvalTrain.SpeedOf(d), myV, share)
+                       : !LaneChange.Clears(Spec, train, along, OvalTrain.SpeedOf(d), myV, gapToCarAhead, share)) return false;
         }
 
         // A free-driven human car (absent from RaceField) on the target lane's line.
@@ -58,7 +61,8 @@ public static class OvalPass
             if (p == null || p.ObstacleTrack != self.track) continue;
             if (Mathf.Abs(p.TrackLateral - targetLat) >= OvalTrain.CorridorWidth) continue;
             float along = Along(p.TrackDistance - myD, len);
-            if (!LaneChange.Clears(Spec, train, along, p.SpeedMph / 2.237f, myV, gapToCarAhead, share)) return false;
+            if (forPit ? !PitLaneMove.Clears(train, along, p.SpeedMph / 2.237f, myV, share)
+                       : !LaneChange.Clears(Spec, train, along, p.SpeedMph / 2.237f, myV, gapToCarAhead, share)) return false;
         }
         return true;
     }

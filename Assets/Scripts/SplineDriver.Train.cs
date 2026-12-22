@@ -122,8 +122,11 @@ public partial class SplineDriver
         // (TryStartChosenLane). Under green in a lane only - the same as the train itself.
         if (_huntCapMps < float.MaxValue && LaneFollowing && !_onPit && RaceStart.IsGreen && !_launchHold)
         {
+            float cap = _huntCapMps;
+            if (_huntLiftMps > 0f)
+                cap = Draftmaster.Sim.PitLaneMove.LiftCap(cap, Mathf.Min(DesiredMph * MphToMps, TrainCapMps), _huntLiftMps);
             TrainActive = true;
-            TrainCapMps = Mathf.Min(TrainCapMps, _huntCapMps);
+            TrainCapMps = Mathf.Min(TrainCapMps, cap);
         }
     }
 

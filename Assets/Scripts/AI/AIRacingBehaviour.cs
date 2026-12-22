@@ -604,6 +604,7 @@ public class AIRacingBehaviour : MonoBehaviour
         _spline.forcedOvalLane = WantedOvalLane();
         _spline.forcedLaneForPit = _spline.forcedOvalLane != Draftmaster.Tracks.OvalLanes.Lane.None
                                    && PlayerOvalLane() == Draftmaster.Tracks.OvalLanes.Lane.None;
+        _spline.pitLaneUrgency01 = HeadingInToPit ? _pitStop.EntryUrgency01 : 0f;
         if (!RaceStart.IsGreen)
         {
             StandDown();
