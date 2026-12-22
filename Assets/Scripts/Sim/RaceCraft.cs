@@ -110,6 +110,35 @@ namespace Draftmaster.Sim
             return delta > 0f ? 1f : -1f;
         }
 
+        // The same in a superspeedway pack, which races in grooves about 3.7 m apart: the groove a lapped car should be in.
+        // One groove over from the lapper's or none at all - part of the way over is a car between two trains, in the way
+        // of both. `myLane` = stay: the lapper is not in our groove (it goes by in its own), or there is no room beside.
+        // laneFree(lane) = a car could move into that groove now.
+        public static int PackYieldLane(int myLane, int laneCount, float laneSpacing, float myLateral, float lapperLateral,
+                                        System.Func<int, bool> laneFree)
+        {
+            if (Mathf.Abs(lapperLateral - myLateral) > laneSpacing * 0.5f) return myLane;
+            int away = YieldDirection(myLateral, lapperLateral) > 0f ? 1 : -1;
+            for (int i = 0; i < 2; i++, away = -away)
+            {
+                int lane = myLane + away;
+                if (lane >= 0 && lane < laneCount && laneFree(lane)) return lane;
+            }
+            return myLane;
+        }
+
+        // Is a car `side` metres across and `gap` metres up (or down) the road in line with us - one we follow or lead -
+        // rather than alongside? Overlapping us across the road, and more than `share` of a car length away along it.
+        public static bool InLineNotAlongside(float side, float gap, float carWidth, float carLength, float share)
+            => Mathf.Abs(side) < carWidth && Mathf.Abs(gap) > carLength * share;
+
+        // Is there room to move into a pack groove with a car in it `gap` metres up the road (- = behind), centre to centre?
+        // `behindM` clear of the one behind and `aheadM` clear of the one ahead, plus `leadSeconds` of closing on either.
+        public static bool PackGapClear(float gap, float closingBehindMps, float closingAheadMps, float behindM, float aheadM,
+                                        float leadSeconds)
+            => gap <= -(behindM + Mathf.Max(0f, closingBehindMps) * leadSeconds)
+               || gap >= aheadM + Mathf.Max(0f, closingAheadMps) * leadSeconds;
+
         // Pace multiplier while yielding: a small lift so the pass actually completes, never a parked car.
         // liftFactor is the multiplier applied at full strength (e.g. 0.94 = 6% off the pace).
         public static float YieldSpeedFactor(float strength01, float liftFactor)
@@ -137,6 +166,12 @@ namespace Draftmaster.Sim
         // ahead within `lookAhead` — the warning has to come before the wreck stops, not after.
         public static bool WallHitFlagsYellow(float gapAhead, float lookAhead, float secondsSinceHit, float flagSeconds)
             => gapAhead > 0f && gapAhead <= lookAhead && secondsSinceHit >= 0f && secondsSinceHit <= flagSeconds;
+
+        // Is a car that has just hit the wall wrecking, or did it only brush it? Wrecking once it is knocked `turnedDeg`
+        // off the road, or has lost speed: down to `keptShare` of what it hit the wall at. Still pointing down the road
+        // at racing speed it is driving on, and nobody behind it has anything to brake for.
+        public static bool WallHitIsWreck(float yawDeg, float speedMps, float hitSpeedMps, float turnedDeg, float keptShare)
+            => Mathf.Abs(yawDeg) >= turnedDeg || speedMps <= hitSpeedMps * keptShare;
 
         // The speed to hold through a yellow zone: a clear lift off the pace the car would otherwise carry
         // there, never above that pace and never below a crawl that would hold up the field for nothing.

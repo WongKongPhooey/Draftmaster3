@@ -197,6 +197,47 @@ public class RaceCraftTests
 
     // ---------------------------------------------------------------- local yellows
 
+    // Grooves 0, 1, 2 at -3.75, 0, +3.75. A lapped car moves a whole groove or not at all: between two is a car in the way
+    // of both (Daytona soak race, 2026-12-21).
+    [Test]
+    public void APackCarDoesNotCutInWithNoRoomBehind()
+    {
+        Assert.IsFalse(RaceCraft.PackGapClear(-6.3f, -1f, 1f, 7.5f, 6f, 2f), "a metre off the nose behind");
+        Assert.IsTrue(RaceCraft.PackGapClear(-8f, -1f, 1f, 7.5f, 6f, 2f), "half a car length of daylight");
+        Assert.IsFalse(RaceCraft.PackGapClear(-8f, 2f, -2f, 7.5f, 6f, 2f), "it is closing");
+        Assert.IsTrue(RaceCraft.PackGapClear(6.5f, 0f, 0f, 7.5f, 6f, 2f), "tucking in behind a car");
+        Assert.IsFalse(RaceCraft.PackGapClear(0f, 0f, 0f, 7.5f, 6f, 2f), "alongside");
+    }
+
+    [Test]
+    public void ACarBeingPushedIsInLineNotAlongside()
+    {
+        // Gragson on Elliott's bumper at Daytona, nudged half a metre off the groove.
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, 4.9f, 2f, 5f, 0.75f), "bumper to bumper");
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, -4.9f, 2f, 5f, 0.75f), "being pushed");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-2.1f, 4.9f, 2f, 5f, 0.75f), "clear of it across the road");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-1.5f, 2f, 2f, 5f, 0.75f), "doors overlapping");
+    }
+
+    [Test]
+    public void ABrushWithTheWallIsNoWreck()
+    {
+        // Byron at Daytona: 5.5 deg off the road, 184 mph having hit it at 186.
+        Assert.IsFalse(RaceCraft.WallHitIsWreck(5.5f, 82.3f, 83.1f, 15f, 0.85f), "driving on at racing speed");
+        Assert.IsTrue(RaceCraft.WallHitIsWreck(-48.7f, 72.4f, 78f, 15f, 0.85f), "knocked round by it");
+        Assert.IsTrue(RaceCraft.WallHitIsWreck(3f, 60f, 83f, 15f, 0.85f), "straight, but it took its speed");
+    }
+
+    [Test]
+    public void ALappedCarInAPackYieldsAWholeGrooveOrNone()
+    {
+        Assert.AreEqual(1, RaceCraft.PackYieldLane(0, 3, 3.75f, -3.75f, -3.7f, l => true), "from the inside: the only groove beside");
+        Assert.AreEqual(2, RaceCraft.PackYieldLane(1, 3, 3.75f, 0.1f, -0.1f, l => true), "away from the side the lapper is on");
+        Assert.AreEqual(0, RaceCraft.PackYieldLane(1, 3, 3.75f, 0.1f, -0.1f, l => l == 0), "that one full: the other");
+        Assert.AreEqual(1, RaceCraft.PackYieldLane(1, 3, 3.75f, 0f, 0.1f, l => false), "no room either side: hold the groove");
+        Assert.AreEqual(1, RaceCraft.PackYieldLane(1, 3, 3.75f, 0f, 3.75f, l => true), "the lapper is in the next groove already: hold");
+    }
+
     [Test]
     public void TheYellowZoneRunsFromBeforeTheIncidentToJustPastIt()
     {

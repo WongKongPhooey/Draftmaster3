@@ -49,6 +49,10 @@ public class CautionWatch : MonoBehaviour
     public float wreckMinSpeedMps = 4f;
     [Tooltip("A car that hit a barrier at least wallHitMinClosingMps hard counts as wrecking for this long (s) after the hit.")]
     public float wreckHitSeconds = 2f;
+    [Tooltip("...but only if the hit turned it at least this far (deg) off the road, or cost it speed (wallHitKeptSpeedShare). A car that brushes the wall and drives on is not a wreck: at Daytona one such brush (3 m/s, still doing 184 mph) had the cars behind it on full brakes from 190 mph in the middle of the pack, and the cars behind them ran into it (soak 2026-12-22).")]
+    public float wallHitTurnedDeg = 15f;
+    [Tooltip("...down to this share of the speed it hit the wall at.")]
+    [Range(0f, 1f)] public float wallHitKeptSpeedShare = 0.85f;
     [Tooltip("Once wrecking, a car stays flagged this long (s) after it last looked it, so a spin does not strobe on and off as it swings through straight.")]
     public float wreckHoldSeconds = 1.5f;
 
@@ -90,6 +94,7 @@ public class CautionWatch : MonoBehaviour
     readonly Dictionary<Transform, float> _slowSince = new();
     readonly List<Incident> _incidents = new();
     readonly Dictionary<Transform, float> _wallHitAt = new();
+    readonly Dictionary<Transform, float> _wallHitSpeed = new();   // speed (m/s) it hit at
     readonly List<Incident> _wallHits = new();
     readonly List<Incident> _wrecks = new();
     readonly HashSet<Transform> _wrecking = new();
@@ -128,6 +133,11 @@ public class CautionWatch : MonoBehaviour
     public void ReportBarrierHit(Transform car, float closingMps, float now)
     {
         if (car == null || closingMps < wallHitMinClosingMps) return;
+        // Bouncing along the wall is one hit: what it has lost is counted from the first of it.
+        float speed = SpeedMpsOf(car);
+        if (_wallHitAt.TryGetValue(car, out float last) && now - last <= wreckHitSeconds
+            && _wallHitSpeed.TryGetValue(car, out float before)) speed = Mathf.Max(speed, before);
+        _wallHitSpeed[car] = speed;
         _wallHitAt[car] = now;
     }
 
@@ -240,14 +250,40 @@ public class CautionWatch : MonoBehaviour
     {
         if (!RaceStart.IsRunning || AIRetirement.IsRetired(tf)) return false;
         bool sideways = Sideways(tf, spline, trackDistance);
-        if (hitHard || stopped || sideways) return true;
+        if (stopped || sideways || hitHard && WallHitIsWreck(tf, spline, trackDistance)) return true;
         if (!_inputOf.TryGetValue(tf, out var input)) _inputOf[tf] = input = tf.GetComponent<SplineInputDriver>();
         return input != null && input.isActiveAndEnabled && (input.IsRecovering || input.IsSpinScrubbing);
     }
 
-    bool Sideways(Transform tf, SplineDriver spline, float trackDistance)
+    // Whether the wall hit this car has just had wrecked it, or it is driving on (RaceCraft.WallHitIsWreck).
+    bool WallHitIsWreck(Transform tf, SplineDriver spline, float trackDistance)
+    {
+        var pvc = ControllerOf(tf);
+        var road = RoadReference(spline);
+        float yaw = pvc != null && pvc.enabled && road != null
+            ? Mathf.DeltaAngle(road.MainTangentWorldDeg(trackDistance), pvc.HeadingDeg) : 0f;
+        _wallHitSpeed.TryGetValue(tf, out float hitSpeed);
+        return RaceCraft.WallHitIsWreck(yaw, SpeedMpsOf(tf), hitSpeed, wallHitTurnedDeg, wallHitKeptSpeedShare);
+    }
+
+    PlayerVehicleController ControllerOf(Transform tf)
     {
         if (!_pvcOf.TryGetValue(tf, out var pvc)) _pvcOf[tf] = pvc = tf.GetComponent<PlayerVehicleController>();
+        return pvc;
+    }
+
+    // The dynamic model's own speed, else (a kinematic car) its brain's.
+    float SpeedMpsOf(Transform tf)
+    {
+        var pvc = ControllerOf(tf);
+        if (pvc != null && pvc.enabled) return pvc.SpeedMps;
+        var spline = tf.GetComponent<SplineDriver>();
+        return spline != null ? spline.CurrentMph / 2.237f : 0f;
+    }
+
+    bool Sideways(Transform tf, SplineDriver spline, float trackDistance)
+    {
+        var pvc = ControllerOf(tf);
         // The dynamic model's heading: a kinematic car (PVC off) sits wherever its spline puts it, on the road.
         if (pvc == null || !pvc.enabled || pvc.SpeedMps < wreckMinSpeedMps) return false;
         var road = RoadReference(spline);
@@ -370,7 +406,7 @@ public class CautionWatch : MonoBehaviour
         dead?.Clear();
         foreach (var kv in _wallHitAt)
             if (kv.Key == null || _now - kv.Value > wallHitFlagSeconds) (dead ??= new List<Transform>()).Add(kv.Key);
-        if (dead != null) for (int i = 0; i < dead.Count; i++) _wallHitAt.Remove(dead[i]);
+        if (dead != null) for (int i = 0; i < dead.Count; i++) { _wallHitAt.Remove(dead[i]); _wallHitSpeed.Remove(dead[i]); }
 
         dead?.Clear();
         foreach (var kv in _lastWreckAt)

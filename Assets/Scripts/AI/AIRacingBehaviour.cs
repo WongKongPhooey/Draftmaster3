@@ -41,7 +41,7 @@ public class AIRacingBehaviour : MonoBehaviour
     [Header("Race Craft")]
     [Tooltip("Let the race phase shape this driver: settle in over the opening laps (wider gaps, fewer lunges) and throw everything at it over the closing ones. Needs a RaceDirector for the race distance; practice/qualifying/multiplayer run the neutral mid-race envelope.")]
     public bool phaseAwareRacecraft = true;
-    [Tooltip("Blue flags: a car a lap or more down eases offline and lifts slightly to let the leaders through instead of racing them.")]
+    [Tooltip("Blue flags: a car a lap or more down eases offline and lifts slightly to let the leaders through instead of racing them. In a superspeedway pack it moves over a whole groove instead, and does not lift.")]
     public bool respectBlueFlags = true;
     [Tooltip("Range behind (m) at which a car on a lap we haven't reached starts being let past.")]
     public float blueFlagRange = 45f;
@@ -180,6 +180,10 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packLaneDwellSeconds = 6f;
     [Tooltip("A car that pulled out to make a new lane and is not yet alongside the car it pulled out from behind after this many seconds gives up and drops back into its old lane, if there is room (NR2003 gives up a pass set-up after 135 ticks, 3.75 s).")]
     public float packNewLaneGiveUpSeconds = 3.75f;
+    [Tooltip("Room (m, centre to centre) a pack car needs ahead of the next car back in a groove before it moves into it, before any closing speed. A car is 5 m long. At 6 m Hill followed his line across van Gisbergen's nose with 1 m to spare, lost 4 mph out of the tow, and was turned round (Daytona soak, 2026-12-22): 5 of the 49 moves made with under 7 m over five races ended in a hit, 1 of 101 with 7 to 9 m.")]
+    public float packClearBehindM = 7.5f;
+    [Tooltip("In a pack, a car overlapping us across the road is in line with us (followed or led, not a wall beside us) down to this share of a car length between centres. Under 1, so a bump draft is still nose to tail.")]
+    [Range(0.5f, 1f)] public float packInLineShare = 0.75f;
     [Tooltip("Teammates stick together: a lane whose car ahead is a teammate scores this much (mph) better, a car always goes with a teammate leading its line, and never gambles out from behind one without a run.")]
     public float packTeammateBonusMph = 2f;
     [Tooltip("Chance a car on the bumper goes with the car ahead when it changes lane (the line follows its leader), at aggression 0. Aggressive drivers stay put and take the gap a little more often.")]
@@ -512,10 +516,12 @@ public class AIRacingBehaviour : MonoBehaviour
         if (_spline != null && _byDriver.TryGetValue(_spline, out var me) && me == this) _byDriver.Remove(_spline);
     }
 
-    // Where another car is headed across the road: the lane it has committed to in a pack, else where it is.
+    // Where another car is headed across the road: the lane it has committed to in a pack, else where it is. Not a car
+    // gone down to the apron to pit: called in part way through a lane change it kept that lane as its aim all the way
+    // down pit road's queue, and cars up in the lane braked from 185 to 115 mph for it (Daytona soak 2026-12-22).
     float HeadedLateral(SplineDriver other)
     {
-        if (Pack && _byDriver.TryGetValue(other, out var b) && b != null && b._packMoving && b._packLane >= 0)
+        if (Pack && !other.LeftTheLanes && _byDriver.TryGetValue(other, out var b) && b != null && b._packMoving && b._packLane >= 0)
             return LaneLateral(b._packLane);
         return other.LateralOnTrack;
     }
@@ -1316,6 +1322,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (respectBlueFlags && !PitRoad.IsDrivingDown(_spline)
             && TryGetLapperBehind(out float lapperLat, out float lapperGap))
         {
+            if (Pack && !UnderYellow) { YieldInPack(ref step, lapperLat); return; }
             float yieldStrength = RaceCraft.YieldStrength01(lapperGap, blueFlagRange);
             step.desiredTactical = RaceCraft.YieldDirection(_spline.LateralOnTrack, lapperLat)
                               * blueFlagOffset * yieldStrength;
@@ -1323,6 +1330,19 @@ public class AIRacingBehaviour : MonoBehaviour
             _commitTimer = 0f;   // don't let an overtake commitment resume the moment we're past
         }
     }
+
+    // A lapped car in a superspeedway pack gets out of the way a whole groove at a time, and without lifting. Easing off
+    // the line in proportion to how close the lapper was left it half way between two grooves, 6% off the pace, with a
+    // train coming by 12 mph quicker 1.8 m to its side - and cars are 2 m wide (Daytona soak race, 2026-12-21: Keselowski
+    // into van Gisbergen, Gragson into Nemechek, two of its four cautions). With no groove free it holds its own.
+    void YieldInPack(ref Step step, float lapperLat)
+    {
+        if (_packLane < 0 || _packMoving || _packDwell > 0f || HasPlayerLane || step.wantOvertake
+            || RestartSettling(_greenSeconds) || !LaneGeometry(out _, out _, out int count)) return;
+        int lane = RaceCraft.PackYieldLane(_packLane, count, LaneSpacing, _spline.LateralOnTrack, lapperLat, _packLaneFree ??= PackLaneClear);
+        if (lane != _packLane && MoveTo(lane, out float lateral)) step.desiredTactical = lateral - _spline.UntacticalLateral;
+    }
+    System.Func<int, bool> _packLaneFree;
 
     // The player's lane outranks everything the brain chose across the road - except driving round a stopped car,
     // which it still does on its own. Still never across a car alongside (the clamp below): the move waits until
@@ -1837,7 +1857,12 @@ public class AIRacingBehaviour : MonoBehaviour
         // follow or lead. At Daytona's start the car a row behind in our own column (6.5 m back) counted as a wall the
         // moment we drifted a few tenths off the column - with the real neighbour on the other side that "squeezed"
         // us, the squeezed car held wherever it had drifted to, and drifted on into its neighbour (2026-11-21).
-        if (Mathf.Abs(side) < CarWidth && Mathf.Abs(gap) > CarLength) return;
+        // In a pack the cars push each other: bumper to bumper the gap is a car length or a touch under it, and that is
+        // still nose to tail. Counted as alongside from there, a car nudged 0.3 m off its groove by the bump took the car
+        // it was pushing for a wall on one side, had its real neighbour on the other, and steered for the middle of the
+        // two - half a lane out, wedged for up to 11 s, until it clipped somebody (both cautions of the 11:17 Daytona
+        // soak, 2026-12-22).
+        if (RaceCraft.InLineNotAlongside(side, gap, CarWidth, CarLength, Pack ? packInLineShare : 1f)) return;
         // Already closer than the gap: off a pack track, hold where we are rather than lurch away. In a pack, "where we
         // are" is where the car has drifted to - the brain follows the dynamic car - so holding it ratcheted a car down
         // the banking into the door of the one beside it at Daytona's green, each step's drift becoming the new wall
@@ -1973,7 +1998,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // Where another car is going across the road, if it has committed to a move (NaN = staying put).
     float FieldHeading(SplineDriver other)
     {
-        if (!_byDriver.TryGetValue(other, out var b) || b == null) return float.NaN;
+        if (other.LeftTheLanes || !_byDriver.TryGetValue(other, out var b) || b == null) return float.NaN;
         if (b.FieldMoving) return b._fieldTarget;
         if (b._packMoving && b._packLane >= 0) return LaneLateral(b._packLane);
         return float.NaN;
@@ -2251,7 +2276,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float lg = LongitudinalGap(_spline, other);
             float closingBehind = otherMps - myOutMps;   // + = the car behind would close on us
             float closingAhead = myMps - otherMps;      // + = we would close on the car ahead
-            if (lg > -(6f + Mathf.Max(0f, closingBehind) * 2f) && lg < 6f + Mathf.Max(0f, closingAhead) * 2f) return false;
+            if (!RaceCraft.PackGapClear(lg, closingBehind, closingAhead, packClearBehindM, 6f, 2f)) return false;
         }
         var obstacles = RaceObstacles.All;
         for (int i = 0; i < obstacles.Count; i++)
@@ -2261,7 +2286,7 @@ public class AIRacingBehaviour : MonoBehaviour
             if (Mathf.Abs(p.TrackLateral - laneLat) >= half) continue;
             float closing = p.SpeedMph * MphToMps - myMps;
             float lg = SignedGapTo(p.TrackDistance);
-            if (lg > -(6f + Mathf.Max(0f, closing) * 1.2f) && lg < 6f + Mathf.Max(0f, -closing) * 1.2f) return false;
+            if (!RaceCraft.PackGapClear(lg, closing, -closing, packClearBehindM, 6f, 1.2f)) return false;
         }
         return true;
     }
