@@ -200,6 +200,15 @@ public class RaceCraftTests
     // Grooves 0, 1, 2 at -3.75, 0, +3.75. A lapped car moves a whole groove or not at all: between two is a car in the way
     // of both (Daytona soak race, 2026-12-21).
     [Test]
+    public void ABrushWithTheWallIsNoWreck()
+    {
+        // Byron at Daytona: 5.5 deg off the road, 184 mph having hit it at 186.
+        Assert.IsFalse(RaceCraft.WallHitIsWreck(5.5f, 82.3f, 83.1f, 15f, 0.85f), "driving on at racing speed");
+        Assert.IsTrue(RaceCraft.WallHitIsWreck(-48.7f, 72.4f, 78f, 15f, 0.85f), "knocked round by it");
+        Assert.IsTrue(RaceCraft.WallHitIsWreck(3f, 60f, 83f, 15f, 0.85f), "straight, but it took its speed");
+    }
+
+    [Test]
     public void ALappedCarInAPackYieldsAWholeGrooveOrNone()
     {
         Assert.AreEqual(1, RaceCraft.PackYieldLane(0, 3, 3.75f, -3.75f, -3.7f, l => true), "from the inside: the only groove beside");

@@ -155,6 +155,12 @@ namespace Draftmaster.Sim
         public static bool WallHitFlagsYellow(float gapAhead, float lookAhead, float secondsSinceHit, float flagSeconds)
             => gapAhead > 0f && gapAhead <= lookAhead && secondsSinceHit >= 0f && secondsSinceHit <= flagSeconds;
 
+        // Is a car that has just hit the wall wrecking, or did it only brush it? Wrecking once it is knocked `turnedDeg`
+        // off the road, or has lost speed: down to `keptShare` of what it hit the wall at. Still pointing down the road
+        // at racing speed it is driving on, and nobody behind it has anything to brake for.
+        public static bool WallHitIsWreck(float yawDeg, float speedMps, float hitSpeedMps, float turnedDeg, float keptShare)
+            => Mathf.Abs(yawDeg) >= turnedDeg || speedMps <= hitSpeedMps * keptShare;
+
         // The speed to hold through a yellow zone: a clear lift off the pace the car would otherwise carry
         // there, never above that pace and never below a crawl that would hold up the field for nothing.
         public static float YellowSpeedCap(float desiredMph, float paceFactor, float floorMph)
