@@ -184,6 +184,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packClearBehindM = 7.5f;
     [Tooltip("In a pack, a car overlapping us across the road is in line with us (followed or led, not a wall beside us) down to this share of a car length between centres. Under 1, so a bump draft is still nose to tail.")]
     [Range(0.5f, 1f)] public float packInLineShare = 0.75f;
+    [Tooltip("The same share for a car squarely in line with us, under half a car's width to the side. The gap is between where the cars are planned to be, and in a hard push that closes to 3.2-3.7 m: the car being pushed became a wall 0.3 m to one side, and its pusher slid out of its groove into the next one (two of the three cautions of a Daytona soak race began that way, 2026-12-22).")]
+    [Range(0f, 1f)] public float packSquareInLineShare = 0.4f;
     [Tooltip("Teammates stick together: a lane whose car ahead is a teammate scores this much (mph) better, a car always goes with a teammate leading its line, and never gambles out from behind one without a run.")]
     public float packTeammateBonusMph = 2f;
     [Tooltip("Chance a car on the bumper goes with the car ahead when it changes lane (the line follows its leader), at aggression 0. Aggressive drivers stay put and take the gap a little more often.")]
@@ -1862,7 +1864,8 @@ public class AIRacingBehaviour : MonoBehaviour
         // it was pushing for a wall on one side, had its real neighbour on the other, and steered for the middle of the
         // two - half a lane out, wedged for up to 11 s, until it clipped somebody (both cautions of the 11:17 Daytona
         // soak, 2026-12-22).
-        if (RaceCraft.InLineNotAlongside(side, gap, CarWidth, CarLength, Pack ? packInLineShare : 1f)) return;
+        if (RaceCraft.InLineNotAlongside(side, gap, CarWidth, CarLength, Pack ? packInLineShare : 1f,
+                                         Pack ? packSquareInLineShare : 1f)) return;
         // Already closer than the gap: off a pack track, hold where we are rather than lurch away. In a pack, "where we
         // are" is where the car has drifted to - the brain follows the dynamic car - so holding it ratcheted a car down
         // the banking into the door of the one beside it at Daytona's green, each step's drift becoming the new wall

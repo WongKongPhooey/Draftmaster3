@@ -128,9 +128,11 @@ namespace Draftmaster.Sim
         }
 
         // Is a car `side` metres across and `gap` metres up (or down) the road in line with us - one we follow or lead -
-        // rather than alongside? Overlapping us across the road, and more than `share` of a car length away along it.
-        public static bool InLineNotAlongside(float side, float gap, float carWidth, float carLength, float share)
-            => Mathf.Abs(side) < carWidth && Mathf.Abs(gap) > carLength * share;
+        // rather than alongside? Overlapping us across the road, and more than `share` of a car length away along it - or
+        // more than `squareShare` of one if it is squarely in line, under half a car's width to the side: two cars cannot be
+        // beside each other there, however close the gap reads.
+        public static bool InLineNotAlongside(float side, float gap, float carWidth, float carLength, float share, float squareShare)
+            => Mathf.Abs(side) < carWidth && Mathf.Abs(gap) > carLength * (Mathf.Abs(side) < carWidth * 0.5f ? squareShare : share);
 
         // Is there room to move into a pack groove with a car in it `gap` metres up the road (- = behind), centre to centre?
         // `behindM` clear of the one behind and `aheadM` clear of the one ahead, plus `leadSeconds` of closing on either.

@@ -213,10 +213,13 @@ public class RaceCraftTests
     public void ACarBeingPushedIsInLineNotAlongside()
     {
         // Gragson on Elliott's bumper at Daytona, nudged half a metre off the groove.
-        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, 4.9f, 2f, 5f, 0.75f), "bumper to bumper");
-        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, -4.9f, 2f, 5f, 0.75f), "being pushed");
-        Assert.IsFalse(RaceCraft.InLineNotAlongside(-2.1f, 4.9f, 2f, 5f, 0.75f), "clear of it across the road");
-        Assert.IsFalse(RaceCraft.InLineNotAlongside(-1.5f, 2f, 2f, 5f, 0.75f), "doors overlapping");
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, 4.9f, 2f, 5f, 0.75f, 0.4f), "bumper to bumper");
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.5f, -4.9f, 2f, 5f, 0.75f, 0.4f), "being pushed");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-2.1f, 4.9f, 2f, 5f, 0.75f, 0.4f), "clear of it across the road");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-1.5f, 2f, 2f, 5f, 0.75f, 0.4f), "doors overlapping");
+        // Finchum on Logano's bumper: the planned gap read 3.59 m, 0.3 m to the side.
+        Assert.IsTrue(RaceCraft.InLineNotAlongside(-0.32f, 3.59f, 2.5f, 5f, 0.75f, 0.4f), "pushing hard, squarely in line");
+        Assert.IsFalse(RaceCraft.InLineNotAlongside(-1.5f, 3.59f, 2.5f, 5f, 0.75f, 0.4f), "half out beside it");
     }
 
     [Test]
