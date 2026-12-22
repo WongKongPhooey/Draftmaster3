@@ -274,6 +274,9 @@ public partial class SplineDriver
                   $"{gap:0} m out at {mps * MpsToMph:0} mph - round again.");
     }
 
+    // On the run-in, the drop done: at the apron lane, out of the racing lanes.
+    bool DownOnApron => _apronEntryActive && Mathf.Abs(ApronLaneAt(DistanceOnTrack) - _apronEntryLat) <= apronWaveOffSlackM;
+
     // Off the pit lane onto the apron: hold the apron lane to the back straight, then merge back up.
     void BeginApronExit()
     {

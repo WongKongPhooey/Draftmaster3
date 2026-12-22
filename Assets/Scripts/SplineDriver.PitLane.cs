@@ -193,10 +193,14 @@ public partial class SplineDriver
     }
 
     // Hold the run-in to pit road down further, for this tick (ApproachPitEntry sets it afresh every tick): to `mph`,
-    // when that is slower. Nothing while no run-in is under way, or once it has been waved off.
+    // when that is slower. Nothing while no run-in is under way, or once it has been waved off. Nor, racing on an apron
+    // oval, for a car still up in the lanes: slowed there it is run into by the pack, and is never fast enough again to
+    // count as too late and be waved off (ten cars called in together checked up all three lanes in turn 3 at Texas,
+    // soak 2026-12-22).
     public void CapPitApproach(float mph)
     {
         if (_onPit || _apronWaveOff || _pitApproachCapMph >= float.MaxValue) return;
+        if (RaceStart.IsGreen && ApronPitRoad && !DownOnApron) return;
         if (mph < _pitApproachCapMph) _pitApproachCapMph = Mathf.Max(0f, mph);
     }
 

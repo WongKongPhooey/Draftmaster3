@@ -1615,13 +1615,18 @@ public class PitStopController : MonoBehaviour
 
     // How far (m) short of the pit entry a car coming in starts to pace itself off the cars already on pit road.
     const float PitEntryFollowM = 250f;
+    // How far (m) across from pit road a car on the run-in can be: what is taken off the straight-line distance to a car
+    // on it, so that one just ahead but off to the side is not read as further up the road than it is.
+    const float PitEntryFollowSideM = 15f;
 
     // The run-in to pit road (`toEntry` m short of the entry) paced off the cars already on the start of it, as the
     // pit-lane ACC paces the cars on it: the racing brain only sees the track, and the run-in's own plan only the
     // lane's speeds. At Texas pit road starts on the apron at 100 mph, and with the field coming in to park after the
     // race a car came onto it at that speed 70 m behind one already down to 18 mph, and could not stop.
-    // Measured straight down the way the car is pointing: where on pit road the car will join it depends on the
-    // venue (at Texas it drops onto the lane 80 m along it), and the chord is never longer than the road.
+    // Measured straight across: where on pit road the car will join it depends on the venue (at Texas it drops onto the
+    // lane 80 m along it), and the chord is never longer than the road. Not down the way the car is pointing, bar close
+    // to: from turn 3 at Texas a car 250 m up the road is mostly off to one side, read as a few metres ahead, and a car
+    // on its way in stood on the brakes from 136 to 87 mph in the turn (soak 2026-12-22).
     void PitEntryFollowCap(float toEntry)
     {
         if (toEntry > PitEntryFollowM) return;
@@ -1636,9 +1641,12 @@ public class PitStopController : MonoBehaviour
             if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f) continue;
             if (d.HeldOnPitRoad || d.parkedHold) continue;                   // stopped in its box, off the lane
             if (d.PitProgress01 * d.PitLength > PitEntryFollowM) continue;  // well down pit road, nowhere near the entry
-            float g = Vector2.Dot((Vector2)d.transform.position - me, fwd);
+            Vector2 to = (Vector2)d.transform.position - me;
+            float g = Vector2.Dot(to, fwd);
             if (g <= 0.5f) continue;
-            cap = Mathf.Min(cap, FollowCapMph(g - pitFollowStopGap, d.CurrentMph));
+            g = Mathf.Max(g, to.magnitude - PitEntryFollowSideM);
+            // Braking at the run-in's own rate, not the gentler one of pit road: that asked for 30 mph off at once, 250 m out.
+            cap = Mathf.Min(cap, FollowCapMph(g - pitFollowStopGap, d.CurrentMph, Mathf.Max(pitFollowDecel, _spline.pitEntryDecelMps2)));
         }
         if (cap < float.MaxValue) _spline.CapPitApproach(cap);
     }
@@ -1647,11 +1655,13 @@ public class PitStopController : MonoBehaviour
     // can still brake to its speed from at pitFollowDecel by then; and no faster than I could stop from in that room
     // plus the distance it needs to stop at pitFollowHardDecel, braking as hard myself after pitFollowReactionS (the
     // Gipps safe speed) - whatever it does next, I do not reach it. Inside the stop gap, slower than it, to drop back.
-    float FollowCapMph(float room, float leadMph)
+    float FollowCapMph(float room, float leadMph) => FollowCapMph(room, leadMph, pitFollowDecel);
+
+    float FollowCapMph(float room, float leadMph, float decel)
     {
         if (room < 0f) return Mathf.Max(0f, leadMph + room * 2f);
         float leadMps = Mathf.Max(0f, leadMph) * MphToMps;
-        float comfy = Mathf.Sqrt(leadMps * leadMps + 2f * Mathf.Max(0.5f, pitFollowDecel) * room);
+        float comfy = Mathf.Sqrt(leadMps * leadMps + 2f * Mathf.Max(0.5f, decel) * room);
         float b = Mathf.Max(0.5f, pitFollowHardDecel), bt = b * Mathf.Max(0f, pitFollowReactionS);
         float safe = -bt + Mathf.Sqrt(bt * bt + 2f * b * room + leadMps * leadMps);
         return Mathf.Min(comfy, safe) / MphToMps;
