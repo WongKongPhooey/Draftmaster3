@@ -162,6 +162,10 @@ public class SplineInputDriver : MonoBehaviour
     public float recoveryExitDeg = 25f;
     [Tooltip("Speed cap (m/s) while recovering.")]
     public float recoverySpeedMps = 8f;
+    [Tooltip("Once the car has started to spin (spinScrubStartDeg), the driver stays off the throttle and on the brakes until it is down to this speed (mph), even if it comes back pointing the right way sooner. Without it a car could spin right round and carry on at racing speed. 0 = off.")]
+    public float spinScrubToMph = 60f;
+    [Tooltip("Angle (deg) between the nose and the direction of travel that counts as starting to spin. Below it is a wobble the driver may catch and drive on from.")]
+    [Range(10f, 90f)] public float spinScrubStartDeg = 30f;
 
     [Header("Impact Upset")]
     [Tooltip("A hard hit from another car upsets the driver: for a reaction time they keep doing what they were " +
@@ -203,6 +207,7 @@ public class SplineInputDriver : MonoBehaviour
     TireState _tireState;
     bool _seeded;
     bool _recovering;
+    bool _spinScrubbing;   // started to spin, not yet down to spinScrubToMph
     float _prevHeadingError;
     bool _hasPrevError;
     float _kickYawDeg, _kickLatMps;   // recent hits, decaying over upsetKickMemory
@@ -214,6 +219,9 @@ public class SplineInputDriver : MonoBehaviour
     // What the controller decided on its last physics step, for AIIncidentRecorder and anything else that
     // wants to see WHY a car did what it did. Read-only telemetry; nothing drives off it.
     public bool IsRecovering => _recovering;
+    // Has started to spin and is still braking down to spinScrubToMph. CautionWatch counts it as still wrecking, so
+    // the cars behind keep clear of a car standing on its brakes.
+    public bool IsSpinScrubbing => _spinScrubbing;
     public float LastNoseErrorDeg { get; private set; }
     public float LastSlipDeg { get; private set; }
     public float LastProfileMps { get; private set; }    // the brain's commanded speed, before the governor
@@ -253,6 +261,7 @@ public class SplineInputDriver : MonoBehaviour
         // standstill - the whole field stopped dead on top of itself at the green.
         if (_spline != null) _spline.externalActualSpeedMps = _spline.CommandedSpeedMps;
         _recovering = false;
+        _spinScrubbing = false;
         mistakeLiftShare = 1f;
         _hasPrevError = false;
         _kickYawDeg = _kickLatMps = _upset = 0f;
@@ -346,6 +355,7 @@ public class SplineInputDriver : MonoBehaviour
             _car.SeedPose(new Vector2(seedWorld.x, seedWorld.y), _spline.CommandedHeadingDeg, _spline.CommandedSpeedMps);
             _spline.externalActualSpeedMps = _spline.CommandedSpeedMps;
             _seeded = true;
+            _spinScrubbing = false;
             return;
         }
 
@@ -644,7 +654,10 @@ public class SplineInputDriver : MonoBehaviour
 
         // Spun loose by a hit (PlayerVehicleController.IsSpinSliding): the tyres have let go and no steering
         // catches it. "When in doubt, both feet in" - off the throttle, on the brakes, until it bites again.
-        if (_car.IsSpinSliding) { throttle = 0f; brake = 1f; }
+        // Once it has really started to spin they stay in until the car is down to spinScrubToMph, bite or no bite.
+        _spinScrubbing = spinScrubToMph > 0f && !PitRoad.IsDrivingDown(_spline)
+            && Draftmaster.Sim.SpinSlide.MustScrub(_spinScrubbing, _car.TravelAngleDeg, speed, spinScrubStartDeg, spinScrubToMph / 2.237f);
+        if (_car.IsSpinSliding || _spinScrubbing) { throttle = 0f; brake = 1f; }
 
         // Still reacting to a hit: the driver hasn't moved their hands or feet yet.
         if (holding)

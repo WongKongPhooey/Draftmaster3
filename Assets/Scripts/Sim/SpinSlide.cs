@@ -48,5 +48,12 @@ namespace Draftmaster.Sim
             return travelAngleDeg <= breakAngleDeg * Mathf.Clamp01(regripFraction)
                 && Mathf.Abs(yawRateDeg) <= regripYawRateDeg;
         }
+
+        // Should an AI driver whose car has started to spin stay on the brakes? From startAngleDeg between nose and
+        // travel it is a spin, not a wobble, and from then on the driver brings the car down to downToMps before
+        // carrying on - even if it comes back pointing down the road first (a 360 caught at 150 mph drove straight on).
+        // scrubbing = the answer last step. A spin at or under downToMps never starts it.
+        public static bool MustScrub(bool scrubbing, float travelAngleDeg, float speedMps, float startAngleDeg, float downToMps)
+            => speedMps > downToMps && (scrubbing || travelAngleDeg >= startAngleDeg);
     }
 }

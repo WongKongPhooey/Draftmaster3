@@ -242,7 +242,7 @@ public class CautionWatch : MonoBehaviour
         bool sideways = Sideways(tf, spline, trackDistance);
         if (hitHard || stopped || sideways) return true;
         if (!_inputOf.TryGetValue(tf, out var input)) _inputOf[tf] = input = tf.GetComponent<SplineInputDriver>();
-        return input != null && input.isActiveAndEnabled && input.IsRecovering;
+        return input != null && input.isActiveAndEnabled && (input.IsRecovering || input.IsSpinScrubbing);
     }
 
     bool Sideways(Transform tf, SplineDriver spline, float trackDistance)

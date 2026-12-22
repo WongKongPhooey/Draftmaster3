@@ -63,4 +63,15 @@ public class SpinSlideTests
         // Backwards but scrubbed down to a crawl: bites.
         Assert.IsTrue(SpinSlide.ShouldRegrip(180f, 5f, Break(5f), 0.5f, 120f, 45f, 5.4f));
     }
+
+    [Test]
+    public void ASpinIsBrakedDownToSixtyEvenOnceItPointsStraightAgain()
+    {
+        const float sixty = 60f / 2.237f;
+        Assert.IsFalse(SpinSlide.MustScrub(false, 15f, 70f, 30f, sixty), "a wobble is not a spin");
+        Assert.IsTrue(SpinSlide.MustScrub(false, 35f, 70f, 30f, sixty), "past the angle it is");
+        Assert.IsTrue(SpinSlide.MustScrub(true, 0f, 50f, 30f, sixty), "round and straight again, still too fast");
+        Assert.IsFalse(SpinSlide.MustScrub(true, 0f, sixty - 0.1f, 30f, sixty), "down to 60: carry on");
+        Assert.IsFalse(SpinSlide.MustScrub(false, 120f, 20f, 30f, sixty), "already slower than 60");
+    }
 }

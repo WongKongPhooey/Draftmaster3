@@ -65,9 +65,13 @@ public class AIImpactSimTests
         public float sidewaysGain; // most speed (m/s) gained while still 45°+ across its travel, over its slowest there
         public float caughtAt;     // speed (m/s) when it next pointed down the road (under 30°); -1 = never
         public float recoveredGain; // speed gained after that
+        public bool startedSpin;   // turned past the angle that counts as starting to spin, above 60 mph
+        public float slowest;      // least speed (m/s) from there to the end of the watch
+        public float poweredAt;    // fastest speed (m/s) it got back on the throttle at before being down to 60; 0 = never did
         public override string ToString() =>
             $"d{hitAt,5:0} v{hitSpeed,5:0.0} maxSlip {maxSlip,5:0.0}°{(spun ? " SPUN" : "")}{(off ? " OFF" : "")}" +
-            (sideways ? $" sideways, gained {sidewaysGain:0.0} m/s" + (caughtAt >= 0f ? $"; caught at {caughtAt:0.0}, then +{recoveredGain:0.0}" : "") : "");
+            (sideways ? $" sideways, gained {sidewaysGain:0.0} m/s" + (caughtAt >= 0f ? $"; caught at {caughtAt:0.0}, then +{recoveredGain:0.0}" : "") : "") +
+            (startedSpin ? $" | spin: slowest {slowest * 2.237f:0} mph" + (poweredAt > 0f ? $", on the power at {poweredAt * 2.237f:0} mph" : "") : "");
     }
 
     // Seconds into the run each hit lands — spread so they fall on straights and in corners.
@@ -144,6 +148,27 @@ public class AIImpactSimTests
     }
 
     [Test]
+    public void ACarThatStartsToSpinSlowsToSixtyBeforeCarryingOn()
+    {
+        // Josh, 2026-12-22: the AI could spin right round and carry on without slowing. Once a car has started to spin
+        // the driver stays off the power until it is down to 60 mph, however soon it points down the road again.
+        int spins = 0;
+        var sb = new StringBuilder();
+        foreach (float dv in new[] { 1.6f, 3f })
+        foreach (float t in HitTimes)
+        {
+            var o = Hit(t, dv, true, watchSeconds: 10f);
+            sb.Append("\n  ").Append(o);
+            if (!o.startedSpin) continue;
+            spins++;
+            Assert.AreEqual(0f, o.poweredAt, $"A spun car got back on the power above 60 mph:{sb}");
+            Assert.LessOrEqual(o.slowest * 2.237f, 60.5f, $"A spun car never came down to 60 mph:{sb}");
+        }
+        Assert.Greater(spins, 0, $"No hit started a spin, so nothing was tested:{sb}");
+        Debug.Log("[ImpactSim] spins braked to 60:" + sb);
+    }
+
+    [Test]
     public void ACarKnockedSidewaysOnThePowerStillDoesNotShootForward()
     {
         // The same, with the driver flat on the throttle through it - the player can be. Sideways, the rear tyres
@@ -177,8 +202,9 @@ public class AIImpactSimTests
     }
 
     // Drive from the line for `hitTime` seconds, then shove the rear-left corner rightwards by `dvPerStep` m/s on
-    // three consecutive steps (a push that stays in contact, as VehicleCollision delivers it), and watch 4 s.
-    Outcome Hit(float hitTime, float dvPerStep, bool upset, bool spinSlide = true, bool holdThrottle = false)
+    // three consecutive steps (a push that stays in contact, as VehicleCollision delivers it), and watch `watchSeconds`.
+    Outcome Hit(float hitTime, float dvPerStep, bool upset, bool spinSlide = true, bool holdThrottle = false,
+                float watchSeconds = 4f)
     {
         if (_car != null) UnityEngine.Object.DestroyImmediate(_car);
         var trackType = Runtime("TrackBuilder");
@@ -235,13 +261,16 @@ public class AIImpactSimTests
         var slipDeg = pvcType.GetProperty("SlipAngleDeg");
         var heading = pvcType.GetProperty("HeadingDeg");
         var recovering = inputType.GetProperty("IsRecovering");
+        var lastThrottle = inputType.GetProperty("LastThrottle");
+        float startDeg = (float)inputType.GetField("spinScrubStartDeg").GetValue(input);
+        bool downToSixty = false;
         var travelAngle = pvcType.GetProperty("TravelAngleDeg");
         float sidewaysMin = float.MaxValue;
         var onLegal = Runtime("LapTimingManager").GetMethod("OnLegalSurface", BindingFlags.Public | BindingFlags.Static);
 
         float dt = Time.fixedDeltaTime;
         int hitStep = Mathf.RoundToInt(hitTime / dt);
-        int endStep = hitStep + Mathf.RoundToInt(4f / dt);
+        int endStep = hitStep + Mathf.RoundToInt(watchSeconds / dt);
         var o = new Outcome { caughtAt = -1f };
         for (int step = 0; step < endStep; step++)
         {
@@ -271,6 +300,15 @@ public class AIImpactSimTests
             float v = (float)speedMps.GetValue(pvc);
             if (!o.sideways && (float)travelAngle.GetValue(pvc) >= 60f && v > 8f) o.sideways = true;
             float across = (float)travelAngle.GetValue(pvc);
+            if (o.startedSpin)
+            {
+                o.slowest = Mathf.Min(o.slowest, v);
+                if (v * 2.237f <= 60f) downToSixty = true;
+                // Not while the driver is still reacting to the hit: until then they hold whatever they were doing.
+                else if (!downToSixty && step > hitStep + Mathf.RoundToInt(0.5f / dt) && (float)lastThrottle.GetValue(input) > 0f)
+                    o.poweredAt = Mathf.Max(o.poweredAt, v);
+            }
+            else if (across >= startDeg && v * 2.237f > 60f) { o.startedSpin = true; o.slowest = v; }
             if (o.sideways && across >= 45f)
             {
                 // Gained while still turned across its travel: a surge. Once it points down the road again (caught, or
