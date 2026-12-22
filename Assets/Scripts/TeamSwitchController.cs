@@ -422,10 +422,10 @@ public class TeamSwitchController : MonoBehaviour
     //
     // The TEAM box starts put away (SessionHud) and only F3 / LB brings it up, so a phone could never swap
     // cars at all. These sit on the HUD for the whole race instead: one "Drive #N" per team car other than
-    // the one the player is in, along the bottom-right row left of the TV and the headset, stood on top of
-    // the touch pedals while they show. Off while the player is on foot, on the pit wall or watching the
-    // broadcast — the camera is away from the car then — and greyed under a caution or while the teammate
-    // is on pit road, when SwitchTo would refuse anyway.
+    // the one the player is in, along the bottom-right row left of the TV and the headset - on a landscape phone,
+    // the row along the foot of the screen beside the rev counter. Off while the player is on foot, on the pit wall
+    // or watching the broadcast — the camera is away from the car then — and greyed under a caution or while the
+    // teammate is on pit road, when SwitchTo would refuse anyway.
 
     Canvas _hudCanvas;
     CanvasScaler _hudScaler;
@@ -436,6 +436,9 @@ public class TeamSwitchController : MonoBehaviour
     bool _hudLayoutDirty = true;
     float _hudScale = -1f, _hudLift = -1f, _hudStartX = -1f, _hudSlot = -1f;
     bool _hudUpright;
+    bool _hudFoot;               // beside a landscape phone's rev counter (IronOvalRaceHUD.LandscapeButtonRow)
+    TouchFootRow _hudRow;        // that row from where the TV left it
+    TouchRect _hudFootRect;      // the swap buttons in it, all together
     // Held upright (swing camera) the swap buttons fold away behind one teammates button - a head - in the button
     // row above the steering, after the headset and the TV; a tap opens them into a row above it, a swap or a
     // second tap folds them again.
@@ -556,7 +559,8 @@ public class TeamSwitchController : MonoBehaviour
         // Held upright (swing camera) the swap buttons fold behind the teammates button in the button row above the
         // steering (TouchLayout's upright rows) and, opened, stand in the row over it: lift is then that row's foot,
         // in UI pixels down from the top, startX its left end, and every button is the headset's and the TV's size,
-        // spaced as they are. Otherwise the bottom-right row, stood on the pedals.
+        // spaced as they are. Held landscape, they follow the headset and the TV along the foot of the screen beside
+        // the rev counter. Otherwise the bottom-right row, stood on the pedals.
         bool upright = TouchDriveControls.Upright;
         bool anyTeammate = false;
         foreach (var car in _teamCars) if (car != null && car != _current) { anyTeammate = true; break; }
@@ -569,9 +573,14 @@ public class TeamSwitchController : MonoBehaviour
                              : Mathf.Ceil(TouchDriveControls.PedalsTopFromBottom / scale);
         float startX = upright ? Mathf.Round(TouchDriveControls.UprightLeft / scale) : HudStartX();
         float slot = upright ? TouchDriveControls.UprightTeam.width / scale : HudIconSize();   // as the headset sizes itself
+        TouchFootRow row = default;
+        bool foot = !upright && FootRow(scale, out row);
         if (_hudLayoutDirty || scale != _hudScale || lift != _hudLift || startX != _hudStartX || slot != _hudSlot
-            || upright != _hudUpright)
+            || upright != _hudUpright || foot != _hudFoot || !row.Same(_hudRow))
         {
+            _hudFoot = foot;
+            _hudRow = row;
+            _hudFootRect = default;
             _hudLayoutDirty = false;
             _hudScale = scale;
             _hudLift = lift;
@@ -602,11 +611,20 @@ public class TeamSwitchController : MonoBehaviour
                 var icon = i < _hudIconSizes.Count ? _hudIconSizes[i] : Vector2.zero;
                 if (icon != Vector2.zero)
                     SizeIconButton(rt, slot, HudIconSize(), _hudLabels[i] as Image, icon);
-                if (upright) UprightCorner(rt, new Vector2(x, lift));
+                if (foot)
+                {
+                    var at = row.Next(rt.sizeDelta.x * scale, rt.sizeDelta.y * scale);
+                    UprightCorner(rt, new Vector2(at.x / scale, at.yMax / scale));
+                    _hudFootRect = _hudFootRect.width > 0f ? Around(_hudFootRect, at) : at;
+                }
+                else if (upright) UprightCorner(rt, new Vector2(x, lift));
                 else HudCorner(rt, new Vector2(x, hudFallbackCorner.y + lift));
                 x += rt.sizeDelta.x + gap;   // sizeDelta: a phone grows the plate to its caption
             }
         }
+
+        if (_hudFoot && _hudFootRect.width > 0f)
+            IronOvalRaceHUD.MarkFootButton(IronOvalRaceHUD.FootButton.Team, _hudFootRect);
 
         // Open, the teammates button is lit, as the headset and the TV are while theirs is on.
         if (toggle)
@@ -631,6 +649,31 @@ public class TeamSwitchController : MonoBehaviour
         }
     }
 
+    // The landscape phone's row beside the rev counter, stepped past the headset and the TV where they are up. False when
+    // the buttons are not laid out that way.
+    bool FootRow(float scale, out TouchFootRow row)
+    {
+        float size = HudIconSize();
+        if (!IronOvalRaceHUD.LandscapeButtonRow(scale, size, out row)) { row = default; return false; }
+        var chief = Chief();
+        if (chief != null && chief.ButtonShown) row.Next(chief.buttonSize * scale, chief.buttonSize * scale);
+        var tv = BroadcastController.Current;
+        if (tv != null && tv.ButtonShown) row.Next(tv.buttonSize * scale, tv.buttonSize * scale);
+        return true;
+    }
+
+    static TouchRect Around(TouchRect a, TouchRect b)
+    {
+        float x = Mathf.Min(a.x, b.x), y = Mathf.Min(a.y, b.y);
+        return new TouchRect(x, y, Mathf.Max(a.xMax, b.xMax) - x, Mathf.Max(a.yMax, b.yMax) - y);
+    }
+
+    CrewChiefController Chief()
+    {
+        if (!_chiefLooked) { _chief = FindFirstObjectByType<CrewChiefController>(); _chiefLooked = true; }
+        return _chief;
+    }
+
     // Right edge of the row, in UI pixels in from the screen's right: one gap past whichever of the TV and
     // the headset reaches furthest left, or the headset's own spot when neither is in the corner.
     float HudStartX()
@@ -638,8 +681,8 @@ public class TeamSwitchController : MonoBehaviour
         float x = 0f;
         var tv = BroadcastController.Current;
         if (tv != null && tv.CornerButtonShown) x = Mathf.Max(x, tv.buttonCorner.x + tv.buttonSize);
-        if (!_chiefLooked) { _chief = FindFirstObjectByType<CrewChiefController>(); _chiefLooked = true; }
-        if (_chief != null && _chief.CornerButtonShown) x = Mathf.Max(x, _chief.buttonCorner.x + _chief.buttonSize);
+        var chief = Chief();
+        if (chief != null && chief.CornerButtonShown) x = Mathf.Max(x, chief.buttonCorner.x + chief.buttonSize);
         return x > 0f ? x + hudButtonGap : hudFallbackCorner.x;
     }
 

@@ -169,7 +169,7 @@ namespace Draftmaster.Controls
         public float UprightRowBottom(TouchSteerMode mode) => SteerTop(mode) - Slop * unit;
 
         // The lane pick's plate, just over the steering. Landscape draws it in the same place (TouchDriveControls), with
-        // no rows over it: the headset, TV and teammates stand over the pedals there.
+        // no rows over it: the headset, TV and teammates stand beside the rev counter there (TouchFootRow).
         public TouchRect UprightLane(TouchSteerMode mode)
         {
             float p = PauseSize * unit, left = SteerLeft(mode);
@@ -219,6 +219,44 @@ namespace Draftmaster.Controls
                 System.Math.Max(UprightLane(mode).xMax, UprightButton(mode, laneRow, UprightTeamSlot).xMax));
             return new TouchRect(safe.x, top, right - safe.x, UprightRowBottom(mode) - top);
         }
+    }
+
+    // Held landscape, the crew chief's headset, the broadcast TV and the team swap buttons stand along the foot of the
+    // screen just left of the rev counter, their feet level with it. Filled from the counter leftwards; when the next
+    // button would run into what is on the left (the tyre/draft/fuel/temp plate) it starts another row over the first.
+    // Each button's owner walks the same row, so none of them has to know where the others ended up. Screen pixels.
+    public struct TouchFootRow
+    {
+        public const float Gap = 6f;   // UI px between the buttons, between the rows, and to the counter and the plate
+
+        readonly float _left, _right, _gap;
+        float _next, _foot, _tallest;
+
+        public TouchFootRow(float left, float right, float foot, float gap)
+        {
+            _left = left; _right = _next = right; _foot = foot; _gap = gap; _tallest = 0f;
+        }
+
+        // Whether there is room for a button this wide at all.
+        public bool Fits(float width) => _right - _left >= width - 0.01f;
+
+        public TouchRect Next(float width, float height)
+        {
+            if (_next < _right && _next - width < _left - 0.01f)
+            {
+                _next = _right;
+                _foot -= _tallest + _gap;
+                _tallest = 0f;
+            }
+            var r = new TouchRect(_next - width, _foot - height, width, height);
+            _next = r.x - _gap;
+            if (height > _tallest) _tallest = height;
+            return r;
+        }
+
+        // The next button would land in the same place, in the same room.
+        public bool Same(in TouchFootRow o) =>
+            _left == o._left && _right == o._right && _gap == o._gap && _next == o._next && _foot == o._foot && _tallest == o._tallest;
     }
 
     // How much of the driving controls is on the glass.
@@ -287,6 +325,9 @@ namespace Draftmaster.Controls
         public bool UprightRowShown { get; set; }
         public bool UprightLaneRow { get; set; }
         public bool UprightTeammatesOpen { get; set; }
+        // Held landscape: the headset, TV and team swap buttons beside the rev counter (TouchFootRow), where they are up.
+        // Some of them can stand in the steering zone, and a finger landing on one is not a steering thumb.
+        public List<TouchRect> FootButtons { get; } = new List<TouchRect>();
 
         // Broadcast view: the AI has the car, so the wheel and pedals are put away and only the buttons at the
         // top stand. Fingers anywhere else do nothing.
@@ -402,6 +443,8 @@ namespace Draftmaster.Controls
             if (PitShown && layout.limiter.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Pit;
             if (BroadcastShown && layout.broadcast.Inflate(slop).Contains(t.x, t.y)) return _returning ? Role.Ignored : Role.Broadcast;
             if (UprightRowShown && layout.UprightRow(SteerMode, UprightLaneRow, UprightTeammatesOpen).Contains(t.x, t.y)) return Role.Ignored;
+            for (int i = 0; i < FootButtons.Count; i++)
+                if (FootButtons[i].Inflate(slop * 0.5f).Contains(t.x, t.y)) return Role.Ignored;
             if (ButtonsOnly) return Role.Ignored;
             if (layout.steerZone.Contains(t.x, t.y))
             {

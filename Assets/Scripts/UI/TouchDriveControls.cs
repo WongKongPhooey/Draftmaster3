@@ -74,8 +74,8 @@ public class TouchDriveControls : MonoBehaviour
     }
 
     // How far up from the bottom of the screen the pedals reach, in screen pixels; 0 while the controls are
-    // put away. The crew chief's headset button shares that corner and stands on top of the pedals while
-    // they show.
+    // put away. The crew chief's button stack shares that corner and stands on top of the pedals while they show,
+    // as the headset, TV and team swap buttons do on a screen with no room for them beside the rev counter.
     public static float PedalsTopFromBottom =>
         Active ? UnityEngine.Device.Screen.height - (_layout.brake.y - TouchLayout.Slop * _layout.unit) : 0f;
 
@@ -236,6 +236,7 @@ public class TouchDriveControls : MonoBehaviour
         _state.UprightRowShown = UnityEngine.Device.Screen.height > UnityEngine.Device.Screen.width;
         _state.UprightLaneRow = UprightLaneRow;
         _state.UprightTeammatesOpen = UprightTeammatesOpen;
+        IronOvalRaceHUD.FootButtons(_state.FootButtons);
         _state.Update(_touches, _layout);
         Active = true;
 
@@ -323,7 +324,7 @@ public class TouchDriveControls : MonoBehaviour
         }
         // Upright or landscape, the lane goes in the row just above the steering, as wide as the left/right buttons
         // that pick it, as it stands over the AUTO button on PC; the button itself then reads Auto, lit. In landscape
-        // that corner is free: the headset, TV and teammates stand over the pedals on the right.
+        // that corner is free: the headset, TV and teammates stand beside the rev counter.
         if (_state.BroadcastShown)
         {
             string label = _state.ButtonsOnly && !lanes ? "Drive" : "Auto";

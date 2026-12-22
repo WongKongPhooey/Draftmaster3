@@ -315,9 +315,12 @@ public class CrewChiefController : MonoBehaviour
     // session. What does not count is the rest of the weekend, when no series of the player's is on track.
     public bool Available => RaceWeekend.SessionLive;
 
-    // The headset is on the HUD in its bottom-right corner spot (not in a phone's upright bottom-left row), so
-    // anything else in that row (TeamSwitchController's swap buttons) lines up to the left of it.
-    public bool CornerButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy && !_upright;
+    // The headset is on the HUD at all, wherever it stands.
+    public bool ButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy;
+    // The headset is on the HUD in its bottom-right corner spot (not in a phone's upright bottom-left row, nor beside a
+    // landscape phone's rev counter), so anything else in that row (TeamSwitchController's swap buttons) lines up to
+    // the left of it.
+    public bool CornerButtonShown => ButtonShown && !_slotted;
 
     public void Toggle() { if (_active) Exit(); else Enter(fuelMan: false); }
 
@@ -812,8 +815,11 @@ public class CrewChiefController : MonoBehaviour
         PlaceTimingStack(_stackCorner);
     }
 
-    // On a phone the on-screen pedals sit in this corner while the player drives; the headset (and TIMING
-    // above it) step up to stand on top of them, and drop back when the pedals are put away.
+    // On a phone the on-screen pedals sit in this corner while the player drives. Held landscape, the headset goes along
+    // the foot of the screen, just left of the rev counter, the TV and the team swap buttons on from it
+    // (IronOvalRaceHUD.LandscapeButtonRow); the TIMING stack stays in the corner on top of the pedals, where it covers
+    // neither the counter nor the lap timing strip. On a screen with no room for the row the headset stands on the
+    // pedals too, under the stack. All of it drops back into the corner when the pedals are put away.
     //
     // Held upright for the swing camera, the headset goes to the bottom-left corner instead, the same size as pause,
     // at the head of the button row above the steering (and above the lane pick, with the lane controls on), the TV
@@ -824,14 +830,26 @@ public class CrewChiefController : MonoBehaviour
         float scale = FitCanvasToShortSide();
         var root = (RectTransform)_buttonRoot.transform;
 
-        if (TouchDriveControls.Upright)
+        float lift = Mathf.Ceil(TouchDriveControls.PedalsTopFromBottom / scale);
+        bool upright = TouchDriveControls.Upright;
+        if (IronOvalRaceHUD.LandscapeButtonRow(scale, buttonSize, out var row) || upright)
         {
-            var slot = TouchDriveControls.UprightHeadset;
-            if (_upright && slot == _uprightSlot && scale == _uprightScale) return;
-            _upright = true;
-            _uprightSlot = slot;
-            _uprightScale = scale;
-            _lift = -1f;   // put back in the corner on the way out
+            Rect slot;
+            if (upright) slot = TouchDriveControls.UprightHeadset;
+            else
+            {
+                var at = row.Next(buttonSize * scale, buttonSize * scale);
+                slot = new Rect(at.x, at.y, at.width, at.height);
+                if (ButtonShown) IronOvalRaceHUD.MarkFootButton(IronOvalRaceHUD.FootButton.Headset, at);
+            }
+            if (_slotted && slot == _slot && scale == _slotScale && lift == _lift) return;
+            _slotted = true;
+            _slot = slot;
+            _slotScale = scale;
+            _lift = lift;
+
+            // The stack stands on the pedals; held landscape, right down on them, in the place the headset has left.
+            PlaceTimingStack(new Vector2(buttonCorner.x, buttonCorner.y + lift - (upright ? 0f : buttonSize + 6f)));
 
             root.anchorMin = root.anchorMax = new Vector2(0f, 1f);
             root.pivot = new Vector2(0f, 1f);
@@ -840,9 +858,8 @@ public class CrewChiefController : MonoBehaviour
             return;
         }
 
-        float lift = Mathf.Ceil(TouchDriveControls.PedalsTopFromBottom / scale);
-        if (!_upright && lift == _lift) return;
-        _upright = false;
+        if (!_slotted && lift == _lift) return;
+        _slotted = false;
         _lift = lift;
 
         SizeButton(buttonSize);
@@ -871,9 +888,9 @@ public class CrewChiefController : MonoBehaviour
     }
 
     CanvasScaler _scaler;
-    bool _upright;
-    Rect _uprightSlot;
-    float _uprightScale;
+    bool _slotted;       // out of the corner: in the upright row, or beside a landscape phone's rev counter
+    Rect _slot;
+    float _slotScale;
     Vector2 _iconSize;   // the glyph's size at buttonSize, as IconButton built it
 
     // The plate, its 3px drop shadow and the glyph, all scaled together from the size they were built at.

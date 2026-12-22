@@ -212,10 +212,14 @@ public class CrewChiefConsole : MonoBehaviour
         float tableHeadH = table ? dimH * 2f + PixelGUI.Px(8f) : 0f;
         float chrome = inset * 2f + tabH + PixelGUI.Px(6f) + headH + linesH + tableHeadH;
 
-        float room = Screen.height - top - edge;
+        // Down to the foot of the screen, or to the headset and TV where they stand along it (a landscape phone): the
+        // headset is the way out of here.
+        float foot = Mathf.Min(Screen.height - edge,
+                               (IronOvalRaceHUD.FootButtonsTop(edge, edge + w) ?? Screen.height) - edge);
+        float room = foot - top;
         _visibleRows = table ? Mathf.Clamp(Mathf.FloorToInt((room - chrome) / rowH), 1, _rows.Count) : 0;
         float h = chrome + _visibleRows * rowH;
-        if (h > room) top = Mathf.Max(0f, Screen.height - edge - h);   // too tall for its place: up over the lap counter
+        if (h > room) top = Mathf.Max(0f, foot - h);   // too tall for its place: up over the lap counter
         _box = new Rect(edge, top, w, h);
 
         if (Event.current.type == EventType.ScrollWheel && _box.Contains(Event.current.mousePosition))

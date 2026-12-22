@@ -694,7 +694,13 @@ public static class PixelGUI
             _centreStack += h + Px(4f);
             return new Rect(x, Mathf.Round(top), w, h);
         }
-        var box = new Rect(x, Mathf.Round(Screen.height - h - Px(bottomMargin) - _promptStack), w, h);
+        float foot = Screen.height - Px(bottomMargin);
+        // Over the headset, TV and team swap buttons where they stand along the foot of a landscape phone: one tap
+        // must not land on both.
+        float clear = Px(6f);
+        var buttons = IronOvalRaceHUD.FootButtonsTop(x - clear, x + w + clear);
+        if (buttons.HasValue) foot = Mathf.Min(foot, buttons.Value - clear);
+        var box = new Rect(x, Mathf.Round(foot - h - _promptStack), w, h);
         _promptStack += h + Px(4f);
         return box;
     }

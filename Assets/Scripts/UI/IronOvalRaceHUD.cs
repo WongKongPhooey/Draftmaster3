@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Draftmaster.Controls;
 using UnityEngine;
 using RevDialScale = Draftmaster.Sim.RevDialScale;
 
@@ -61,14 +63,77 @@ public class IronOvalRaceHUD : MonoBehaviour
     const float MeterPlateKitW = 118f;
     const float LandscapeDialKit = 104f;
 
+    // Where the rev counter stands in the landscape touch layout: at the foot of the screen just left of the pedals, its
+    // bottom level with theirs. Worked out rather than read off DialRect, so the buttons beside it hold their place
+    // while the HUD is put away (the broadcast). Whole screen pixels, so a kit pixel never straddles two.
+    static Rect LandscapeDialRect
+    {
+        get
+        {
+            var brake = TouchDriveControls.BrakeRect;
+            float side = PixelGUI.Px(LandscapeDialKit);
+            return new Rect(Mathf.Round(brake.x - PixelGUI.Px(TouchControlGap) - side), Mathf.Round(brake.yMax - side), side, side);
+        }
+    }
+
+    // The crew chief's headset, the broadcast TV and the team swap buttons in the landscape touch layout: a row along the
+    // foot of the screen from the rev counter leftwards, as far as the meter plate (TouchFootRow). `scale` is their
+    // canvas's, `buttonSize` one button's side in its UI px. False when the layout is not up or there is no room for even
+    // one of them: they then keep to the bottom-right corner, stood on the pedals. Filled headset, TV, team cars.
+    public static bool LandscapeButtonRow(float scale, float buttonSize, out TouchFootRow row)
+    {
+        row = default;
+        if (!LandscapeTouchLayout) return false;
+        var dial = LandscapeDialRect;
+        float gap = Mathf.Round(TouchFootRow.Gap * scale);
+        float plateRight = Mathf.Round(TouchDriveControls.SteerControlsRight + PixelGUI.Px(TouchControlGap)) + PixelGUI.Px(MeterPlateKitW);
+        row = new TouchFootRow(plateRight + gap, dial.x - gap, dial.yMax, gap);
+        return row.Fits(buttonSize * scale);
+    }
+
+    // Each owner of buttons in that row says every frame where its own are, for what must keep off them: the steering
+    // thumb, the lap timing strip and the prompts along the foot of the screen.
+    public enum FootButton { Headset, Tv, Team }
+    static readonly TouchRect[] _footButtons = new TouchRect[3];
+    static readonly int[] _footButtonFrame = { -10, -10, -10 };
+
+    public static void MarkFootButton(FootButton which, TouchRect at)
+    {
+        _footButtons[(int)which] = at;
+        _footButtonFrame[(int)which] = Time.frameCount;
+    }
+
+    // Where they are, as of the last frame.
+    public static void FootButtons(List<TouchRect> into)
+    {
+        into.Clear();
+        for (int i = 0; i < _footButtons.Length; i++)
+            if (Time.frameCount - _footButtonFrame[i] <= 1) into.Add(_footButtons[i]);
+    }
+
+    // The top (screen px from the top) of whichever of them spans any of xMin..xMax; null when none does.
+    public static float? FootButtonsTop(float xMin, float xMax)
+    {
+        float? top = null;
+        for (int i = 0; i < _footButtons.Length; i++)
+        {
+            if (Time.frameCount - _footButtonFrame[i] > 1) continue;
+            var b = _footButtons[i];
+            if (b.xMax > xMin && b.x < xMax) top = top.HasValue ? Mathf.Min(top.Value, b.y) : b.y;
+        }
+        return top;
+    }
+
     // The top (screen px from the top) of whichever foot-of-screen readout - rev counter or meter plate, in the
-    // landscape touch layout - spans any of xMin..xMax, as last drawn; null when neither does or the layout is not
-    // up. The lap timing strip, centred along the bottom, stands on top of them instead of running under them.
+    // landscape touch layout, or the buttons between them - spans any of xMin..xMax, as last drawn; null when none does
+    // or the layout is not up. The lap timing strip, centred along the bottom, stands on top of them instead of running
+    // under them.
     public static float? FootReadoutTop(float xMin, float xMax)
     {
-        if (Time.frameCount - _footDrawnFrame > 1) return null;
-        float? top = null;
-        if (_footDial.width > 0f && _footDial.xMax > xMin && _footDial.x < xMax) top = _footDial.y;
+        float? top = FootButtonsTop(xMin, xMax);
+        if (Time.frameCount - _footDrawnFrame > 1) return top;
+        if (_footDial.width > 0f && _footDial.xMax > xMin && _footDial.x < xMax)
+            top = top.HasValue ? Mathf.Min(top.Value, _footDial.y) : _footDial.y;
         if (_footMeters.width > 0f && _footMeters.xMax > xMin && _footMeters.x < xMax)
             top = top.HasValue ? Mathf.Min(top.Value, _footMeters.y) : _footMeters.y;
         return top;
@@ -364,6 +429,7 @@ public class IronOvalRaceHUD : MonoBehaviour
     // How far (640x360 UI px) the corner buttons — headset, TV, Auto, team swaps — step left of where they were
     // authored (92 px in from the right) so they clear the 104 px dial at 12 px in, with a 6 px gap. Added at
     // placement rather than to the serialized corners, which RaceScene's saved values would override.
+    // A landscape phone stands them beside the dial instead (LandscapeButtonRow).
     public const float DialCornerClearance = 32f;
 
     static Font _readoutFont;
@@ -428,9 +494,9 @@ public class IronOvalRaceHUD : MonoBehaviour
         // than up in the corner on top of them.
         if (besidePedals)
         {
-            var brake = TouchDriveControls.BrakeRect;
-            x = brake.x - PixelGUI.Px(TouchControlGap) - side;
-            y = brake.yMax - side;
+            var at = LandscapeDialRect;
+            x = at.x;
+            y = at.y;
         }
         // Whole screen pixels, so a kit pixel never straddles two.
         x = Mathf.Round(x); y = Mathf.Round(y);

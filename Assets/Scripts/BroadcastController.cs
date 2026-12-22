@@ -138,7 +138,8 @@ public class BroadcastController : MonoBehaviour
         if (driveMode == null) driveMode = FindFirstObjectByType<DriveModeController>();
         if (cameraFollow == null && Camera.main != null) cameraFollow = Camera.main.GetComponent<CameraFollow>();
         // With no headset on the HUD (a Master Draft race), the TV takes its corner spot.
-        if (!GameSession.OnFootAllowed && !GameSession.IsSingleRace) buttonCorner.x = 92f;
+        _headsetOffered = GameSession.OnFootAllowed || GameSession.IsSingleRace;
+        if (!_headsetOffered) buttonCorner.x = 92f;
         // The caution replay records from the start of the race whether anyone is watching yet.
         if (GetComponent<WreckReplayRecorder>() == null) gameObject.AddComponent<WreckReplayRecorder>();
         if (GetComponent<WreckReplayPlayer>() == null) gameObject.AddComponent<WreckReplayPlayer>();
@@ -149,9 +150,11 @@ public class BroadcastController : MonoBehaviour
     // The player's own race, while it runs.
     public bool Available => RaceWeekend.SessionLive && RaceWeekend.IsRaceSession && driveMode != null;
 
-    // The TV is on the HUD in its bottom-right corner spot (not in a phone's upright rows), so anything
-    // else in that row (TeamSwitchController's swap buttons) lines up to the left of it.
-    public bool CornerButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy && !_onTopRow;
+    // The TV is on the HUD at all, wherever it stands.
+    public bool ButtonShown => _buttonRoot != null && _buttonRoot.activeInHierarchy;
+    // The TV is on the HUD in its bottom-right corner spot (not in a phone's upright rows, nor beside a landscape
+    // phone's rev counter), so anything else in that row (TeamSwitchController's swap buttons) lines up to the left of it.
+    public bool CornerButtonShown => ButtonShown && !_onTopRow;
 
     void Update()
     {
@@ -702,7 +705,8 @@ public class BroadcastController : MonoBehaviour
     Image _face, _icon;
     Vector2 _iconSize;
     float _lift = -1f;
-    bool _onTopRow;
+    bool _headsetOffered = true;   // the crew chief's headset is on this race's HUD, so its place in the row is kept
+    bool _onTopRow;                // out of the corner: in the upright rows, or beside a landscape phone's rev counter
     Rect _topSlot;
     float _topScale;
 
@@ -739,18 +743,28 @@ public class BroadcastController : MonoBehaviour
         if (_icon != null) _icon.color = _active ? PixelGUI.Text : PixelGUI.TextDim;
     }
 
-    // As CrewChiefController.KeepClearOfTouchPedals: stood on top of the phone's pedals while they show; on a phone
-    // held upright, in the bottom-left button row above the steering, right of the headset (TouchLayout's upright
-    // rows).
+    // As CrewChiefController.KeepClearOfTouchPedals: on a phone held landscape, along the foot of the screen beside the
+    // rev counter, left of the headset; held upright, in the bottom-left button row above the steering, right of the
+    // headset (TouchLayout's upright rows); stood on top of the pedals on a screen with no room for either.
     void KeepClearOfTouchPedals()
     {
         if (_buttonRoot == null || _canvas == null) return;
         float scale = FitCanvasToShortSide();
         var root = (RectTransform)_buttonRoot.transform;
 
-        if (TouchDriveControls.Upright)
+        bool upright = TouchDriveControls.Upright;
+        if (IronOvalRaceHUD.LandscapeButtonRow(scale, buttonSize, out var row) || upright)
         {
-            var slot = TouchDriveControls.UprightTv;
+            Rect slot;
+            if (upright) slot = TouchDriveControls.UprightTv;
+            else
+            {
+                float side = buttonSize * scale;
+                if (_headsetOffered) row.Next(side, side);
+                var at = row.Next(side, side);
+                slot = new Rect(at.x, at.y, at.width, at.height);
+                if (ButtonShown) IronOvalRaceHUD.MarkFootButton(IronOvalRaceHUD.FootButton.Tv, at);
+            }
             if (_onTopRow && slot == _topSlot && scale == _topScale) return;
             _onTopRow = true;
             _topSlot = slot;

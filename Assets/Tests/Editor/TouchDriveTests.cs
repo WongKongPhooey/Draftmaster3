@@ -557,6 +557,64 @@ public class TouchDriveTests
         }
     }
 
+    // ------------------------------------------------------------------ landscape foot row (headset, TV, team cars)
+
+    [Test]
+    public void FootRow_RunsLeftFromTheRevCounter_AllOnOneLine_WhereThereIsRoom()
+    {
+        var row = new TouchFootRow(left: 800f, right: 1600f, foot: 1000f, gap: 18f);
+        float right = 1600f;
+        for (int i = 0; i < 4; i++)   // headset, TV, two team cars
+        {
+            var r = row.Next(96f, 96f);
+            Assert.AreEqual(right, r.xMax, 0.01f, $"button {i} is not beside the last");
+            Assert.AreEqual(1000f, r.yMax, 0.01f, $"button {i} is off the foot of the row");
+            right = r.x - 18f;
+        }
+    }
+
+    [Test]
+    public void FootRow_ShortOfRoom_StartsAnotherRowOverTheFirst_NeverOverThePlate()
+    {
+        // Room for two of the three.
+        var row = new TouchFootRow(left: 1390f, right: 1600f, foot: 1000f, gap: 18f);
+        var headset = row.Next(96f, 96f);
+        var tv = row.Next(96f, 96f);
+        var team = row.Next(96f, 96f);
+        Assert.AreEqual(headset.y, tv.y, 0.01f);
+        Assert.GreaterOrEqual(tv.x, 1390f);
+        Assert.AreEqual(headset.x, team.x, 0.01f, "the second row starts from the rev counter again");
+        Assert.AreEqual(headset.y - 18f, team.yMax, 0.01f, "the second row stands one gap over the first");
+    }
+
+    [Test]
+    public void FootRow_SaysWhenThereIsNoRoomForAButton()
+    {
+        Assert.IsTrue(new TouchFootRow(100f, 196f, 500f, 6f).Fits(96f));
+        Assert.IsFalse(new TouchFootRow(100f, 190f, 500f, 6f).Fits(96f));
+        Assert.IsFalse(new TouchFootRow(300f, 190f, 500f, 6f).Fits(96f));
+    }
+
+    [Test]
+    public void FootButtons_ATapOnThem_DoesNotSteer()
+    {
+        foreach (var mode in new[] { TouchSteerMode.Buttons, TouchSteerMode.Wheel })
+        {
+            var s = new TouchDriveState { SteerMode = mode };
+            var button = new TouchRect(L.steerZone.xMax - 120f, L.brake.yMax - 96f, 96f, 96f);
+            s.FootButtons.Add(button);
+            s.Update(Fingers(F(1, button.centerX, button.centerY)), L);
+            s.Update(Fingers(F(1, button.centerX + 40f, button.y - 200f)), L);   // and dragged
+            Assert.AreEqual(0f, s.Steer, $"{mode}: a tap on a foot button steers");
+            Assert.IsFalse(s.Steering, $"{mode}: a tap on a foot button took the wheel");
+            s.Update(Fingers(), L);
+
+            var steer = mode == TouchSteerMode.Buttons ? L.steerLeft : L.wheel;
+            s.Update(Fingers(F(2, steer.x + 4f, steer.centerY)), L);
+            Assert.IsTrue(mode == TouchSteerMode.Buttons ? s.SteerLeftHeld : s.Steering, $"{mode}: the steering stopped answering");
+        }
+    }
+
     [Test]
     public void TopButtons_TakeATap_OnlyWhileShown()
     {

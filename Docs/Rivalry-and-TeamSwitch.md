@@ -55,8 +55,8 @@ in its place in the train; the car you leave goes into the train the same way Au
 
 - **HUD swap buttons**: the TEAM box starts put away (F3 / LB), so the race HUD also carries a
   `Drive #N` button for every other team car (the original car included once you have left it), in the
-  bottom-right row left of the broadcast TV and the crew chief headset, standing on the touch pedals on a
-  phone. Shown while the player's race runs (green or caution) and they are in a car — not on foot, on the
+  bottom-right row left of the broadcast TV and the crew chief headset; on a landscape phone the whole row stands
+  at the foot of the screen just left of the rev counter. Shown while the player's race runs (green or caution) and they are in a car — not on foot, on the
   pit wall, broadcasting or in the results; greyed while that car is on pit road or recovering from a crash.
   `hudButtons` (HUD swap buttons header) turns them off.
 - **Teams**: `GridSpawner` (Teams header) stamps `DriverLabel.teamId/teamName` in spawn order — the

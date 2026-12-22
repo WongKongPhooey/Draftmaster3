@@ -761,7 +761,9 @@ wheel for pedal-sized `<` and `>` buttons in the same corner — turn it off for
 lands on the left side, below the top quarter, steers; anywhere else it presses whichever pedal it is over. The controls show only when all of these hold: on a touch device, in your own car,
 nothing modal open, and the pad not the last device touched. Picking up a pad hides them; touching the screen
 brings them back. In a one-off race with the car's controls off (towed in, held and repaired) the pause button stays up on
-its own, since there is no driver on foot to carry one. The crew chief headset button moves up above the pedals while they show. The phone's back
+its own, since there is no driver on foot to carry one. Held landscape, the crew chief headset, the broadcast TV
+and the team swap buttons stand along the foot of the screen just left of the rev counter (`IronOvalRaceHUD.LandscapeButtonRow`),
+wrapping into a second row where the screen is short of room. The phone's back
 gesture arrives as `Esc`, so it pauses. The pause menu's rows can be tapped. Everything else in the car
 (panels, limiter, tow, crew chief key) needs a pad. On foot there are no touch controls. To try it without a
 phone, use Window > General > Device Simulator and click with the mouse.
