@@ -22,7 +22,9 @@ using UnityEngine.InputSystem;
 // run (SafetyCar.ClosingUp reads true from pit road to the line on a lap added to the caution) doesn't stop it. If the race ends under that caution
 // there is no restart to stop at, so it stops as the player takes the chequered flag (RaceDirector.TookChequer).
 //
-// Press again to stop skipping. Taking the wheel back (Auto off) stops it too. Single player only: a co-op guest
+// Press again to stop skipping. Switching Auto off stops it too - but while the AI drives on waiting for the pedal tap
+// that hands the car back (DriveModeController.HandBackPending), the skip is still on offer: that is how a player who was
+// driving comes back from the broadcast, or out of a stop the PIT button made for them. The tap itself ends it. Single player only: a co-op guest
 // cannot be fast-forwarded by the host's clock. Added by FormationDirector at Start, so no scene wiring.
 public class FormationSkip : MonoBehaviour
 {
@@ -47,10 +49,10 @@ public class FormationSkip : MonoBehaviour
     bool _restorePending;   // the skip ended while the game was paused; put the clock back once it runs again
     readonly List<Sprite> _icons = new List<Sprite>();
 
-    // The player's lap count (RacePositionTracker) when the current caution came out; -1 outside a caution, or
-    // while the player's car isn't known yet. A higher count since = they have crossed the line under this caution.
-    int _cautionStartLap = -1;
+    // Whether the player has crossed the line since the current caution came out, whichever car they are in now.
+    readonly Draftmaster.Sim.CautionLineCrossing<Transform> _line = new Draftmaster.Sim.CautionLineCrossing<Transform>();
     bool _inCaution;
+    bool _handBackWasPending;
 
     // Is the skip on offer? On the formation lap, until the green is near (the field closing up for it); or under a
     // caution once the safety car has the leader and the player has crossed the line since it came out, until the
@@ -70,11 +72,12 @@ public class FormationSkip : MonoBehaviour
     bool OfferedNow()
     {
         var drive = DriveModeController.Current;
-        bool auto = drive != null && !drive.IsDriving && !drive.HandBackPending;
+        // The AI has the car, whether or not it is waiting for the player to tap a pedal and take it back.
+        bool auto = drive != null && !drive.IsDriving;
         var director = FormationDirector.Instance;
         bool greenNear = director != null && director.FieldClosingUp && director.SecondsToGreen() <= stopBeforeGreenSeconds;
         var phase = RaceStart.Current;
-        bool leaderCaught = false, crossed = false, finished = false, onPitRoad = false;
+        bool leaderCaught = false, finished = false, onPitRoad = false;
         if (phase == RaceStart.Phase.Caution)
         {
             // On pit road: in the limiter's zone, or the pit brain has the car on its way in, in its box or out.
@@ -91,36 +94,46 @@ public class FormationSkip : MonoBehaviour
             // on, but a stray close-up blip with pit road still open must not cut the skip short).
             greenNear = greenNear && !FullCourseCaution.PitRoadOpen;
             var rt = RacePositionTracker.Instance;
-            int lap = rt != null ? rt.PlayerLap : -1;
-            crossed = _cautionStartLap >= 0 && lap > _cautionStartLap;
             // The race ended under this caution: no restart close-up is coming, so the line is where it stops.
             finished = rt != null && RaceDirector.TookChequer(rt.PlayerTransform);
         }
-        return Offered(GameSession.IsMultiplayer, phase, greenNear, auto, PadInput.OnFoot, leaderCaught, crossed,
+        return Offered(GameSession.IsMultiplayer, phase, greenNear, auto, PadInput.OnFoot, leaderCaught, _line.Crossed,
                        finished, onPitRoad);
     }
 
-    // Notes the player's lap as a caution comes out (or as soon as their car is known in one), and forgets it after.
+    // Notes every car's lap as a caution comes out, then watches the player's car for the line.
     void TrackCautionLap()
     {
         if (!RaceStart.IsCaution)
         {
+            if (_inCaution) _line.Reset();
             _inCaution = false;
-            _cautionStartLap = -1;
             return;
         }
-        if (!_inCaution) { _inCaution = true; _cautionStartLap = -1; }
-        if (_cautionStartLap < 0)
+        var rt = RacePositionTracker.Instance;
+        if (rt == null) return;
+        if (!_inCaution)
         {
-            var rt = RacePositionTracker.Instance;
-            _cautionStartLap = rt != null ? rt.PlayerLap : -1;
+            _inCaution = true;
+            _line.Reset();
+            var cars = rt.Order;
+            for (int i = 0; i < cars.Count; i++) if (cars[i].tf != null) _line.Note(cars[i].tf, cars[i].lap);
         }
+        var player = rt.PlayerTransform;
+        if (player != null) _line.Step(player, rt.PlayerLap);
     }
 
     void Update()
     {
         TrackCautionLap();
         bool offered = OfferedNow();
+
+        // Auto switched off mid-skip: back to normal speed for the player to take the wheel. Only as it is switched off -
+        // they can press the skip again while the AI is still waiting for the tap.
+        var drive = DriveModeController.Current;
+        bool handBack = drive != null && drive.HandBackPending;
+        if (handBack && !_handBackWasPending) SetSkipping(false);
+        _handBackWasPending = handBack;
 
         bool asked = _pressed;
         _pressed = false;

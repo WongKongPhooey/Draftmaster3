@@ -1,4 +1,6 @@
+using System.Reflection;
 using NUnit.Framework;
+using UnityEngine;
 
 // EditMode coverage for FormationSkip.Offered — when the "skip the pace lap" / "skip the caution" prompt is up
 // (and, since a skip in progress stops the moment it isn't, when fast-forwarding ends).
@@ -103,5 +105,41 @@ public class FormationSkipTests
         Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, onPitRoad: true),
                        "the caution skip ran on down pit road");
         Assert.IsTrue(Offered(onPitRoad: true), "the pace lap skip was held up in the pit lane");
+    }
+
+    // Back from the broadcast (or out of a stop PIT made for them) a player who had been driving has Auto off and the AI
+    // still driving until they tap a pedal: the skip was missing for as long as they did not.
+    [Test]
+    public void OfferedWhileTheAIWaitsForThePedalTap()
+    {
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        var phase = T("RaceStart").GetProperty("Current", Any);
+        var current = T("DriveModeController").GetProperty("Current", Any);
+        object phaseBefore = phase.GetValue(null), currentBefore = current.GetValue(null);
+        var go = new GameObject("FormationSkipTest");
+        try
+        {
+            var drive = go.AddComponent(T("DriveModeController"));
+            var skip = go.AddComponent(T("FormationSkip"));
+            current.SetValue(null, drive);
+            phase.SetValue(null, Phase("Formation"));
+            bool OfferedNow() => (bool)T("FormationSkip").GetMethod("OfferedNow", Any).Invoke(skip, null);
+
+            T("DriveModeController").GetField("_driving", Any).SetValue(drive, true);
+            Assert.IsFalse(OfferedNow(), "offered with the player at the wheel");
+
+            T("DriveModeController").GetField("_driving", Any).SetValue(drive, false);
+            Assert.IsTrue(OfferedNow(), "not offered on Auto");
+
+            var handBack = T("DriveModeController").GetField("_handBack", Any).GetValue(drive);
+            handBack.GetType().GetMethod("Arm").Invoke(handBack, new object[] { 0f, 0f });
+            Assert.IsTrue(OfferedNow(), "not offered while the AI waits for the pedal tap");
+        }
+        finally
+        {
+            phase.SetValue(null, phaseBefore);
+            current.SetValue(null, currentBefore);
+            Object.DestroyImmediate(go);
+        }
     }
 }
