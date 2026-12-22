@@ -87,6 +87,51 @@ public class PackBumpSimTests
         Assert.LessOrEqual(lost, total / 10, $"{lost} of {total} mild bumps lost the car:{sb}");
     }
 
+    // A bump draft taps more than once. The second tap used to land while the driver was correcting the first and freeze
+    // that correction for up to half a second (Daytona soak races, 2026-12-22: 0.10-0.30 of lock held at 195 mph, into
+    // the next lane). The hands stay busy: the car is caught, and never drifts the metre and a half to the next car.
+    // Before: 4 of these 16 lost and 8 across the lane (DoubleTapTable: 23 and 40 of 72; after, 5 and 8).
+    [Test]
+    public void ASecondTapWhileCorrectingTheFirstIsCaughtToo()
+    {
+        var sb = new StringBuilder();
+        int lost = 0, total = 0;
+        foreach (float t in new[] { 30f, 38f, 46f, 54f })
+        foreach (int later in new[] { 10, 16 })
+        foreach (float side in new[] { 1.2f, -1.2f })
+        {
+            var o = Bump(t, 0.5f, 0.8f, later, side);
+            total++;
+            if (o.Lost || o.maxDrift > 1.5f) lost++;
+            sb.Append($"\n  second tap {later} steps on, side {side:+0.0;-0.0}: ").Append(o);
+        }
+        Debug.Log($"[PackBump] double taps: {lost} of {total} lost or across the lane{sb}");
+        Assert.LessOrEqual(lost, total / 8, $"{lost} of {total} double taps lost the car or its lane:{sb}");
+    }
+
+    [Test]
+    [Explicit("Diagnostic: second tap strength x delay x side at Daytona.")]
+    public void DoubleTapTable()
+    {
+        var sb = new StringBuilder("[PackBump] double taps (first 3 x dv at 0.8 m, second after n steps)");
+        foreach (float dv in new[] { 0.4f, 0.5f, 0.6f })
+        foreach (int later in new[] { 6, 10, 16 })
+        foreach (float side in new[] { 1.2f, -1.2f })
+        {
+            int lost = 0, wide = 0;
+            float drift = 0f;
+            foreach (float t in new[] { 30f, 38f, 46f, 54f })
+            {
+                var o = Bump(t, dv, 0.8f, later, side);
+                if (o.Lost) lost++;
+                if (o.maxDrift > 1.5f) wide++;
+                drift += o.maxDrift / 4f;
+            }
+            sb.Append($"\n  dv {dv:0.0} +{later,2} side {side:+0.0;-0.0}: lost {lost}/4 wide {wide}/4 drift {drift:0.0}");
+        }
+        Debug.Log(sb.ToString());
+    }
+
     // ...and a real punt still turns a car round: the AI is not made of rubber.
     [Test]
     public void AHardPuntStillSpinsTheCar()
@@ -124,8 +169,9 @@ public class PackBumpSimTests
     }
 
     // Drive for `hitTime` seconds, then push the car from behind at a rear corner `offset` metres off its centreline
-    // (+ = left) by `dvPerStep` m/s along its nose on three consecutive steps, and watch 4 s.
-    Outcome Bump(float hitTime, float dvPerStep, float offset)
+    // (+ = left) by `dvPerStep` m/s along its nose on three consecutive steps, and watch 4 s. `againAfter` > 0: the same
+    // push again that many steps after the first, at `againOffset`.
+    Outcome Bump(float hitTime, float dvPerStep, float offset, int againAfter = 0, float againOffset = 0f)
     {
         if (_car != null) UnityEngine.Object.DestroyImmediate(_car);
         var trackType = Runtime("TrackBuilder");
@@ -190,12 +236,13 @@ public class PackBumpSimTests
         {
             inputStep.Invoke(input, null);
             pvcStep.Invoke(pvc, null);
-            if (step >= hitStep && step < hitStep + 3)
+            bool again = againAfter > 0 && step >= hitStep + againAfter && step < hitStep + againAfter + 3;
+            if (again || (step >= hitStep && step < hitStep + 3))
             {
                 float h = (float)heading.GetValue(pvc) * Mathf.Deg2Rad;
                 Vector2 fwd = new Vector2(Mathf.Cos(h), Mathf.Sin(h));
                 Vector2 left = new Vector2(-fwd.y, fwd.x);
-                Vector2 corner = (Vector2)_car.transform.position - fwd * 2.5f + left * offset;
+                Vector2 corner = (Vector2)_car.transform.position - fwd * 2.5f + left * (again ? againOffset : offset);
                 if (step == hitStep)
                 {
                     o.hitAt = (float)distanceOnTrack.GetValue(spline);

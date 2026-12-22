@@ -266,8 +266,11 @@ public class SplineInputDriver : MonoBehaviour
     }
 
     // A car-vs-car hit landed this step (VehicleCollision runs after us, so LastSteer/Throttle/Brake are what the
-    // driver had just asked for). Hits on consecutive steps add up; a hit that upsets the driver more than the
-    // one they are already reacting to starts the reaction over.
+    // driver had just asked for). Hits on consecutive steps add up. The reaction time runs from the first hit: a
+    // driver already correcting one is not surprised by the next, and corrects on - with a weaker catch, if it is a
+    // harder hit. Starting the reaction over froze the wheel in the middle of the correction: a bump draft's second
+    // tap held 0.10-0.30 of lock for up to half a second at 195 mph and turned the car into the next lane (Daytona
+    // soak races, 2026-12-22: Haley into Jones, Riggs into Gibbs).
     void OnCarImpact(float yawKickDeg, float lateralDvMps)
     {
         if (!impactUpset || !_seeded || _spline == null || PitRoad.IsDrivingDown(_spline) || _spline.IsHeldStill) return;
@@ -277,16 +280,18 @@ public class SplineInputDriver : MonoBehaviour
             Mathf.InverseLerp(upsetYawKickMinDeg, Mathf.Max(upsetYawKickFullDeg, upsetYawKickMinDeg + 0.1f), _kickYawDeg),
             Mathf.InverseLerp(upsetLateralDvMin, Mathf.Max(upsetLateralDvFull, upsetLateralDvMin + 0.01f), _kickLatMps));
         if (u <= 0f) return;
-        bool fresh = _upset <= 0f;
-        if (fresh || u > _upset + 0.1f)
+        if (_upset <= 0f)
         {
-            if (fresh || _upsetAge >= UpsetReaction(_upset))
-            {
-                // Freeze what the driver was doing as the hit landed, not mid-hold.
-                _heldSteer = LastSteer; _heldThrottle = LastThrottle; _heldBrake = LastBrake;
-            }
+            // Freeze what the driver was doing as the hit landed.
+            _heldSteer = LastSteer; _heldThrottle = LastThrottle; _heldBrake = LastBrake;
             _upset = u;
             _upsetAge = 0f;
+        }
+        else if (u > _upset + 0.1f)
+        {
+            bool correcting = _upsetAge >= UpsetReaction(_upset);
+            _upset = u;
+            if (correcting) _upsetAge = UpsetReaction(u);   // past the reaction: only the recovery starts over
         }
     }
 
