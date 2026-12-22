@@ -75,11 +75,13 @@ namespace Draftmaster.Sim
                 emergencyDecel = 4f,
                 launchGap = 6f,           // 1.2 m of air: the formation stacks the rows up ~6.4 m apart for the green (7.5 m had
                                           // every car start inside it and lift off the green)
-                launchHeadwayGrowth = 0.004f,   // 0.1 -> 0.3 s in 50 s (~1.5 laps at Texas): ~0.26 m/s a car at 65 m/s
+                launchHeadwayGrowth = 0.004f,   // 0.04 -> 0.1 s in 15 s: ~0.26 m/s a car at 65 m/s
                 // With no time gap at all the line has no damping: a car merging ahead of the front of a train out of
-                // turn 2 at Texas squeezed the cars behind to 0.3 m nose to tail. 0.1 s (6 m at 60 m/s) is a few metres
-                // to open as a launch ends, not the 17 m the full law asks.
-                launchHeadwayMin = 0.1f,   // never more than headwaySeconds
+                // turn 2 at Texas squeezed the cars behind to 0.3 m nose to tail. It was 0.1 s, from when the
+                // full law asked 0.3; at the 0.1 s headway of today that is the full law at once - 6 m wanted while
+                // launching, 14 m the step after - and each car in turn stood on the brake at 155-170 mph in turn 1 with the
+                // train still coming behind it (Texas soak 2026-12-22). 0.04 s asks for ~10 m as a launch ends.
+                launchHeadwayMin = 0.04f,   // less than headwaySeconds, or nothing grows back
             };
         }
 
