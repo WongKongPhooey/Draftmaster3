@@ -41,6 +41,17 @@ public class StrandedTowRuleTests
         Assert.IsTrue(Offer(3f, 0f, practiceLike: false, requireDamage: false));
     }
 
+    // Dry, Daytona 2026-12-22: Auto turned in for fuel and rolled to a stop on pit road, short of its box.
+    [Test]
+    public void DeadEngine_StoppedOnPitRoadShortOfItsBox_CanBeTowed()
+    {
+        Assert.IsTrue(StrandedTowRule.MayTowFrom(onPitRoad: true, inOwnBox: false, engineDead: true, towCrewOnIt: false));
+        Assert.IsFalse(StrandedTowRule.MayTowFrom(true, inOwnBox: true, engineDead: true, towCrewOnIt: false), "being filled");
+        Assert.IsFalse(StrandedTowRule.MayTowFrom(true, false, engineDead: true, towCrewOnIt: true), "already towed");
+        Assert.IsFalse(StrandedTowRule.MayTowFrom(true, false, engineDead: false, towCrewOnIt: false), "only parked");
+        Assert.IsTrue(StrandedTowRule.MayTowFrom(false, false, engineDead: false, towCrewOnIt: false), "on the circuit");
+    }
+
     [Test]
     public void NotStopped_IsNeverOffered()
     {

@@ -613,7 +613,9 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
             // Driven to TargetMph (driveToTarget, and flat out on the plate tracks), not along this ramp - so the
             // brain's speed IS the car's. Left to ramp on its own it ran 25 mph ahead of the car, and every closing
             // speed the racing brain judged a pack by was fiction.
-            if (DrivesToTarget)
+            // A dry car has no engine to follow the ramp with either. Under a caution it went on reporting the train's
+            // speed while it coasted down, so the queue behind never braked for it and shoved it round at 45 mph.
+            if (DrivesToTarget || OutOfFuel)
                 _currentMph = externalActualSpeedMps * MpsToMph;
             speed = _currentMph * MphToMps;
         }

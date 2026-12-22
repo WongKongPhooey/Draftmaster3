@@ -39,6 +39,8 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\DraftCarry.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\EngineTemp.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\FuelPlan.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\OutOfFuelRule.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\StrandedTowRule.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\TyrePlan.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CautionPitGate.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CautionOrder.cs" />
@@ -96,6 +98,8 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\BroadcastShotsTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckReplayTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckDamageCallTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\StrandedTowRuleTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\OutOfFuelRuleTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\RevDialScaleTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\LaneCommitTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PitWallBoardTests.cs" />

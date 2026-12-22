@@ -23,6 +23,14 @@ namespace Draftmaster.Sim
             return practiceLike && stoppedFor >= undamagedWait;
         }
 
+        // Pit road is no place for a tow - a car stopped there is parked - unless its engine is dead (blown, or out of
+        // fuel): it cannot get to its box from there either. In the box the crew see to it, so never then.
+        public static bool MayTowFrom(bool onPitRoad, bool inOwnBox, bool engineDead, bool towCrewOnIt)
+        {
+            if (!onPitRoad) return true;
+            return engineDead && !inOwnBox && !towCrewOnIt;
+        }
+
         // A towed car is held in its box before the crew may touch it or the driver may take it back out —
         // the truck, the paperwork and the inspection. Without it a tow was a teleport to the box plus a few
         // seconds of panel-beating, which made the wall a shortcut whenever the lap was already lost.

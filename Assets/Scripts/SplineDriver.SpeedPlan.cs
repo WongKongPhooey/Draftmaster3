@@ -16,6 +16,17 @@ public partial class SplineDriver
     // Whether this step's speed is the car's own, driven to TargetMph (see driveToTarget).
     public bool DrivesToTarget => externalMotionController && !_onPit && RaceStart.IsGreen && (driveToTarget || TrackConditions.AiFlatOut);
 
+    // On its own model with the tank dry (PlayerVehicleController.FuelDry): it only coasts.
+    bool OutOfFuel
+    {
+        get
+        {
+            if (!externalMotionController) return false;
+            if (_trainCar == null) _trainCar = GetComponent<PlayerVehicleController>();
+            return _trainCar != null && _trainCar.FuelDry;
+        }
+    }
+
     float[] _segmentTargetMph;
     float[] _segmentStartDistance;
     float[] _speedProfile;

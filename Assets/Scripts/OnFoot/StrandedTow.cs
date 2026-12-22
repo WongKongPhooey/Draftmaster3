@@ -100,16 +100,22 @@ public class StrandedTow : MonoBehaviour
     }
 
     // Stopped, on the circuit, with the player actually driving it. The pit lane is excluded outright: a
-    // car sat in its own box is not stranded, it is parked, and offering a tow there would be nonsense.
+    // car sat in its own box is not stranded, it is parked, and offering a tow there would be nonsense. Except a car
+    // with a dead engine short of its box (StrandedTowRule.MayTowFrom).
     // Whether the car also has to be damaged depends on the session — see StrandedTowRule.
     bool Stranded()
     {
         // A race winner's lap of the empty circuit offers its own way back on this key (WinnerVictoryLap).
         if (!_pits.IsDriving || RacePauseMenu.IsPaused || WinnerVictoryLap.Active) return false;
 
-        // Except with a blown engine: it cannot get to its box, and only the tow's crew can change it.
-        bool dead = _car.EngineBlown && PitCrewRepair.Active == null;
-        if (!dead && PitRoad.IsUnder(_pits.track, _car.transform.position)) { _stoppedSince = -1f; return false; }
+        // A blown engine is only changed by the tow's crew, so in the box does not count for that one.
+        if (!Draftmaster.Sim.StrandedTowRule.MayTowFrom(PitRoad.IsUnder(_pits.track, _car.transform.position),
+                                                        !_car.EngineBlown && InOwnBox(),
+                                                        _car.EngineBlown || _car.FuelDry, PitCrewRepair.Active != null))
+        {
+            _stoppedSince = -1f;
+            return false;
+        }
 
         if (_car.SpeedMph > stoppedBelowMph) { _stoppedSince = -1f; return false; }
 
@@ -124,6 +130,16 @@ public class StrandedTow : MonoBehaviour
         return Draftmaster.Sim.StrandedTowRule.Offer(Time.time - _stoppedSince, damage, RaceWeekend.IsPracticeLike,
                                                      requireDamage, damageAtLeast, stoppedForSeconds,
                                                      undamagedStoppedForSeconds);
+    }
+
+    // Where a stop would fill it: being served by Auto's pit brain, or stood fully inside the box (PlayerPitService).
+    bool InOwnBox()
+    {
+        var stop = _car.GetComponent<PitStopController>();
+        if (stop != null && stop.InServiceStop) return true;
+        var body = _car.GetComponent<VehicleCollision>();
+        return PlayerPitBoxMarker.Ensure().CarFullyInside(_car.transform,
+                                                          body != null ? body.halfExtents : new Vector2(1.25f, 2.5f));
     }
 
     void Offer(bool show)

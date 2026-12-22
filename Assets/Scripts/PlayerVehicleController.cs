@@ -331,13 +331,13 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // Spun by a car hit past the break angle: the tyres have let go and the car is sliding on its momentum
     // (Spin Slide). TyreSmoke and the AI driver read it.
     public bool IsSpinSliding => _spinSliding;
-    // The race fuel plan has run this car's tank dry (FuelTank). The engine is cut.
+    // This car has run its tank dry, on the race's fuel plan or by the clock in practice (FuelTank). The engine is cut.
     public bool FuelDry
     {
         get
         {
             if (_fuel == null) _fuel = GetComponent<FuelTank>();
-            return _fuel != null && _fuel.Planned && _fuel.IsEmpty;
+            return _fuel != null && _fuel.IsEmpty && (_fuel.Planned || RaceWeekend.IsPracticeLike);
         }
     }
     FuelTank _fuel;
@@ -722,8 +722,9 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             steerIn = Mathf.Sign(steerIn) * Mathf.Pow(Mathf.Abs(steerIn), steerExpo);
         }
         _lastSteerIn = steerIn; _lastThrottleIn = throttleIn; _lastBrakeIn = brakeIn;
-        // Out of fuel in a race: the engine cuts and the car coasts (FuelTank, Draftmaster.Sim.FuelPlan).
-        if (FuelDry) throttleIn = 0f;
+        // Out of fuel: the engine cuts, the car coasts to a stop and is held there (FuelTank, OutOfFuelRule).
+        bool dry = FuelDry;
+        Draftmaster.Sim.OutOfFuelRule.Pedals(dry, SpeedMph, ref throttleIn, ref brakeIn);
         // A blown engine drives nothing.
         if (EngineBlown) throttleIn = 0f;
         // A wheel off: nothing left to drive it (VehicleDamage.WheelsOff).
@@ -871,7 +872,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // asked to stop (a stopped queue, a wreck ahead) braked at its last creep, this put it in reverse, the
         // backward speed read as more speed to brake off, and it ran itself backwards to reverseMaxSpeed - steering
         // with a forward heading loop that winds the wrong way in reverse, so it swung round on the spot.
-        bool reversing = !externalInput && brakeIn > 0.05f && throttleIn < 0.05f && _vx < reverseEngageSpeed && _vx > -reverseMaxSpeed;
+        bool reversing = !externalInput && Draftmaster.Sim.OutOfFuelRule.MayReverse(dry) && brakeIn > 0.05f && throttleIn < 0.05f && _vx < reverseEngageSpeed && _vx > -reverseMaxSpeed;
 
         // Brakes stretch with the same envelope so a pace-boosted car can still shed its extra straight
         // speed inside the profile's baked braking distances (they assume symmetric scaling).

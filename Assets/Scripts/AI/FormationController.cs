@@ -433,6 +433,13 @@ public class FormationController : MonoBehaviour
         _wreckUntil = crashing ? Time.time + wreckSettleSeconds : 0f;
         if (crashing) return;
 
+        // Out of fuel and already on its own model: it stays there to coast down, or sit where it has stopped.
+        if (phase == RaceStart.Phase.Caution && _pvc != null && _pvc.enabled && _pvc.FuelDry && !HeldInBox)
+        {
+            _ranDry = true;
+            return;
+        }
+
         // The collider can be sized after this component was added, so read it again now.
         ResolveExtents(gameObject, out _halfLength, out _halfWidth, refresh: true);
 
@@ -595,8 +602,8 @@ public class FormationController : MonoBehaviour
         if (!step.caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; }
         FindRestartPlace(ref step);
         LookForSafetyCarToPass(in step);
-        if (LeaveToPitBrain(in step)) return;
-        if (CoastOutOfFuel(in step)) return;
+        bool dry = CoastOutOfFuel(in step);
+        if (LeaveToPitBrain(in step) || dry) return;
 
         // Pit road.
         SetSpacing(ref step);
@@ -694,10 +701,24 @@ public class FormationController : MonoBehaviour
     // at the pace like any other (the player's Auto car, Daytona, 2026-11-21: round and round on an empty tank).
     // It goes back to its own model, where the engine is cut (PlayerVehicleController.FuelDry), and coasts to a
     // stop: the restart order drops it (CautionLineup), the player is offered the tow (StrandedTow), an AI car
-    // breaks down and is retired (AIRetirement).
+    // breaks down and is retired (AIRetirement). On pit road the same: it rolls as far as it rolls. Only a car stood in
+    // its box is left as it is, for the crew to fill - and with fuel in it again, it goes back in the queue.
+    bool _ranDry;
+    bool HeldInBox => _spline != null && (_spline.IsHeldStill || _spline.HeldOnPitRoad);
     bool CoastOutOfFuel(in Step step)
     {
-        if (!step.caution || _pvc == null || !_pvc.FuelDry || PitRoad.IsDrivingDown(_spline)) return false;
+        if (!step.caution || _pvc == null) { _ranDry = false; return false; }
+        if (!_pvc.FuelDry)
+        {
+            if (_ranDry && !HeldInBox)
+            {
+                _ranDry = false;
+                OnPhaseChanged(RaceStart.Current);
+            }
+            return false;
+        }
+        if (HeldInBox) return false;
+        _ranDry = true;
         if (!_pvc.enabled)
         {
             Vector3 seed = _spline.track != null
