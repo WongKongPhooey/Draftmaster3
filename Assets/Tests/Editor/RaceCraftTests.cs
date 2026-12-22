@@ -200,6 +200,15 @@ public class RaceCraftTests
     // Grooves 0, 1, 2 at -3.75, 0, +3.75. A lapped car moves a whole groove or not at all: between two is a car in the way
     // of both (Daytona soak race, 2026-12-21).
     [Test]
+    public void ACarSlowAwayAtTheGreenIsFollowedAtOnce()
+    {
+        Assert.AreEqual(0f, RaceCraft.LaunchFollowShare(0f, 50f, 50f, 8f), 1e-4f, "launching together: eased in");
+        Assert.AreEqual(0.5f, RaceCraft.LaunchFollowShare(0.5f, 50f, 51f, 8f), 1e-4f);
+        Assert.AreEqual(1f, RaceCraft.LaunchFollowShare(0f, 54f, 37f, 8f), 1e-4f, "Larson behind Allmendinger");
+        Assert.That(RaceCraft.LaunchFollowShare(0f, 55f, 50f, 8f), Is.InRange(0.3f, 0.7f));
+    }
+
+    [Test]
     public void APackCarCalledInWorksItsWayDownToTheInsideGroove()
     {
         Assert.AreEqual(1, RaceCraft.PackPitLane(2, 0, _ => true), "one groove at a time");

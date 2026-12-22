@@ -149,6 +149,10 @@ namespace Draftmaster.Sim
             return laneFree(next) ? next : myLane;
         }
 
+        // Off a green the follow cap is eased in (`eased` 0..1), so a queue launching together is not held up by its own gaps.
+        // Not for a car ahead that is not launching with it: `slowMph` or more slower than us, it is followed in full.
+        public static float LaunchFollowShare(float eased, float myMph, float aheadMph, float slowMph)
+            => Mathf.Max(eased, Mathf.InverseLerp(slowMph * 0.25f, slowMph, myMph - aheadMph));
 
         // Pace multiplier while yielding: a small lift so the pass actually completes, never a parked car.
         // liftFactor is the multiplier applied at full strength (e.g. 0.94 = 6% off the pace).

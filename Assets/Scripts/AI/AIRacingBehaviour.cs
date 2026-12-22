@@ -180,6 +180,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packLaneDwellSeconds = 6f;
     [Tooltip("A car that pulled out to make a new lane and is not yet alongside the car it pulled out from behind after this many seconds gives up and drops back into its old lane, if there is room (NR2003 gives up a pass set-up after 135 ticks, 3.75 s).")]
     public float packNewLaneGiveUpSeconds = 3.75f;
+    [Tooltip("Off a start or restart in a pack, a car ahead this much slower than us (mph) is followed at once, not eased in over launchWindowSeconds. Three damaged cars slow away at a Daytona restart (39 mph with the row beside them at 50) were driven into by the queue behind them with the throttle open: 11 cars, 4 s after the green (soak 2026-12-22).")]
+    public float packLaunchSlowMph = 8f;
     [Tooltip("Room (m, centre to centre) a pack car needs ahead of the next car back in a groove before it moves into it, before any closing speed. A car is 5 m long. At 6 m Hill followed his line across van Gisbergen's nose with 1 m to spare, lost 4 mph out of the tow, and was turned round (Daytona soak, 2026-12-22): 5 of the 49 moves made with under 7 m over five races ended in a hit, 1 of 101 with 7 to 9 m.")]
     public float packClearBehindM = 7.5f;
     [Tooltip("In a pack, a car overlapping us across the road is in line with us (followed or led, not a wall beside us) down to this share of a car length between centres. Under 1, so a bump draft is still nose to tail.")]
@@ -1768,6 +1770,7 @@ public class AIRacingBehaviour : MonoBehaviour
         float brakeDist = (closingMps * closingMps) / (2f * Mathf.Max(followDecelMps2, 1f));
         float reqGap = (minFollowDistance + mySpeedMps * headway + brakeDist)
                        * Mathf.Lerp(1.15f, 0.85f, _phaseAggression) * followMargin;
+        if (Pack) launchCapBlend = RaceCraft.LaunchFollowShare(launchCapBlend, _spline.CurrentMph, blockerMph, packLaunchSlowMph);
         bool packFollow = Pack && !underYellow && blockerMph > _spline.CurrentMph * 0.75f;
         if (packFollow)
         {
