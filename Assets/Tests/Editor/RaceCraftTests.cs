@@ -197,6 +197,18 @@ public class RaceCraftTests
 
     // ---------------------------------------------------------------- local yellows
 
+    // Grooves 0, 1, 2 at -3.75, 0, +3.75. A lapped car moves a whole groove or not at all: between two is a car in the way
+    // of both (Daytona soak race, 2026-12-21).
+    [Test]
+    public void ALappedCarInAPackYieldsAWholeGrooveOrNone()
+    {
+        Assert.AreEqual(1, RaceCraft.PackYieldLane(0, 3, 3.75f, -3.75f, -3.7f, l => true), "from the inside: the only groove beside");
+        Assert.AreEqual(2, RaceCraft.PackYieldLane(1, 3, 3.75f, 0.1f, -0.1f, l => true), "away from the side the lapper is on");
+        Assert.AreEqual(0, RaceCraft.PackYieldLane(1, 3, 3.75f, 0.1f, -0.1f, l => l == 0), "that one full: the other");
+        Assert.AreEqual(1, RaceCraft.PackYieldLane(1, 3, 3.75f, 0f, 0.1f, l => false), "no room either side: hold the groove");
+        Assert.AreEqual(1, RaceCraft.PackYieldLane(1, 3, 3.75f, 0f, 3.75f, l => true), "the lapper is in the next groove already: hold");
+    }
+
     [Test]
     public void TheYellowZoneRunsFromBeforeTheIncidentToJustPastIt()
     {

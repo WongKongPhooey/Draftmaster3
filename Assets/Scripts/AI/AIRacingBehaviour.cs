@@ -41,7 +41,7 @@ public class AIRacingBehaviour : MonoBehaviour
     [Header("Race Craft")]
     [Tooltip("Let the race phase shape this driver: settle in over the opening laps (wider gaps, fewer lunges) and throw everything at it over the closing ones. Needs a RaceDirector for the race distance; practice/qualifying/multiplayer run the neutral mid-race envelope.")]
     public bool phaseAwareRacecraft = true;
-    [Tooltip("Blue flags: a car a lap or more down eases offline and lifts slightly to let the leaders through instead of racing them.")]
+    [Tooltip("Blue flags: a car a lap or more down eases offline and lifts slightly to let the leaders through instead of racing them. In a superspeedway pack it moves over a whole groove instead, and does not lift.")]
     public bool respectBlueFlags = true;
     [Tooltip("Range behind (m) at which a car on a lap we haven't reached starts being let past.")]
     public float blueFlagRange = 45f;
@@ -1315,6 +1315,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (respectBlueFlags && !PitRoad.IsDrivingDown(_spline)
             && TryGetLapperBehind(out float lapperLat, out float lapperGap))
         {
+            if (Pack && !UnderYellow) { YieldInPack(ref step, lapperLat); return; }
             float yieldStrength = RaceCraft.YieldStrength01(lapperGap, blueFlagRange);
             step.desiredTactical = RaceCraft.YieldDirection(_spline.LateralOnTrack, lapperLat)
                               * blueFlagOffset * yieldStrength;
@@ -1322,6 +1323,19 @@ public class AIRacingBehaviour : MonoBehaviour
             _commitTimer = 0f;   // don't let an overtake commitment resume the moment we're past
         }
     }
+
+    // A lapped car in a superspeedway pack gets out of the way a whole groove at a time, and without lifting. Easing off
+    // the line in proportion to how close the lapper was left it half way between two grooves, 6% off the pace, with a
+    // train coming by 12 mph quicker 1.8 m to its side - and cars are 2 m wide (Daytona soak race, 2026-12-21: Keselowski
+    // into van Gisbergen, Gragson into Nemechek, two of its four cautions). With no groove free it holds its own.
+    void YieldInPack(ref Step step, float lapperLat)
+    {
+        if (_packLane < 0 || _packMoving || _packDwell > 0f || HasPlayerLane || step.wantOvertake
+            || RestartSettling(_greenSeconds) || !LaneGeometry(out _, out _, out int count)) return;
+        int lane = RaceCraft.PackYieldLane(_packLane, count, LaneSpacing, _spline.LateralOnTrack, lapperLat, _packLaneFree ??= PackLaneClear);
+        if (lane != _packLane && MoveTo(lane, out float lateral)) step.desiredTactical = lateral - _spline.UntacticalLateral;
+    }
+    System.Func<int, bool> _packLaneFree;
 
     // The player's lane outranks everything the brain chose across the road - except driving round a stopped car,
     // which it still does on its own. Still never across a car alongside (the clamp below): the move waits until

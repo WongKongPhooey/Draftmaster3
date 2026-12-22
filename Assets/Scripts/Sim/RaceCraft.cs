@@ -110,6 +110,23 @@ namespace Draftmaster.Sim
             return delta > 0f ? 1f : -1f;
         }
 
+        // The same in a superspeedway pack, which races in grooves about 3.7 m apart: the groove a lapped car should be in.
+        // One groove over from the lapper's or none at all - part of the way over is a car between two trains, in the way
+        // of both. `myLane` = stay: the lapper is not in our groove (it goes by in its own), or there is no room beside.
+        // laneFree(lane) = a car could move into that groove now.
+        public static int PackYieldLane(int myLane, int laneCount, float laneSpacing, float myLateral, float lapperLateral,
+                                        System.Func<int, bool> laneFree)
+        {
+            if (Mathf.Abs(lapperLateral - myLateral) > laneSpacing * 0.5f) return myLane;
+            int away = YieldDirection(myLateral, lapperLateral) > 0f ? 1 : -1;
+            for (int i = 0; i < 2; i++, away = -away)
+            {
+                int lane = myLane + away;
+                if (lane >= 0 && lane < laneCount && laneFree(lane)) return lane;
+            }
+            return myLane;
+        }
+
         // Pace multiplier while yielding: a small lift so the pass actually completes, never a parked car.
         // liftFactor is the multiplier applied at full strength (e.g. 0.94 = 6% off the pace).
         public static float YieldSpeedFactor(float strength01, float liftFactor)
