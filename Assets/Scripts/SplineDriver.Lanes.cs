@@ -184,7 +184,10 @@ public partial class SplineDriver
                 && !(forcedLaneForPit && _apronWaveOff) && !_apronEntryActive && _apronExitBlend <= 0f && RaceStart.IsGreen)
             {
                 bool launching = _startSide != 0 || _pickLeftStart;
-                bool fold = idealWhenSingleFile && !launching && ChosenLaneFoldsToIdeal();
+                // Not a car called in to pit: it folded onto the ideal down the back straight, was caught there by a car
+                // coming up the Inside, and could not get back down (Jones into Haley, Herbst into Hocevar at the
+                // turn 3 turn-in, Texas soaks 2026-12-22). It holds the Inside lane to the apron.
+                bool fold = idealWhenSingleFile && !launching && !forcedLaneForPit && ChosenLaneFoldsToIdeal();
                 var want = fold ? Draftmaster.Tracks.OvalLanes.Lane.Ideal : forcedOvalLane;
                 // The field is two-wide on Inside + Middle here: a pick from the inside column to the Outside goes by way of
                 // the Middle, with its own room check, rather than across in one move through the car beside it. So does a car
@@ -205,6 +208,11 @@ public partial class SplineDriver
                     TryStartChosenLane(want, !timed, !timed);
                     if (fold && ovalLane == want) _chosenFolded = true;
                     waiting = !timed && ovalLane != want;
+                    // Called in while on the ideal, with no room on the Inside yet: a car level with us still means a side
+                    // lane of our own, as for any car. The ideal comes down across theirs at turn-in.
+                    if (forcedLaneForPit && ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Ideal && !launching && !LaneChanging
+                        && idealWhenSingleFile)
+                        StepPairLanes();
                 }
             }
             if (!waiting) { _chosenWaitSeconds = 0f; _chosenBlockedSeconds = 0f; }
