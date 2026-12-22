@@ -9,6 +9,15 @@ using UnityEngine;
 public class AIRetirementRuleTests
 {
     [Test]
+    public void ABrokenCarPushedRoundByTheCautionQueueCountsAsStopped()
+    {
+        Assert.IsTrue(AIRetirementRule.CountsAsStopped(2f, 4f, false, 0f, 20f), "stopped");
+        Assert.IsFalse(AIRetirementRule.CountsAsStopped(40f, 4f, true, 5f, 20f), "still rolling to a stop");
+        Assert.IsTrue(AIRetirementRule.CountsAsStopped(40f, 4f, true, 20f, 20f), "pushed round behind the safety car");
+        Assert.IsFalse(AIRetirementRule.CountsAsStopped(180f, 4f, false, 100f, 20f), "racing");
+    }
+
+    [Test]
     public void ACarBreaksDownOnlyPastTheDamageThreshold()
     {
         Assert.IsFalse(AIRetirementRule.BrokenDown(0.59f, 0.6f));

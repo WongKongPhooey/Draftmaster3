@@ -74,6 +74,8 @@ public class AIRetirement : MonoBehaviour
     public float stoppedBelowMph = 4f;
     [Tooltip("Seconds a broken-down car sits stopped before it is retired.")]
     public float brokenRetireSeconds = 4f;
+    [Tooltip("A car that broke down under a caution and is still rolling this many seconds later is being pushed round by the caution's queue: it is retired as if it had stopped. Cindric, engine gone, was pushed the best part of a lap at 40 mph, stood in the line-up at the green and stopped in the outside groove - a second caution 13 s after the restart (Daytona soak, 2026-12-22). 0 = wait until it stops.")]
+    public float brokenRollSeconds = 20f;
     [Tooltip("Seconds a car that could still drive has to sit stopped on the circuit before it is retired as stuck.")]
     public float stuckRetireSeconds = 15f;
     [Tooltip("A car that is not broken and has another car this close (m) ahead of it is queued, not stuck.")]
@@ -153,6 +155,7 @@ public class AIRetirement : MonoBehaviour
     float _waitingSince;
     bool _waitSinceCaution;   // retired under a caution as too damaged to restart: moved at the green at the latest
     bool _brokeUnderCaution;  // broke down while the caution's queue was driving it (LeaveTheQueue)
+    float _brokeAt;           // when (fixed time)
     PracticeAIStint _stint;
     bool _towDue;             // practice: stopped long enough, waiting for the camera to look away before the tow
     int _layerMask;    // layers the car is drawn on; a camera that culls them all cannot see it
@@ -221,6 +224,7 @@ public class AIRetirement : MonoBehaviour
         {
             BreakDown();
             _brokeUnderCaution = true;
+            _brokeAt = Time.fixedTime;
             LeaveTheQueue();
             return;
         }
@@ -275,7 +279,8 @@ public class AIRetirement : MonoBehaviour
 
     bool StoppedOnCircuit()
     {
-        if (_car.SpeedMph > stoppedBelowMph) return false;
+        if (!AIRetirementRule.CountsAsStopped(_car.SpeedMph, stoppedBelowMph, BrokenDown && _brokeUnderCaution,
+                                              Time.fixedTime - _brokeAt, brokenRollSeconds)) return false;
         if (_spline.IsHeldStill) return false;
         // On pit road a car is waiting for its stop. Not a broken one: BreakDown switched its pit stop off, so
         // nobody is coming to fix it, and left there it is a roadblock the caution queue waits behind for ever.

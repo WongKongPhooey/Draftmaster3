@@ -54,6 +54,12 @@ namespace Draftmaster.Sim
             return stoppedFor >= (brokenDown ? brokenWait : stuckWait);
         }
 
+        // Whether a car counts as stopped for that wait: down to `stoppedBelowMph` - or broken down under a caution
+        // `sinceBroke` seconds ago and still rolling after `rollSeconds`, which is the caution's queue pushing it round.
+        public static bool CountsAsStopped(float mph, float stoppedBelowMph, bool brokeUnderCaution, float sinceBroke,
+                                           float rollSeconds) =>
+            mph <= stoppedBelowMph || (brokeUnderCaution && rollSeconds > 0f && sinceBroke >= rollSeconds);
+
         // The order spots along the track are tried in, as metres from where the car stopped: right beside it
         // first, then alternately further ahead and behind in `step` metre steps out to `max`.
         public static IEnumerable<float> AlongOffsets(float step, float max)
