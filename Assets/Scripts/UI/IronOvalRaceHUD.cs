@@ -78,8 +78,10 @@ public class IronOvalRaceHUD : MonoBehaviour
 
     [Header("Caution flag")]
     [Tooltip("Diameter (kit px, even) of the flag dot right of the lap counter on desktop; a phone draws it 1.5x, as its numerals. " +
-             "14 plus its 2 px ink ring stands about as tall as the lap's digits (~15 desktop, ~22 phone).")]
-    public int flagDotKit = 14;
+             "18 plus its 2 px ink ring stands a little taller than the lap's digits (~15 desktop, ~22 phone).")]
+    public int flagDotKit = 18;
+    [Tooltip("The flag dot's colour under green: a pure, saturated flag green, not the theme's teal Confirm.")]
+    public Color greenFlagColor = new Color(0f, 0.8f, 0.1f, 1f);
     [Tooltip("The flag dot's colour under a caution.")]
     public Color cautionFlagColor = new Color(1f, 0.85f, 0.1f, 1f);
     [Tooltip("Blink period (s) of the caution flag.")]
@@ -843,8 +845,8 @@ public class IronOvalRaceHUD : MonoBehaviour
         return small >= full ? 1f : (float)small / full;
     }
 
-    // The flag: a dot right of the lap counter, about as tall as its digits (Josh, 2026-12-16 - it was a square in the
-    // top-right corner, then upright a frame round the LAP; 2026-12-17 - grown from 8 to 14 kit px to match the digits). Green while racing; yellow, blinking, for a stopped car or one that just hit the
+    // The flag: a dot right of the lap counter, a little taller than its digits (Josh, 2026-12-16 - it was a square in the
+    // top-right corner, then upright a frame round the LAP; 2026-12-17 - grown from 8 to 14 kit px to match the digits; 2026-12-22 - to 18, and a stronger green). Green while racing; yellow, blinking, for a stopped car or one that just hit the
     // wall within CautionWatch's look-ahead and for the whole of a full-course caution. Nothing before the green (the
     // pace laps, the lap reading "-"). A pixel disc on the ink edge, so yellow still reads over pale concrete; blinking,
     // its colour dims and the ink ring stays.
@@ -857,7 +859,7 @@ public class IronOvalRaceHUD : MonoBehaviour
         bool green = !yellow && RaceStart.IsGreen;
         if (!yellow && !green) return;
 
-        Color c = green ? PixelGUI.Confirm : cautionFlagColor;
+        Color c = green ? greenFlagColor : cautionFlagColor;
         // Two-thirds on, one-third off: an unmistakable blink that still leaves the flag up most of the time.
         if (yellow && Mathf.Repeat(Time.unscaledTime, cautionBlinkSeconds) > cautionBlinkSeconds * 0.66f) c.a *= 0.25f;
 
