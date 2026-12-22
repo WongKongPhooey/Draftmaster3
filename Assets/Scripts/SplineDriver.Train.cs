@@ -22,6 +22,31 @@ public partial class SplineDriver
     SplineDriver _trainAhead;     // the car the train is following (null: none, or a free-driven human car)
     float _trainAheadMps;
 
+    // The field steps one car after another, so by the time a car looks at the one ahead, that one may have moved on for
+    // this physics step already while it has not: the gap read long by a step of the other car's speed. That was 1.3 m
+    // at restart speed for half the pairs in the field - a car holding the 6 m launch gap sat 4.7 m back, centre to
+    // centre, in cars 4.8 m long (Texas soak 2026-12-22). A round is one step of the whole field; it is counted here,
+    // not off Time.fixedTime, which stands still in the sims that step the cars by hand.
+    static int s_stepRound;
+    int _stepRound = -1;
+    float _distanceBeforeStep;
+
+    void MarkStep()
+    {
+        if (_stepRound == s_stepRound) s_stepRound++;   // this car has had its go: a new round
+        _stepRound = s_stepRound;
+        _distanceBeforeStep = CentreDistanceOnTrack;
+    }
+
+    // How far (m) `ahead` has moved in the step this car is still in the middle of. 0 if its turn comes later.
+    float MovedThisStep(SplineDriver ahead)
+    {
+        if (ahead == null || ahead._stepRound != _stepRound || _mainLength <= 0f) return 0f;
+        float moved = Mathf.Repeat(ahead.CentreDistanceOnTrack - ahead._distanceBeforeStep, _mainLength);
+        return moved < MaxStepMetres ? moved : 0f;   // more than that is a car being placed, not driven
+    }
+    const float MaxStepMetres = 5f;
+
     bool _trainWasGreen;
     bool _trainLaunching;
     float _trainHeadwayLimit = float.MaxValue;   // s: the most time gap the train wants, growing back after a launch
@@ -136,6 +161,7 @@ public partial class SplineDriver
             // human's, which never holds). Rows can sit a few mph apart at the green, so a speed test alone let a
             // whole column go in one step and nothing opened.
             bool found = OvalTrain.TryFindAhead(this, out float holdGap, out float holdAhead, out _trainAhead);
+            holdGap -= MovedThisStep(_trainAhead);
             // Not on the green step itself: a car ahead that has not run its own step yet still shows the last green's
             // numbers. A car ahead that never launches (the pace car) is not waited for.
             bool firstStep = _launchHeldSeconds <= Time.fixedDeltaTime * 1.5f;
@@ -179,6 +205,7 @@ public partial class SplineDriver
             if (_trainLaunching && v >= upShare * DesiredMph * MphToMps) _trainLaunching = false;
             return;
         }
+        gap -= MovedThisStep(_trainAhead);
         _trainAheadMps = aheadMps;
         if (_trainLaunching && (v >= upShare * DesiredMph * MphToMps
                                 || (_trainAhead != null && !_trainAhead._trainLaunching && v >= upShare * aheadMps)))

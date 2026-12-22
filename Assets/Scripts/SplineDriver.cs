@@ -497,6 +497,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     void FixedUpdate()
     {
         if (_mainSamples == null || _mainSamples.Count < 2) return;
+        MarkStep();
 
         // Start lanes: the pace lap's low two-wide lines, held after the green until up to speed.
         StepStartLane();
