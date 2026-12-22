@@ -19,6 +19,10 @@ public partial class SplineDriver
     // Set by AIRacingBehaviour (green) or FormationController (caution) while the car is getting round a wreck that
     // fills the road: the bounds take in the grass / infield beside the road, out to the nearest wall (GrassEscapeBand).
     [System.NonSerialized] public bool allowGrass;
+    // The bounds take in the three racing lanes, for a car keeping to one under a caution after the lanes were handed back
+    // (FormationController.HoldRacingLane): down a straightened front stretch the Inside lane runs lower than the authored
+    // lines the bounds come from (Texas, 3 m).
+    [System.NonSerialized] public bool allowRacingLanes;
 
     // Leftmost / rightmost laterals the car may drive between here (the racing-line bounds Place clamps to).
     public bool GetLateralBounds(out float lo, out float hi)
@@ -674,6 +678,11 @@ public partial class SplineDriver
                 lo = Mathf.Min(lo, Mathf.Lerp(band.Lo[idxLo], band.Lo[idxHi], t));
                 hi = Mathf.Max(hi, Mathf.Lerp(band.Hi[idxLo], band.Hi[idxHi], t));
             }
+        }
+        if (allowRacingLanes && TryRacingLaneLateralAt(-1, distance, out float laneIn) && TryRacingLaneLateralAt(1, distance, out float laneOut))
+        {
+            lo = Mathf.Min(lo, Mathf.Min(laneIn, laneOut));
+            hi = Mathf.Max(hi, Mathf.Max(laneIn, laneOut));
         }
     }
 

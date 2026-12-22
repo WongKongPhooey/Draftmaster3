@@ -69,6 +69,8 @@ namespace Draftmaster.Sim
                                      // near corners, where the room alongside closes up under you)
         public bool MovingCarIsNoBlockage; // only a car (nearly) stopped is a blockage to drive round: a moving car,
                                      // however much slower, is braked behind and never passed (a caution)
+        public float LineMoveM;      // how far my line has moved across the road since the last step (m, + right): a move
+                                     // that has to wait waits where I am on the ROAD. 0 = it waits at my offset off the line
     }
 
     public enum PackMode { Clear, Follow, Brake, Swerve, Alongside, Hold }
@@ -704,7 +706,8 @@ namespace Draftmaster.Sim
                 float target = baseLat + tactical;
                 if (Mathf.Abs(target - me.Lateral) > s.MoveCheckM && LaneBlocked(me, target, cars, NoCar))
                 {
-                    tactical = me.Tactical;
+                    tactical = me.Tactical - intent.LineMoveM;
+                    if (dt > 0f) slew += Mathf.Abs(intent.LineMoveM) / dt;
                     if (cmd.Mode == PackMode.Clear || cmd.Mode == PackMode.Follow) cmd.Mode = PackMode.Hold;
                 }
             }
@@ -776,6 +779,27 @@ namespace Draftmaster.Sim
                 bestRoom = room;
             }
             return best;
+        }
+
+        // Is there a car beside me in another lane - level with me, or too close in front or behind for one of us to move
+        // over in front of the other? The same window along the road as LaneBlocked, whatever lane it is in; a car in line
+        // with me is not beside me. While there is, a field three lanes wide keeps to its lanes under a caution.
+        public bool CarAbreast(in PackSelf me, IReadOnlyList<PackCar> cars)
+        {
+            if (cars == null) return false;
+            var s = Settings;
+            float myMps = Mathf.Max(0f, me.SpeedMph) * PackAvoidance.MphToMps;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                var c = cars[i];
+                if (c.IsPaceCar || Mathf.Abs(c.Lateral - me.Lateral) < me.HalfWidth + c.HalfWidth) continue;
+                float lengths = me.HalfLength + c.HalfLength;
+                float cMps = Mathf.Max(0f, c.SpeedMph) * PackAvoidance.MphToMps;
+                float behind = lengths + s.SideWindowBehindM + Mathf.Max(0f, cMps - myMps) * s.MergeTimeSec;
+                float ahead = lengths + s.SideWindowAheadM + Mathf.Max(0f, myMps - cMps) * s.MergeTimeSec;
+                if (c.Gap >= -behind && c.Gap <= ahead) return true;
+            }
+            return false;
         }
 
         // Is anything in, or crossing into, the lane at `target` near enough to me to hit while I move there?

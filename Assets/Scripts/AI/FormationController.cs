@@ -165,6 +165,10 @@ public class FormationController : MonoBehaviour
     public float cautionFallInClearM = 7f;
     [Tooltip("...running this much (mph) slower than it until its lane opens up.")]
     public float cautionFallInMph = 6f;
+    [Tooltip("Ovals raced in lanes: when the caution comes out a car stays in the lane it was racing in (Inside, Middle or Outside) until there is no car beside it, and only then moves onto the single-file line. Off: every car heads for that line at once and waits at its offset from it - and the line swings right across the road in the turns, so a field three wide was carried down onto the inside edge and three lanes folded into two (Texas, Josh 2026-12-22).")]
+    public bool cautionHoldLanes = true;
+    [Tooltip("Sideways rate (m/s) at which a car holding its lane under a caution settles onto the middle of it.")]
+    public float cautionLaneSettlePerSec = 1f;
     [Tooltip("Under a caution a car closing on the one ahead runs no faster than it could shed its closing speed at this rate (m/s^2) by the time it is cautionArriveMarginM behind its station — so it arrives at that car's pace, never as a much faster car the planner would take for a blockage and pass. Off the car ahead's ACTUAL speed: one still running the approach pace up the road holds nobody back. Nobody passes under the caution.")]
     public float cautionCloseDecelMps2 = 2f;
     [Tooltip("Metres beyond the station gap (targetGap off a car, paceCarGap off the safety car) by which a car closing up under a caution is down to the speed of the one ahead.")]
@@ -173,6 +177,12 @@ public class FormationController : MonoBehaviour
     [Tooltip("Lining up two-wide for the restart, a car further than this (m) behind its place in the line-up drives on round as it does before the field doubles up (at cautionApproachPace, off the car ahead's own speed) until it is back within half of it. Held to the line-up's own catch-up (15-30 mph over the safety car) a car that came off pit road late never got to the train: Texas went green with its last cars a kilometre back (2026-12-06).")]
     public float cautionStrungOutM = 80f;
     bool _strungOut;   // well short of its restart slot (cautionStrungOutM)
+
+    enum LaneHold { NotPicked, Holding, Done }
+    LaneHold _laneHold;     // the racing lane kept under this caution (cautionHoldLanes)
+    int _heldLane;          // -1 Inside, 0 Middle, +1 Outside
+    float _heldLaneOff;     // m off that lane's line, eased out
+    bool _lineStale;        // the lane was handed back since the car was last placed: UntacticalLateral still reads the lane
     [Tooltip("Lining up two-wide for the restart, a car with the next car ahead closer than this (m) is queued in the field, not strung out behind it, however far short of its place it is: it doubles up with the rest rather than following single file (cautionStrungOutM is for a car with open road to drive on round).")]
     public float cautionQueuedGapM = 40f;
     float _aheadGapLast = float.MaxValue;   // the road to the next car ahead at the last step (LookUpTheRoad)
@@ -341,7 +351,7 @@ public class FormationController : MonoBehaviour
         if (_spline != null && s_bySpline.TryGetValue(_spline, out var fc) && fc == this) s_bySpline.Remove(_spline);
         RaceStart.PhaseChanged -= OnPhaseChanged;
         HasPlan = false;
-        if (_spline != null) _spline.LetGo(AISystem.Formation);
+        if (_spline != null) { _spline.LetGo(AISystem.Formation); _spline.allowRacingLanes = false; }
         if (_takeover) ReleaseTakeover();
     }
 
@@ -378,7 +388,10 @@ public class FormationController : MonoBehaviour
     public void TakeLateral(float tactical)
     {
         _lateral = tactical;
-        if (_spline != null) _spline.HandTacticalOffset(AISystem.Formation, tactical);
+        _lineStale = true;
+        if (_spline == null) return;
+        _spline.HandTacticalOffset(AISystem.Formation, tactical);
+        _spline.allowRacingLanes = cautionHoldLanes;   // until its own step has looked (FindRoadLimits)
     }
 
     // The human takes the wheel back: stop steering the car and hand its SplineDriver back untouched.
@@ -446,7 +459,8 @@ public class FormationController : MonoBehaviour
         bool underSafetyCar = phase == RaceStart.Phase.Formation || phase == RaceStart.Phase.Caution;
 
         // Out of a caution, the next one starts again from whatever racing pace the car has then.
-        if (phase != RaceStart.Phase.Caution) _racePace = -1f;
+        if (phase != RaceStart.Phase.Caution) { _racePace = -1f; if (_spline != null) _spline.allowRacingLanes = false; }
+        _laneHold = LaneHold.NotPicked;
 
         // A caution comes out with the car racing on its dynamic model, wherever that has put it (sliding, on the
         // apron, a lane over from its brain's point). Latch the spline onto where the car actually IS before it
@@ -582,7 +596,9 @@ public class FormationController : MonoBehaviour
         public float fitted;           // the column, kept on the road
         public bool squeezed;          // ...which moved it
         public bool onLines;           // on a racing line of its own (TryColumnLines)
+        public bool holdingLane;       // under a caution, still in the lane it was racing in (HoldRacingLane)
         public float lineRate;         // m/s its line is moving across the road
+        public float lineMove;         // m it moved since the last step (+ right)
         public float weave;            // m
         public float merge;            // m still to ease out after pit road
         public PackSelf self;
@@ -599,7 +615,7 @@ public class FormationController : MonoBehaviour
 
         // Is the car ours to drive?
         if (WaitOutCrash()) return;
-        if (!step.caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; }
+        if (!step.caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; _spline.allowRacingLanes = false; }
         FindRestartPlace(ref step);
         LookForSafetyCarToPass(in step);
         bool dry = CoastOutOfFuel(in step);
@@ -619,6 +635,7 @@ public class FormationController : MonoBehaviour
 
         // Where across the road.
         PickColumn(ref step);
+        HoldRacingLane(ref step);
         FindRoadLimits(ref step);
         MakeWay(ref step);
         KeepColumnOnRoad(ref step);
@@ -913,11 +930,74 @@ public class FormationController : MonoBehaviour
         step.column = step.caution && !step.doubled ? 0f : FormationLanes.Column(step.slot, columnHalfOffset, step.corner, cornerColumnScale);
     }
 
+    // The caution comes out with the field racing up to three lanes wide, and the single file it falls into runs on the
+    // racing line - down a straight that is the Outside lane, and through a turn it swings right across the road to the
+    // inside. A car waiting for room to move over used to wait at its offset from that line, so the whole field was
+    // carried across with it: the Inside cars came up against the edge of the road, the cars outside them did not, and
+    // three lanes folded into two with cars side by side in them. So each car keeps to the lane it was racing in - the
+    // three never cross - while there is a car beside it, dropping back behind the one in front (FallInSingleFile), and
+    // moves onto the single-file line once there is not. That is once and for all: from then on it is in the train.
+    void HoldRacingLane(ref Step step)
+    {
+        if (_laneHold == LaneHold.Done) return;
+        if (!step.caution) { _laneHold = LaneHold.NotPicked; return; }
+        if (!cautionHoldLanes || step.doubled || step.closingUp || step.settling || !OvalLaneDirector.Enabled || !OvalLaneDirector.Applies)
+        {
+            _laneHold = LaneHold.Done;
+            return;
+        }
+        if (_spline.LaneFollowing) return;   // a lane change still landing: the lane is handed back after it
+        if (_lineStale)
+        {
+            step.column = _lateral;          // stay put: where the line runs is known once the car is placed on it
+            step.holdingLane = true;
+            return;
+        }
+        float at = _spline.DistanceOnTrack, lat = _spline.LateralOnTrack;
+        if (_laneHold == LaneHold.NotPicked)
+        {
+            float best = float.MaxValue;
+            for (int lane = -1; lane <= 1; lane++)
+            {
+                if (!_spline.TryRacingLaneLateralAt(lane, at, out float l) || Mathf.Abs(l - lat) >= best) continue;
+                best = Mathf.Abs(l - lat);
+                _heldLane = lane;
+                _heldLaneOff = lat - l;
+            }
+            // Nowhere near a lane (up off the apron, out on the grass): straight to the single-file line, as ever.
+            if (best > 2f * _halfWidth) { _laneHold = LaneHold.Done; return; }
+            _laneHold = LaneHold.Holding;
+        }
+        else
+        {
+            // The cars as they were gathered last step.
+            var self = SelfState(0f);
+            if (!_planner.CarAbreast(self, _cars) || !_spline.TryRacingLaneLateralAt(_heldLane, at, out float mine))
+            {
+                _laneHold = LaneHold.Done;
+                return;
+            }
+            if (!_planner.LaneBlocked(self, mine, _cars, PackPlanner.NoCar))
+                _heldLaneOff = Mathf.MoveTowards(_heldLaneOff, 0f, cautionLaneSettlePerSec * step.dt);
+        }
+        _spline.TryRacingLaneLateralAt(_heldLane, at, out float held);
+        step.column = held + _heldLaneOff - _spline.UntacticalLateral;
+        step.holdingLane = true;
+    }
+
     void FindRoadLimits(ref Step step)
     {
         // Round a wreck on the grass (escapeWrecks): the bounds take the grass in while going round and until back on
         // the road.
         _spline.allowGrass = step.caution && escapeWrecks && (_escapeSide != 0 || OutOnTheGrass());
+        // In its racing lane, that lane is road too - and still is until it has come back inside the usual limits, or a car
+        // let go from a lane outside them was put across to the edge in one step.
+        bool inLane = _spline.allowRacingLanes;
+        _spline.allowRacingLanes = false;
+        _spline.GetLateralBounds(out step.boundLo, out step.boundHi);
+        float lat = _spline.LateralOnTrack;
+        if (!step.holdingLane && !(inLane && step.caution && (lat < step.boundLo || lat > step.boundHi))) return;
+        _spline.allowRacingLanes = true;
         _spline.GetLateralBounds(out step.boundLo, out step.boundHi);
     }
 
@@ -931,7 +1011,11 @@ public class FormationController : MonoBehaviour
         if (step.caution && !step.fieldClosingUp && !step.settling)
         {
             float infield = _spline.InfieldSide;
-            step.yielding = CautionLineup.ShouldYield(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength,
+            // Not over the order alone while the cars around it are still filing in (HoldRacingLane): in a pack three wide the
+            // car level with this one is easily two places ahead of it, and two cars each giving way for the other, or for
+            // the car behind, slowed together and ran on side by side. Dropping in behind whoever is in front sorts them.
+            bool filingIn = _laneHold == LaneHold.Holding && !CautionLineup.MustGiveWay(transform);
+            step.yielding = !filingIn && CautionLineup.ShouldYield(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength,
                                                       _spline.track, cautionYieldLookBehindM);
             if (step.yielding)
             {
@@ -949,6 +1033,7 @@ public class FormationController : MonoBehaviour
                     float yieldLat = infield > 0f ? step.boundHi - cautionYieldEdgeInsetM : step.boundLo + cautionYieldEdgeInsetM;
                     step.column = yieldLat - _spline.UntacticalLateral;
                     step.makingWay = true;
+                    _laneHold = LaneHold.Done;
                 }
             }
             else if (infield != 0f)
@@ -963,9 +1048,13 @@ public class FormationController : MonoBehaviour
                 {
                     float lineNow = _spline.UntacticalLateral;
                     float passLat = yLat - infield * cautionPassClearM;
-                    float want = infield > 0f ? Mathf.Min(lineNow, passLat) : Mathf.Max(lineNow, passLat);
+                    // From the lane it is holding, if it is: the car beside it is going by in its own.
+                    float mine = step.holdingLane ? lineNow + step.column : lineNow;
+                    float want = infield > 0f ? Mathf.Min(mine, passLat) : Mathf.Max(mine, passLat);
                     step.column = want - lineNow;
                     step.makingWay = true;
+                    // ...and back to it from wherever that leaves it.
+                    if (step.holdingLane && want != mine) _heldLaneOff += _spline.LateralOnTrack - mine;
                 }
             }
         }
@@ -995,6 +1084,15 @@ public class FormationController : MonoBehaviour
         float edgeMargin = _ovalTrack == 1 && onTheRoad ? columnEdgeMarginM : 0f;
         // Making way under a caution is one car moving over to a spot, not half of a two-wide pair: fitted as a pair it
         // was slid across with its imaginary partner, and a car going by the safety car on the outside ran to the wall.
+        // Nor is a car holding its racing lane, and that keeps its own room from the edges: with the margin on top the
+        // Inside lane was held in off a narrow front stretch (Texas) and the Middle lane came down onto it.
+        if (step.holdingLane && !step.makingWay)
+        {
+            step.fitted = _lineStale ? step.column
+                        : FormationLanes.FitOffset(step.column, _spline.UntacticalLateral, step.boundLo, step.boundHi);
+            step.squeezed = false;
+            return;
+        }
         step.fitted = step.makingWay
             ? FormationLanes.FitOffset(step.column, _spline.UntacticalLateral, step.boundLo, step.boundHi, edgeMargin)
             : FormationLanes.FitColumn(step.column, _spline.UntacticalLateral, step.boundLo, step.boundHi, edgeMargin);
@@ -1039,6 +1137,8 @@ public class FormationController : MonoBehaviour
     void FollowLine(ref Step step)
     {
         float line = _spline.UntacticalLateral;
+        if (_lineStale) { _lineStale = false; _hasPrevLine = false; }   // the lane's line, not this car's: nothing to compare the next with
+        step.lineMove = _hasPrevLine ? Mathf.Clamp(line - _prevLine, -MaxLineRate * step.dt, MaxLineRate * step.dt) : 0f;
         step.lineRate = _hasPrevLine ? Mathf.Min(Mathf.Abs(line - _prevLine) / Mathf.Max(step.dt, 1e-4f), MaxLineRate) : 0f;
         _prevLine = line;
         _hasPrevLine = true;
@@ -1097,7 +1197,7 @@ public class FormationController : MonoBehaviour
         ColumnTactical = step.column + step.weave,
         // On a line of its own the column is the gap from the racing line to that line: it must keep up with the
         // racing line swinging across the road as the squeezed pair's does.
-        ColumnSlew = (step.squeezed && step.closingUp) || step.onLines ? Mathf.Max(weaveSlewPerSec, pack.SwerveSlewPerSec) + step.lineRate
+        ColumnSlew = (step.squeezed && step.closingUp) || step.onLines || (step.holdingLane && !step.makingWay) ? Mathf.Max(weaveSlewPerSec, pack.SwerveSlewPerSec) + step.lineRate
                    : step.makingWay ? Mathf.Max(weaveSlewPerSec, cautionYieldSlewPerSec) : weaveSlewPerSec,
         // Never slip sideways mid-merge — that lateral snap is exactly what the settle exists to prevent.
         AllowSwerve = !step.settling,
@@ -1109,6 +1209,8 @@ public class FormationController : MonoBehaviour
         // ...and a moving car, however much slower, is never a blockage to drive round under a caution: a car that slowed
         // late and arrives 90 mph over the back of the train brakes behind it (safety law) instead of passing it.
         MovingCarIsNoBlockage = step.caution,
+        // Falling in single file on a lane oval, a car that has to wait to move over waits where it is on the road.
+        LineMoveM = cautionHoldLanes && step.caution && !step.doubled && !step.settling && OvalLaneDirector.Applies ? step.lineMove : 0f,
     };
 
     void SayWhereHeading(in Step step)

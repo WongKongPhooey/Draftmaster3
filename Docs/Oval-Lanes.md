@@ -388,6 +388,18 @@ each physics step.
 - **Off the green** (pre-grid, the formation lap, a full-course caution) it takes back the lanes it gave. A car mid
   lane change keeps its lane until the move lands (~3 s). The formation brain then lines the field up two-wide and
   single file as before, and the next green hands the lanes out again.
+- **A caution with the field three wide** (2026-12-22, `FormationController.cautionHoldLanes`): the single file runs on
+  the racing line, which swings right across the road in the turns. A car waiting for room used to wait at its offset
+  from that line, so the field was carried across with it, the Inside cars came up against the edge and Inside and Middle
+  ended on top of each other. Now each car stays in the lane it was racing in (`SplineDriver.TryRacingLaneLateralAt`)
+  while there is a car beside it (`PackPlanner.CarAbreast`), dropping back behind the one in front, and moves onto the
+  single-file line once there is not. The road limits take in the racing lanes meanwhile (`SplineDriver.allowRacingLanes`):
+  down Texas's front stretch the Inside lane runs 3 m lower than they do. Sim:
+  `AutoPlayerFlagSimTests.ThreeLanesFallInSingleFileWithoutFoldingOntoEachOther_AtTexas`: flag at 0.45 and 0.75 of the
+  lap, no contact. **Open:** flag at 0.60 still has 2 contacts, 7 s on. A car lets go of its lane for good the moment
+  nobody is beside it (`LaneHold.Done`); blocked partway across by a car that comes level, it stays put on the road while
+  the lanes beside it bend into it. Next to try: let go only once it is on the line, and go back to following the nearest
+  lane at its present offset while `LaneBlocked` says the way to the line is shut.
 - **Which lane:** the nearer one. Cars alongside each other (within 6 m along, 4.5 m across) are split: the one
   further toward the infield takes the inside lane and the other the outside. A car alongside one that already has
   a lane takes the other one.

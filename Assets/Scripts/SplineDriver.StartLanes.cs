@@ -63,6 +63,20 @@ public partial class SplineDriver
         return true;
     }
 
+    // Lateral (m, + right of travel) of one of the three racing lanes at `distance`, for a car that is not on one: under a
+    // caution the lanes are handed back (ReleaseOvalLaneInPlace), and the car waits in the one it was in until there is
+    // room to fall in single file (FormationController). `lane`: -1 the Inside, 0 the Middle, +1 the Outside. False off a
+    // lane-AI oval.
+    public bool TryRacingLaneLateralAt(int lane, float distance, out float lateral)
+    {
+        lateral = 0f;
+        var pair = EnsureStartPair();
+        if (pair == null || pair.raceInside == null || pair.raceOutside == null || pair.raceInside.Length != _mainSamples.Count) return false;
+        float inside = SampleAlongLine(pair.raceInside, distance, 0f), outside = SampleAlongLine(pair.raceOutside, distance, 0f);
+        lateral = lane < 0 ? inside : lane > 0 ? outside : Draftmaster.Tracks.OvalLanes.MiddleOf(inside, outside);
+        return true;
+    }
+
     // The racing lane the outside column lines up on, and is given at the green: the ideal (the Middle) where it keeps
     // startPairMinGapMetres off the Inside lane all the way round, else the Outside lane.
     public Draftmaster.Tracks.OvalLanes.Lane StartHighLane
@@ -102,6 +116,7 @@ public partial class SplineDriver
         // The start's high lane: the Middle lane, halfway between the Inside and Outside lanes (a full lane spacing off
         // each where the lanes are laid three-wide). Null with no lanes.
         public float[] middle;
+        public float[] raceInside, raceOutside;   // the Inside and Outside lanes as raced (straightened front stretch)
         public bool highIsIdeal;
         public float idealGap;   // the least the ideal keeps off the Inside lane round the lap (m, toward the outside)
     }
@@ -135,6 +150,8 @@ public partial class SplineDriver
         }
         pair.idealGap = gap;
         pair.highIsIdeal = haveIdeal && gap >= startPairMinGapMetres;
+        pair.raceInside = inside;
+        pair.raceOutside = outside;
         // The lanes along the road, not pulled across a trioval's dog-legs (TrackBuilder.TryGetOvalLanesAlongRoad): the
         // field holds them two-wide until each car eases onto its racing lane, which StepStartLane leaves until the two
         // meet. Where nothing straightens the front stretch they are the racing lanes.

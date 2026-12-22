@@ -832,4 +832,45 @@ public class PackAvoidanceTests
         sb.AppendLine($"fails={fails}");
         System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../Temp/pack_stress.txt"), sb.ToString());
     }
+
+    // ---- Waiting to move over while the racing line swings across the road (a caution on a lane oval) ----
+
+    static PackCar Neighbour(float gap, float lat, float mph = 100f) => new PackCar
+    {
+        Id = 1, Gap = gap, Lateral = lat, PlannedLateral = lat, SpeedMph = mph,
+        HalfLength = HalfLength, HalfWidth = HalfWidth, BrakeMphPerSec = EmergencyMphPerSec,
+    };
+
+    static PackSelf At(float lat, float tactical) => new PackSelf
+    {
+        SpeedMph = 100f, Lateral = lat, Tactical = tactical, HalfLength = HalfLength, HalfWidth = HalfWidth,
+        BrakeMphPerSec = EmergencyMphPerSec, TrackLo = -7f, TrackHi = 7f,
+    };
+
+    // The line has moved 0.08 m left since the last step (4 m/s, a turn-in): a car waiting for the lane beside it to clear
+    // takes up the difference and stays where it is on the road; with no line move told, it stays at its offset.
+    [TestCase(-0.08f)]
+    [TestCase(0.08f)]
+    [TestCase(0f)]
+    public void ACarWaitingToMoveOverStaysPutOnTheRoadAsItsLineMoves(float lineMove)
+    {
+        var planner = new PackPlanner();
+        var intent = new PackIntent { BaseCapMph = 100f, MaxCapMph = 100f, CruiseMph = 60f, WantGap = 9f, PaceCarGap = 26f,
+                                      ColumnTactical = 0f, ColumnSlew = 1.5f, AllowSwerve = true, NoUrgentSwerve = true,
+                                      MovingCarIsNoBlockage = true, LineMoveM = lineMove };
+        var cmd = planner.Step(At(-3.5f, -3.5f), intent, new[] { Neighbour(1f, 0f) }, Dt);
+        Assert.AreEqual(PackMode.Hold, cmd.Mode);
+        Assert.AreEqual(-3.5f - lineMove, cmd.TacticalTarget, 1e-4f);
+        Assert.GreaterOrEqual(cmd.Slew * Dt, Mathf.Abs(lineMove), "not quick enough to keep up with the line");
+    }
+
+    [TestCase(0f, 3.5f, true)]      // level, one lane over
+    [TestCase(1f, 7f, true)]        // level, two lanes over: the line swings across both
+    [TestCase(9f, 3.5f, true)]      // just ahead
+    [TestCase(-7f, 3.5f, true)]     // just behind
+    [TestCase(12f, 3.5f, false)]    // clear ahead
+    [TestCase(-9f, 3.5f, false)]    // clear behind
+    [TestCase(6f, 0.3f, false)]     // in line in front: followed, not beside
+    public void ACarBesideMeInAnyLaneKeepsMeInMine(float gap, float across, bool abreast) =>
+        Assert.AreEqual(abreast, new PackPlanner().CarAbreast(At(-3.5f, 0f), new[] { Neighbour(gap, -3.5f + across) }));
 }

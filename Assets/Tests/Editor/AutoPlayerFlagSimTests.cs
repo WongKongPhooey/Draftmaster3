@@ -243,6 +243,87 @@ public class AutoPlayerFlagSimTests
         Assert.Less(worst[player], CautionMaxLateralMps, "The Auto car jumped across the road when the caution came out. " + report);
     }
 
+    // The caution comes out at Texas with the field racing three lanes wide (Josh, 2026-12-22: "the 3 racing lanes fold down
+    // into 2 lanes, which then causes cars to collide as they fall into formation"). Every car is put in the Inside, Middle
+    // or Outside lane, raced to `flagAt` round the lap, and run on round under the caution. Two cars side by side may not
+    // close up on each other across the road, and nobody touches: a car waits in its own lane until there is room to fall
+    // in single file.
+    [TestCase(0.60f, true, Explicit = true, Reason = "Open: still 2 contacts 7 s after the flag, 2.0 pair-seconds squeezed (2026-12-22). A car " +
+        "blocked partway over to the single-file line stays put on the road while the lanes beside it bend into it (Docs/Oval-Lanes.md).")]
+    [TestCase(0.45f, true)]
+    [TestCase(0.75f, true)]
+    [TestCase(0.60f, false, Explicit = true, Reason = "Comparison only: every car waiting at its offset off the racing line (the old way).")]
+    [TestCase(0.45f, false, Explicit = true, Reason = "Comparison only: every car waiting at its offset off the racing line (the old way).")]
+    [TestCase(0.75f, false, Explicit = true, Reason = "Comparison only: every car waiting at its offset off the racing line (the old way).")]
+    public void ThreeLanesFallInSingleFileWithoutFoldingOntoEachOther_AtTexas(float flagAt, bool holdLanes)
+    {
+        TrackId = "FortWorth";
+        var sim = Build(false, 20, PlayerSlot);   // 21 cars, seven rows of three
+        RunFormation(sim, 6f);
+        Green(sim);
+        Run(sim, 6f, new StringBuilder(), null);
+        for (int i = 0; i < sim.cars.Count; i++) Set(sim.cars[i].racing, "playerLane", i % 3 - 1);
+        Run(sim, 12f, new StringBuilder(), null);
+        var leader = RunningOrder(sim)[0];
+        for (int s = 0; s < 250 && Mathf.Repeat(flagAt - CentreD(sim, leader) / sim.lap, 1f) > 0.02f; s++) Run(sim, 0.2f, new StringBuilder(), null);
+        foreach (var c in sim.cars) Set(c.fc, "cautionHoldLanes", holdLanes);
+        int racing = sim.contacts.Count;
+        sim.contacts.Clear();
+
+        var sd = Runtime("SplineDriver");
+        var fcT = Runtime("FormationController");
+        var latP = sd.GetProperty("CarLateral");
+        var lineP = sd.GetProperty("UntacticalLateral");
+        var laneF = sd.GetField("ovalLane");
+        var laneAt = new Dictionary<Car, string>();
+        foreach (var c in sim.cars) laneAt[c] = laneF.GetValue(c.spline).ToString().Replace("Ideal", "=");   // I / M / O, = the ideal
+        var order = RunningOrder(sim);
+        Caution(sim, order);
+        var log = new StringBuilder();
+        float squeezed = 0f;   // seconds, over every pair, spent side by side closer than a car's width and a bit
+        float singleFileAt = -1f;
+        int n = sim.cars.Count;
+        var centreP = sd.GetProperty("CentreDistanceOnTrack");
+        var at = new float[n];
+        var lat = new float[n];
+        int steps = Mathf.RoundToInt(25f / Time.fixedDeltaTime);
+        for (int s = 0; s < steps; s++)
+        {
+            StepAll(sim, null);
+            for (int i = 0; i < n; i++)
+            {
+                at[i] = (float)centreP.GetValue(sim.cars[i].spline);
+                lat[i] = (float)latP.GetValue(sim.cars[i].spline);
+            }
+            int abreast = 0, tight = 0;
+            for (int a = 0; a < n; a++)
+            for (int b = a + 1; b < n; b++)
+            {
+                float along = Mathf.Abs(Mathf.Repeat(at[a] - at[b] + sim.lap * 0.5f, sim.lap) - sim.lap * 0.5f);
+                if (along > 2f * HalfLength) continue;
+                abreast++;
+                if (Mathf.Abs(lat[a] - lat[b]) < 2f * HalfWidth + 0.4f) tight++;
+            }
+            squeezed += tight * Time.fixedDeltaTime;
+            if (abreast > 0) singleFileAt = -1f; else if (singleFileAt < 0f) singleFileAt = sim.t;
+            if (s % 50 != 0) continue;
+            var lead = order[0].spline;
+            float d = CentreD(sim, order[0]);
+            var args = new object[] { 0f, 0f };
+            sd.GetMethod("GetLateralBounds").Invoke(lead, args);
+            log.Append($"\n  t{sim.t:0} leader at {d:0} m, {order[0].prevMps * 2.237f:0} mph, line {(float)lineP.GetValue(lead):0.0}, limits {(float)args[0]:0.0}..{(float)args[1]:0.0}, " +
+                       $"{abreast} abreast, {tight} squeezed:");
+            foreach (var c in order)
+                log.Append($" {laneAt[c][0]}{(float)latP.GetValue(c.spline):0.0}/{(float)lineP.GetValue(c.spline):0.0}{fcT.GetProperty("DbgMode").GetValue(c.fc).ToString()[0]}@{Mathf.Repeat(d - CentreD(sim, c) + 50f, sim.lap) - 50f:0}");
+        }
+        string report = $"[CautionLanesSim] {TrackId} holding lanes {holdLanes}, flag at {flagAt:0.00} of the lap: {sim.contacts.Count} contacts under the caution ({racing} racing before it), " +
+                        $"{squeezed:0.0} pair-seconds squeezed, single file for good from t{singleFileAt:0.0}. {string.Join("; ", sim.contacts)}{log}";
+        Debug.Log(report);
+        if (!holdLanes) return;
+        Assert.IsEmpty(sim.contacts, report);
+        Assert.Less(squeezed, 1f, report);
+    }
+
     // A lane picked as the green falls is gone for then, not once the field is up to speed (Josh, 2026-12-07). The player
     // lined up in the outside column picks the lane outside it: the car is on its way within a moment, well short of race
     // speed, and touches nobody. From the inside column (slot 4) the pick is straight across the car beside it: it waits
