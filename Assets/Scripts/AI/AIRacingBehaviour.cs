@@ -182,6 +182,9 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packNewLaneGiveUpSeconds = 3.75f;
     [Tooltip("Off a start or restart in a pack, a car ahead this much slower than us (mph) is followed at once, not eased in over launchWindowSeconds. Three damaged cars slow away at a Daytona restart (39 mph with the row beside them at 50) were driven into by the queue behind them with the throttle open: 11 cars, 4 s after the green (soak 2026-12-22).")]
     public float packLaunchSlowMph = 8f;
+    [Tooltip("A pack car that takes the green up to this far (m) off the column it lined up in moves onto it as it gets up to speed. Further off, it holds where it is. 0 = always hold.")]
+    public float restartColumnMaxM = 1.6f;
+    const float restartColumnMinGapM = 3.2f;   // as FormationController.packColumnMinGapM, which lines them up
     [Tooltip("Room (m, centre to centre) a pack car needs ahead of the next car back in a groove before it moves into it, before any closing speed. A car is 5 m long. At 6 m Hill followed his line across van Gisbergen's nose with 1 m to spare, lost 4 mph out of the tow, and was turned round (Daytona soak, 2026-12-22): 5 of the 49 moves made with under 7 m over five races ended in a hit, 1 of 101 with 7 to 9 m.")]
     public float packClearBehindM = 7.5f;
     [Tooltip("In a pack, a car overlapping us across the road is in line with us (followed or led, not a wall beside us) down to this share of a car length between centres. Under 1, so a bump draft is still nose to tail.")]
@@ -1217,6 +1220,15 @@ public class AIRacingBehaviour : MonoBehaviour
             // a car braking for one is "not up to speed yet" by definition, and holding its lateral there meant it slowed
             // right down behind the wreck and never steered round it (AutoStoppedCarSimTests).
             step.desiredTactical = _smoothedTactical;
+            // In its column, that is. A car still making way for others in the caution's queue when the green came stood 1.3 to
+            // 1.5 m off it, half the field between the two columns, and held there: the columns ran by each other door to
+            // door and one restart in three began that way (Daytona soak, 2026-12-22).
+            if (restartColumnMaxM > 0f && TryStartGrooves(restartColumnMinGapM, out float insideLat, out float besideLat))
+            {
+                float here = _spline.LateralOnTrack;
+                float column = RaceCraft.RestartColumn(here, insideLat, besideLat, restartColumnMaxM);
+                if (column != here) step.desiredTactical = column - _spline.UntacticalLateral;
+            }
             _packLane = -1;
             _packMoving = false;
             _newLaneRival = null;

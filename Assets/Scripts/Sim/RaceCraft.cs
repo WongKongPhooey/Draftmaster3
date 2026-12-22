@@ -140,6 +140,15 @@ namespace Draftmaster.Sim
                                         float leadSeconds)
             => gap <= -(behindM + Mathf.Max(0f, closingBehindMps) * leadSeconds)
                || gap >= aheadM + Mathf.Max(0f, closingAheadMps) * leadSeconds;
+
+        // Where across the road a car in a pack holds as it gets up to speed off a green: the start column it lined up in
+        // (`inside` or `beside`, laterals), or where it is if it stands more than `maxMove` from both.
+        public static float RestartColumn(float lateral, float inside, float beside, float maxMove)
+        {
+            float to = Mathf.Abs(inside - lateral) <= Mathf.Abs(beside - lateral) ? inside : beside;
+            return Mathf.Abs(to - lateral) <= maxMove ? to : lateral;
+        }
+
         // The groove a pack car called in to pit should be in: down to the `inside` one, a groove at a time as each is free,
         // and there it stays. laneFree(lane) = a car could move into that groove now.
         public static int PackPitLane(int myLane, int inside, System.Func<int, bool> laneFree)
