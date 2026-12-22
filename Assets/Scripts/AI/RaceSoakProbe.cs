@@ -94,6 +94,7 @@ public class RaceSoakProbe : MonoBehaviour
     {
         if (_done) return;
         Nudge();
+        AutoCallsItsOwnStops();
 
         var cw = CautionWatch.Instance;
         var rt = RacePositionTracker.Instance;
@@ -179,6 +180,17 @@ public class RaceSoakProbe : MonoBehaviour
         }
         var drive = DriveModeController.Current;
         if (drive != null && drive.IsDriving) drive.SetDriving(false);
+    }
+
+    // The player's stops are theirs to call, so on Auto the car comes in unasked only once the tank is dry - by then
+    // coasting. Nobody is here to press PIT, and it stopped on the Inside lane just after a restart with the field
+    // stacking up behind it: two of six cautions in two Texas soak races, 2026-12-22. So it stops as a field car does.
+    static void AutoCallsItsOwnStops()
+    {
+        var drive = DriveModeController.Current;
+        if (drive == null || drive.playerCar == null) return;
+        var pit = drive.playerCar.GetComponent<PitStopController>();
+        if (pit != null) pit.driverCallsStops = drive.IsDriving;
     }
 
     void Finish(string how)
