@@ -37,6 +37,15 @@ namespace Draftmaster.Sim
         public static bool TwoLanes(float pitWidth, float parkLateral)
             => pitWidth >= MinTwoLaneWidth && Mathf.Abs(parkLateral) > 0.01f;
 
+        // The two lanes run into one line at the end of pit road: the speed (mph) for a car with another one leaving `gapAhead`
+        // m up the road from it, in either lane, until there is `wantGap` between them (centre to centre). Up to `easeMph`
+        // slower than that car, less as the gap opens; float.MaxValue once it has, or for a car level or behind.
+        public static float ExitMergeCapMph(float gapAhead, float aheadMph, float wantGap, float easeMph)
+        {
+            if (gapAhead < 0f || gapAhead >= wantGap) return float.MaxValue;
+            return Mathf.Max(0f, aheadMph - easeMph * Mathf.Clamp01((wantGap - gapAhead) / (wantGap * 0.5f)));
+        }
+
         // Lateral (m) of `lane` on pit road `pitWidth` wide, its boxes on the side `parkLateral` points to. Each lane
         // is centred a quarter of the width off the middle. One lane = the middle (0).
         public static float Lateral(int lane, float pitWidth, float parkLateral)

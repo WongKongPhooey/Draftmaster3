@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Draftmaster.Sim;
 using NUnit.Framework;
+using UnityEngine;
 
 // Pit road as two lanes (PitLanes): lane 0 beside the boxes, lane 1 the far side. A car coming in alongside another
 // takes the far lane; a car leaving its box pulls out into the far lane.
@@ -151,6 +152,21 @@ public class PitLanesTests
     public void LeavingTheBox_OnAOneLaneRoad_IsTheMiddle()
         => Assert.AreEqual(PitLanes.BoxSide,
                            PitLanes.ExitLane(200f, new List<PitLanes.Car> { At(201f, 0f, -1, 40f) }, 6f, Park, ExitSecs, ExitMinM, ExitAhead));
+
+    [Test]
+    public void TwoCarsLeavingSideBySideFallIntoLineBeforeTheLanesJoin()
+    {
+        // Bowman 1.5 m behind Hill in the other lane, both at Daytona's 55 mph.
+        Assert.AreEqual(47f, PitLanes.ExitMergeCapMph(1.5f, 55f, 8f, 8f), 0.01f, "drops back");
+        Assert.AreEqual(float.MaxValue, PitLanes.ExitMergeCapMph(-1.5f, 55f, 8f, 8f), "the car in front drives on");
+        Assert.AreEqual(float.MaxValue, PitLanes.ExitMergeCapMph(8f, 55f, 8f, 8f), "room enough");
+        Assert.That(PitLanes.ExitMergeCapMph(7f, 55f, 8f, 8f), Is.InRange(52f, 55f), "nearly there");
+
+        float gap = 1.5f;   // 130 m of pit road left
+        for (float run = 0f; run < 130f; run += 55f / 2.237f * 0.02f)
+            gap += Mathf.Max(0f, 55f - Mathf.Min(55f, PitLanes.ExitMergeCapMph(gap, 55f, 8f, 8f))) / 2.237f * 0.02f;
+        Assert.Greater(gap, 7f, "a car length clear at the join");
+    }
 
     [Test]
     public void LaneClear_LooksBehindAndAhead()

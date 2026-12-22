@@ -101,6 +101,12 @@ public class PitStopController : MonoBehaviour
     public float laneYieldMph = 5f;
     [Tooltip("Moving across from the far lane to the box side, a car coming up behind in the box-side lane faster than me is in the way from as far back as it closes in this many seconds (on top of laneCheckBehindM).")]
     public float laneMergeSeconds = 2.5f;
+    [Tooltip("Leaving under green on a two-lane pit road: over this last stretch (m) a car with another leaving just ahead of it, in either lane, drops in behind it. The two lanes run into one line on the way out; Bowman and Hill ran down them door to door and onto the apron at Daytona, and Hill was turned round (soak 2026-12-22). 0 = off.")]
+    public float exitMergeM = 130f;
+    [Tooltip("...to this far behind it (m, centre to centre; a car is 5 m).")]
+    public float exitMergeGapM = 8f;
+    [Tooltip("...running up to this much slower than it (mph) while the gap opens.")]
+    public float exitMergeEaseMph = 8f;
 
     [Header("Forced pit (demo)")]
     [Tooltip("Force a single pit stop after green even if the tyres aren't worn, so stops are visible in a short race.")]
@@ -874,10 +880,31 @@ public class PitStopController : MonoBehaviour
             if (myD - _pathStartD >= _pathLength) { _pullingOut = false; _pulledOut = true; _spline.ClearPitLateralPath(); }
         }
         PitLaneFollowCap();
+        FallInForTheExit();
         // ...and slowly enough to make the turn out, not at full throttle from the box.
         if (_pullingOut && _spline.MovedByModel)
             SpeedLimitMph = Mathf.Min(SpeedLimitMph,
                                       Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
+    }
+
+    // The end of a two-lane pit road, where both lanes run into one line: behind any car leaving just ahead of me.
+    void FallInForTheExit()
+    {
+        if (exitMergeM <= 0f || !TwoLanes || !RaceStart.IsGreen || _spline.PitLength <= 0f) return;
+        float myD = _hasBody ? _bodyD : _spline.CentreDistanceOnPit;
+        if (_spline.PitLength * _spline.pitExitThreshold - myD > exitMergeM) return;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == _spline || !PitRoad.IsDrivingDown(d) || d.PitLength <= 0f || d.CurrentMph < PitLanes.MovingMph) continue;
+            var psc = d.GetComponent<PitStopController>();
+            if (psc == null || psc._state != State.Leaving) continue;
+            BodyOf(d, out float dD, out _, out _, out _, out _);
+            float gap = dD - myD;
+            if (Mathf.Abs(gap) < 0.02f) gap = d.GetInstanceID() > _spline.GetInstanceID() ? 0f : -1f;   // dead level: one of them goes
+            SpeedLimitMph = Mathf.Min(SpeedLimitMph, PitLanes.ExitMergeCapMph(gap, d.CurrentMph, exitMergeGapM, exitMergeEaseMph));
+        }
     }
 
     void LayDownPullOut(float myD, float outLat)
