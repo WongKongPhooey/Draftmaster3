@@ -200,6 +200,16 @@ public class RaceCraftTests
     // Grooves 0, 1, 2 at -3.75, 0, +3.75. A lapped car moves a whole groove or not at all: between two is a car in the way
     // of both (Daytona soak race, 2026-12-21).
     [Test]
+    public void APackCarDoesNotCutInWithNoRoomBehind()
+    {
+        Assert.IsFalse(RaceCraft.PackGapClear(-6.3f, -1f, 1f, 7.5f, 6f, 2f), "a metre off the nose behind");
+        Assert.IsTrue(RaceCraft.PackGapClear(-8f, -1f, 1f, 7.5f, 6f, 2f), "half a car length of daylight");
+        Assert.IsFalse(RaceCraft.PackGapClear(-8f, 2f, -2f, 7.5f, 6f, 2f), "it is closing");
+        Assert.IsTrue(RaceCraft.PackGapClear(6.5f, 0f, 0f, 7.5f, 6f, 2f), "tucking in behind a car");
+        Assert.IsFalse(RaceCraft.PackGapClear(0f, 0f, 0f, 7.5f, 6f, 2f), "alongside");
+    }
+
+    [Test]
     public void ACarBeingPushedIsInLineNotAlongside()
     {
         // Gragson on Elliott's bumper at Daytona, nudged half a metre off the groove.

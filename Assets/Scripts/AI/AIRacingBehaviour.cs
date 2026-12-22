@@ -180,6 +180,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packLaneDwellSeconds = 6f;
     [Tooltip("A car that pulled out to make a new lane and is not yet alongside the car it pulled out from behind after this many seconds gives up and drops back into its old lane, if there is room (NR2003 gives up a pass set-up after 135 ticks, 3.75 s).")]
     public float packNewLaneGiveUpSeconds = 3.75f;
+    [Tooltip("Room (m, centre to centre) a pack car needs ahead of the next car back in a groove before it moves into it, before any closing speed. A car is 5 m long. At 6 m Hill followed his line across van Gisbergen's nose with 1 m to spare, lost 4 mph out of the tow, and was turned round (Daytona soak, 2026-12-22): 5 of the 49 moves made with under 7 m over five races ended in a hit, 1 of 101 with 7 to 9 m.")]
+    public float packClearBehindM = 7.5f;
     [Tooltip("In a pack, a car overlapping us across the road is in line with us (followed or led, not a wall beside us) down to this share of a car length between centres. Under 1, so a bump draft is still nose to tail.")]
     [Range(0.5f, 1f)] public float packInLineShare = 0.75f;
     [Tooltip("Teammates stick together: a lane whose car ahead is a teammate scores this much (mph) better, a car always goes with a teammate leading its line, and never gambles out from behind one without a run.")]
@@ -2273,7 +2275,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float lg = LongitudinalGap(_spline, other);
             float closingBehind = otherMps - myOutMps;   // + = the car behind would close on us
             float closingAhead = myMps - otherMps;      // + = we would close on the car ahead
-            if (lg > -(6f + Mathf.Max(0f, closingBehind) * 2f) && lg < 6f + Mathf.Max(0f, closingAhead) * 2f) return false;
+            if (!RaceCraft.PackGapClear(lg, closingBehind, closingAhead, packClearBehindM, 6f, 2f)) return false;
         }
         var obstacles = RaceObstacles.All;
         for (int i = 0; i < obstacles.Count; i++)
@@ -2283,7 +2285,7 @@ public class AIRacingBehaviour : MonoBehaviour
             if (Mathf.Abs(p.TrackLateral - laneLat) >= half) continue;
             float closing = p.SpeedMph * MphToMps - myMps;
             float lg = SignedGapTo(p.TrackDistance);
-            if (lg > -(6f + Mathf.Max(0f, closing) * 1.2f) && lg < 6f + Mathf.Max(0f, -closing) * 1.2f) return false;
+            if (!RaceCraft.PackGapClear(lg, closing, -closing, packClearBehindM, 6f, 1.2f)) return false;
         }
         return true;
     }

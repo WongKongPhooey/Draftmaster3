@@ -132,6 +132,13 @@ namespace Draftmaster.Sim
         public static bool InLineNotAlongside(float side, float gap, float carWidth, float carLength, float share)
             => Mathf.Abs(side) < carWidth && Mathf.Abs(gap) > carLength * share;
 
+        // Is there room to move into a pack groove with a car in it `gap` metres up the road (- = behind), centre to centre?
+        // `behindM` clear of the one behind and `aheadM` clear of the one ahead, plus `leadSeconds` of closing on either.
+        public static bool PackGapClear(float gap, float closingBehindMps, float closingAheadMps, float behindM, float aheadM,
+                                        float leadSeconds)
+            => gap <= -(behindM + Mathf.Max(0f, closingBehindMps) * leadSeconds)
+               || gap >= aheadM + Mathf.Max(0f, closingAheadMps) * leadSeconds;
+
         // Pace multiplier while yielding: a small lift so the pass actually completes, never a parked car.
         // liftFactor is the multiplier applied at full strength (e.g. 0.94 = 6% off the pace).
         public static float YieldSpeedFactor(float strength01, float liftFactor)
