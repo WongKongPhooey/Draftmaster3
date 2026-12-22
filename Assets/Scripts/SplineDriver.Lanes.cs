@@ -492,6 +492,50 @@ public partial class SplineDriver
         : lane == Draftmaster.Tracks.OvalLanes.Lane.Middle ? Draftmaster.Tracks.OvalLanes.Lane.Outside
         : Draftmaster.Tracks.OvalLanes.Lane.None;
 
+    // The cars level with us (OvalPass.FindAlongside, the nearest two, into s_beside). Not the ones nose to tail with us in
+    // our own lane: a car settled in a train at 9 m took those for cars beside it and split off into the next lane.
+    int FindBeside(float window)
+    {
+        if (IdealPairsWithInside) return OvalPass.FindAlongside(this, window, s_beside, 2);
+        OvalPass.FindAlongside(this, window, s_beside, 8);
+        for (int i = s_beside.Count - 1; i >= 0; i--)
+            if (s_beside[i].lane == ovalLane && Draftmaster.Sim.LaneSplit.InLine(s_beside[i].along, s_beside[i].lateral - CarLateral))
+                s_beside.RemoveAt(i);
+        if (s_beside.Count > 2) s_beside.RemoveRange(2, s_beside.Count - 2);
+        return s_beside.Count;
+    }
+
+    static readonly List<OvalPass.Beside> s_splitCars = new();
+    static readonly List<Draftmaster.Sim.LaneSplit.Near> s_splitNear = new();
+    static readonly float[] s_splitLanes = new float[3];
+    static readonly Draftmaster.Tracks.OvalLanes.Lane[] SplitLanes =
+        { Draftmaster.Tracks.OvalLanes.Lane.Inside, Draftmaster.Tracks.OvalLanes.Lane.Middle, Draftmaster.Tracks.OvalLanes.Lane.Outside };
+
+    // The lane a move made at once goes to: `wanted`, or another if someone is in it (Draftmaster.Sim.LaneSplit). Not where
+    // the field runs in packs on Inside + the ideal (IdealPairsWithInside), which has no Middle line to go to.
+    Draftmaster.Tracks.OvalLanes.Lane FreeSplitLane(Draftmaster.Tracks.OvalLanes.Lane wanted, float here)
+    {
+        int want = System.Array.IndexOf(SplitLanes, wanted);
+        if (want < 0 || _middleLaneLine == null || IdealPairsWithInside) return wanted;
+        const float LookMetres = 40f;
+        OvalPass.FindAlongside(this, LookMetres, s_splitCars, 16);
+        s_splitNear.Clear();
+        for (int i = 0; i < s_splitCars.Count; i++)
+        {
+            var o = s_splitCars[i];
+            bool sideLane = System.Array.IndexOf(SplitLanes, o.lane) >= 0;
+            s_splitNear.Add(new Draftmaster.Sim.LaneSplit.Near
+            {
+                along = o.along,
+                lateral = o.lateral,
+                line = sideLane ? LaneLateralAt(o.lane, here) : float.NaN,
+                mps = o.car != null ? OvalTrain.SpeedOf(o.car) : o.mps,
+            });
+        }
+        for (int i = 0; i < SplitLanes.Length; i++) s_splitLanes[i] = LaneLateralAt(SplitLanes[i], here);
+        return SplitLanes[Draftmaster.Sim.LaneSplit.Pick(s_splitLanes, want, CarLateral, OvalTrain.SpeedOf(this), s_splitNear)];
+    }
+
     bool StepPairLanes()
     {
         const Draftmaster.Tracks.OvalLanes.Lane Ideal = Draftmaster.Tracks.OvalLanes.Lane.Ideal,
@@ -499,7 +543,7 @@ public partial class SplineDriver
                                                 Middle = Draftmaster.Tracks.OvalLanes.Lane.Middle,
                                                 Outside = Draftmaster.Tracks.OvalLanes.Lane.Outside;
         float window = ovalLane == Ideal ? alongsideEnterMetres : alongsideClearMetres;
-        int beside = OvalPass.FindAlongside(this, window, s_beside, 2);
+        int beside = FindBeside(window);
         float side = _laneInsideSide;
         float here = CentreDistanceOnTrack;
 
@@ -555,6 +599,8 @@ public partial class SplineDriver
             }
             if (urgent)
             {
+                target = FreeSplitLane(target, here);
+                if (target == ovalLane) return false;
                 BeginLaneMove(target, null, true);
                 return true;
             }
@@ -580,7 +626,7 @@ public partial class SplineDriver
                 Draftmaster.Tracks.OvalLanes.Lane keep = theirLane == Inside ? Outside
                     : theirLane == Outside ? Inside
                     : CarLateral * side < theirLat * side ? Outside : Inside;
-                BeginLaneMove(keep, null, true);
+                BeginLaneMove(FreeSplitLane(keep, here), null, true);
                 return true;
             }
             return false;
