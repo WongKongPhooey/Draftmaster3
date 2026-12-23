@@ -213,7 +213,7 @@ public class SingleRaceScreenTests
         Call("ConfirmSelection");
         int challenger = -1;
         for (int i = 0; i < Count; i++)
-            if (Find("Tile_" + i).Find("Art/Car")?.GetComponent<RawImage>()?.texture?.name == "xfi25blank") challenger = i;
+            if (Find("Tile_" + i).Find("Art/Car")?.GetComponent<RawImage>()?.texture?.name == "xfi25livery7") challenger = i;
         Assert.GreaterOrEqual(challenger, 0, "No series tile shows the xfi25 car.");
 
         Call("TapTile", challenger);
@@ -228,7 +228,7 @@ public class SingleRaceScreenTests
         }
     }
 
-    // The handoff's phone layout: bigger tiles, no keycaps, a "TAP A ..." hint, a taller footer button.
+    // The handoff's phone layout: bigger tiles, no keycaps, no "TAP A ..." hint, a taller footer button.
     [Test]
     public void ThePhoneLayoutUsesBiggerTilesAndNoKeycaps()
     {
@@ -236,7 +236,15 @@ public class SingleRaceScreenTests
         Assert.AreEqual(150f, ((RectTransform)Find("Tile_0")).sizeDelta.x);
         Assert.IsNull(Find("Key_ENTER"), "A phone shows no ENTER keycap.");
         Assert.IsNull(Find("Key_ESC"), "A phone shows no ESC keycap.");
-        Assert.IsNotNull(Find("Hint_TAP A TRACK · SWIPE FOR MORE"));
+        // No "tap a ..." line on the track, series or car screen.
+        foreach (var step in new[] { "Track", "Series", "Car" })
+        {
+            Assert.AreEqual(step, Step);
+            Assert.AreEqual(0, Find("Hints").childCount, $"The {step} screen still has a hint in its footer.");
+            if (step != "Car") Call("ConfirmSelection");
+        }
+        Call("GoBack");
+        Call("GoBack");
         Assert.AreEqual(26f, ((RectTransform)Find("Next")).sizeDelta.y);
 
         UiType.GetProperty("ForceHandheld").SetValue(_ui, false);

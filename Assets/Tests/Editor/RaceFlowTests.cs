@@ -48,14 +48,14 @@ public class RaceFlowTests
     }
 
     [Test]
-    public void SeriesTilesShowTheirBlankCar()
+    public void SeriesTilesShowTheirChampionsCar()
     {
-        Assert.Contains("arc25blank", (System.Collections.ICollection)RaceFlow.SeriesBlankSprites("NSS"));
-        Assert.Contains("cup25blank", (System.Collections.ICollection)RaceFlow.SeriesBlankSprites("Cup"), "codes match any case");
-        Assert.AreEqual("cts25blank", RaceFlow.SeriesBlankSprites(" TRK ")[0]);
-        Assert.AreEqual("xfi25blank", RaceFlow.SeriesBlankSprites("CHL")[0]);
-        Assert.AreEqual(0, RaceFlow.SeriesBlankSprites("XYZ").Count);
-        Assert.AreEqual(0, RaceFlow.SeriesBlankSprites(null).Count);
+        Assert.AreEqual("arc25livery28", RaceFlow.SeriesCarSprites("NSS")[0]);
+        Assert.AreEqual("cup26livery5", RaceFlow.SeriesCarSprites("Cup")[0], "codes match any case");
+        Assert.AreEqual("cts25livery45", RaceFlow.SeriesCarSprites(" TRK ")[0]);
+        Assert.AreEqual("xfi25livery7", RaceFlow.SeriesCarSprites("CHL")[0]);
+        Assert.AreEqual(0, RaceFlow.SeriesCarSprites("XYZ").Count);
+        Assert.AreEqual(0, RaceFlow.SeriesCarSprites(null).Count);
     }
 
     [Test]

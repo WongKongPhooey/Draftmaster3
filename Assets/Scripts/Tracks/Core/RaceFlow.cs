@@ -163,23 +163,24 @@ namespace Draftmaster.Tracks
             };
         }
 
-        // The blank (unpainted) car each championship's series tile shows in place of its code, as Resources
-        // names, first found wins. CUP, CHL, TRK and NSS have art today (NSS is the ARCA-style body, arc25blank);
-        // the rest name the file to draw — until it exists the tile keeps its text code. Codes not listed have none.
-        static readonly Dictionary<string, string[]> SeriesBlanks = new Dictionary<string, string[]>
+        // The car each championship's series tile shows in place of its code, as Resources names, first found wins:
+        // its champion's paint (Josh, 2026-12-23), then the plain body. CUP Larson #5, CHL Allgaier #7, TRK
+        // Honeycutt #45, NSS Queen #28 (NSS is the ARCA-style body). The rest name the file to draw — until it exists
+        // the tile keeps its text code. Codes not listed have none.
+        static readonly Dictionary<string, string[]> SeriesCars = new Dictionary<string, string[]>
         {
-            { "CUP", new[] { "cup26blank", "cup25blank" } },
-            { "CHL", new[] { "xfi25blank" } },
-            { "TRK", new[] { "cts25blank" } },
-            { "NSS", new[] { "arc25blank" } },
+            { "CUP", new[] { "cup26livery5", "cup25blank" } },
+            { "CHL", new[] { "xfi25livery7", "xfi25blank" } },
+            { "TRK", new[] { "cts25livery45", "cts25blank" } },
+            { "NSS", new[] { "arc25livery28", "arc25blank" } },
             { "IOW", new[] { "iow25blank" } },
             { "OWL", new[] { "owl25blank" } },
             { "ODS", new[] { "ods25blank" } },
         };
 
-        public static IReadOnlyList<string> SeriesBlankSprites(string shortCode)
+        public static IReadOnlyList<string> SeriesCarSprites(string shortCode)
         {
-            if (shortCode != null && SeriesBlanks.TryGetValue(shortCode.Trim().ToUpperInvariant(), out var names))
+            if (shortCode != null && SeriesCars.TryGetValue(shortCode.Trim().ToUpperInvariant(), out var names))
                 return names;
             return System.Array.Empty<string>();
         }

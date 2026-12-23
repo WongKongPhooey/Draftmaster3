@@ -30,14 +30,14 @@ using UnityEngine.UI;
 //
 // THE DESIGN, AND WHERE IT IS READ FROM:
 //  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap), a grid of tiles that scrolls
-//    under it, 34 px footer with key hints / "TAP A ..." on the left and "9 / 17" + the red
+//    under it, 34 px footer with key hints (none on a phone) on the left and "9 / 17" + the red
 //    confirm button on the right. Both bars are drawn bigger on a phone, off the screen's size as the race HUD is
 //    (HandheldType.HeaderRatio). Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
 //    outline + 4 px ink hard shadow + a blinking gold cursor; PC hover lifts the fill.
 //  * Track tile: blueprint art box with the layout traced off the track's own spline (RaceFlowArt), type tag
 //    (ROAD / STREET / OVAL / DIRT), length chip, name and town. Filters ALL / ROAD / OVAL / DIRT in the header.
-//  * Series tile: the series' colour in 135° stripes under its blank car (its code in Pixelify Bold until
-//    one is drawn — RaceFlow.SeriesBlankSprites), kind tag, field chip,
+//  * Series tile: the series' colour in 135° stripes under its champion's car (its code in Pixelify Bold until
+//    one is drawn — RaceFlow.SeriesCarSprites), kind tag, field chip,
 //    name and "48 entered" / "No field entered".
 //  * Car tile: asphalt slot with the livery at native 64x32, the player's car tagged YOU, surname, #number in
 //    red and the team.
@@ -684,7 +684,7 @@ public class SingleRaceUI : MonoBehaviour
         pos.alignment = TextAlignmentOptions.TopRight;
         Place(pos.rectTransform, bx - 8f - 80f, Mathf.Floor(mid - Row / 2f), 80f, Row);
 
-        // Left: key hints on a keyboard / pad, a tap hint on a phone; a status line borrows the place.
+        // Left: key hints on a keyboard / pad, a tap hint on a phone's race settings; a status line borrows the place.
         var left = NewRect("Hints", foot);
         Place(left, 10, 0, Mathf.Max(0f, bx - 100f - 10f), h);
         float x = 0f, y = Mathf.Floor(mid - 5f);
@@ -716,14 +716,8 @@ public class SingleRaceUI : MonoBehaviour
         }
         else
         {
-            string tap = _step switch
-            {
-                Step.Track => "TAP A TRACK · SWIPE FOR MORE",
-                Step.Series => "TAP A SERIES",
-                Step.Car => "TAP A CAR · SWIPE FOR MORE",
-                _ => "TAP A BAR TO SET THE DIFFICULTY",
-            };
-            Hint(left, tap, 0, Mathf.Floor(mid - 4f));
+            // The track, series and car screens say nothing: tapping a tile needs no telling (Josh, 2026-12-23).
+            if (_step == Step.Settings) Hint(left, "TAP A BAR TO SET THE DIFFICULTY", 0, Mathf.Floor(mid - 4f));
         }
         _status = Mono(foot, "Status", "", Pal.Cream);
         Place(_status.rectTransform, 10, Mathf.Floor(mid - Row / 2f), Mathf.Max(0f, bx - 100f - 10f), Row);
@@ -1047,18 +1041,18 @@ public class SingleRaceUI : MonoBehaviour
         var stripes = Raw(art, "Stripes", RaceFlowArt.SeriesStripes(colour, t.open, (int)inner, (int)artH));
         Place(stripes.rectTransform, 0, 0, inner, artH);
 
-        // The series' blank car, at the largest whole-pixel scale that clears the chips, centred and 3 px low,
-        // over a 3 px ink hard shadow. A series with no blank yet shows its code instead.
-        var blank = SeriesBlank(s.ShortName);
-        if (blank != null)
+        // The champion's car, at the largest whole-pixel scale that clears the chips, centred and 3 px low,
+        // over a 3 px ink hard shadow. A series with no car yet shows its code instead.
+        var car2d = SeriesCar(s.ShortName);
+        if (car2d != null)
         {
-            int scale = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min((inner - 8f) / blank.width, (artH - 32f) / blank.height)));
-            float bw = blank.width * scale, bh = blank.height * scale;
+            int scale = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min((inner - 8f) / car2d.width, (artH - 32f) / car2d.height)));
+            float bw = car2d.width * scale, bh = car2d.height * scale;
             float bx = Mathf.Floor((inner - bw) / 2f), by = Mathf.Floor((artH - bh) / 2f) + 3f;
-            var shadow = Raw(art, "CarShadow", blank);
+            var shadow = Raw(art, "CarShadow", car2d);
             shadow.color = Pal.Ink;
             Place(shadow.rectTransform, bx + 3, by + 3, bw, bh);
-            var car = Raw(art, "Car", blank);
+            var car = Raw(art, "Car", car2d);
             car.color = t.open ? Color.white : Pal.Slate;
             Place(car.rectTransform, bx, by, bw, bh);
         }
@@ -1094,11 +1088,11 @@ public class SingleRaceUI : MonoBehaviour
         return t;
     }
 
-    // First of the series' blank cars (RaceFlow.SeriesBlankSprites) that exists in Resources. Loaded as a texture
+    // First of the series' cars (RaceFlow.SeriesCarSprites) that exists in Resources. Loaded as a texture
     // because some are imported as Default rather than Sprite; point-filtered so a whole-number scale stays crisp.
-    static Texture2D SeriesBlank(string shortCode)
+    static Texture2D SeriesCar(string shortCode)
     {
-        foreach (var name in RaceFlow.SeriesBlankSprites(shortCode))
+        foreach (var name in RaceFlow.SeriesCarSprites(shortCode))
         {
             var tex = Resources.Load<Texture2D>(name);
             if (tex == null) continue;
