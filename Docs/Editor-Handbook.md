@@ -63,7 +63,7 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   own level by its channel (`SoundVolumes.Engines` etc.). A new sound must do the same, or only MASTER
   reaches it.
 * **MASTER DRAFT** opens `Assets/Scenes/MasterDraft.unity` (`MasterDraftUI`) — the collectible-card mode:
-  Home, Go Race, My Team, Packs, Trades. A free Starter Pack builds a first team; Go Race hands a Quick
+  Home, Garage, Series, My Team, Packs. A free Starter Pack builds a first team; Go Race hands a Quick
   Race to `RaceScene` in `GameSession.Mode.MasterDraft` (a one-off race like SINGLE RACE, with the team's
   car and crew chief cards trimming the car and pit stops), and the results screen leads back. Offline in v1
   (`MasterDraftOnline.Enabled = false`, profile in `masterdraft.json`, never the career DB). Rebuild the

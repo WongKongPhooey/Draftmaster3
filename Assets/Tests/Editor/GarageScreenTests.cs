@@ -102,6 +102,17 @@ public class GarageScreenTests
 
     string SlotCardName(CardType type) => TextOf(BuildSlot(type)?.Find("Card/Inner/Name"));
 
+    // Trading is shelved for launch (2026-12-23): no Trades tab, and the five left share the whole bar.
+    [Test]
+    public void TabBar_HasNoTradesTab()
+    {
+        Call("BuildOffline", TestProfile(0), TestCatalogue());
+        var tabs = _go.GetComponentsInChildren<RectTransform>(true).Where(t => t.name.StartsWith("Tab_")).ToList();
+        CollectionAssert.AreEqual(new[] { "Tab_Home", "Tab_Garage", "Tab_Series", "Tab_My Team", "Tab_Packs" },
+                                  tabs.Select(t => t.name).ToArray());
+        Assert.AreEqual(1f, tabs.Last().anchorMax.x, 1e-4f, "the last tab ends at the end of the bar");
+    }
+
     [Test]
     public void Builds_ShowsFiveBuildsFilledFromTheBestCards()
     {

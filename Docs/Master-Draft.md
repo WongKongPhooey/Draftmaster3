@@ -24,7 +24,7 @@ HUD have not been play-tested (see "Play-test checklist").
 ## The player's route
 
 ```
-TitleScreen ─MASTER DRAFT─▶ MasterDraft.unity ─ Home / Garage / Series / My Team / Packs / Trades
+TitleScreen ─MASTER DRAFT─▶ MasterDraft.unity ─ Home / Garage / Series / My Team / Packs
                                 │  (first visit of a day: the Daily Reward popup over Home)
                                 │  Esc/B from Home, or Home's Exit ──▶ TitleScreen
                                 └─ Series ▸ a node ▸ Start Championship / Start Challenge ──▶ RaceScene
@@ -76,7 +76,7 @@ cycler on the right, next to Sort (and the carset Set, on Builds).
 
 ### The Series tab is an overworld (2026-11-13)
 
-The tabs run **Home, Garage, Series, My Team, Packs, Trades**. The card mode's **Go Race** and the weekly
+The tabs run **Home, Garage, Series, My Team, Packs**. The card mode's **Go Race** and the weekly
 **Challenges** tab are gone.
 
 **Series** is a branching tree read left to right, like a roguelike map. The rules are in `Core/SeriesTree.cs` and
@@ -121,8 +121,7 @@ right.
    visible but says "Coming soon".
 4. **The race**: one race, driven start to finish, exactly like SINGLE RACE (no paddock, no on-foot, no
    career writes). At the flag the results screen shows the coins earned and **Back to Master Draft**.
-5. **Packs**: Standard Packs cost coins. **Trades**: swap spare cards with offers on a board (bots while
-   offline).
+5. **Packs**: Standard Packs cost coins. Trading is shelved for launch (see Trades).
 
 ---
 
@@ -230,7 +229,10 @@ Active driver + bench ≤ 4 (5 drivers), exactly 1 car, 1 crew chief, all owned,
 | Standard Pack | 500 |
 | Win | 500, −25 per place, minimum 50 (DNF = 50) |
 
-### Trades
+### Trades (shelved for launch, 2026-12-23)
+
+The Trades tab is gone from the menu, so nobody can trade in the game. The rules (`TradeRules`), the backend calls
+and the saved listings stay, tested, for when it comes back; the old screens are in git history. How it works:
 
 A trade offer gives one card and wants any card of a type at a minimum rarity. Offline, the board holds 6
 generated **bot offers** (refilled when empty) so the flow works; listing your own card works too but
@@ -242,7 +244,7 @@ nobody answers until online. Cards in the team or already listed can't be traded
 
 `MasterDraftOnline.Enabled` (static readonly, `false`) is the one switch. While it is off, Home shows an
 **OFFLINE / DEV** badge, the session uses `LocalMasterDraftBackend`, the Online race tab is "Coming soon"
-and the trade board is bots.
+and the (shelved) trade board is bots.
 
 Everything goes through `IMasterDraftBackend` (sign in, load/save profile, claim starter, buy and open a
 pack, award a race, list/propose/accept/cancel trades) — intents in, results out, so the server can own the
@@ -273,7 +275,7 @@ outcome.
    should report results from the host/server, not the player. Validate team legality server-side.
 5. **Online racing** via the existing `NetworkLauncher` lobby (Netcode for GameObjects + Multiplayer
    Services), with each player's team applied by its owner and the hand kept per player.
-6. **Real trade board**: other players' listings, escrow of listed cards, atomic swap between two players'
+6. **Real trade board** (only if trading comes back): other players' listings, escrow of listed cards, atomic swap between two players'
    data.
 
 ---
@@ -333,7 +335,7 @@ Touched outside the mode: `GameSession` (`Mode.MasterDraft` appended, `IsMasterD
 ## Controls
 
 **Menu**: arrows / WASD / d-pad move to the nearest item; Enter / Space / E / A select; Esc / Backspace / B
-back (overlay → screen → Home → title); Tab / Shift+Tab, 1-6 or LB/RB change screen; R / Y = Reveal All
+back (overlay → screen → Home → title); Tab / Shift+Tab, 1-5 or LB/RB change screen; R / Y = Reveal All
 while opening a pack, Auto Pick on My Team, Claim All on the season track. Every item is tappable; the bottom tab
 bar is too.
 

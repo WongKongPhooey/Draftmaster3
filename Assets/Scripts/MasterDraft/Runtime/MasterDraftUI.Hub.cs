@@ -46,7 +46,7 @@ public partial class MasterDraftUI
     const float ChromeHeaderH = 30f, TabBarH = 30f, TabCapW = 24f;
     static readonly Vector2 TallContentPos = new Vector2(20f, -36f), TallContentSize = new Vector2(600f, 268f);
 
-    static readonly string[] TabIcons = { "flag", "wrench-set", "trophy", "headset", null, "speech" };   // null = the pack glyph
+    static readonly string[] TabIcons = { "flag", "wrench-set", "trophy", "headset", null };   // null = the pack glyph
 
     RectTransform _header, _headerRight, _modalLayer;
     readonly List<(TMP_Text label, Func<string> text)> _liveTexts = new();

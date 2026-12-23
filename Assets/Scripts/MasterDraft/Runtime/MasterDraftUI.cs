@@ -14,29 +14,31 @@ using UnityEngine.UI;
 
 // MASTER DRAFT's menu, left to right: Home, Garage (the screen the mode opens on), Series (the overworld: a branching
 // tree of DM2's championships with the challenges on its branches, raced in RaceScene — MasterDraftUI.SeriesMap.cs),
-// then the card mode's My Team, Packs, Trades — and the pack-opening, card-detail, card-picker and race-result views
+// then the card mode's My Team and Packs — and the pack-opening, card-detail, card-picker and race-result views
 // over them. The card screens stay reachable until the rework retires them (Docs/MasterDraft-Rework.md, row 9). The
-// card mode's Go Race and the weekly Challenges tab are gone: challenges are nodes on the series tree. One scene
+// card mode's Go Race and the weekly Challenges tab are gone: challenges are nodes on the series tree. The Trades tab
+// was shelved for launch (2026-12-23): its rules and backend calls stay (TradeRules, IMasterDraftBackend), only the
+// screens are gone. One scene
 // (Assets/Scenes/MasterDraft.unity, built by Draftmaster > Master Draft > Build Master Draft Scene), one component.
 //
 // WHY THE UI IS BUILT IN CODE. Same reasoning as SingleRaceUI: almost everything here is a generated list
-// or grid (a collection, a pack, 38 tracks, a trade board), a generated scene's button listeners don't
+// or grid (a collection, a pack, 38 tracks), a generated scene's button listeners don't
 // survive a save in this project, and nothing serialised means nothing to lose. It is built from the same
 // IronOvalUI kit pieces and type roles as the authored screens, on the kit's 640x360 grid.
 //
 // INPUT. One focus, moved spatially: arrows / WASD / d-pad step to the nearest item in that direction,
 // Enter / Space / E / pad South confirm, Esc / Backspace / pad East back out (overlay -> screen -> Garage ->
-// title). Tab / Shift+Tab, 1-6 or the shoulder buttons change screen. Every item is also a Button, so a tap
+// title). Tab / Shift+Tab, 1-5 or the shoulder buttons change screen. Every item is also a Button, so a tap
 // or a click picks it outright.
 public partial class MasterDraftUI : MonoBehaviour
 {
     [Tooltip("Scene BACK returns to from Home. Must be in the build settings.")]
     public string titleSceneName = "TitleScreen";
 
-    enum Tab { Home, Garage, Series, MyTeam, Packs, Trades }
-    enum Overlay { None, Reveal, Detail, Picker, WantType, Result, SeriesResult, ChallengeResult, CarDetail, Daily, Reward, Season, Trophies }
+    enum Tab { Home, Garage, Series, MyTeam, Packs }
+    enum Overlay { None, Reveal, Detail, Picker, Result, SeriesResult, ChallengeResult, CarDetail, Daily, Reward, Season, Trophies }
 
-    static readonly string[] TabNames = { "Home", "Garage", "Series", "My Team", "Packs", "Trades" };
+    static readonly string[] TabNames = { "Home", "Garage", "Series", "My Team", "Packs" };
 
     class Item
     {
@@ -73,13 +75,12 @@ public partial class MasterDraftUI : MonoBehaviour
     int _page;
     CardInstance _detail;
 
-    // Picker (trades, the Garage's builds)
+    // Picker (the Garage's builds)
     List<CardInstance> _pickList = new();
     string _pickTitle = "";
     Action<CardInstance> _onPick;
     string _pickReturnKey;
     int _pickPage;
-    CardInstance _listing;
 
     // Set by BuildOffline (EditMode tests): draw against this profile and catalogue with no session.
     MasterDraftProfile _profileOverride;
@@ -191,7 +192,6 @@ public partial class MasterDraftUI : MonoBehaviour
             if (kb.digit3Key.wasPressedThisFrame) SetTab(Tab.Series);
             if (kb.digit4Key.wasPressedThisFrame) SetTab(Tab.MyTeam);
             if (kb.digit5Key.wasPressedThisFrame) SetTab(Tab.Packs);
-            if (kb.digit6Key.wasPressedThisFrame) SetTab(Tab.Trades);
         }
 
         var pad = Gamepad.current;
@@ -223,7 +223,7 @@ public partial class MasterDraftUI : MonoBehaviour
             return $"D-Pad  Move     {InputGlyphs.PadName(PadBindings.Confirm)}  Select     {InputGlyphs.PadName(PadBindings.Back)}  Back" +
                    $"     {InputGlyphs.PadName(PadButton.LeftShoulder)}/{InputGlyphs.PadName(PadButton.RightShoulder)}  Screen" +
                    (shortcut.Length > 0 ? $"     {InputGlyphs.PadName(PadButton.North)}  {shortcut}" : "");
-        if (InputGlyphs.UsingTouch) return "Tap  Pick";
+        if (InputGlyphs.UsingTouch) return "";   // no keys to name
         return "Arrows  Move     Enter  Select     Esc  Back     Tab  Screen" + (shortcut.Length > 0 ? $"     R  {shortcut}" : "");
     }
 
@@ -283,11 +283,9 @@ public partial class MasterDraftUI : MonoBehaviour
                 Rebuild();
                 return;
             case Overlay.Picker:
-            case Overlay.WantType:
-                if (_overlay == Overlay.Picker && _pickReturnKey != null) _lastFocusKey = _pickReturnKey;
+                if (_pickReturnKey != null) _lastFocusKey = _pickReturnKey;
                 _pickReturnKey = null;
                 _overlay = Overlay.None;
-                _listing = null;
                 Rebuild();
                 return;
         }
@@ -416,7 +414,6 @@ public partial class MasterDraftUI : MonoBehaviour
             case Overlay.Reveal: BuildReveal(); break;
             case Overlay.Detail: BuildDetail(); break;
             case Overlay.Picker: BuildPicker(); break;
-            case Overlay.WantType: BuildWantType(); break;
             case Overlay.Result: BuildResult(); break;
             case Overlay.SeriesResult: BuildSeriesResult(); break;
             case Overlay.ChallengeResult: BuildChallengeResult(); break;
@@ -433,7 +430,6 @@ public partial class MasterDraftUI : MonoBehaviour
                     case Tab.Home: BuildHome(); break;
                     case Tab.MyTeam: BuildMyTeam(); break;
                     case Tab.Packs: BuildPacks(); break;
-                    case Tab.Trades: BuildTrades(); break;
                 }
                 break;
         }
@@ -1392,7 +1388,6 @@ public partial class MasterDraftUI : MonoBehaviour
         if (team.bench.Contains(card.uid)) return "On the bench";
         if (team.car == card.uid) return "Your car";
         if (team.crewChief == card.uid) return "Your crew chief";
-        if (TradeRules.IsListed(P, card.uid)) return "Listed for trade";
         return "";
     }
 
@@ -1420,140 +1415,6 @@ public partial class MasterDraftUI : MonoBehaviour
         if (string.IsNullOrEmpty(name)) return "";
         int space = name.LastIndexOf(' ');
         return space > 0 ? name.Substring(space + 1) : name;
-    }
-
-    // ------------------------------------------------------------------ Trades
-
-    List<TradeOffer> _offers;
-
-    void BuildTrades()
-    {
-        var p = P;
-        Text(_content, MasterDraftOnline.Enabled
-                ? "Trade cards with other players."
-                : "Real trading needs online. These offers come from practice bots so you can try the flow.",
-             IronOvalUI.Role.Data, T.caution, new Vector2(0f, 0f), new Vector2(600f, 18f));
-
-        if (_offers == null) { LoadOffers(); return; }
-
-        Text(_content, "Offers", IronOvalUI.Role.Data, T.gold, new Vector2(0f, -22f), new Vector2(200f, 16f));
-        float y = -40f;
-        foreach (var offer in _offers.Take(6))
-        {
-            var o = offer;
-            string give = o.giving == null ? "?" : $"{CardText.RarityName(o.giving.rarity)} {CardText.TypeName(o.giving.type)} {o.giving.name} {o.giving.overall}";
-            RowItem(_content, "off" + o.id, $"{o.fromName}: {give}", new Vector2(0f, y), new Vector2(600f, 18f),
-                    () => PickForOffer(o), false, "wants " + o.WantText);
-            y -= 20f;
-        }
-        if (_offers.Count == 0)
-        {
-            Text(_content, "No offers right now.", IronOvalUI.Role.Data, T.textDim, new Vector2(0f, y), new Vector2(600f, 18f));
-            y -= 20f;
-        }
-
-        y = Mathf.Min(y, -164f) - 4f;
-        Text(_content, "Your Listings", IronOvalUI.Role.Data, T.gold, new Vector2(0f, y), new Vector2(200f, 16f));
-        y -= 18f;
-        foreach (var listing in p.myListings.Take(1))
-        {
-            var l = listing;
-            var card = p.Find(l.myCardUid);
-            RowItem(_content, "lst" + l.id, $"{card?.def.name ?? "?"} for {l.WantText}", new Vector2(0f, y), new Vector2(440f, 18f),
-                    () => CancelListing(l), false, "cancel");
-        }
-        if (p.myListings.Count == 0)
-            Text(_content, "Nothing listed.", IronOvalUI.Role.Data, T.textDim, new Vector2(0f, y), new Vector2(440f, 18f));
-        else if (p.myListings.Count > 1)
-            Text(_content, $"and {p.myListings.Count - 1} more", IronOvalUI.Role.Data, T.textDim, new Vector2(0f, y - 18f), new Vector2(440f, 16f));
-
-        ButtonItem(_content, "trade.list", "List a Card", new Vector2(460f, y), 140f, PickForListing);
-    }
-
-    async void LoadOffers()
-    {
-        if (_busy || S?.Backend == null) return;
-        _busy = true;
-        _offers = await S.Backend.ListTradeOffers();
-        if (this == null) return;
-        _busy = false;
-        Rebuild();
-    }
-
-    void PickForOffer(TradeOffer offer)
-    {
-        var eligible = P.cards.Where(c => TradeRules.CanFulfil(P, offer, c.uid) == null).ToList();
-        if (eligible.Count == 0)
-        {
-            SetStatus($"You have no spare card that fits: they want {offer.WantText}.");
-            return;
-        }
-        OpenPicker($"Give for {offer.giving?.name}  ({offer.WantText})", eligible, async card =>
-        {
-            _busy = true;
-            var result = await S.Backend.AcceptTrade(offer.id, card.uid);
-            if (this == null) return;
-            _busy = false;
-            _overlay = Overlay.None;
-            _offers = null;
-            SetStatus(result.ok ? $"Traded {card.def.name} for {offer.giving?.name}." : result.error);
-            Rebuild();
-        });
-    }
-
-    void PickForListing()
-    {
-        var spare = TradeRules.Tradeable(P);
-        if (spare.Count == 0)
-        {
-            SetStatus("Every card you own is in your team or already listed.");
-            return;
-        }
-        OpenPicker("List which card?", spare, card =>
-        {
-            _listing = card;
-            _overlay = Overlay.WantType;
-            _lastFocusKey = null;
-            Rebuild();
-        });
-    }
-
-    async void CancelListing(TradeOffer listing)
-    {
-        _busy = true;
-        bool ok = await S.Backend.CancelTrade(listing.id);
-        if (this == null) return;
-        _busy = false;
-        SetStatus(ok ? "Listing cancelled." : "Couldn't cancel that listing.");
-        Rebuild();
-    }
-
-    void BuildWantType()
-    {
-        var card = _listing;
-        if (card == null) { _overlay = Overlay.None; BuildTrades(); return; }
-        Text(_content, $"List {card.def.name} for…", IronOvalUI.Role.Header, T.gold, Vector2.zero, new Vector2(600f, 20f));
-        Text(_content, $"A trader would have to give a {CardText.RarityName(card.def.rarity)} or better card of the type you pick." +
-                       (MasterDraftOnline.Enabled ? "" : " Offline, nobody will answer — the listing waits for online trading."),
-             IronOvalUI.Role.Data, T.textDim, new Vector2(0f, -28f), new Vector2(600f, 40f), wrap: true);
-
-        float x = 0f;
-        foreach (CardType type in Enum.GetValues(typeof(CardType)))
-        {
-            var t = type;
-            ButtonItem(_content, "want." + t, CardText.TypeName(t), new Vector2(x, -80f), 140f, async () =>
-            {
-                _busy = true;
-                var result = await S.Backend.ProposeTrade(card.uid, t, card.def.rarity);
-                if (this == null) return;
-                _busy = false;
-                _overlay = Overlay.None;
-                _listing = null;
-                SetStatus(result.ok ? $"{card.def.name} listed." : result.error);
-                Rebuild();
-            });
-            x += 150f;
-        }
     }
 
     // ------------------------------------------------------------------ Picker
@@ -1694,7 +1555,6 @@ public partial class MasterDraftUI : MonoBehaviour
             : _overlay == Overlay.None && _tab == Tab.Packs ? "Packs"
             : _overlay == Overlay.None && _tab == Tab.Series ? "Series"
             : _overlay == Overlay.None && _tab == Tab.MyTeam ? "My Team"
-            : _overlay == Overlay.None && _tab == Tab.Trades ? "Trades"
             : "Master Draft";
         _subtitle.text = "";
         if (P != null && _overlay == Overlay.Season)
