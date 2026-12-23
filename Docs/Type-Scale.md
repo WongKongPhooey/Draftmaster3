@@ -38,6 +38,9 @@ the race panels draw the same row at. The satnav's side panel was the case that 
   for Label, snapped onto the face's cell.
 - **640x360 canvas (`IronOvalUI`)**: the kit sizes as they are — `IronOvalUI.Apply` does this.
 - **IMGUI (`PixelGUI`)**: `UIType.KitPx(role) * PixelGUI.Scale`, snapped to the face's cell.
+- **Header bars of the full-screen menus** (Single Race, Master Draft): scaled by `HandheldType.HeaderRatio` - on a
+  phone the must-read size off the screen (4 px per design pixel at 1080p), whatever scale the canvas is at. Preview
+  with `ForceHandheld` on either screen.
 - Sizes snap to the face's pixel cell (Silkscreen 8, VT323 / fixedsys 16, Pixelify Sans 20) so bitmap
   faces stay sharp, and never round down under the floor (`UIType.Snap`).
 - Bigger type needs room. When a panel does not fit at these sizes, make it wider or let it scroll

@@ -37,6 +37,11 @@ public partial class MasterDraftUI
     }
 
     const float DetailHeaderH = 30f, DetailFooterH = 32f, DetailBodyW = 640f, DetailBodyH = 298f;
+
+    // A phone's bigger header takes its room out of the footer, which only holds the status and help lines there: the
+    // body between them is exactly as tall as the design's and has nothing to give.
+    float DetailFooter => Mathf.Max(20f, DetailFooterH - HeaderExtra);
+    float DetailLineY => Mathf.Max(1f, 8f - (DetailFooterH - DetailFooter));
     const float StatPipW = 8f, StatPipH = 11f, StatPipStep = 10f;
     const float ClassPipW = 6f, ClassPipH = 10f, ClassPipStep = 8f;
 
@@ -98,7 +103,7 @@ public partial class MasterDraftUI
         var body = new GameObject("Body", typeof(RectTransform)).GetComponent<RectTransform>();
         body.SetParent(layer, false);
         body.anchorMin = body.anchorMax = body.pivot = new Vector2(0.5f, 1f);
-        body.anchoredPosition = new Vector2(0f, -DetailHeaderH);
+        body.anchoredPosition = new Vector2(0f, -DetailHeaderH) + HeaderShift;
         body.sizeDelta = new Vector2(DetailBodyW, DetailBodyH);
 
         DetailBigCard(body, def, owned);
@@ -106,7 +111,7 @@ public partial class MasterDraftUI
         DetailTrait(body, def);
         DetailUpgrade(body, def, owned);
 
-        Strip(layer, "Footer", false, DetailFooterH);
+        Strip(layer, "Footer", false, DetailFooter);
         DetailHeader(layer);   // last: its Esc button is the fallback focus, after Upgrade and Set As Race Car
 
         PlaceStatusLine();   // the status and help lines over the footer
@@ -117,18 +122,20 @@ public partial class MasterDraftUI
     void DetailHeader(RectTransform layer)
     {
         var header = Strip(layer, "Header", true, DetailHeaderH);
+        ScaleHeader(header);
 
         string back = InputGlyphs.UsingGamepad ? InputGlyphs.PadName(PadBindings.Back)
             : InputGlyphs.UsingTouch ? "Back" : "Esc";
-        var caption = Small(header, back, PackStyle.Cream, Vector2.zero, new Vector2(80f, 10f), tracked: true);
+        var caption = BigHeader ? Text(header, back, IronOvalUI.Role.Data, PackStyle.Cream, Vector2.zero, new Vector2(80f, 16f))
+                                : Small(header, back, PackStyle.Cream, Vector2.zero, new Vector2(80f, 10f), tracked: true);
         float textW = Mathf.Ceil(caption.GetPreferredValues(back).x);
         float w = 16f + textW + 6f;
-        var esc = Plate(header, "Button_g.close", CollectionStyle.Edge, new Vector2(14f, -6f), new Vector2(w, 16f));
+        var esc = Plate(header, "Button_g.close", CollectionStyle.Edge, new Vector2(14f, BigHeader ? -3f : -6f), new Vector2(w, BigHeader ? 21f : 16f));
         Frame(esc, CollectionStyle.Shadow, 2f, 2f);
         for (int i = 0; i < 3; i++)   // ◀, in pixels (Silkscreen has no arrows)
-            Plate(esc, "Arrow", PackStyle.Cream, new Vector2(6f + i, -8f + i), new Vector2(1f, 1f + 2f * i));
+            Plate(esc, "Arrow", PackStyle.Cream, new Vector2(6f + i, (BigHeader ? -10f : -8f) + i), new Vector2(1f, 1f + 2f * i));
         caption.transform.SetParent(esc, false);
-        TopLeft(caption.rectTransform, new Vector2(14f, -3f), new Vector2(textW + 2f, 10f));
+        TopLeft(caption.rectTransform, new Vector2(14f, -3f), new Vector2(textW + 2f, BigHeader ? 16f : 10f));
         AddItem(esc, "g.close", CloseCarDetail);
 
         var title = Text(header, "Card Detail", IronOvalUI.Role.Header, PackStyle.Cream, new Vector2(14f + w + 12f, -6f), new Vector2(200f, 18f));

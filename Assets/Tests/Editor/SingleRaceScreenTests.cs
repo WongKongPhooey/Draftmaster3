@@ -260,4 +260,22 @@ public class SingleRaceScreenTests
         Assert.AreEqual(1, Count);
         Assert.IsNotNull(Find("You"));
     }
+
+    // On a phone the header bar is drawn bigger, still spans the screen, and the grid starts under it.
+    [Test]
+    public void ThePhoneHeaderIsBiggerAndTheGridStartsUnderIt()
+    {
+        UiType.GetProperty("ForceHandheld").SetValue(_ui, false);
+        Assert.AreEqual(1f, Find("Header").localScale.x);
+        Assert.AreEqual(-35f, ((RectTransform)Find("Grid")).anchoredPosition.y);
+
+        UiType.GetProperty("ForceHandheld").SetValue(_ui, true);
+        var header = (RectTransform)Find("Header");
+        float scale = header.localScale.x;
+        Assert.Greater(scale, 1f);
+        float width = ((RectTransform)Find("Screen")).sizeDelta.x;
+        Assert.That(header.sizeDelta.x * scale, Is.InRange(width, width + scale), "The bar spans the screen.");
+        float gridTop = -((RectTransform)Find("Grid")).anchoredPosition.y;
+        Assert.That(gridTop, Is.InRange(35f * scale - 0.1f, 35f * scale + 1f));
+    }
 }

@@ -90,4 +90,23 @@ public class HandheldTypeTests
         // A plate already taller than one line plus padding is left alone.
         Assert.That(HandheldType.ButtonHeight(true, 120f, 53f, 12f, 3), Is.EqualTo(120f));
     }
+
+    // The header bar on Single Race and Master Draft, in screen pixels per design pixel, whatever scale the canvas
+    // under it is at: a step over the kit on a phone, the kit's own on a tablet.
+    [TestCase(2400f, 1080f, 3f, 400f, 4f)]
+    [TestCase(2340f, 1080f, 2f, 400f, 4f)]    // Single Race's canvas drops to 2x here; the header doesn't
+    [TestCase(3200f, 1440f, 4f, 515f, 5f)]
+    [TestCase(1600f, 720f, 2f, 270f, 3f)]
+    [TestCase(2360f, 1640f, 2f, 264f, 3f)]    // iPad
+    public void APhonesHeaderBarIsSizedOffTheScreen(float w, float h, float canvas, float dpi, float screenPxPerDesignPx)
+    {
+        Assert.That(HandheldType.HeaderRatio(true, w, h, canvas, dpi) * canvas, Is.EqualTo(screenPxPerDesignPx).Within(1e-4f));
+    }
+
+    [Test]
+    public void ADesktopsHeaderBarIsTheCanvassOwnSizeAndNoneIsEverSmaller()
+    {
+        Assert.That(HandheldType.HeaderRatio(false, 1920f, 1080f, 3f, 0f), Is.EqualTo(1f));
+        Assert.That(HandheldType.HeaderRatio(true, 2360f, 1640f, 2360f / 640f, 264f), Is.EqualTo(1f));
+    }
 }

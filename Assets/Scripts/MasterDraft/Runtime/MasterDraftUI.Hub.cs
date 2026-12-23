@@ -71,6 +71,36 @@ public partial class MasterDraftUI
                        || _overlay == Overlay.Season || _overlay == Overlay.Trophies
                        || (_overlay == Overlay.Daily || _overlay == Overlay.Reward) && (_tab == Tab.Home || _tab == Tab.Packs);
 
+    // ------------------------------------------------------------------ the header's size
+
+    // The header bar - the menu's, Card Detail's and Open Packs' - is drawn bigger on a phone, off the screen's size
+    // (HandheldType.HeaderRatio), its small Silkscreen values go to the data face and its Exit / Back plate gets
+    // taller. What is under it moves down by HeaderExtra.
+    //
+    // Lays the header out for a phone (or not) whatever the device: previews and tests. Null = PixelGUI.Handheld.
+    public bool? ForceHandheld { get => _forceHandheld; set { _forceHandheld = value; if (_root != null) Rebuild(); } }
+    bool? _forceHandheld;
+
+    float _headerScale = 1f;
+    float _headerRightX;   // left edge of the coins and packs, from their right margin (<= 0)
+    public float HeaderScale => _headerScale;
+    bool BigHeader => _headerScale > 1f;
+    float HeaderExtra => Mathf.Ceil(ChromeHeaderH * _headerScale - 0.01f) - ChromeHeaderH;
+    Vector2 HeaderShift => new Vector2(0f, -HeaderExtra);
+
+    // The canvas is 640x360, Expand (BuildChrome), so its scale is the smaller of the two fits.
+    float HeaderScaleNow() => HandheldType.HeaderRatio(_forceHandheld ?? PixelGUI.Handheld, Screen.width, Screen.height,
+        Mathf.Min(Screen.width / HandheldType.DesignWidth, Screen.height / HandheldType.DesignHeight), PixelGUI.HandheldDpi);
+
+    // Scales a header Strip, keeping it exactly as wide as the screen.
+    void ScaleHeader(RectTransform header)
+    {
+        float half = 0.5f / _headerScale;
+        header.anchorMin = new Vector2(0.5f - half, 1f);
+        header.anchorMax = new Vector2(0.5f + half, 1f);
+        header.localScale = new Vector3(_headerScale, _headerScale, 1f);
+    }
+
     // ------------------------------------------------------------------ chrome
 
     void BuildHubChrome()
@@ -98,12 +128,14 @@ public partial class MasterDraftUI
 
         // Header, right to left: coins, then unopened packs (free ones banked count too).
         ClearChildren(_headerRight);
+        _headerRightX = 0f;
         if (p != null)
         {
             float x = 0f;
             x = HeaderValue(x, $"{p.coins:N0}", PackStyle.Gold, icon: T.Icon("money"));
             int packs = badges.Packs + (p.starterClaimed ? 0 : 1);
             x = HeaderValue(x - 14f, packs == 1 ? "1 pack" : $"{packs} packs", PackStyle.Purple, icon: null);
+            _headerRightX = x;
         }
 
         // Tabs: icon and name, the open one lifted, a red count where something is waiting.
@@ -133,9 +165,12 @@ public partial class MasterDraftUI
         if (_tab == Tab.Home && _overlay == Overlay.None && P != null)
         {
             // Not a focus item (Esc does this from the keyboard and pad): a plain button.
-            var pill = Plate(_header, "Button_home.exit", HubStyle.Grey, new Vector2(10f, -7f), new Vector2(40f, 14f));
+            var size = BigHeader ? new Vector2(46f, 21f) : new Vector2(40f, 14f);
+            var pill = Plate(_header, "Button_home.exit", HubStyle.Grey, new Vector2(10f, BigHeader ? -3f : -7f), size);
             Frame(pill, CollectionStyle.Shadow, 2f, 2f);
-            var cap = Small(pill, "Exit", PackStyle.Cream, new Vector2(0f, -2f), new Vector2(40f, 10f), tracked: true);
+            var cap = BigHeader
+                ? Text(pill, "Exit", IronOvalUI.Role.Data, PackStyle.Cream, new Vector2(0f, -3f), new Vector2(size.x, 16f))
+                : Small(pill, "Exit", PackStyle.Cream, new Vector2(0f, -2f), new Vector2(size.x, 10f), tracked: true);
             cap.alignment = TextAlignmentOptions.Top;
             pill.GetComponent<Image>().raycastTarget = true;
             var exit = pill.gameObject.AddComponent<Button>();
@@ -147,9 +182,10 @@ public partial class MasterDraftUI
 
     float HeaderValue(float right, string text, Color colour, Sprite icon)
     {
-        var label = Small(_headerRight, text, colour, Vector2.zero, new Vector2(200f, 10f));
+        var label = BigHeader ? Text(_headerRight, text, IronOvalUI.Role.Data, colour, Vector2.zero, new Vector2(200f, 16f))
+                              : Small(_headerRight, text, colour, Vector2.zero, new Vector2(200f, 10f));
         float w = Mathf.Ceil(label.GetPreferredValues(text).x) + 2f;
-        TopLeft(label.rectTransform, new Vector2(300f + right - w, -11f), new Vector2(w, 10f));
+        TopLeft(label.rectTransform, new Vector2(300f + right - w, BigHeader ? -7f : -11f), new Vector2(w, BigHeader ? 16f : 10f));
         float x = right - w - 5f;
         if (icon != null)
         {
@@ -263,6 +299,8 @@ public partial class MasterDraftUI
 
     void PrepareHub()
     {
+        _headerScale = HeaderScaleNow();
+        ScaleHeader(_header);
         _liveTexts.Clear();
         _blinkers.Clear();
         _rewardCoins = null;
@@ -288,6 +326,8 @@ public partial class MasterDraftUI
     void HubUpdate(float dt)
     {
         if (P == null) return;
+        // The screen changed size (a fold, the Simulator): the header is sized off it.
+        if (!_busy && _overlay != Overlay.Reveal && !Mathf.Approximately(_headerScale, HeaderScaleNow())) Rebuild();
         float now = Time.unscaledTime;
         if (now >= _liveNext)
         {

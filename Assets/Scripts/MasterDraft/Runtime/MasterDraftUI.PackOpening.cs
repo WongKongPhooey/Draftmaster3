@@ -399,6 +399,7 @@ public partial class MasterDraftUI
 
         // Header bar: "Open Packs", the pack's name, coins.
         var header = Strip(layer, "Header", true, HeaderH);
+        ScaleHeader(header);
         var title = Text(header, "Open Packs", IronOvalUI.Role.Header, PackStyle.Cream, new Vector2(14f, -6f), new Vector2(200f, 18f));
         title.name = "Title";
         string packName = $"<color=#{ColorUtility.ToHtmlStringRGB(PackStyle.Purple)}>{_revealTitle}</color>";
@@ -414,7 +415,7 @@ public partial class MasterDraftUI
         stage.anchorMin = Vector2.zero;
         stage.anchorMax = Vector2.one;
         stage.offsetMin = new Vector2(0f, FooterH);
-        stage.offsetMax = new Vector2(0f, -HeaderH);
+        stage.offsetMax = new Vector2(0f, -HeaderH) + HeaderShift;
         stage.GetComponent<Image>().color = PackStyle.Stage;
         var stripes = new GameObject("Stripes", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         stripes.transform.SetParent(stage, false);

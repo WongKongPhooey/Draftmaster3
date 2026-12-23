@@ -397,4 +397,28 @@ public class GarageScreenTests
         var missing = cars.Cars.Where(c => Resources.Load<Sprite>(c.livery) == null).Select(c => c.id).ToList();
         Assert.IsEmpty(missing, "catalogue cars with no livery sprite: " + string.Join(", ", missing.Take(20)));
     }
+
+    // On a phone the header bar is drawn bigger, still spans the screen, and what is under it moves down to clear it.
+    [Test]
+    public void ThePhoneHeaderIsBiggerAndTheContentClearsIt()
+    {
+        var force = UiType.GetProperty("ForceHandheld");
+        var profile = TestProfile(1234, new OwnedCar { id = CarCatalog.IdFor("tst01", 0) });
+        force.SetValue(_ui, false);
+        Call("BuildOffline", profile, TestCatalogue());
+        var header = (RectTransform)_go.transform.Find("Canvas/Header");
+        float gap = -30f - ((RectTransform)Content).anchoredPosition.y;
+        Assert.AreEqual(1f, header.localScale.x);
+
+        force.SetValue(_ui, true);
+        float scale = header.localScale.x;
+        Assert.Greater(scale, 1f);
+        Assert.AreEqual(1f, (header.anchorMax.x - header.anchorMin.x) * scale, 1e-4f, "The bar spans the screen.");
+        Assert.That(-30f * scale - ((RectTransform)Content).anchoredPosition.y, Is.InRange(gap - 0.1f, gap + 1f));
+
+        // Card Detail's own header matches, with its body under it.
+        Call("SelectGarageCar", CarCatalog.IdFor("tst01", 0));
+        Assert.AreEqual(scale, DetailFind("Header").localScale.x, 1e-4f);
+        Assert.That(-((RectTransform)DetailFind("Body")).anchoredPosition.y, Is.InRange(30f * scale - 0.1f, 30f * scale + 1f));
+    }
 }

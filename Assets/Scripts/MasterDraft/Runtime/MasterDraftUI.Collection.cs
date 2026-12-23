@@ -258,7 +258,7 @@ public partial class MasterDraftUI
         _collectionLayout = OnCollection && P != null;
         bool tall = _collectionLayout || (P != null && TallLayout);
         if (_content != null)
-            TopLeft(_content, tall ? CollectionContentPos : DefaultContentPos,
+            TopLeft(_content, (tall ? CollectionContentPos : DefaultContentPos) + HeaderShift,
                     tall ? CollectionContentSize : DefaultContentSize);
         PlaceStatusLine();
     }
@@ -269,11 +269,13 @@ public partial class MasterDraftUI
         bool showing = !string.IsNullOrEmpty(_status.text);
         // The Card Detail layer covers the menu: both lines move onto its footer strip, over the layer.
         bool tall = _collectionLayout || (P != null && TallLayout);
-        Bottom(_status.rectTransform, _detailLayout ? 8f : tall ? HelpY : StatusY);
+        // Under a phone's bigger header the content ends lower, so the lines sit right on the tab bar.
+        float helpY = BigHeader ? TabBarH : HelpY;
+        Bottom(_status.rectTransform, _detailLayout ? DetailLineY : tall ? helpY : StatusY);
         if (_help != null)
         {
             _help.enabled = !((tall || _detailLayout) && showing);
-            Bottom(_help.rectTransform, _detailLayout ? 9f : HelpY);
+            Bottom(_help.rectTransform, _detailLayout ? DetailLineY + 1f : helpY);
         }
         if (_detailLayout)
         {
@@ -679,21 +681,23 @@ public partial class MasterDraftUI
     // row); the grid inside it is rebuilt every time.
     void EnsureCollectionViewport()
     {
-        if (_collectionViewport != null) return;
+        if (_collectionViewport != null) { PlaceCollectionViewport(); return; }
         var go = new GameObject("CollectionViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D),
                                 typeof(MasterDraftDragScroll));
         go.transform.SetParent(_root, false);
         go.transform.SetSiblingIndex(_content.GetSiblingIndex() + 1);
         _collectionViewport = (RectTransform)go.transform;
-        var pos = CollectionContentPos + new Vector2(-CollectionPad, CollectionTop);
-        TopLeft(_collectionViewport, pos,
-                new Vector2(CollectionContentSize.x + 2f * CollectionPad, CollectionContentSize.y + CollectionTop));
+        PlaceCollectionViewport();
         var catcher = go.GetComponent<Image>();
         catcher.color = Color.clear;   // takes the drag on the gaps between cards
         var drag = go.GetComponent<MasterDraftDragScroll>();
         drag.onDrag = OnCollectionDrag;
         drag.onEnd = OnCollectionDragEnd;
     }
+
+    void PlaceCollectionViewport() =>
+        TopLeft(_collectionViewport, CollectionContentPos + HeaderShift + new Vector2(-CollectionPad, CollectionTop),
+                new Vector2(CollectionContentSize.x + 2f * CollectionPad, CollectionContentSize.y + CollectionTop));
 
     void OnCollectionDrag(float up)
     {

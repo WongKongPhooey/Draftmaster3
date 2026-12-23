@@ -29,7 +29,8 @@ using UnityEngine.UI;
 // project, so a screen that wires itself at runtime is the more durable option.
 //
 // THE DESIGN, AND WHERE IT IS READ FROM:
-//  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap), a grid of tiles that scrolls
+//  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap; drawn bigger on a phone, off the
+//    screen's size — HandheldType.HeaderRatio), a grid of tiles that scrolls
 //    under it, 34 px footer with key hints / "TAP A ..." on the left and "9 / 17" + the red
 //    confirm button on the right. Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
 //    outline + 4 px ink hard shadow + a blinking gold cursor; PC hover lifts the fill.
@@ -130,6 +131,10 @@ public class SingleRaceUI : MonoBehaviour
     string _chromeKey;
     Layout _L;
     float _W, _H;                 // canvas size in design px
+    float _headerScale = 1f;      // the header bar's size over the rest of the canvas's (HandheldType.HeaderRatio)
+
+    // Canvas px the header takes off the top of the screen.
+    float HeaderSpace => Mathf.Ceil((HeaderH + HeaderBorder) * _headerScale - 0.01f);
 
     TMP_FontAsset _mono, _silk, _pixelify;
     float _pixelifySize = 30f;
@@ -571,6 +576,7 @@ public class SingleRaceUI : MonoBehaviour
         _scaler.scaleFactor = scale;
         _W = Mathf.Floor(Screen.width / (float)scale);
         _H = Mathf.Floor(Screen.height / (float)scale);
+        _headerScale = HandheldType.HeaderRatio(Handheld, Screen.width, Screen.height, scale, PixelGUI.HandheldDpi);
 
         // Hidden at once (GameObject.Find and the raycaster skip it), destroyed at the end of the frame — this
         // can run inside the old screen's own button callback.
@@ -598,8 +604,11 @@ public class SingleRaceUI : MonoBehaviour
 
     void BuildHeader()
     {
-        var bar = Box(_root, "Header", 0, 0, _W, HeaderH + HeaderBorder, Pal.Ink);
-        Box(bar, "Bar", 0, 0, _W, HeaderH, Pal.Bar);
+        // Laid out in the design's pixels on a bar as wide as the screen is at the header's own scale, then scaled.
+        float W = Mathf.Ceil(_W / _headerScale);
+        var bar = Box(_root, "Header", 0, 0, W, HeaderH + HeaderBorder, Pal.Ink);
+        bar.localScale = new Vector3(_headerScale, _headerScale, 1f);
+        Box(bar, "Bar", 0, 0, W, HeaderH, Pal.Bar);
 
         string title = _step switch
         {
@@ -610,13 +619,13 @@ public class SingleRaceUI : MonoBehaviour
         Place(_title.rectTransform, 10, 8, titleW, Row);
 
         // Right-hand side, right to left: BACK, then the filter chips on the track screen.
-        float right = _W - 6f;
+        float right = W - 6f;
         var backButton = IronOvalUI.GreyButton(bar, "Back", "Back", new Vector2(64f, 0f), ShowKeys ? BackKey : null);
         backButton.navigation = new Navigation { mode = Navigation.Mode.None };
         backButton.onClick.AddListener(() => { Deselect(); if (!_loading) GoBack(); });
         var back = (RectTransform)backButton.transform;
         right -= back.sizeDelta.x;
-        Place(back, right, 3, back.sizeDelta.x, back.sizeDelta.y);
+        Place(back, right, Mathf.Max(0f, Mathf.Floor((HeaderH - back.sizeDelta.y) / 2f)), back.sizeDelta.x, back.sizeDelta.y);
 
         float contextRight = right - 8f;
         if (_step == Step.Track)
@@ -739,7 +748,7 @@ public class SingleRaceUI : MonoBehaviour
 
     void BuildGrid()
     {
-        float top = HeaderH + HeaderBorder, bottom = _L.footer;
+        float top = HeaderSpace, bottom = _L.footer;
         _viewport = NewRect("Grid", _root);
         Place(_viewport, 0, top, _W, _H - top - bottom);
         _viewport.gameObject.AddComponent<RectMask2D>();

@@ -1577,7 +1577,7 @@ public partial class MasterDraftUI : MonoBehaviour
         else if (collection && _garageTab == GarageTab.Builds)
             _subtitle.text = $"{BuildRules.MaxBuilds} builds";
         bool exitPill = _tab == Tab.Home && _overlay == Overlay.None && P != null;
-        float titleX = exitPill ? 62f : 14f;
+        float titleX = !exitPill ? 14f : BigHeader ? 68f : 62f;
         _title.rectTransform.anchoredPosition = new Vector2(titleX, -6f);
         float titleW = Mathf.Ceil(_title.GetPreferredValues(_title.text).x);
         float subtitleW = _subtitle.text.Length > 0 ? Mathf.Ceil(_subtitle.GetPreferredValues(_subtitle.text).x) : 0f;
@@ -1586,6 +1586,10 @@ public partial class MasterDraftUI : MonoBehaviour
             new Vector2(titleX + titleW + 12f + (subtitleW > 0f ? subtitleW + 14f : 0f), -11f);
 
         DrawHubChrome();
+
+        // A phone's bigger header on a narrow (16:9) screen: a long subtitle leaves the badge no room before the packs.
+        float badgeRight = _badge.rectTransform.anchoredPosition.x + Mathf.Ceil(_badge.GetPreferredValues(_badge.text).x);
+        if (BigHeader && badgeRight + 8f > _root.rect.width / _headerScale - 14f + _headerRightX) _badge.text = "";
     }
 
 
