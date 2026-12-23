@@ -109,6 +109,8 @@ public class RacePlanTests
         float c = PlayerPrefs.GetFloat(PlanKeys[1]);
         float f = PlayerPrefs.GetFloat(PlanKeys[2]);
         float b = PlayerPrefs.GetFloat(PlanKeys[3]);
+        // Saving a plan also sets the weekend's balance and steering.
+        var weekend = CarSetupAdjustTests.SnapshotWeekendKeys();
         try
         {
             var setup = Activator.CreateInstance(setupType);
@@ -135,6 +137,7 @@ public class RacePlanTests
                 PlayerPrefs.SetFloat(PlanKeys[3], b);
             }
             else foreach (var k in PlanKeys) PlayerPrefs.DeleteKey(k);
+            weekend();
             PlayerPrefs.Save();
         }
     }

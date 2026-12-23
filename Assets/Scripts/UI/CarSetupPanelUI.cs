@@ -34,6 +34,7 @@ public class CarSetupPanelUI : MonoBehaviour
 
     CarSetup _setup;
     Action<CarSetup> _onConfirm;
+    bool _remember = true;
     bool _confirmed;
     CursorLockMode _prevCursorLock;
     bool _prevCursorVisible;
@@ -44,8 +45,10 @@ public class CarSetupPanelUI : MonoBehaviour
 
     // Spawn the panel from Resources and hand back the instance. `setup` seeds the controls (pass
     // CarSetup.Load() for the driver's last choices); onConfirm fires once, with the chosen setup. `title`
-    // replaces the authored heading when given (the race-morning plan in the motorhome).
-    public static CarSetupPanelUI Open(CarSetup setup, Action<CarSetup> onConfirm, string title = null)
+    // replaces the authored heading when given (the race-morning plan in the motorhome). remember: false leaves
+    // the saving to onConfirm (the race plan's fuel and tape are not the current session's).
+    public static CarSetupPanelUI Open(CarSetup setup, Action<CarSetup> onConfirm, string title = null,
+                                       bool remember = true)
     {
         var prefab = Resources.Load<GameObject>(PrefabPath);
         if (prefab == null)
@@ -62,6 +65,7 @@ public class CarSetupPanelUI : MonoBehaviour
         go.name = "CarSetupPanel";
         var ui = go.GetComponent<CarSetupPanelUI>();
         if (ui == null) ui = go.AddComponent<CarSetupPanelUI>();
+        ui._remember = remember;
         ui.Bind(setup ?? new CarSetup(), onConfirm);
         if (!string.IsNullOrEmpty(title) && ui.titleText != null) ui.titleText.text = title;
         return ui;
@@ -171,7 +175,7 @@ public class CarSetupPanelUI : MonoBehaviour
         if (_confirmed) return;
         _confirmed = true;
         IsOpen = false;
-        _setup.Save();
+        if (_remember) _setup.Save();
         var result = _setup.Clone();
         var cb = _onConfirm;
         _onConfirm = null;

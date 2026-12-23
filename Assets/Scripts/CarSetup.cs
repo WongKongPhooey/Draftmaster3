@@ -9,8 +9,9 @@ using UnityEngine;
 //   fuel     → FuelTank.fuelLitres   (mass, and the engine cuts when dry)
 //   balance  → PlayerVehicleController.understeerBias (front/rear grip split)
 //   steering → PlayerVehicleController.steeringRatio  (1:8 = the car as it always steered; see SteeringRatio)
-// Persisted to PlayerPrefs so the next session opens on what the driver last ran. In a career race the car
-// runs the race plan instead (SaveAsRacePlan / ForRace), set on race morning in the motorhome.
+// Persisted to PlayerPrefs. In a career the first session of a weekend opens on SessionDefaults; after that balance
+// and steering carry through the weekend, while fuel and tape go back to the defaults at each session. In a career
+// race the car runs the race plan (SaveAsRacePlan / ForRace), set on race morning in the motorhome.
 [System.Serializable]
 public class CarSetup
 {
@@ -126,6 +127,11 @@ public class CarSetup
 
     public void Save()
     {
+        if (GameSession.CareerActive)
+        {
+            SaveForSession(RaceWeekend.WeekendId, (int)RaceWeekend.Current);
+            return;
+        }
         PlayerPrefs.SetFloat(KeyTape, GrilleTape.Clamp(tape));
         PlayerPrefs.SetFloat(KeyFuel, fuelLitres);
         PlayerPrefs.SetFloat(KeyBalance, balance);
@@ -148,8 +154,21 @@ public class CarSetup
         };
     }
 
+    // What the sheet opens on in every SINGLE RACE and in the first session of a career weekend, whatever was run
+    // last (Josh, 2026-12-23): a full tank and every other slider in the middle of its range. Steering is the middle
+    // of the slider too, not the track's default.
+    public static CarSetup SessionDefaults() => new CarSetup
+    {
+        tape = GrilleTape.Default,
+        fuelLitres = MaxFuel,
+        balance = 0f,
+        steeringRatio = SteeringRatio.Middle,
+    };
+
     public static CarSetup Load()
     {
+        if (GameSession.CareerActive) return LoadForSession(RaceWeekend.WeekendId, (int)RaceWeekend.Current);
+
         bool road = CurrentIsRoadCourse;
         return new CarSetup
         {
@@ -160,11 +179,62 @@ public class CarSetup
         };
     }
 
+    // ---- the career weekend
+    //
+    // Kept apart from the setup above, so a single race cannot change the career's car. Balance and steering are the
+    // driver's taste and carry from one session to the next, race included; they are stamped with the weekend, so
+    // the next one starts from the defaults. Fuel and tape depend on the session, so they are stamped with that as
+    // well: kept through a tow or a pit stop, back to the defaults when the next session starts.
+    // A co-op guest is in the host's weekend, whose id can match one of the guest's own, so it keeps its own copy.
+    static string WeekendKey(string name) => (Coop.IsGuest ? "setup.guestweekend." : "setup.weekend.") + name;
+
+    static bool HasWeekend(int weekendId) =>
+        PlayerPrefs.HasKey(WeekendKey("id")) && PlayerPrefs.GetInt(WeekendKey("id")) == weekendId;
+
+    void SaveHandling(int weekendId)
+    {
+        // A new weekend: whatever fuel and tape were stored belong to the last one.
+        if (!HasWeekend(weekendId)) PlayerPrefs.DeleteKey(WeekendKey("session"));
+        PlayerPrefs.SetInt(WeekendKey("id"), weekendId);
+        PlayerPrefs.SetFloat(WeekendKey("balance"), balance);
+        PlayerPrefs.SetFloat(WeekendKey("steering"), SteeringRatio.Clamp(steeringRatio));
+    }
+
+    // Puts this weekend's balance and steering on; leaves the setup alone when none has been chosen yet.
+    void LoadHandling(int weekendId)
+    {
+        if (!HasWeekend(weekendId)) return;
+        balance = Mathf.Clamp(PlayerPrefs.GetFloat(WeekendKey("balance"), balance), -1f, 1f);
+        steeringRatio = SteeringRatio.Clamp(PlayerPrefs.GetFloat(WeekendKey("steering"), steeringRatio));
+    }
+
+    public void SaveForSession(int weekendId, int session)
+    {
+        SaveHandling(weekendId);
+        PlayerPrefs.SetInt(WeekendKey("session"), session);
+        PlayerPrefs.SetFloat(WeekendKey("tape"), GrilleTape.Clamp(tape));
+        PlayerPrefs.SetFloat(WeekendKey("fuel"), fuelLitres);
+        PlayerPrefs.Save();
+    }
+
+    public static CarSetup LoadForSession(int weekendId, int session)
+    {
+        var setup = SessionDefaults();
+        setup.LoadHandling(weekendId);
+        if (HasWeekend(weekendId) && PlayerPrefs.GetInt(WeekendKey("session"), -1) == session)
+        {
+            setup.tape = GrilleTape.Clamp(PlayerPrefs.GetFloat(WeekendKey("tape"), setup.tape));
+            setup.fuelLitres = Mathf.Clamp(PlayerPrefs.GetFloat(WeekendKey("fuel"), setup.fuelLitres), MinFuel, MaxFuel);
+        }
+        return setup;
+    }
+
     // ---- the race plan
     //
-    // Agreed on race morning in the motorhome (the RacePlan booking) and kept apart from the pit-box setup
-    // above, so a session driven after it (a truck driver's Friday qualifying) cannot quietly change the race
-    // car. Stamped with the weekend it was made for: last week's plan is not this week's.
+    // Agreed on race morning in the motorhome (the RacePlan booking). Its fuel and tape are kept apart from the
+    // sessions', so a session driven after it (a truck driver's Friday qualifying) cannot change the race load. Its
+    // balance and steering are the weekend's: whichever sheet was confirmed last is what the race runs.
+    // Stamped with the weekend it was made for: last week's plan is not this week's.
     const string KeyPlanWeekend = "raceplan.weekend";
     const string KeyPlanTape = "raceplan.tape";
     const string KeyPlanFuel = "raceplan.fuel";
@@ -178,6 +248,7 @@ public class CarSetup
         PlayerPrefs.SetFloat(KeyPlanFuel, fuelLitres);
         PlayerPrefs.SetFloat(KeyPlanBalance, balance);
         PlayerPrefs.SetFloat(KeyPlanSteering, SteeringRatio.Clamp(steeringRatio));
+        SaveHandling(weekendId);
         PlayerPrefs.Save();
     }
 
@@ -195,17 +266,12 @@ public class CarSetup
         };
     }
 
-    // What the car runs in the race: the plan when there is one, otherwise whatever the crew left on it
-    // from the last session the driver set up — the crew made the plan without them.
-    // With no plan the race opens on a full tank, not the practice load left in the pit-box setup, and with any extra
-    // tape pulled off: a qualifying grille lasts three laps (GrilleTape).
+    // What the car runs in the race: fuel and tape off the plan (a full tank and half tape when nobody made one),
+    // balance and steering as the driver last set them this weekend.
     public static CarSetup ForRace(int weekendId)
     {
-        var plan = LoadRacePlan(weekendId);
-        if (plan != null) return plan;
-        var setup = Load();
-        setup.fuelLitres = MaxFuel;
-        setup.tape = Mathf.Min(setup.tape, GrilleTape.Default);
+        var setup = LoadRacePlan(weekendId) ?? SessionDefaults();
+        setup.LoadHandling(weekendId);
         return setup;
     }
 

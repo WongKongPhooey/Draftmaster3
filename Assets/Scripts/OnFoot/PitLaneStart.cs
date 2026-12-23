@@ -473,13 +473,15 @@ public class PitLaneStart : MonoBehaviour
 
         // A single race has no practice or qualifying to work on the car in, so — unlike a career race day,
         // which runs the race-morning plan — the setup sheet comes up here, sat in the box with the field
-        // waiting, and the hand-over happens on CONFIRM.
+        // waiting, and the hand-over happens on CONFIRM. A SINGLE RACE always opens on the same defaults, not
+        // on what was last run; a Master Draft race still opens on the last setup.
+        var opening = GameSession.IsSingleRace ? CarSetup.SessionDefaults() : CarSetup.Load();
         if (showSetupPanel)
         {
             SetPhase(EntryPhase.Setup);
-            CarSetupPanelUI.Open(CarSetup.Load(), StartDriving);
+            CarSetupPanelUI.Open(opening, StartDriving);
         }
-        else StartDriving(CarSetup.Load());
+        else StartDriving(opening);
     }
 
     // ------------------------------------------------------------------ waking up
@@ -1086,7 +1088,7 @@ public class PitLaneStart : MonoBehaviour
 
         // Race day: the setup was settled at the race plan on race morning, in the motorhome. The pit box
         // only offers the panel in practice and qualifying — here the car runs the plan as agreed (or, when
-        // the player never sat down for it, whatever the crew last had on it).
+        // the player never sat down for it, a full tank and this weekend's balance and steering).
         // A race winner getting back in on the victory lap is in the same boat, whatever the mode: the race is run.
         bool raceDay = (GameSession.CareerActive && RaceWeekend.Current == RaceWeekend.Session.Race)
                        || WinnerVictoryLap.Active;

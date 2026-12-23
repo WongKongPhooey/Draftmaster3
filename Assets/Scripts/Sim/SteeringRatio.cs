@@ -20,6 +20,7 @@ namespace Draftmaster.Sim
     {
         public const float Min = 4f;
         public const float Max = 32f;
+        public const float Middle = (Min + Max) * 0.5f;   // 1:18, what a single race opens on
         public const float Baseline = 8f;
         public const float OvalDefault = 12f;
         public const float RoadCourseDefault = Baseline;

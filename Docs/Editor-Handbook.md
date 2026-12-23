@@ -78,6 +78,10 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   (`F10` after that): six half-days, your own practice/qualifying/race, the other two championships'
   sessions to watch, and the media, fan and sponsor obligations booked around them. Your sessions still
   hand off to the race scene exactly as before. `Docs/Race-Weekend.md`.
+* **A SINGLE RACE always opens the setup sheet on the same defaults** (`CarSetup.SessionDefaults`): full tank,
+  every other slider in the middle (tape 50%, balance neutral, steering 1:18), whatever was run last. So does the
+  first session of a career weekend; after it balance and steering carry through the weekend, while fuel and tape
+  go back to the defaults each session. Master Draft still opens on the last setup.
 * **The title menu is one column**: CAREER, SINGLE RACE, MASTER DRAFT, MULTIPLAYER, OPTIONS, **TUTORIAL**.
   TUTORIAL (took RESTART DEMO's place 2026-12-01) is a single race with the picks made — Daytona, Cup,
   the #89 — via `TutorialRace` / `SingleRaceUI.Launch`; the career is parked and restored like any single
