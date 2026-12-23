@@ -278,4 +278,36 @@ public class SingleRaceScreenTests
         float gridTop = -((RectTransform)Find("Grid")).anchoredPosition.y;
         Assert.That(gridTop, Is.InRange(35f * scale - 0.1f, 35f * scale + 1f));
     }
+
+    // So is the footer, button and all, on every step: it sits on the bottom edge, the button stays on the screen and
+    // the grid stops where the footer starts.
+    [Test]
+    public void ThePhoneFooterIsBiggerAndStaysOnTheScreen()
+    {
+        UiType.GetProperty("ForceHandheld").SetValue(_ui, false);
+        Assert.AreEqual(1f, Find("Footer").localScale.x);
+
+        UiType.GetProperty("ForceHandheld").SetValue(_ui, true);
+        float scale = Find("Header").localScale.x;
+        Assert.Greater(scale, 1f);
+        foreach (var name in new[] { "Next", "Next", "Next", "Race" })
+        {
+            var screen = ((RectTransform)Find("Screen")).sizeDelta;
+            var foot = (RectTransform)Find("Footer");
+            Assert.AreEqual(scale, foot.localScale.x, 1e-4f, "The footer matches the header.");
+            Assert.That(foot.sizeDelta.x * scale, Is.InRange(screen.x, screen.x + scale), "The bar spans the screen.");
+            float top = -foot.anchoredPosition.y, bottom = top + foot.sizeDelta.y * scale;
+            Assert.That(bottom, Is.InRange(screen.y - 1f, screen.y + 0.1f), "The bar sits on the bottom edge.");
+
+            var grid = (RectTransform)Find("Grid");
+            Assert.AreEqual(top, -grid.anchoredPosition.y + grid.sizeDelta.y, 1f, "The grid stops at the footer.");
+
+            var button = (RectTransform)Find(name);
+            Assert.AreEqual(foot, button.parent);
+            Assert.LessOrEqual((button.anchoredPosition.x + button.sizeDelta.x) * scale, screen.x, name + " runs off the side.");
+            Assert.GreaterOrEqual(-button.anchoredPosition.y, 0f, name + " pokes out of the top of the bar.");
+            Assert.LessOrEqual(-button.anchoredPosition.y + button.sizeDelta.y, foot.sizeDelta.y, name + " runs off the bottom.");
+            if (name == "Next") Call("ConfirmSelection");
+        }
+    }
 }

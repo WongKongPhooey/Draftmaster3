@@ -29,10 +29,10 @@ using UnityEngine.UI;
 // project, so a screen that wires itself at runtime is the more durable option.
 //
 // THE DESIGN, AND WHERE IT IS READ FROM:
-//  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap; drawn bigger on a phone, off the
-//    screen's size — HandheldType.HeaderRatio), a grid of tiles that scrolls
+//  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap), a grid of tiles that scrolls
 //    under it, 34 px footer with key hints / "TAP A ..." on the left and "9 / 17" + the red
-//    confirm button on the right. Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
+//    confirm button on the right. Both bars are drawn bigger on a phone, off the screen's size as the race HUD is
+//    (HandheldType.HeaderRatio). Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
 //    outline + 4 px ink hard shadow + a blinking gold cursor; PC hover lifts the fill.
 //  * Track tile: blueprint art box with the layout traced off the track's own spline (RaceFlowArt), type tag
 //    (ROAD / STREET / OVAL / DIRT), length chip, name and town. Filters ALL / ROAD / OVAL / DIRT in the header.
@@ -131,10 +131,11 @@ public class SingleRaceUI : MonoBehaviour
     string _chromeKey;
     Layout _L;
     float _W, _H;                 // canvas size in design px
-    float _headerScale = 1f;      // the header bar's size over the rest of the canvas's (HandheldType.HeaderRatio)
+    float _barScale = 1f;         // the header and footer bars' size over the rest of the canvas's (HandheldType.HeaderRatio)
 
-    // Canvas px the header takes off the top of the screen.
-    float HeaderSpace => Mathf.Ceil((HeaderH + HeaderBorder) * _headerScale - 0.01f);
+    // Canvas px the header takes off the top of the screen, and the footer off the bottom.
+    float HeaderSpace => Mathf.Ceil((HeaderH + HeaderBorder) * _barScale - 0.01f);
+    float FooterSpace => Mathf.Ceil(_L.footer * _barScale - 0.01f);
 
     TMP_FontAsset _mono, _silk, _pixelify;
     float _pixelifySize = 30f;
@@ -576,7 +577,7 @@ public class SingleRaceUI : MonoBehaviour
         _scaler.scaleFactor = scale;
         _W = Mathf.Floor(Screen.width / (float)scale);
         _H = Mathf.Floor(Screen.height / (float)scale);
-        _headerScale = HandheldType.HeaderRatio(Handheld, Screen.width, Screen.height, scale, PixelGUI.HandheldDpi);
+        _barScale = HandheldType.HeaderRatio(Handheld, Screen.width, Screen.height, scale, PixelGUI.HandheldDpi);
 
         // Hidden at once (GameObject.Find and the raycaster skip it), destroyed at the end of the frame — this
         // can run inside the old screen's own button callback.
@@ -604,10 +605,10 @@ public class SingleRaceUI : MonoBehaviour
 
     void BuildHeader()
     {
-        // Laid out in the design's pixels on a bar as wide as the screen is at the header's own scale, then scaled.
-        float W = Mathf.Ceil(_W / _headerScale);
+        // Laid out in the design's pixels on a bar as wide as the screen is at the bars' own scale, then scaled.
+        float W = Mathf.Ceil(_W / _barScale);
         var bar = Box(_root, "Header", 0, 0, W, HeaderH + HeaderBorder, Pal.Ink);
-        bar.localScale = new Vector3(_headerScale, _headerScale, 1f);
+        bar.localScale = new Vector3(_barScale, _barScale, 1f);
         Box(bar, "Bar", 0, 0, W, HeaderH, Pal.Bar);
 
         string title = _step switch
@@ -666,15 +667,17 @@ public class SingleRaceUI : MonoBehaviour
 
     void BuildFooter()
     {
-        float h = _L.footer, top = _H - h;
-        var foot = Box(_root, "Footer", 0, top, _W, h, Pal.Bg);
-        Box(foot, "Rule", 0, 0, _W, 2, Pal.Bar);
+        // Laid out in the design's pixels and scaled, as the header is.
+        float h = _L.footer, W = Mathf.Ceil(_W / _barScale);
+        var foot = Box(_root, "Footer", 0, _H - FooterSpace, W, h, Pal.Bg);
+        foot.localScale = new Vector3(_barScale, _barScale, 1f);
+        Box(foot, "Rule", 0, 0, W, 2, Pal.Bar);
         float mid = 2f + (h - 2f) / 2f;
 
         // Right: confirm button, then the position counter.
         string verb = _step == Step.Settings ? "Race" : "Next";
         var button = ConfirmButton(foot, verb);
-        float bx = _W - 10f - button.sizeDelta.x;
+        float bx = W - 10f - button.sizeDelta.x;
         Place(button, bx, Mathf.Floor(mid - button.sizeDelta.y / 2f), button.sizeDelta.x, button.sizeDelta.y);
 
         var pos = Mono(foot, "Position", "", Pal.Slate);
@@ -748,7 +751,7 @@ public class SingleRaceUI : MonoBehaviour
 
     void BuildGrid()
     {
-        float top = HeaderSpace, bottom = _L.footer;
+        float top = HeaderSpace, bottom = FooterSpace;
         _viewport = NewRect("Grid", _root);
         Place(_viewport, 0, top, _W, _H - top - bottom);
         _viewport.gameObject.AddComponent<RectMask2D>();

@@ -56,11 +56,12 @@ namespace Draftmaster.Controls
         // The grid a full-screen menu is authored on, as the kit's.
         public const float DesignWidth = 640f;
 
-        // How much bigger than the rest of its canvas a full-screen menu's header bar (Single Race, Master Draft) is
-        // drawn. The bar is sized off the screen, not off the canvas under it: on a phone it is the must-read size -
-        // the kit scale that fits the screen, plus a step - so it covers the same share of every phone, even where the
-        // canvas had to drop to a smaller whole number to fit its tiles (Single Race on a 2340x1080 screen draws at 2x).
-        // A tablet has the glass already, so its bar is the kit scale with no step. A desktop's is the canvas's own.
+        // How much bigger than the rest of its canvas a full-screen menu's header bar (Single Race, Master Draft) or
+        // footer bar (Single Race) is drawn. The bar is sized off the screen, not off the canvas under it: on a phone it
+        // is the must-read size - the kit scale that fits the screen, plus a step - so it covers the same share of every
+        // phone, even where the canvas had to drop to a smaller whole number to fit its tiles (Single Race on a
+        // 2340x1080 screen draws at 2x). A tablet has the glass already, so its bar is the kit scale with no step. A
+        // desktop's is the canvas's own.
         // `canvasScale` = screen pixels per design pixel of that canvas; `dpi` as HandheldScale takes it. Never below 1.
         public static float HeaderRatio(bool handheld, float screenWidth, float screenHeight, float canvasScale, float dpi)
         {
