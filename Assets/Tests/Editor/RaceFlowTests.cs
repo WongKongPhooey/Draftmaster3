@@ -54,6 +54,7 @@ public class RaceFlowTests
         Assert.AreEqual("cup26livery5", RaceFlow.SeriesCarSprites("Cup")[0], "codes match any case");
         Assert.AreEqual("cts25livery45", RaceFlow.SeriesCarSprites(" TRK ")[0]);
         Assert.AreEqual("xfi25livery7", RaceFlow.SeriesCarSprites("CHL")[0]);
+        Assert.AreEqual("irl24livery10", RaceFlow.SeriesCarSprites("IOW")[0]);
         Assert.AreEqual(0, RaceFlow.SeriesCarSprites("XYZ").Count);
         Assert.AreEqual(0, RaceFlow.SeriesCarSprites(null).Count);
     }

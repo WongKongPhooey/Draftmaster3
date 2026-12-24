@@ -86,9 +86,9 @@ public class GarageScreenDropdownTests
         {
             if ((bool)Call("IsSeededField", row)) continue;
             // The National and Truck fields that share the weekend have their own list (SimulatedField), and the
-            // Challenger Series runs the National one: the xfi25 cars.
+            // Challenger Series runs the National one: the xfi25 cars. Indy Open Wheel has the irl24 field.
             string code = (string)row.GetType().GetProperty("ShortName").GetValue(row);
-            if (code == "NSS" || code == "TRK" || code == "CHL") continue;
+            if (code == "NSS" || code == "TRK" || code == "CHL" || code == "IOW") continue;
             Assert.IsEmpty(Drivers(row),
                            $"'{Label(row)}' has no entry list yet, so it must not show another series' drivers.");
         }

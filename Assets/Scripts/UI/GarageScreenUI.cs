@@ -358,10 +358,13 @@ public class GarageScreenUI : MonoBehaviour
 
         var browsing = BrowsedSeries();
         var record = default(Draftmaster.Weekend.SeriesCareers2025.Record);
-        bool real = !mine && SeriesCareers.TryGet(row, browsing, out record);
+        // Careers are on file for the three weekend championships only: an Indy driver reads as unrecorded, not as
+        // whatever they did in the Cup.
+        bool careers = !mine && !SimulatedField.IsIndy(_fieldSeries);
+        bool real = careers && SeriesCareers.TryGet(row, browsing, out record);
         // A real driver who had not started a race in this series before 2026 (Layne Riggs in the Cup) reads
         // as a clean sheet, not as unrecorded.
-        if (!real && !mine && IsRealDriver(row))
+        if (!real && careers && IsRealDriver(row))
         {
             record = new Draftmaster.Weekend.SeriesCareers2025.Record(0, 0, 0, 0, null);
             real = true;
@@ -410,13 +413,8 @@ public class GarageScreenUI : MonoBehaviour
         }
     }
 
-    // The carset a championship's cars are painted in — the same three GridSpawner puts on track.
-    static string CarsetOf(SeriesInfo series)
-    {
-        if (SimulatedField.TryRacingSeries(series, out var racing))
-            return racing == Draftmaster.Weekend.RacingSeries.Trucks ? "cts25" : "xfi25";
-        return CupRoster2026.CarsetPrefix;
-    }
+    // The carset a championship's cars are painted in.
+    static string CarsetOf(SeriesInfo series) => SimulatedField.CarsetOf(series) ?? CupRoster2026.CarsetPrefix;
 
     // Which of the three championships the top bar is browsing; the seeded Drivers field is the Cup.
     Draftmaster.Weekend.RacingSeries BrowsedSeries() =>

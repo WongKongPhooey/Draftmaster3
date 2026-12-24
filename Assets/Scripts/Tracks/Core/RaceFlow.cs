@@ -165,7 +165,7 @@ namespace Draftmaster.Tracks
 
         // The car each championship's series tile shows in place of its code, as Resources names, first found wins:
         // its champion's paint (Josh, 2026-12-23), then the plain body. CUP Larson #5, CHL Allgaier #7, TRK
-        // Honeycutt #45, NSS Queen #28 (NSS is the ARCA-style body). The rest name the file to draw — until it exists
+        // Honeycutt #45, NSS Queen #28 (NSS is the ARCA-style body), IOW Palou #10. The rest name the file to draw — until it exists
         // the tile keeps its text code. Codes not listed have none.
         static readonly Dictionary<string, string[]> SeriesCars = new Dictionary<string, string[]>
         {
@@ -173,7 +173,7 @@ namespace Draftmaster.Tracks
             { "CHL", new[] { "xfi25livery7", "xfi25blank" } },
             { "TRK", new[] { "cts25livery45", "cts25blank" } },
             { "NSS", new[] { "arc25livery28", "arc25blank" } },
-            { "IOW", new[] { "iow25blank" } },
+            { "IOW", new[] { "irl24livery10", "iow25blank" } },
             { "OWL", new[] { "owl25blank" } },
             { "ODS", new[] { "ods25blank" } },
         };

@@ -228,6 +228,40 @@ public class SingleRaceScreenTests
         }
     }
 
+    // Indy Open Wheel fields the irl24 cars: the drivers that paint was drawn for, each in their own.
+    [Test]
+    public void IndyFieldsTheIrl24Cars()
+    {
+        Call("ConfirmSelection");
+        int indy = -1;
+        for (int i = 0; i < Count; i++)
+            if (Find("Tile_" + i).Find("Art/Car")?.GetComponent<RawImage>()?.texture?.name == "irl24livery10") indy = i;
+        Assert.GreaterOrEqual(indy, 0, "No series tile shows the irl24 car.");
+
+        Call("TapTile", indy);
+        Call("ConfirmSelection");
+        Assert.AreEqual("Car", Step);
+        Assert.AreEqual("IOW", Get<string>("SelectedSeriesCode"));
+        Assert.AreEqual(34, Count);
+        var paint = new System.Collections.Generic.HashSet<string>();
+        for (int i = 0; i < Count; i++)
+        {
+            var tile = Find("Tile_" + i);
+            var livery = tile.Find("Art/Livery")?.GetComponent<Image>()?.sprite;
+            Assert.IsNotNull(livery, $"Car tile {i} has no paint.");
+            StringAssert.StartsWith("irl24livery", livery.name);
+            Assert.AreEqual("#" + livery.name.Substring("irl24livery".Length), Text(tile.Find("Number")));
+            Assert.IsTrue(paint.Add(livery.name), livery.name + " is entered twice.");
+        }
+
+        // Palou has team-mates to swap to on the race settings screen (Ganassi ran five cars).
+        for (int i = 0; i < Count; i++)
+            if (Text(Find("Tile_" + i).Find("Number")) == "#10") { Call("TapTile", i); break; }
+        Call("ConfirmSelection");
+        Assert.AreEqual("Settings", Step);
+        Assert.AreEqual(4, Get<int>("TeammateCount"));
+    }
+
     // The handoff's phone layout: bigger tiles, no keycaps, no "TAP A ..." hint, a taller footer button.
     [Test]
     public void ThePhoneLayoutUsesBiggerTilesAndNoKeycaps()

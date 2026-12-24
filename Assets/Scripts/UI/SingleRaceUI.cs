@@ -497,12 +497,14 @@ public class SingleRaceUI : MonoBehaviour
                 SeriesCatalog.PlayerSeries = s;
 
         // A championship with cars of its own brings its own field: its paint and its drivers on every car, not
-        // the Cup's (SingleRaceField). The Challenger Series races as the weekend's National cars.
+        // the Cup's (SingleRaceField). The Challenger Series races as the weekend's National cars. Indy is not one of
+        // the weekend's three, so it races as the Cup rather than as whichever one the career is in.
         SingleRaceField.Clear();
-        if (SimulatedField.TryRacingSeries(series, out var racing))
+        string ownCarset = SimulatedField.CarsetOf(series);
+        if (ownCarset != null)
         {
-            SeriesCatalog.PlayerSeries = racing;
-            SingleRaceField.Set(CarsetOf(series), SeriesRoster.Drivers(series));
+            SeriesCatalog.PlayerSeries = SimulatedField.TryRacingSeries(series, out var racing) ? racing : RacingSeries.Cup;
+            SingleRaceField.Set(ownCarset, SeriesRoster.Drivers(series));
         }
 
         // PlayerDriver.CarNumber is read-only — the keys are the public contract.
@@ -530,15 +532,9 @@ public class SingleRaceUI : MonoBehaviour
         return null;
     }
 
-    // The carset a championship's cars are painted in — the three GridSpawner puts on track. Null for a series
-    // with no paint of its own.
-    static string CarsetOf(Draftmaster.Data.Series series)
-    {
-        if (series == null) return null;
-        if (SimulatedField.TryRacingSeries(series, out var racing))
-            return racing == RacingSeries.Trucks ? "cts25" : "xfi25";
-        return SeriesRoster.IsSeededField(series) ? CupRoster2026.CarsetPrefix : null;
-    }
+    // The carset a championship's cars are painted in. Null for a series with no paint of its own.
+    static string CarsetOf(Draftmaster.Data.Series series) =>
+        SimulatedField.CarsetOf(series) ?? (SeriesRoster.IsSeededField(series) ? CupRoster2026.CarsetPrefix : null);
 
     static string LiveryName(string carset, int number) =>
         string.IsNullOrEmpty(carset) || number < 0 ? null : carset + "livery" + number;
