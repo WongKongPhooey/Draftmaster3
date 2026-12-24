@@ -288,7 +288,7 @@ public class RacingLineDisplay : MonoBehaviour
         float grip = Mathf.Max(TrackConditions.Effective, 0.05f);
         // What the player's car holds on this radius and bank - the same measured grip the AI plans on (AIGrip).
         float baseMph = vi != null && vi.maxLateralG > 0.01f
-            ? AIGrip.BankedCornerSpeed(radius, vi.maxLateralG * grip * 9.81f, seg.banking) * MpsToMph
+            ? AIGrip.BankedCornerSpeed(radius, vi.maxLateralG * grip * 9.81f, seg.banking, 1f, vi.downforce) * MpsToMph
             : fallbackCornerMph;
         return Mathf.Clamp(baseMph * cornerSpeedScale, 5f, topMph);
     }

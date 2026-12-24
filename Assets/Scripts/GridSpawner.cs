@@ -223,7 +223,13 @@ public class GridSpawner : MonoBehaviour
     // the spawner for its carset from Start on (the player's label, the pit stands) gets the one being raced.
     void Awake()
     {
-        if (SingleRaceField.Active) carsetPrefix = SingleRaceField.Carset;
+        if (!SingleRaceField.Active) return;
+        carsetPrefix = SingleRaceField.Carset;
+        // And in its own car, the player's included (SeriesVehicle).
+        var raced = SeriesVehicle.For(carsetPrefix, TrackSelection.CurrentType, vehicleInfo);
+        if (raced == vehicleInfo) return;
+        vehicleInfo = raced;
+        SeriesVehicle.GiveToPlayer(raced);
     }
 
     IEnumerator Start()

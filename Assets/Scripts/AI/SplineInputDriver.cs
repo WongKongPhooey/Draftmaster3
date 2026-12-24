@@ -616,7 +616,7 @@ public class SplineInputDriver : MonoBehaviour
                 // What the car can hold on that radius, not what the tyre peaks at (AIGrip). On a bank the usable share
                 // is of the tyres' part only - it used to be taken off gravity's pull down the bank as well, which held
                 // a car 10 mph and more under what it was planned for through a banked turn.
-                float vGrip = AIGrip.BankedCornerSpeed(gripRadius, aLatMax, bankNow, gripUtilization);
+                float vGrip = AIGrip.BankedCornerSpeed(gripRadius, aLatMax, bankNow, gripUtilization, _spline.vehicleInfo.downforce);
                 LastGripCapMps = vGrip;
                 if (commandedMps > vGrip) commandedMps = vGrip;
                 if (brakeToMps > vGrip) brakeToMps = vGrip;
@@ -789,6 +789,7 @@ public class SplineInputDriver : MonoBehaviour
 
     // Lateral-accel ceiling (m/s²) the dynamic model can generate RIGHT NOW: maxLateralG × the same grip
     // multipliers PlayerVehicleController folds into its friction circle (global+AI track conditions, live tyre state).
+    // Before downforce, which depends on the speed being worked out (AIGrip.BankedCornerSpeed).
     float LiveLateralAccelLimitMps2()
     {
         var vi = _spline.vehicleInfo;

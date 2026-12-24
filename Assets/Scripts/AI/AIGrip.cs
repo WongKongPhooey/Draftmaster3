@@ -53,6 +53,28 @@ public static class AIGrip
         return v;
     }
 
+    // The same for a car with downforce (VehicleInfo.downforce), whose peak grows with the speed it corners at: the
+    // speed where what the corner needs passes what the car holds. MaxCornerMps when nothing under it does - a bend the
+    // car takes as fast as it can go. Without downforce this is BankedCornerSpeed above, to the last digit.
+    public static float BankedCornerSpeed(float radius, float flatPeakMps2, float bankDeg, float utilization, float downforce)
+    {
+        if (downforce <= 0f) return BankedCornerSpeed(radius, flatPeakMps2, bankDeg, utilization);
+        if (radius <= 0f || flatPeakMps2 <= 0f) return 0f;
+        float lo = 0f, hi = MaxCornerMps;
+        if (Holds(hi)) return hi;
+        for (int i = 0; i < 14; i++)   // to about 1 cm/s
+        {
+            float mid = 0.5f * (lo + hi);
+            if (Holds(mid)) lo = mid; else hi = mid;
+        }
+        return lo;
+
+        bool Holds(float v) => v * v <= radius * Draftmaster.Sim.BankedGrip.Capacity(
+            Usable(flatPeakMps2 * Draftmaster.Sim.Downforce.GripScale(downforce, v), v) * utilization, bankDeg);
+    }
+
+    const float MaxCornerMps = 130f;   // 290 mph: past anything raced here
+
     public static float CornerSpeed(float radius, float peakMps2)
     {
         if (radius <= 0f || peakMps2 <= 0f) return 0f;

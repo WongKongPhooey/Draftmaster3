@@ -812,7 +812,7 @@ public class AIRacingBehaviour : MonoBehaviour
         // what let the field plough into stationary cars).
         step.myMpsNow = _spline.CurrentMph * MphToMps;
         // How close this track's racing runs (TrackTuning.draftFollowScale): nose to tail on a superspeedway.
-        step.headway = followHeadwaySeconds * TrackConditions.AiFollowScale;
+        step.headway = followHeadwaySeconds * TrackConditions.AiFollowScale * CarHeadwayScale;
         // NR2003's ai_dlongpad: the gap held to the car ahead grows with the braking coming up, so a line of cars
         // arriving at a corner has the room to brake in that it has no need of down the straight. Only while the
         // field is still bunched off a green (the start, a restart): there it took a 24-car Watkins Glen start from
@@ -1760,6 +1760,9 @@ public class AIRacingBehaviour : MonoBehaviour
         if (_spline.allowGrass && _offPavement) step.speedCap = Mathf.Min(step.speedCap, grassEscapeMaxMph);
     }
 
+    // How much more room than a stock car this car needs behind another (VehicleInfo.followHeadwayScale).
+    float CarHeadwayScale => _spline.vehicleInfo != null ? _spline.vehicleInfo.followHeadwayScale : 1f;
+
     // Share of the follow headway kept behind this car: less behind a slower driver on a road course (roadChaseHeadwayShare),
     // so a quicker car runs close enough to it to have a run. Whole headway in lanes, in a pack and under yellow.
     float ChaseHeadwayShare(SplineDriver other)
@@ -1942,7 +1945,7 @@ public class AIRacingBehaviour : MonoBehaviour
         {
             // Away from a pack the field follows at the braking-aware gap and sheds closing speed like a racing car;
             // a corner ahead makes running off the line cost speed.
-            s.FollowGap = minFollowDistance + myMps * followHeadwaySeconds * TrackConditions.AiFollowScale;
+            s.FollowGap = minFollowDistance + myMps * followHeadwaySeconds * TrackConditions.AiFollowScale * CarHeadwayScale;
             s.CloseDecel = followDecelMps2 * 0.5f;
             s.CornerRadius = _spline.CurvatureRadiusAhead(Mathf.Max(30f, myMps * fieldHorizon));
             s.OffLineCost = fieldOffLineCost;

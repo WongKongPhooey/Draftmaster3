@@ -20,6 +20,16 @@ public class VehicleInfo : ScriptableObject
     [Tooltip("The tyres' peak lateral grip in g on level ground, before the track's grip multipliers (TrackConditions.Effective). The physics' friction circle, and what the AI's corner plan scales from (AIGrip's measured usable share of it).")]
     public float maxLateralG = 1.5f;
 
+    [Header("Downforce (0 = a stock car: the same grip at every speed)")]
+    [Tooltip("Extra grip at 150 mph as a share of maxLateralG, growing with the square of speed (Draftmaster.Sim.Downforce). 0.5 = half as much grip again at 150 mph, an eighth more at 75.")]
+    [Range(0f, 1.5f)] public float downforce = 0f;
+    [Tooltip("Grip a full tow takes off this car at 168 mph, on top of the track's own dirty-air loss (TrackConditions.DirtyAirLoss). The more a car leans on its downforce, the more another car's wake costs it.")]
+    [Range(0f, 0.5f)] public float wakeGripLoss = 0f;
+    [Tooltip("Multiplier on the yaw inertia of the player's car: under 1 turns in and snaps quicker (a light car with its weight in the middle).")]
+    [Range(0.3f, 2f)] public float yawInertiaScale = 1f;
+    [Tooltip("Multiplier on the time gap the AI leave to the car ahead in this car. Over 1 for an open-wheel car, which can't lean on the one in front the way a stock car does.")]
+    [Range(0.5f, 4f)] public float followHeadwayScale = 1f;
+
     [Header("Gearbox")]
     [Tooltip("Gear ratios, index 0 = 1st gear. Modern NASCAR Next Gen runs a 5-speed sequential. Higher ratio = more torque, lower top speed in that gear. Defaults roughly map topSpeed to redline in top gear with the default wheelRadius/finalDrive.")]
     public float[] gearRatios = { 2.9f, 2.0f, 1.5f, 1.18f, 1.0f };

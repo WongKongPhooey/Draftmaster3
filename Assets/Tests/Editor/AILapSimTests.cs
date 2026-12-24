@@ -71,6 +71,7 @@ public class AILapSimTests
         public readonly List<float> lapTimes = new List<float>();
         public readonly List<Incident> incidents = new List<Incident>();
         public float maxSlip;
+        public float topMph;        // fastest on the timed laps
         public float maxBrainGap;   // metres between the brain's track distance and where the car really is
         // The most the car ran right of (+) / left of (-) the line its brain planned, over the timed laps (m).
         public float maxRightOfLine, maxLeftOfLine;
@@ -267,6 +268,44 @@ public class AILapSimTests
         var r = Drive(laps: 3, pace: pace, lineFactor: lineFactor);
         Assert.AreEqual(3, r.lapTimes.Count, Report("The car didn't finish its laps", r));
         Assert.IsEmpty(r.incidents, Report($"The AI didn't lap Watkins Glen cleanly at pace {pace:0.00}, line {lineFactor:0.00}", r));
+    }
+
+    // The open-wheel car plans its corners on downforce as well as tyre grip. It has to get round as cleanly as the
+    // stock car, and be a lot quicker doing it.
+    [Test]
+    public void AnIndyCarLapsWatkinsGlenCleanlyAndQuicker([Values(0.93f * 1.2f, 1.04f * 1.2f)] float pace)
+    {
+        var indy = Drive(laps: 2, pace: pace, car: "Vehicles/IndyRoad");
+        Assert.AreEqual(2, indy.lapTimes.Count, Report("The Indy car didn't finish its laps", indy));
+        Assert.IsEmpty(indy.incidents, Report($"The Indy car didn't lap Watkins Glen cleanly at pace {pace:0.00}", indy));
+        Despawn(); SpawnTrack();
+        var stock = Drive(laps: 1, pace: pace);
+        Debug.Log(Report($"[LapSim] Indy at pace {pace:0.00}", indy) + "\n" + Report("[LapSim] stock", stock));
+        Assert.Less(indy.lapTimes[1], stock.lapTimes[0] - 4f, Report("The Indy car is no quicker than a stock car", indy));
+    }
+
+    [Test]
+    [Explicit("Diagnostic: the player's car (no AI power or grip) driven at its limit against the quickest and slowest AI at Watkins Glen's calibrated strength, stock and Indy.")]
+    public void ThePlayersCarAgainstTheField()
+    {
+        var conditions = Runtime("TrackConditions");
+        var aiGrip = conditions.GetField("AiGripMultiplier");
+        var aiPace = conditions.GetField("AiPaceMultiplier");
+        object grip0 = aiGrip.GetValue(null), pace0 = aiPace.GetValue(null);
+        try
+        {
+            foreach (string car in new[] { "Cup24", "IndyRoad" })
+            {
+                foreach (var (who, bonus, pace) in new[] { ("player", 1f, 1.05f), ("best AI", 1.228f, 1.04f * 1.228f), ("slowest AI", 1.228f, 0.93f * 1.228f) })
+                {
+                    aiGrip.SetValue(null, bonus); aiPace.SetValue(null, bonus);
+                    var r = Drive(laps: 1, pace: pace, car: "Vehicles/" + car);
+                    Debug.Log($"[Versus] {car} {who}: {(r.lapTimes.Count > 0 ? r.lapTimes[0] : 0f):0.00} s, {r.topMph:0} mph top, {r.incidents.Count} incidents");
+                    Despawn(); SpawnTrack();
+                }
+            }
+        }
+        finally { aiGrip.SetValue(null, grip0); aiPace.SetValue(null, pace0); }
     }
 
     // Lime Rock was rebuilt from the real circuit (2026-11-20, OSM raceway trace, 1.4 m RMS off it). The AI have to
@@ -651,13 +690,14 @@ public class AILapSimTests
     Result Drive(int laps, Dictionary<string, object> inputOverrides = null,
                  int traceLap = -99, float traceFrom = 0f, float traceTo = 0f, bool trainedLine = true,
                  float pace = 1f, float lineFactor = 0f, Dictionary<string, object> splineOverrides = null,
-                 int csvLap = -99, StringBuilder csv = null, Dictionary<string, object> vehicleOverrides = null)
+                 int csvLap = -99, StringBuilder csv = null, Dictionary<string, object> vehicleOverrides = null,
+                 string car = "Vehicles/Cup24")
     {
         var trackType = Runtime("TrackBuilder");
         var track = _package.GetComponentInChildren(trackType, true);
         Assert.IsNotNull(track, "package has no TrackBuilder");
-        var vehicleInfo = Resources.Load("Vehicles/Cup24");
-        Assert.IsNotNull(vehicleInfo, "No Cup24 VehicleInfo.");
+        var vehicleInfo = Resources.Load(car);
+        Assert.IsNotNull(vehicleInfo, $"No VehicleInfo at Resources/{car}.");
 
         var go = new GameObject("SimCar");
         _cars.Add(go);
@@ -761,6 +801,7 @@ public class AILapSimTests
             float v = (float)speedMps.GetValue(pvc);
             float slip = (float)slipDeg.GetValue(pvc);
             if (lap >= 0) result.maxSlip = Mathf.Max(result.maxSlip, Mathf.Abs(slip));
+            if (lap >= 0) result.topMph = Mathf.Max(result.topMph, v * 2.237f);
             if (lap >= 0 && step % 5 == 0 && (float)radiusAhead.Invoke(spline, new object[] { 2f }) < 400f)
                 result.cornerSlips.Add(Mathf.Abs(slip));
             float steerNow = (float)steerProp.GetValue(input), yawRateNow = (float)yawRateProp.GetValue(pvc);

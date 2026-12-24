@@ -67,6 +67,8 @@ public class GrandstandRaceSimTests
         public float firstRow = 20f, spacing = 8f, stagger = 4f;   // RaceScene's GridSpawner values
         public bool watchedTuning = true;                          // AIRacingBehaviour.RaceAsWatchedField
         public Dictionary<string, object> racing;                  // AIRacingBehaviour field overrides on top
+        public int seed = 11;                                      // RunDynamic: the field's ratings
+        public Dictionary<string, object> vehicle;                 // RunDynamic: VehicleInfo field overrides, on a copy
     }
 
     // Laid out the way GridSpawner.SpawnAmbientField lays out a watched race.
@@ -436,7 +438,8 @@ public class GrandstandRaceSimTests
 
     // watched: null = the player's field's racecraft, else RaceAsWatchedField(dynamicModel: watched).
     ApexResult RunDynamic(string trackId, int cars, float seconds, bool? watched, Dictionary<string, object> racingOverrides = null,
-                          Action<float, Component, Component[], Component[]> onStep = null, Start startOverride = null)
+                          Action<float, Component, Component[], Component[]> onStep = null, Start startOverride = null,
+                          string car = "Vehicles/Cup24")
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/TrackPackages/{trackId}.prefab");
         Assert.IsNotNull(prefab, $"no track package for {trackId}");
@@ -453,8 +456,13 @@ public class GrandstandRaceSimTests
         raceStart.GetMethod("ResetToDefault").Invoke(null, null);
         raceStart.GetMethod("GreenFlagNow").Invoke(null, null);
         float aiPace = (float)Runtime("TrackConditions").GetField("AiPaceMultiplier").GetValue(null);
-        var vehicleInfo = Resources.Load("Vehicles/Cup24");
-        Assert.IsNotNull(vehicleInfo, "No Cup24 VehicleInfo.");
+        var vehicleInfo = Resources.Load(car);
+        Assert.IsNotNull(vehicleInfo, $"No VehicleInfo at Resources/{car}.");
+        if (startOverride?.vehicle != null)
+        {
+            vehicleInfo = UnityEngine.Object.Instantiate(vehicleInfo);
+            foreach (var kv in startOverride.vehicle) vehicleInfo.GetType().GetField(kv.Key).SetValue(vehicleInfo, kv.Value);
+        }
         var info = trackType.GetField("track").GetValue(track);
         float sf = (float)info.GetType().GetField("startFinishDistance").GetValue(info);
         FindTurnOne(track, sf, out float apexD, out float insideSign, out float lapLen);
@@ -464,7 +472,7 @@ public class GrandstandRaceSimTests
         var pvcType = Runtime("PlayerVehicleController");
         var inputType = Runtime("SplineInputDriver");
         var start = startOverride ?? new Start();
-        UnityEngine.Random.InitState(11);
+        UnityEngine.Random.InitState(start.seed);
         var splines = new Component[cars];
         var racers = new Component[cars];
         var pvcs = new Component[cars];
@@ -668,6 +676,86 @@ public class GrandstandRaceSimTests
         LogApex("kinematic watched racecraft (before)", RunDynamic("WatkinsGlen", 16, 170f, false));
         Despawn();
         LogApex("dynamic watched racecraft", RunDynamic("WatkinsGlen", 16, 170f, true));
+    }
+
+    // ---- The Indy field at Watkins Glen ----
+    //
+    // The open-wheel car brakes later, corners quicker and loses more in another car's wake than the stock car the
+    // racecraft was tuned on. A field of them has to stay on the road and off each other as well as a stock field does.
+
+    class FieldResult
+    {
+        public int offs, overlapPairs, slowCars, passes;
+        public float topMph, meanMph;
+        public readonly System.Text.StringBuilder detail = new System.Text.StringBuilder();
+        public override string ToString() => $"{offs} offs, {overlapPairs} pairs touching, {slowCars} cars stopped or crawling, " +
+                                             $"{passes} places gained, {topMph:0} mph top, {meanMph:0} mph average\n{detail}";
+    }
+
+    FieldResult RaceField(string car, float seconds, Start start = null)
+    {
+        var r = new FieldResult();
+        var pvcType = Runtime("PlayerVehicleController");
+        var speedProp = pvcType.GetProperty("SpeedMps");
+        var onLegal = Runtime("LapTimingManager").GetMethod("OnLegalSurface", BindingFlags.Public | BindingFlags.Static);
+        var touching = new HashSet<int>();
+        var slow = new HashSet<int>();
+        bool[] wasOn = null;
+        float sum = 0f; int count = 0;
+        var race = RunDynamic("WatkinsGlen", 16, seconds, null, null, (t, track, splines, pvcs) =>
+        {
+            int n = pvcs.Length;
+            if (wasOn == null) { wasOn = new bool[n]; for (int i = 0; i < n; i++) wasOn[i] = true; }
+            for (int i = 0; i < n; i++)
+            {
+                float mph = (float)speedProp.GetValue(pvcs[i]) * 2.237f;
+                r.topMph = Mathf.Max(r.topMph, mph); sum += mph; count++;
+                if (t > 10f && mph < 25f && slow.Add(i)) r.detail.AppendLine($"  t{t:0.0} car{i:D2} down to {mph:0} mph");
+                bool on = (bool)onLegal.Invoke(null, new object[] { track, pvcs[i].transform.position, 1f });
+                if (!on && wasOn[i]) { r.offs++; r.detail.AppendLine($"  t{t:0.0} car{i:D2} off at {mph:0} mph"); }
+                wasOn[i] = on;
+                for (int j = i + 1; j < n; j++)
+                {
+                    // Body against body, along and across car i (4.8 x 2 m).
+                    Vector2 d = pvcs[j].transform.position - pvcs[i].transform.position;
+                    if (d.sqrMagnitude > 27f) continue;
+                    Vector2 nose = pvcs[i].transform.right;
+                    if (Mathf.Abs(Vector2.Dot(d, nose)) >= 4.8f || Mathf.Abs(d.x * nose.y - d.y * nose.x) >= 2f) continue;
+                    if (touching.Add(i * 100 + j)) r.detail.AppendLine($"  t{t:0.0} car{i:D2} touches car{j:D2} at {mph:0} mph");
+                }
+            }
+        }, start, car);
+        r.passes = race.passes; r.overlapPairs = touching.Count; r.slowCars = slow.Count; r.meanMph = sum / Mathf.Max(1, count);
+        return r;
+    }
+
+    [Explicit("Diagnostic: the Indy field's following distance against its contacts and passes, over three fields.")]
+    [TestCase("Cup24", 1f)] [TestCase("IndyRoad", 1f)] [TestCase("IndyRoad", 1.3f)] [TestCase("IndyRoad", 2f)]
+    public void FollowingDistance(string car, float headway)
+    {
+        int offs = 0, pairs = 0, passes = 0, slow = 0; float mean = 0f;
+        foreach (int seed in new[] { 11, 23, 47 })
+        {
+            var r = RaceField("Vehicles/" + car, 100f, new Start { seed = seed, vehicle = new Dictionary<string, object> { ["followHeadwayScale"] = headway } });
+            offs += r.offs; pairs += r.overlapPairs; passes += r.passes; slow += r.slowCars; mean += r.meanMph / 3f;
+            Despawn();
+        }
+        Debug.Log($"[Following] {car} x{headway}: {offs} offs, {pairs} touching, {slow} slow, {passes} passes, {mean:0} mph over three fields");
+    }
+
+    // Over three 16-car fields and 100 s each (FollowingDistance above): the stock car touched 42 times with 9 cars
+    // brought nearly to a stop and 20 places gained, the Indy car 19, 0 and 15 at its own headway of 1.3. On a stock
+    // car's headway it was 28, 4 and 47; at 2 it was 5, 0 and 2 - a procession.
+    [Test]
+    public void AnIndyField_RacesCleanly_AtWatkinsGlen()
+    {
+        var r = RaceField("Vehicles/IndyRoad", 100f);
+        Debug.Log($"[GrandstandRaceSim] Indy field: {r}");
+        Assert.AreEqual(0, r.offs, r.ToString());
+        Assert.AreEqual(0, r.slowCars, r.ToString());
+        Assert.LessOrEqual(r.overlapPairs, 12, r.ToString());
+        Assert.Greater(r.passes, 0, "nobody passed anybody");
+        Assert.Greater(r.meanMph, 135f, "an Indy field is no quicker than a stock one (129 mph)");
     }
 
     // ---- The watched Daytona start -------------------------------------------------------------------------------

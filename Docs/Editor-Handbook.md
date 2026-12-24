@@ -48,7 +48,8 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   `Draftmaster.Tracks.RaceFlow` (headless-tested). Tap selects, tap again or NEXT/RACE moves on; Q/E or the
   shoulders step the ALL/ROAD/OVAL/DIRT filter. A Truck / Challenger / National pick races in that carset's paint
   (`PlayerCarLivery.SingleRaceLivery`) against that championship's own cars and drivers (`SingleRaceField`, read by
-  `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Preview the phone layout with `SingleRaceUI.ForceHandheld`.
+  `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Indy Open Wheel is the irl24
+  cars and their 2024 drivers (`IndyEntryList2024`), and on a road course it races a car of its own (below). Preview the phone layout with `SingleRaceUI.ForceHandheld`.
 * **OPTIONS** opens `Assets/Scenes/Options.unity` (`OptionsUI`), which is where the player sets their
   first and last name. Both halves are saved, and so is the joined name in `career.drivername` — the one
   key the garage plate, the timing tower and every `{playerfirst}` an NPC speaks already read, so nothing
@@ -82,6 +83,13 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   every other slider in the middle (tape 50%, balance neutral, steering 1:18), whatever was run last. So does the
   first session of a career weekend; after it balance and steering carry through the weekend, while fuel and tape
   go back to the defaults each session. Master Draft still opens on the last setup.
+* **Indy Open Wheel has its own car on road courses**: `Resources/Vehicles/IndyRoad.asset`, handed to the field and
+  the player by `SeriesVehicle` when `GridSpawner` wakes. Lighter, 190 mph, much stronger brakes, and downforce:
+  `VehicleInfo.downforce` is grip that grows with speed squared (`Draftmaster.Sim.Downforce`), used by the physics, the
+  AI's corner speeds and the racing line alike. `wakeGripLoss` is what another car's wake costs it, `yawInertiaScale`
+  how quickly the player's car turns in, `followHeadwayScale` how much more room the AI leave. All neutral on Cup24.
+  Tune the asset, then run `AILapSimTests.AnIndyCarLaps...` and `GrandstandRaceSimTests.AnIndyField_...`. On ovals
+  Indy still drives the stock car, and its bodywork folds like a Cup car's everywhere.
 * **The title menu is one column**: CAREER, SINGLE RACE, MASTER DRAFT, MULTIPLAYER, OPTIONS, **TUTORIAL**.
   TUTORIAL (took RESTART DEMO's place 2026-12-01) is a single race with the picks made — Daytona, Cup,
   the #89 — via `TutorialRace` / `SingleRaceUI.Launch`; the career is parked and restored like any single

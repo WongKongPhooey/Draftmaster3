@@ -52,14 +52,16 @@ public class AIGripCalibrationTests
     }
 
     [Test]
-    public void TheAIPlansCornersOnGripTheCarCanActuallyHold()
+    public void TheAIPlansCornersOnGripTheCarCanActuallyHold([Values("Cup24", "IndyRoad")] string car)
     {
         // AIGrip's table is what the speed profile and the grip governor corner on. If it ever claims more
         // of the peak than the car holds on the skid pad, the AI are back to turning in faster than the car
         // can go round — and practice fills up with cars in the run-off again. If it claims far less, the AI
         // are needlessly slow. Either means the physics changed and the table needs re-measuring.
-        var vehicleInfo = Resources.Load("Vehicles/Cup24");
-        Assert.IsNotNull(vehicleInfo, "No Cup24 VehicleInfo in Resources/Vehicles.");
+        // An open-wheel car's peak grows with its downforce, and the AI plan on the same share of that.
+        var vehicleInfo = Resources.Load("Vehicles/" + car);
+        Assert.IsNotNull(vehicleInfo, $"No {car} VehicleInfo in Resources/Vehicles.");
+        float downforce = (float)vehicleInfo.GetType().GetField("downforce").GetValue(vehicleInfo);
         var conditions = Runtime("TrackConditions");
         float peak = (float)vehicleInfo.GetType().GetField("maxLateralG").GetValue(vehicleInfo)
                    * (float)conditions.GetProperty("AiEffective").GetValue(null) * 9.81f;
@@ -71,7 +73,7 @@ public class AIGripCalibrationTests
             for (float steer = 0.05f; steer <= 1.001f; steer += 0.05f)
                 if (Circle(vehicleInfo, v, steer, out float aLat, out _, out _)) best = Mathf.Max(best, aLat);
 
-            float measured = best / peak;
+            float measured = best / (peak * Draftmaster.Sim.Downforce.GripScale(downforce, v));
             float planned = (float)usable.Invoke(null, new object[] { v });
             Assert.LessOrEqual(planned, measured,
                                $"At {v} m/s the AI plans on {planned:0%} of peak grip but the car only holds {measured:0%}.");

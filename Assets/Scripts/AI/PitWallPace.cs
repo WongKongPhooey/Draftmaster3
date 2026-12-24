@@ -14,6 +14,9 @@ public static class PitWallPace
 {
     const float MpsToMph = 2.237f;
 
+    // The lap simulation takes one grip for the whole lap; a car with downforce is given what it has at this speed.
+    const float TypicalCornerMps = 45f;
+
     static TrackInfoV2 _track;
     static RacingLineTrainer.Course _course;
     static float[] _line, _banking;
@@ -31,7 +34,8 @@ public static class PitWallPace
         bool ai = car.externalInput;
         float damageGrip = car.damageImpairsHandling ? 1f - damage * car.damageGripLoss : 1f;
         float flat = v.maxLateralG * (ai ? TrackConditions.AiEffective : TrackConditions.Effective)
-                     * car.cardGripScale * Mathf.Max(0.05f, tyreGrip) * damageGrip * BankedGrip.G;
+                     * car.cardGripScale * Mathf.Max(0.05f, tyreGrip) * damageGrip * BankedGrip.G
+                     * Downforce.GripScale(v.downforce, TypicalCornerMps);
         for (int i = 0; i < _banking.Length; i++) _course.bankingGripScale[i] = BankedGrip.CapacityScale(flat, _banking[i]);
 
         float aiPower = ai ? TrackConditions.AiPowerScale : 1f;

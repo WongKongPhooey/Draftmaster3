@@ -158,6 +158,9 @@ public partial class SplineDriver
         return g * Mathf.Max(0.05f, gripMul) * 9.81f;
     }
 
+    // Grip this car gains with speed (VehicleInfo.downforce); 0 for a stock car.
+    float CarDownforce => vehicleInfo != null ? vehicleInfo.downforce : 0f;
+
     void BuildSpeedProfile()
     {
         if (_mainSamples == null || _mainSamples.Count == 0 || _segmentTargetMph == null)
@@ -336,7 +339,7 @@ public partial class SplineDriver
         bool haveSeg = segs != null && segIdx >= 0 && segIdx < segs.Length;
         if (haveSeg && Mathf.Abs(segs[segIdx].banking) > 0.01f)
             bank = Draftmaster.Sim.BankedGrip.BankAcross(segs[segIdx].banking, acrossFrac);
-        float baseMph = AIGrip.BankedCornerSpeed(radius, flat, bank) * MpsToMph;
+        float baseMph = AIGrip.BankedCornerSpeed(radius, flat, bank, 1f, CarDownforce) * MpsToMph;
         if (haveSeg)
         {
             var seg = segs[segIdx];
@@ -355,7 +358,7 @@ public partial class SplineDriver
     float FrictionCircleHeadroom(int idx, float vMps)
     {
         if (_curvatureProfile == null || idx >= _curvatureProfile.Length || _bakedALatMaxMps2 <= 0.01f) return 1f;
-        float frac = vMps * vMps * _curvatureProfile[idx] / AIGrip.Usable(_bakedALatMaxMps2, vMps);
+        float frac = vMps * vMps * _curvatureProfile[idx] / AIGrip.Usable(_bakedALatMaxMps2 * Draftmaster.Sim.Downforce.GripScale(CarDownforce, vMps), vMps);
         // Floor keeps the relaxation passes progressing even where targets sit at the lateral limit.
         return Mathf.Max(0.15f, Mathf.Sqrt(Mathf.Clamp01(1f - frac * frac)));
     }
@@ -493,7 +496,7 @@ public partial class SplineDriver
             if (tireModel != null) gripMul *= tireModel.OverallGrip;
             else { var tire = GetComponent<TireState>(); if (tire != null) gripMul *= tire.GripMultiplier; }
             float aLatMps2 = vehicleInfo.maxLateralG * Mathf.Max(0.05f, gripMul) * 9.81f;
-            baseMph = AIGrip.BankedCornerSpeed(radius, aLatMps2, seg.banking) * MpsToMph;
+            baseMph = AIGrip.BankedCornerSpeed(radius, aLatMps2, seg.banking, 1f, CarDownforce) * MpsToMph;
         }
         else
         {

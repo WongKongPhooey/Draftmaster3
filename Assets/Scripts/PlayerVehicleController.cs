@@ -798,7 +798,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         if (enableDraft) ComputeDraft(out tow, out sideDraft, out push, out straight, out closeDraft);
         TowFactor = tow; SideDraftFactor = sideDraft; PushFactor = push; CloseDraftFactor = closeDraft;
         // The same wake that tows the car down the straight takes downforce off it in the corner (NR2003).
-        DirtyAirGrip = Draftmaster.Sim.DirtyAir.GripFactor(tow, speedNow, TrackConditions.DirtyAirLoss);
+        DirtyAirGrip = Draftmaster.Sim.DirtyAir.GripFactor(tow, speedNow, TrackConditions.DirtyAirLoss + vehicleInfo.wakeGripLoss);
 
         // Engine temperature: the car ahead's wake on the grille heats it at speed, room and clean air cool it, and a
         // slow car cools whatever is ahead of it (EngineTemp). The work it does is reckoned against the plate speed on
@@ -906,8 +906,10 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         float tyreGripF = (enableWear && _tires != null) ? _tires.AxleGripFront : 1f;
         float tyreGripR = (enableWear && _tires != null) ? _tires.AxleGripRear : 1f;
         float dmgGrip = damageImpairsHandling ? 1f - dmg * damageGripLoss : 1f;
-        float muF = vehicleInfo.maxLateralG * trackGrip * tyreGripF * dmgGrip * DirtyAirGrip * cardGripScale * (1f - understeerBias);
-        float muR = vehicleInfo.maxLateralG * trackGrip * tyreGripR * dmgGrip * DirtyAirGrip * cardGripScale * (1f + understeerBias);
+        // Downforce presses an open-wheel car onto the road harder the faster it goes (1 for a stock car).
+        float aeroGrip = Draftmaster.Sim.Downforce.GripScale(vehicleInfo.downforce, speedNow);
+        float muF = vehicleInfo.maxLateralG * aeroGrip * trackGrip * tyreGripF * dmgGrip * DirtyAirGrip * cardGripScale * (1f - understeerBias);
+        float muR = vehicleInfo.maxLateralG * aeroGrip * trackGrip * tyreGripR * dmgGrip * DirtyAirGrip * cardGripScale * (1f + understeerBias);
 
         // Off-track surface cuts both axles; lit-up rears lose extra grip so the car rotates.
         muF *= surfGrip;
@@ -948,7 +950,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // The car package's weight (TrackConditions.PackageYawInertiaScale, >1 on ovals): the player's car is slower to
         // take a set and to snap back. Human car only - the AI's steering is tuned on the road-course car - and only
         // the tyre-driven rotation, not how hard a hit spins the car (ApplyCarImpact keeps _iz).
-        float izDrive = externalInput ? _iz : _iz * Mathf.Max(TrackConditions.PackageYawInertiaScale, 0.1f);
+        float izDrive = externalInput ? _iz : _iz * Mathf.Max(TrackConditions.PackageYawInertiaScale * vehicleInfo.yawInertiaScale, 0.1f);
         float wearAccumF = 0f, wearAccumR = 0f;
 
         for (int s = 0; s < subSteps; s++)
@@ -987,7 +989,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
                 float peakR = muR * fzR;
                 // A grippier surface (a plated superspeedway's TrackGripScale) is a stiffer tyre as well as a higher
                 // peak: without it a car flat out round Daytona ran 7-8 degrees of slip, which the AI took for a slide.
-                float stiffness = corneringStiffness * TrackConditions.TrackGripScale;
+                // Downforce loads the tyre, which stiffens it the same way.
+                float stiffness = corneringStiffness * TrackConditions.TrackGripScale * aeroGrip;
                 fyF = Mathf.Clamp(-stiffness * fzF * alphaF, -peakF, peakF);
                 fyR = Mathf.Clamp(-stiffness * fzR * alphaR, -peakR, peakR);
                 float usedR = peakR > 1f ? Mathf.Abs(fyR) / peakR : 1f;
@@ -1072,7 +1075,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // --- Tyre wear + temperature update (worked/hot tyres fade and shift the balance).
         if (enableWear && _tires != null && SpeedMph > 1f)
         {
-            float latNorm = Mathf.Clamp(_lastAy / Mathf.Max(vehicleInfo.maxLateralG * G, 0.1f), -1f, 1f);
+            float latNorm = Mathf.Clamp(_lastAy / Mathf.Max(vehicleInfo.maxLateralG * aeroGrip * G, 0.1f), -1f, 1f);
             // The front-wheel angle goes in too: lateral load can't tell a car sawing at the wheel down a
             // straight from one tracking dead straight, and scrubbing the fronts is how you warm tyres up.
             float steerDeg = delta * Mathf.Rad2Deg;
