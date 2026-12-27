@@ -30,6 +30,8 @@ using UnityEngine;
 // green after it) and the plate says so. Once the leader has the white flag no caution comes out at all: a last-lap
 // crash is a local yellow and the race runs to the chequer (CautionRules.OnFinalLap).
 //
+// The end of a stage brings one out too, with nobody wrecked (RaceDirector.Stages, Draftmaster.Sim.StageRules).
+//
 // Road courses keep their local yellows only. Single player only: the multiplayer phase replication knows nothing
 // of a caution. Added at runtime by FormationDirector, so it only ever runs in the player's own race.
 public class FullCourseCaution : MonoBehaviour
@@ -193,6 +195,14 @@ public class FullCourseCaution : MonoBehaviour
             _flagDueAt = -1f;
             Declare();
             return;
+        }
+
+        // The end of a stage: the main group is over the line (RaceDirector.Stages), so the caution comes out for the stops.
+        if (RaceDirector.StageCautionDue && cautionsOnOvals && OnOval() && !raceOver && RaceStart.IsGreen
+            && RaceStart.SecondsSinceGreen >= minSecondsAfterGreen)
+        {
+            Declare();
+            if (RaceStart.IsCaution) { RaceDirector.StageCautionOut(); return; }
         }
 
         bool crash = LookForCrash(now, out int crashed);

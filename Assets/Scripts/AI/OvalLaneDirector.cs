@@ -85,6 +85,11 @@ public class OvalLaneDirector : MonoBehaviour
             }
         RefreshLanes(track, driverLap);
 
+        // The pack's gaps are measured from where everybody was as the step began (SplineDriver.StepStartDistance).
+        if (TrackConditions.AiPackRacing)
+            for (int i = 0; i < drivers.Count; i++)
+                if (drivers[i] != null) drivers[i].MarkStepStart();
+
         _given.RemoveWhere(d => d == null);
         EaseHandovers();
         bool live = Enabled && RaceStart.IsGreen && _lanesFor != null && !TrackConditions.AiPackRacing;

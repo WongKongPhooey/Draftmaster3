@@ -52,7 +52,8 @@ public class FuelTank : MonoBehaviour
     {
         ResolveDriverBurnScale();
         _litresPerMetreFull = Draftmaster.Sim.FuelPlan.LitresPerMetreFull(capacityLitres, raceLaps, lapLengthM,
-            TrackConditions.FuelRequiredStops, TrackConditions.FuelSpareLaps) * driverBurnScale;
+            TrackConditions.FuelRequiredStops, TrackConditions.FuelSpareLaps,
+            RaceDirector.Instance != null ? RaceDirector.Instance.FinalStageFrom : 0) * driverBurnScale;
         LitresPerLapFull = _litresPerMetreFull * lapLengthM;
     }
 

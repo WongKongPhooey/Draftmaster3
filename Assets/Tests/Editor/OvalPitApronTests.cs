@@ -502,6 +502,96 @@ public class OvalPitApronTests
         }
     }
 
+    // Waved off part-way down to the apron, a car goes back up to its lane at the rate it came down. The line it steers
+    // for used to jump the whole way in one step, and at 196 mph the car spun itself (Daytona race, 2026-12-27).
+    [Test]
+    public void WavedOffPartWayDown_GoesBackUpToItsLaneWithoutAJump()
+    {
+        Runtime("RaceStart").GetMethod("ResetToDefault").Invoke(null, null);   // green, as in a race
+        var pkg = SpawnPackage("Daytona");
+        var go = new GameObject("WavedOffCar");
+        try
+        {
+            var trackType = Runtime("TrackBuilder");
+            var track = (Component)pkg.GetComponentInChildren(trackType, true);
+            var vehicleInfo = Resources.Load("Vehicles/Cup24");
+            Assert.IsNotNull(vehicleInfo);
+
+            var splineType = Runtime("SplineDriver");
+            var pvcType = Runtime("PlayerVehicleController");
+            var inputType = Runtime("SplineInputDriver");
+            var spline = go.AddComponent(splineType);
+            Set(spline, "track", track);
+            Set(spline, "vehicleInfo", vehicleInfo);
+            Set(spline, "spriteFacesUp", false);
+            Set(spline, "angleOffsetDeg", 180f);
+            Set(spline, "speed", 45f);
+            Set(spline, "startDistance", 0f);
+            Set(spline, "externalMotionController", true);
+            var pvc = go.AddComponent(pvcType);
+            Set(pvc, "vehicleInfo", vehicleInfo);
+            Set(pvc, "track", track);
+            Set(pvc, "spriteFacesUp", false);
+            Set(pvc, "angleOffsetDeg", 180f);
+            Set(pvc, "grassTrails", false);
+            Set(pvc, "enableWheelspin", false);
+            Set(pvc, "externalInput", true);
+            Set(pvc, "damageImpairsHandling", false);
+            Set(pvc, "surfaceSpray", false);
+            Set(pvc, "impactDebris", false);
+            Set(pvc, "corneringStiffness", 15f);
+            var input = go.AddComponent(inputType);
+            Call(spline, "Awake");
+            Call(input, "Awake");
+            Call(input, "OnEnable");
+            Call(pvc, "Start");
+            Call(spline, "Start");
+
+            Assert.IsTrue((bool)splineType.GetProperty("ApronPitRoad").GetValue(spline), "Daytona pits along the apron.");
+
+            var inputStep = inputType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+            var pvcStep = pvcType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+            var splineStep = splineType.GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+            var approach = splineType.GetMethod("ApproachPitEntry");
+            var waveOff = splineType.GetMethod("WaveOffApronEntry", BindingFlags.Instance | BindingFlags.NonPublic);
+            var ownLine = splineType.GetMethod("OwnLineLateral", BindingFlags.Instance | BindingFlags.NonPublic);
+            var speedMps = pvcType.GetProperty("SpeedMps");
+            var slipDeg = pvcType.GetProperty("SlipAngleDeg");
+            float dt = Time.fixedDeltaTime, dropRate = (float)Get(spline, "apronDropRate");
+            float OffLine() => (float)Get(spline, "_prevLateral") - (float)ownLine.Invoke(spline, null);
+            void Step() { inputStep.Invoke(input, null); pvcStep.Invoke(pvc, null); splineStep.Invoke(spline, null); }
+
+            bool partWay = false;
+            for (int step = 0; step < Mathf.RoundToInt(120f / dt) && !partWay; step++)
+            {
+                approach.Invoke(spline, new object[] { 7f, 200f });
+                Step();
+                partWay = (bool)Get(spline, "_apronEntryActive") && Mathf.Abs(OffLine()) > 2.5f;
+            }
+            Assert.IsTrue(partWay, "The car never started down to the apron.");
+            float v = (float)speedMps.GetValue(pvc), before = OffLine(), maxJump = 0f, maxSlip = 0f;
+            Assert.Greater(v * 2.237f, 150f, "The car was not at speed.");
+
+            waveOff.Invoke(spline, new object[] { 3f, 480f, v });
+            for (int step = 0; step < Mathf.RoundToInt(4f / dt); step++)
+            {
+                Step();
+                float now = OffLine();
+                maxJump = Mathf.Max(maxJump, Mathf.Abs(now - before));
+                maxSlip = Mathf.Max(maxSlip, Mathf.Abs((float)slipDeg.GetValue(pvc)));
+                before = now;
+            }
+            Assert.Less(maxJump, dropRate * dt * 1.5f, "The line it steers for jumped.");
+            Assert.Less(Mathf.Abs(before), 0.2f, "It never got back to its own line.");
+            Assert.Less(maxSlip, 6f, "The car got out of shape.");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(go);
+            UnityEngine.Object.DestroyImmediate(pkg);
+        }
+    }
+
     // Texas (Josh, 2026-11-29): the pit exit line sat at the very end of pit road (739.9 of 740 m), right up against
     // the racing surface in turn 1 - and because the apron exit is only looked for past the exit line, no car ever
     // ran the apron out of the pits there; they popped straight onto the track mid-turn. The line belongs on pit

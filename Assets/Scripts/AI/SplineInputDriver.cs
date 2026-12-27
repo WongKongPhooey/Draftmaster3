@@ -661,6 +661,12 @@ public class SplineInputDriver : MonoBehaviour
             if (over > flatOutHardOverMps)
                 brake = Mathf.Max(brake, Mathf.Clamp01((flatOutHardOverMps - flatOutBrakeMargin) * flatOutBrakeGain
                                                        + (over - flatOutHardOverMps) * flatOutHardGain));
+            // Nearly on a bumper and still closing too fast to bump it: the brake that takes the run out by the time it gets there.
+            if (_spline.BumperCheckMps2 > 0f && over > 0f)
+            {
+                brake = Mathf.Max(brake, Mathf.Clamp01(_spline.BumperCheckMps2 / Mathf.Max(1f, _car.FullBrakeDecelMps2(speed))));
+                throttle = 0f;
+            }
             brake *= 1f - slideBrakeCut * slideCut01;
         }
         // An oval lane train (SplineDriver.TrainActive): where the gap to the car ahead allows less than the speed

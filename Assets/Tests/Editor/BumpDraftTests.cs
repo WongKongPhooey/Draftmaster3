@@ -8,6 +8,55 @@ public class BumpDraftTests
     const float DamageMps = 3f;        // VehicleCollision.damageMinSpeed
 
     [Test]
+    public void ACarArrivingOnARunIsBrakedToASafeBumpByTheTimeTheBumpersMeet()
+    {
+        // The two that wrecked: 3.7 m/s quicker, seconds off the bumper.
+        float air = 9f, closing = 3.7f;
+        const float dt = 0.02f;
+        while (air > 0f && closing > 0f)
+        {
+            closing -= BumpDraft.CheckDecel(closing, air) * dt;
+            air -= closing * dt;
+        }
+        Assert.Less(closing, 2f);
+        Assert.AreEqual(0f, BumpDraft.CheckDecel(1.4f, 0.5f), "An ordinary bump draft is left alone.");
+        Assert.AreEqual(0f, BumpDraft.CheckDecel(2.5f, 12f), "Far enough back that a lift will do.");
+        Assert.LessOrEqual(BumpDraft.CheckDecel(12f, 1f), BumpDraft.MaxCheckDecel);
+    }
+
+    [Test]
+    public void TheThirdCarInLineDropsBackOffThePairAndStaysOff()
+    {
+        Assert.AreEqual(2, BumpDraft.MaxPushCars, "Two to a train.");
+        const float dt = 0.02f, wanted = 3.5f, tow = 0.3f;   // m/s² the tow of the two ahead still pulls it along at, off the throttle
+        float air = 0f, closing = 0.5f, t = 0f;
+        for (; t < 12f; t += dt)
+        {
+            closing += (tow - BumpDraft.ThirdCarDecel(closing, air, wanted)) * dt;
+            air -= closing * dt;
+        }
+        Assert.Greater(air, 1.2f, "Still on the bumper.");
+        Assert.Greater(closing, -0.5f);
+        Assert.AreEqual(0f, BumpDraft.ThirdCarDecel(0f, wanted, wanted), "At its gap it is left alone.");
+        Assert.LessOrEqual(BumpDraft.ThirdCarDecel(5f, 0f, wanted), BumpDraft.MaxThirdDecel, "A dab, not a stab.");
+    }
+
+    [Test]
+    public void ANosePastTheBumperAheadIsBrakedBackOutOfIt()
+    {
+        float air = -1.2f, closing = 0f, t = 0f;
+        const float dt = 0.02f;
+        for (; air < -BumpDraft.WedgedM && t < 10f; t += dt)
+        {
+            closing -= BumpDraft.CheckDecel(closing, air) * dt;
+            air -= closing * dt;
+        }
+        Assert.Less(t, 2.5f);
+        Assert.Greater(closing, -1.2f, "Eased out, not stood on the brakes in front of the car behind.");
+        Assert.AreEqual(0f, BumpDraft.CheckDecel(0.3f, -BumpDraft.ContactOverlapM), "Leaning on it is left alone.");
+    }
+
+    [Test]
     public void TheBumpersMeetFarUnderDamageSpeed()
     {
         Assert.Less(BumpDraft.ClosingMps(BumpDraft.ContactOverlapM, 0f, FarDecel), DamageMps * 0.25f);

@@ -51,6 +51,9 @@ public partial class SplineDriver
 
     // The limits the systems driving this car have set. Which one it keeps to: AISpeedLimits, Docs/AI-Cleanup.md.
     readonly AISpeedLimits _speedLimits = new AISpeedLimits();
+    // Braking (m/s²) the racing AI wants to take the run off a bumper it is nearly on (BumpDraft.CheckDecel); 0 = none.
+    public float BumperCheckMps2 { get; set; }
+
     // The speed limit (mph) in force. float.MaxValue = none.
     public float SpeedLimitMph => _speedLimits.InForce(aiMaxSpeedMph);
     // One system's own limit, float.MaxValue if it has not set one. Each sets its own until it lets the car go (LetGo).
@@ -308,13 +311,14 @@ public partial class SplineDriver
     // Start a merge on the current lane from `offset` (m off its line) moving across it at `slope` (m per m).
     // noOvershoot: arriving heading towards the line, run the merge out short enough that it never crosses it.
     // awayRoom: arriving heading away from the line, how far (m) the curve may carry on that way before turning back.
-    void BeginMerge(float offset, float slope, bool noOvershoot = false, float awayRoom = float.PositiveInfinity)
+    // minLength: run it out over at least this far (m).
+    void BeginMerge(float offset, float slope, bool noOvershoot = false, float awayRoom = float.PositiveInfinity, float minLength = 0f)
     {
         // A sanity bound only: whatever is left over beyond it would be a teleport, and nothing real is this far off.
         offset = Mathf.Clamp(offset, -100f, 100f);
         float maxSlope = Mathf.Tan(Mathf.Clamp(pitMergeMaxAngleDeg, 1f, 45f) * Mathf.Deg2Rad);
         // The quintic run-out from a standing offset is steepest mid-way, at 1.875x the mean slope.
-        float length = Mathf.Max(Mathf.Max(1f, pitMergeMinMetres), 1.875f * Mathf.Abs(offset) / maxSlope);
+        float length = Mathf.Max(Mathf.Max(1f, pitMergeMinMetres), 1.875f * Mathf.Abs(offset) / maxSlope, minLength);
         float s = Mathf.Clamp(slope, -1f, 1f);
         if (noOvershoot && offset * s < 0f)
             length = Mathf.Max(1f, Mathf.Min(length, MergeNoOvershootK * Mathf.Abs(offset) / Mathf.Abs(s)));

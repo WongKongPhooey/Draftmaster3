@@ -16,10 +16,10 @@ namespace Draftmaster.Sim
     // 5% -> 14%, bumps there 125 -> 341 a race, those over 3 m/s (which do damage) 7 -> 7.
     public static class BumpDraft
     {
-        public const float ShoveSeconds = 3f;
-        public const float RestSeconds = 3f;          // at middling aggression
+        public const float ShoveSeconds = 5f;
+        public const float RestSeconds = 2.75f;          // at middling aggression
         public const float ContactOverlapM = 0.05f;   // aimed this far into the bumper, so the cars do meet
-        public const float AlignedM = 0.6f;           // squarely behind only: a bump off a corner turns the car ahead
+        public const float AlignedM = 0.45f;          // squarely behind only: a bump off a corner turns the car ahead (was 0.6)
         // Over this long before the line opens up for a corner (packCornerLeadSeconds, 3 s). Was 1.5: 4.5 s of road at
         // 198 mph is 400 m, all of Daytona's front stretch, so nobody pushed anywhere but the start of the back straight.
         public const float CornerLeadSeconds = 0.25f;
@@ -31,16 +31,67 @@ namespace Draftmaster.Sim
 
         // How much faster (m/s) than the car ahead a car may go with this much room (m) to its follow gap and this much
         // air (m) between the bumpers.
-        public static float ClosingMps(float room, float air, float farDecel)
+        public static float ClosingMps(float room, float air, float farDecel, float runIn01 = 0f)
         {
             if (room <= 0f) return 0f;
             float decel = Mathf.Lerp(BumperDecel, farDecel, Mathf.InverseLerp(NearRoomM, FarRoomM, room));
-            return Mathf.Min(Mathf.Sqrt(2f * decel * room), TouchMps + TouchPerMetre * Mathf.Max(0f, air));
+            float harder = Mathf.Lerp(1f, RunInClosing, runIn01);
+            return harder * Mathf.Min(Mathf.Sqrt(2f * decel * room), TouchMps + TouchPerMetre * Mathf.Max(0f, air));
+        }
+
+        // The braking (m/s²) that brings a car closing this fast (m/s) with this much air (m) down to a safe bump by the time
+        // the bumpers meet; 0 where a lift will do. A car arriving on a 9 mph run got its follow cap in time but 3% brake
+        // (the pack's pedal is gentle on purpose, SplineInputDriver.flatOutBrakeGain), met the bumper at 3.5 m/s and turned
+        // itself round: two Daytona races of three (2026-12-27).
+        public const float SafeBumpMps = 1.5f, CheckAirM = 14f, MinCheckAirM = 0.75f, MaxCheckDecel = 4f, MinCheckDecel = 0.6f;
+        // Further into the car ahead than this (m) the nose is past its bumper: brake, gently, until it is dropping back at
+        // WedgeBackMps. A lift alone never shed it in a tow, so down the front stretch whole lines sat 1-3 m inside each
+        // other for seconds, and turn 1 put the ones in the middle out sideways into the lanes beside (Daytona, 2026-12-27).
+        public const float WedgedM = 0.3f, WedgeBackMps = 0.8f, WedgeDecel = 0.6f, WedgePerMetre = 1f, MaxWedgeDecel = 2f;
+        public static float CheckDecel(float closingMps, float air)
+        {
+            if (air < -WedgedM) return closingMps < -WedgeBackMps ? 0f : Mathf.Min(WedgeDecel + WedgePerMetre * (-air - WedgedM), MaxWedgeDecel);
+            if (closingMps <= SafeBumpMps || air > CheckAirM || air < -ContactOverlapM) return 0f;
+            float need = (closingMps * closingMps - SafeBumpMps * SafeBumpMps) / (2f * Mathf.Max(MinCheckAirM, air));
+            return need < MinCheckDecel ? 0f : Mathf.Min(need, MaxCheckDecel);
+        }
+
+        // The last laps of a stage or the race (StageRules.RunIn01): shoves this much longer, rests this much shorter.
+        public const float RunInShove = 2f, RunInRest = 0.35f;
+        // ...closing on the bumper this much quicker (still well under the 3 m/s that does damage as they meet).
+        public const float RunInClosing = 1.3f;
+        // Centre-to-centre gap through the corners there (m).
+        public const float RunInCornerGap = 7.5f;
+        // Pull-outs without a run, against the rest of the race.
+        public const float RunInPullOut = 2f;
+
+        // The most cars in one train, the one being pushed included (Josh, 2026-12-27): the third in line knows not to join.
+        // A longer one buckles: with a whole lane of ten in contact into turn 1 the cars in the middle were squeezed a metre
+        // and more sideways, into the lanes beside them, and twenty were wrecked (Daytona, 2026-12-27).
+        public const int MaxPushCars = 2;
+        public const float PushingM = 1f;     // this near the bumper (m) with leave to shove, a car is in the train...
+        public const float TouchingM = 0.4f;  // ...and this near it without
+        public const float SameLineM = 1f;    // lateral (m) within which it is that car's bumper
+        // A car is only pushed with this much gap (m, centre to centre) to the next one in its line. Pushed from any closer
+        // it goes into the back of that one, which made threes faster than the third car could drop off them.
+        public const float PushRoomGap = 6.2f;
+        // Centre-to-centre gap (m) the third car keeps: the pair ahead closes up and drops back a metre at a time, and this
+        // is the room it takes to stay off its bumper meanwhile.
+        public const float ThirdCarGap = 8.5f;
+        // The dab of brake (m/s²) that keeps it there. A lift alone did not: in the tow of two cars the third sat on the
+        // bumper with the throttle shut, and 43% of trains were three cars or more (Daytona, 2026-12-27). With this much air
+        // (m) to the bumper it wants to be dropping back at up to ThirdBackMps, less the nearer it is to its gap.
+        public const float ThirdBackMps = 1.5f, ThirdGain = 1.5f, MaxThirdDecel = 2f;
+        public static float ThirdCarDecel(float closingMps, float air, float airWanted)
+        {
+            if (air >= airWanted) return 0f;
+            float want = -ThirdBackMps * Mathf.Clamp01((airWanted - air) / Mathf.Max(0.1f, airWanted));
+            return Mathf.Clamp((closingMps - want) * ThirdGain, 0f, MaxThirdDecel);
         }
 
         // How long the next shove or rest lasts (s). roll: 0..1.
-        public static float PhaseSeconds(bool shove, float aggression01, float roll)
-            => shove ? ShoveSeconds * Mathf.Lerp(0.8f, 1.2f, roll)
-                     : RestSeconds * (1.5f - Mathf.Clamp01(aggression01)) * Mathf.Lerp(0.75f, 1.25f, roll);
+        public static float PhaseSeconds(bool shove, float aggression01, float roll, float runIn01 = 0f)
+            => shove ? ShoveSeconds * Mathf.Lerp(0.8f, 1.2f, roll) * Mathf.Lerp(1f, RunInShove, runIn01)
+                     : RestSeconds * (1.5f - Mathf.Clamp01(aggression01)) * Mathf.Lerp(0.75f, 1.25f, roll) * Mathf.Lerp(1f, RunInRest, runIn01);
     }
 }

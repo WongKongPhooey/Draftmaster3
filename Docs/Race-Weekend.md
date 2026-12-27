@@ -681,3 +681,27 @@ one is reported rather than quietly dragged inside.
   `ActivityKind` the catalogue cannot express, and any venue whose default marker name does not resolve back
   to it.
 - `WeekendVenuePresenceTests` (PlayMode) fails if any marker lands outside the walkable paddock.
+
+## 9. Stage racing (2026-12-27)
+
+A race of ten laps or more is run in stages: stage 1 ends a third of the way in (lap 5 of 15 at Daytona, 8 of 25 at
+Texas), and a race of thirty or more has a second stage end at two thirds. Rules in `Draftmaster.Sim.StageRules`, run by
+`RaceDirector` (`RaceDirector.Stages.cs`).
+
+- **The finish of a stage** is raced like the finish of the race. The first eight over the line score 8 points down to 1.
+- **The caution** comes out once the main group is over the line: at the first 150 m hole behind a car that has finished
+  the stage (once eight have), or 12 s after the winner. `FullCourseCaution` runs it like any other, prompt "End of
+  Stage 1", with the player's place and points for its first 9 s. A wreck caution already out does for both. Broadcast
+  mode has no wreck to replay under it and stays with the field.
+- **Stops**: any AI car that can't reach the finish on its fuel comes in under it. The tank is sized so that one filled
+  there lasts to the flag (`FuelPlan.StintLaps`, `RaceDirector.FinalStageFrom`), which makes it a little bigger than half
+  the race. The player's stop is their own call, as ever.
+- **The run-in** (`RaceDirector.RunIn01`): the last two laps of a stage and of the race. AI aggression goes to its
+  closing-laps figure, and on the pack tracks shoves are longer, closer together and quicker, cars run closer through the
+  turns and pull out more, and a hot engine is only backed off at 129 C instead of 118 (power goes from 125, the engine
+  blows at 135).
+- **Points** show in a Stage column on the results table. They are not added to the championship: a career race is five
+  laps, too short for a stage. Give career races ten laps or more and `SeasonChampionships.RecordPlayerRace` is where
+  they would go.
+- **Road courses** score the stage without a caution (they have local yellows only). Not in Master Draft, or the tutorial.
+- Off: `stageRacing` on the RaceDirector.

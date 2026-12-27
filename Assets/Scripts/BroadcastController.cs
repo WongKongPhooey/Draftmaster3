@@ -325,13 +325,13 @@ public class BroadcastController : MonoBehaviour
 
     bool Replaying => WreckReplayPlayer.Instance != null && WreckReplayPlayer.Instance.Playing;
 
-    // Under a caution with its wreck recorded: keep the replay looping (starting it if need be) and answer true, so the
+    // Under a caution with its wreck recorded (a stage caution has none): keep the replay looping (starting it if need be) and answer true, so the
     // director leaves the camera alone. Otherwise end any replay - the green is out - and answer false.
     bool UpdateReplay()
     {
         var player = WreckReplayPlayer.Instance;
         var recorder = WreckReplayRecorder.Instance;
-        var clip = player != null && recorder != null && RaceStart.IsCaution ? recorder.Clip : null;
+        var clip = player != null && recorder != null && RaceStart.IsCaution && !RaceDirector.StageCaution ? recorder.Clip : null;
         if (clip == null || clip == _replayFailed)
         {
             if (Replaying) { StopReplay(); NextShot(); }

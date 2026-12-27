@@ -584,15 +584,18 @@ Daytona and Talladega only (`AiPackRacing`), player and AI alike. Constants in `
 A full line runs 198 mph at Daytona and a car on its own 190, so anyone who slipped ~12 m off the line lost ground
 for the rest of the race, and a car that pulled out alone never drew level.
 
-- **Wake**: from 12 m to 800 m behind the next car, in any lane, the top speed has a floor of up to plate + 8%
-  (205 mph), so a dropped car catches the pack.
+- **Wake**: from 8 m to 800 m behind the next car (in full from 20 m), in any lane, the top speed has a floor of up to
+  plate + 8% (205 mph), so a dropped car catches the pack. At 12 and 40 m the last dozen cars sat in single file 30 m
+  apart, where the floor was worth no more than the line's own speed.
 - **Slingshot**: a run builds over 1.5 s in the tow and is spent over about 5 s after pulling out (up to +8% top speed
   and 2 m/s2). `DraftCarry` runs at 12 s here, 6 s elsewhere.
-- **Hot engines**: a hot AI car sat 12 m back, past the 11 m push link, which split its line, and at 105 C the
-  "cooled" mark was under where a flat-out engine settles (107). Now 10 m, 13 m and 110 C.
+- **Hot engines**: at 118 C an AI car drops back to 11.5 m (at up to 4 mph), out of the push but inside the 13 m push
+  link, and stays there until 110 C; the car behind leaves it alone meanwhile (`AIRacingBehaviour.CoolingEngine`). On
+  these tracks the temperature holds at half a car length (`EngineTemp.PackHoldCarLengths`; three quarters elsewhere),
+  so it is the pushing that heats an engine, not sitting in line.
 
 Tuned in a standalone 40-car, 12-lap model of these formulas (8 seeds): first to last at lap 12 1243 m -> 141 m, cars
-within 150 m of the leader 36 -> 39.5. Not yet measured in the Unity sims (`AutoPlayerFlagSimTests`).
+within 150 m of the leader 36 -> 39.5. Full Unity race (44 cars, 15 laps, two-car trains): first to last 270 m on lap 1, 181 m on lap 4, no spins. One race; before the pack work the field was 2235 m apart by lap 11.
 
 ### The car package: ovals and road courses run different cars
 
@@ -644,10 +647,18 @@ Talladega into every turn and dragged whole lines through the lanes beside them)
   is proportional and gentle; full brakes only past `flatOutPanicMps` over target.
 - **Bump drafting.** A car closes to `packFollowGap` (6.2 m centre to centre - a bumper's width) on the car
   ahead in its lane and sits there; inside it, it eases no more than 2.5 mph under it. On the straights it goes
-  right up to the bumper and leans on it for ~2.5 s at a time (`Draftmaster.Sim.BumpDraft`), closing the last few
-  metres at 1-2 mph so it doesn't turn the car ahead round. Not in the turns, off a green, mid lane change or with
-  a hot engine. An engine now holds its temperature half a car length back (was three quarters), so it is the
-  pushing that heats it, not sitting in line.
+  right up to the bumper and leans on it for ~5 s at a time (`Draftmaster.Sim.BumpDraft`), closing the last few
+  metres at 1-2 mph so it doesn't turn the car ahead round. Not in the turns, off a green, mid lane change, with
+  a hot engine or behind a car backing off to cool one. On the run-in to a stage end or the flag (Stage racing, in
+  `Docs/Race-Weekend.md`) shoves are longer, closer together and quicker, and engines run into the red.
+- **Two to a train** (`BumpDraft.MaxPushCars`). The third car hangs back at 8.5 m with a dab of brake (a lift alone
+  doesn't shed anything in the tow of two cars), a car being pushed doesn't start pushing, and nobody pushes a car
+  that is itself right behind another - the shove only puts it on that bumper. Long trains buckled into turn 1.
+- **Too close** (`BumpDraft.CheckDecel`): arriving on a bumper more than 1.5 m/s quicker, or with the nose past it, a
+  car brakes just enough. The pack's own pedal is gentle on purpose and gave 3% to a car about to hit at 3.5 m/s.
+- **Gaps are measured from where everybody was as the step began** (`SplineDriver.StepStartDistance`, marked by
+  `OvalLaneDirector`). Cars move one after another inside a physics step, so for part of the field the car ahead read
+  a step further on - 1.8 m at 200 mph, more than the air a bump draft is held at - and those cars drove into it.
 - **Lanes are decided by flow** (`PackLanes`, every ~0.4 s): go with your leader when it moves (decided the
   moment it commits, ~85% of the time); move to a lane that is running quicker if there's a hole; pull out
   into an empty lane only with a run (or, on the bumper in the tow, on an aggression roll); tuck into a line if

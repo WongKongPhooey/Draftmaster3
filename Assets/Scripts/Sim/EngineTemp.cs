@@ -48,6 +48,13 @@ namespace Draftmaster.Sim
         // clean air settles: at 105 a car held flat out never counted as cooled, and hung off the bumper for good.
         public const float CooledC = 110f;
         public const float OverheatC = 125f;  // power starts going
+
+        // Where an AI driver backs off the bumper to cool the engine, and where it goes back in. On the run-in to the end
+        // of a stage or the race (StageRules.RunIn01) it pushes on into the red instead: a little power gone, still well
+        // short of MaxC, and there is a caution or the flag to cool down after.
+        public const float RunInBackOffC = 129f, RunInBackInC = 124f;
+        public static float BackOffC(float runIn01) => Mathf.Lerp(HotC, RunInBackOffC, runIn01);
+        public static float BackInC(float runIn01) => Mathf.Lerp(CooledC, RunInBackInC, runIn01);
         public const float MaxC = 135f;       // full overheat loss; the temperature stops here
 
         // °C/s at full pace: bumper to bumper (the full push) and the empty lane. 30 °C from normal to overheating

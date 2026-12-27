@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 // (PitStopController for the AI, RaceEndPitIn for the player's car); TookChequer is what they key off. The
 // player's car is the AI's from the moment it crosses the line, and the camera stays there (FinishLineCamera),
 // so the rest of the field is heard coming home behind the results table, finishing as it crosses.
-public class RaceDirector : MonoBehaviour
+public partial class RaceDirector : MonoBehaviour
 {
     public static RaceDirector Instance { get; private set; }
 
@@ -181,6 +181,7 @@ public class RaceDirector : MonoBehaviour
                 {
                     _greenTime = Time.time;
                     _scheduledLaps = raceLaps;
+                    StartStages();
                     BaselineLapsAtGreen(rt);   // line crossings before green (formation) don't count
                     // Career ledger: taking the green counts as a start. When the player's career gains a
                     // manufacturer, also increment "starts.<manufacturer>" here for sponsor-style quests.
@@ -193,6 +194,7 @@ public class RaceDirector : MonoBehaviour
                 BaselineLaps(rt);           // cars appearing mid-race start from their current lap
                 UpdateOvertime(rt);         // before the finish check: no chequer behind an overtime caution
                 UpdateRaceProgress(rt);
+                UpdateStages(rt);
                 CheckFinishes(rt);
                 if (_results.Count > 0)     // leader took the flag
                 {
@@ -699,6 +701,7 @@ public class RaceDirector : MonoBehaviour
         if (_phase == Phase.Racing || _phase == Phase.Checkered)
         {
             if (drawLapCounter && !IronOvalRaceHUD.DrawsLapCount) DrawLapCounter();
+            if (_phase == Phase.Racing) DrawRunInNote();
         }
         else if (_phase == Phase.Results)
         {
@@ -822,7 +825,10 @@ public class RaceDirector : MonoBehaviour
         // Too narrow for a readable name with the best lap beside it (an upright phone): the best lap goes.
         bool showBest = resultX - nameX >= 12f * charW;
         if (!showBest) { bestX = cx + innerW; resultX = bestX - 10f * charW; }
-        float nameW = resultX - nameX;
+        // What each car scored at the stage ends, in a race that had any and a table with room for it.
+        float stageX = resultX - 7f * charW;
+        bool showStage = _stagesDone > 0 && stageX - nameX >= 12f * charW;
+        float nameW = (showStage ? stageX : resultX) - nameX;
         int nameChars = Mathf.Max(8, Mathf.FloorToInt(nameW / charW) - 1);
 
         var head = PixelGUI.HeadingSmall;
@@ -830,6 +836,7 @@ public class RaceDirector : MonoBehaviour
         GUI.Label(new Rect(posX, cy, numX - posX, headH), "Pos", head);
         GUI.Label(new Rect(numX, cy, nameX - numX, headH), "#", head);
         GUI.Label(new Rect(nameX, cy, nameW, headH), "Driver", head);
+        if (showStage) GUI.Label(new Rect(stageX, cy, resultX - stageX, headH), "Stage", head);
         GUI.Label(new Rect(resultX, cy, bestX - resultX, headH), "Result", head);
         if (showBest) GUI.Label(new Rect(bestX, cy, cx + innerW - bestX, headH), "Best", head);
         cy += PixelGUI.Px(11f);
@@ -858,6 +865,8 @@ public class RaceDirector : MonoBehaviour
             GUI.Label(new Rect(posX, cy, numX - posX, row), "P" + (i + 1), rowStyle);
             GUI.Label(new Rect(numX, cy, nameX - numX, row), "#" + r.carNumber, rowStyle);
             GUI.Label(new Rect(nameX, cy, nameW, row), name, rowStyle);
+            int stagePoints = showStage ? StagePointsOf(r.tf) : 0;
+            if (stagePoints > 0) GUI.Label(new Rect(stageX, cy, resultX - stageX, row), "+" + stagePoints, rowStyle);
             GUI.Label(new Rect(resultX, cy, bestX - resultX, row), result, rowStyle);
             if (showBest) GUI.Label(new Rect(bestX, cy, cx + innerW - bestX + PixelGUI.Px(4f), row), bestStr, rowStyle);
             cy += row;

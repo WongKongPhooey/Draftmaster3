@@ -270,7 +270,14 @@ public partial class SplineDriver
     void WaveOffApronEntry(float shortBy, float gap, float mps)
     {
         _apronWaveOff = true;
-        _apronEntryActive = false;
+        // Part-way down already: back up to its own line at the rate it was coming down. Dropping the run-in on the spot
+        // put the line it steers for 2.7 m across in one step, and the car spun itself at 196 mph (Daytona, 2026-12-27).
+        if (_apronEntryActive)
+        {
+            _apronEntryActive = false;
+            float back = _apronEntryLat - MergeBaseLateralAt(_distance);
+            BeginMerge(back, 0f, minLength: 1.875f * Mathf.Abs(back) * mps / Mathf.Max(0.5f, apronDropRate));
+        }
         _pitApproachCapMph = float.MaxValue;
         usePitLane = false;
         Debug.Log($"[Pit] {name} waved off the pit entry: {shortBy:0.0} m short of the apron " +

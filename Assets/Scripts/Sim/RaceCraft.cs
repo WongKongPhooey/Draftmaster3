@@ -39,15 +39,16 @@ namespace Draftmaster.Sim
             => rawProgress01 < 0f ? NeutralProgress : Mathf.Clamp01(rawProgress01);
 
         // 0..1 ramp across the race: OpeningAggressionScale at the green, 1 through the middle stint,
-        // ClosingAggressionScale at the flag. Result stays a valid 0..1 aggression.
-        public static float PhaseAggression(float baseAggression01, float raceProgress01)
-            => Mathf.Clamp01(Mathf.Clamp01(baseAggression01) * PhaseScale(raceProgress01,
-                   OpeningAggressionScale, 1f, ClosingAggressionScale));
+        // ClosingAggressionScale at the flag. Result stays a valid 0..1 aggression. runIn01: how far into the last laps of
+        // a stage or the race it is (StageRules.RunIn01) - the closing figure in full, wherever in the race that falls.
+        public static float PhaseAggression(float baseAggression01, float raceProgress01, float runIn01 = 0f)
+            => Mathf.Clamp01(Mathf.Clamp01(baseAggression01) * Mathf.Lerp(PhaseScale(raceProgress01,
+                   OpeningAggressionScale, 1f, ClosingAggressionScale), ClosingAggressionScale, runIn01));
 
         // Multiplier on the gap the AI insists on holding to the car ahead. Mirrors the aggression
         // envelope inverted — cautious early means a longer safety margin, not just fewer passes.
-        public static float PhaseFollowMargin(float raceProgress01)
-            => PhaseScale(raceProgress01, OpeningFollowMargin, 1f, ClosingFollowMargin);
+        public static float PhaseFollowMargin(float raceProgress01, float runIn01 = 0f)
+            => Mathf.Lerp(PhaseScale(raceProgress01, OpeningFollowMargin, 1f, ClosingFollowMargin), ClosingFollowMargin, runIn01);
 
         // Piecewise ramp: opening → mid over SettleFraction, mid → closing over the last ChargeFraction.
         static float PhaseScale(float raceProgress01, float opening, float mid, float closing)

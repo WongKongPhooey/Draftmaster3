@@ -37,6 +37,19 @@ public class FuelPlanTests
         Assert.Greater(stint * 2f, laps);
     }
 
+    // A stage caution (StageRules): a tank filled under it lasts to the flag, and nobody has to stop before it.
+    [TestCase(15)]
+    [TestCase(25)]
+    [TestCase(60)]
+    public void ATankFilledAtTheLastStageEndReachesTheFinish(int laps)
+    {
+        int from = StageRules.EndLap(laps, StageRules.StageEnds(laps));
+        float stint = FuelPlan.StintLaps(laps, 1, 2f, from);
+        Assert.GreaterOrEqual(stint, laps - from);
+        Assert.Greater(stint, StageRules.EndLap(laps, 1) + 1f);
+        Assert.AreEqual(FuelPlan.StintLaps(laps, 1, 2f), FuelPlan.StintLaps(laps, 1, 2f, 0));
+    }
+
     // Driven the way a race car is (most of the lap on the throttle), the AI's one call gets it to the end.
     [TestCase(9)]
     [TestCase(15)]

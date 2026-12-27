@@ -405,6 +405,7 @@ public class AIRacingBehaviour : MonoBehaviour
     float _mistakeWobbleDir;
     float _basePaceMultiplier = 1f;
     float _phaseAggression = 0.5f;
+    float _runIn;   // 0..1, into the last laps of a stage or the race (RaceDirector.RunIn01)
     float _stallTimer;
     float _recoveryTimer;
     float _recoveryDir;
@@ -443,8 +444,8 @@ public class AIRacingBehaviour : MonoBehaviour
             if (_pvc == null) _pvc = GetComponent<PlayerVehicleController>();
             if (_pvc == null || !_pvc.enabled || !_pvc.enableEngineTemp) return _engineHot = false;
             float t = _pvc.EngineTempC;
-            if (t >= Draftmaster.Sim.EngineTemp.HotC) _engineHot = true;
-            else if (t <= Draftmaster.Sim.EngineTemp.CooledC) _engineHot = false;
+            if (t >= Draftmaster.Sim.EngineTemp.BackOffC(_runIn)) _engineHot = true;
+            else if (t <= Draftmaster.Sim.EngineTemp.BackInC(_runIn)) _engineHot = false;
             return _engineHot;
         }
     }
@@ -735,10 +736,11 @@ public class AIRacingBehaviour : MonoBehaviour
         float raceProgress = phaseAwareRacecraft
             ? RaceCraft.NormaliseProgress(RaceDirector.Progress01)
             : RaceCraft.NeutralProgress;
-        _phaseAggression = RaceCraft.PhaseAggression(aggression01, raceProgress);
+        _runIn = phaseAwareRacecraft ? RaceDirector.RunIn01 : 0f;
+        _phaseAggression = RaceCraft.PhaseAggression(aggression01, raceProgress, _runIn);
         // How keen the driver is to force a lane change it has been waiting on (SplineDriver, Draftmaster.Sim.LaneCommit).
         _spline.laneAggression01 = _phaseAggression;
-        step.followMargin = RaceCraft.PhaseFollowMargin(raceProgress);
+        step.followMargin = RaceCraft.PhaseFollowMargin(raceProgress, _runIn);
     }
 
     // The grid-row stagger (lateralOffset) is only a parked-field look. Once racing, ease it off so cars
@@ -922,6 +924,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // the line ahead is followed as before - bump drafting off the nearest car in it.
     void FollowCarsAhead(ref Step step)
     {
+        _spline.BumperCheckMps2 = 0f;
         float fieldCapMph = float.MaxValue;
         step.fieldOn = UseField && !UnderYellow && !PitRoad.IsDrivingDown(_spline) && FieldSolve(out step.fieldLat, out fieldCapMph);
         if (step.fieldOn)
@@ -936,20 +939,40 @@ public class AIRacingBehaviour : MonoBehaviour
             // field drove into the back of a slowing line at 5-10 m/s with the throttle open (PackRaceSimTests).
             StepShove(step.dt);
             var field = RaceField.Drivers;
+            int carsPushed = 0;
+            float check = 0f, lineGap = float.MaxValue;
             for (int i = 0; i < field.Count; i++)
             {
                 var other = field[i];
                 if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
                 if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
-                float lg = LongitudinalGap(_spline, other);
+                float lg = StepGap(_spline, other);
                 if (lg <= 0f || lg > step.scanDist) continue;
                 float ov = PackCorridorOverlap01(other);
                 if (ov <= 0f) continue;
-                // Not a car on its way across, nor one backing off to cool its engine: a shove keeps it on the bumper.
-                bool leaveIt = _byDriver.TryGetValue(other, out var lead) && lead != null && (lead._packMoving || lead.CoolingEngine);
+                // Not a car on its way across, nor one backing off to cool its engine: a shove keeps it on the bumper. Nor
+                // one that is pushing somebody itself: two to a train (BumpDraft.MaxPushCars), and the third hangs back. Nor
+                // one close behind another car: the shove would put it on that bumper, and there are the three.
+                bool known = _byDriver.TryGetValue(other, out var lead) && lead != null;
+                bool trainFull = known && lead._carsPushed >= BumpDraft.MaxPushCars - 1;
+                bool leaveIt = trainFull || known && (lead._packMoving || lead.CoolingEngine || lead._lineGap < BumpDraft.PushRoomGap);
+                bool shove = !leaveIt && MayShove(other.CarLateral);
+                if (InTrainWith(lg, shove, other.CarLateral))
+                {
+                    carsPushed = Mathf.Max(carsPushed, 1 + (known ? lead._carsPushed : 0));
+                    if (known) lead._pushedSteps = PushedForSteps;
+                }
                 step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway, step.followMargin,
-                                                         step.launchCapBlend, UnderYellow, !leaveIt && MayShove(other.CarLateral)));
+                                                         step.launchCapBlend, UnderYellow, shove, trainFull));
+                if (ov > 0.25f)
+                {
+                    check = Mathf.Max(check, BumperBrake(other.CurrentMph, lg, trainFull));
+                    lineGap = Mathf.Min(lineGap, lg);
+                }
             }
+            _carsPushed = carsPushed;
+            _lineGap = lineGap;
+            _spline.BumperCheckMps2 = check;
         }
         else
         {
@@ -1000,9 +1023,16 @@ public class AIRacingBehaviour : MonoBehaviour
             bool pPack = Pack && !UnderYellow && pSpeedMph > _spline.CurrentMph * 0.75f;
             if (pPack)
             {
+                if (pOverlap > 0.25f)
+                    _spline.BumperCheckMps2 = Mathf.Max(_spline.BumperCheckMps2, BumperBrake(pSpeedMph, pg, ObstacleBehind(p, len, CarLength + BumpDraft.TouchingM)));
                 if (pOverlap > 0f)
                 {
-                    float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg, MayShove(p.TrackLateral)), step.launchCapBlend);
+                    // The player's car counts in a train like any other: not a third car behind one that is pushing.
+                    bool pTrainFull = ObstacleBehind(p, len, CarLength + BumpDraft.TouchingM);
+                    bool pShove = !ObstacleBehind(p, len, BumpDraft.PushRoomGap) && MayShove(p.TrackLateral);
+                    _lineGap = Mathf.Min(_lineGap, pg);
+                    if (InTrainWith(pg, pShove, p.TrackLateral)) _carsPushed = Mathf.Max(_carsPushed, pTrainFull ? 2 : 1);
+                    float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg, pShove, pTrainFull), step.launchCapBlend);
                     step.speedCap = Mathf.Min(step.speedCap, Mathf.Lerp(_spline.DesiredMph, pCap, pOverlap));
                 }
             }
@@ -1788,7 +1818,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // The speed (mph) a car in our corridor this far (m) ahead allows us, faded by how squarely it sits in our path.
     // float.MaxValue when it allows anything.
     float FollowCap(float blockerMph, float blockGap, float overlap01, float headway, float followMargin,
-                    float launchCapBlend, bool underYellow, bool shove = false)
+                    float launchCapBlend, bool underYellow, bool shove = false, bool trainFull = false)
     {
         float cap = float.MaxValue;
         float mySpeedMps = _spline.CurrentMph * MphToMps;
@@ -1801,7 +1831,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (packFollow)
         {
             // Bump drafting: close up to a bumper's width behind the car ahead and sit there.
-            float packCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(blockerMph, blockGap, shove), launchCapBlend);
+            float packCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(blockerMph, blockGap, shove, trainFull), launchCapBlend);
             cap = Mathf.Min(cap, Mathf.Lerp(_spline.DesiredMph, packCap, overlap01));
         }
         else if (blockGap < reqGap)
@@ -2042,12 +2072,45 @@ public class AIRacingBehaviour : MonoBehaviour
     // hanging back from it.
     bool _shoving;
     float _shoveTimer;
+    int _carsPushed;   // cars ahead in the train this one is on the back of, 0 = on nobody's bumper
+    float _lineGap = float.MaxValue;   // centre-to-centre gap (m) to the car ahead in our line, MaxValue = clear road
+    int _pushedSteps;  // steps left of having somebody on our own bumper
+    const int PushedForSteps = 4;
+
+    // On the bumper of the car ahead, in its line: leaning on it, or as good as touching without meaning to.
+    bool InTrainWith(float gap, bool shove, float aheadLateral)
+        => gap < CarLength + (shove ? BumpDraft.PushingM : BumpDraft.TouchingM)
+           && Mathf.Abs(aheadLateral - _spline.CarLateral) < BumpDraft.SameLineM;
+
+    // The brake (m/s²) wanted for the bumper ahead: arriving on it too fast, past it, or third in line behind a pair.
+    float BumperBrake(float aheadMph, float gap, bool trainFull)
+    {
+        float closing = (_spline.CurrentMph - aheadMph) * MphToMps, air = gap - CarLength;
+        float brake = BumpDraft.CheckDecel(closing, air);
+        return trainFull && !UnderYellow ? Mathf.Max(brake, BumpDraft.ThirdCarDecel(closing, air, BumpDraft.ThirdCarGap + ExtraLength - CarLength)) : brake;
+    }
+
+    // Is a car driven by hand within this gap (centre to centre) of a car ahead in its line itself?
+    bool ObstacleBehind(PlayerVehicleController p, float len, float gap)
+    {
+        var field = RaceField.Drivers;
+        for (int i = 0; i < field.Count; i++)
+        {
+            var other = field[i];
+            if (other == null || other == _spline) continue;
+            float g = Mathf.Repeat(other.DistanceOnTrack - p.TrackDistance, len);
+            if (g > 0f && g < gap && Mathf.Abs(other.CarLateral - p.TrackLateral) < BumpDraft.SameLineM) return true;
+        }
+        return false;
+    }
+
     void StepShove(float dt)
     {
+        if (_pushedSteps > 0) _pushedSteps--;
         _shoveTimer -= dt;
         if (_shoveTimer > 0f) return;
         _shoving = !_shoving;
-        _shoveTimer = BumpDraft.PhaseSeconds(_shoving, _phaseAggression, Random.value);
+        _shoveTimer = BumpDraft.PhaseSeconds(_shoving, _phaseAggression, Random.value, _runIn);
     }
 
     // May we lean on the car ahead, whose body is at this lateral? Up to speed on a straight that has a while to run,
@@ -2056,6 +2119,7 @@ public class AIRacingBehaviour : MonoBehaviour
     {
         if (!_shoving || !Pack || UnderYellow || _packMoving || RestartSettling(_greenSeconds) || EngineHot) return false;
         if (Mathf.Abs(aheadLateral - _spline.CarLateral) > BumpDraft.AlignedM) return false;
+        if (_pushedSteps > 0 && _carsPushed == 0) return false;   // somebody is pushing us: that is the train
         float scan = _spline.CurrentMph * MphToMps * (packCornerLeadSeconds + BumpDraft.CornerLeadSeconds);
         return _spline.CurvatureRadiusAhead(Mathf.Max(30f, scan)) >= packStraightRadius;
     }
@@ -2063,10 +2127,13 @@ public class AIRacingBehaviour : MonoBehaviour
     // The speed (mph) to hold behind a car in our line: close on it gently enough to stop at the gap we keep there (more
     // through a corner - PackFollowGapHere; none, the bumpers touching, for a shove), then sit there - a touch under its
     // speed if we're inside it.
-    float PackFollowCap(float aheadMph, float gap, bool shove = false)
+    // trainFull: it is already pushing somebody, so hang back further (BumpDraft.ThirdCarGap).
+    float PackFollowCap(float aheadMph, float gap, bool shove = false, bool trainFull = false)
     {
-        float room = gap - (shove ? CarLength - BumpDraft.ContactOverlapM : PackFollowGapHere());
-        if (room > 0f) return aheadMph + BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel) / MphToMps;
+        float hold = shove ? CarLength - BumpDraft.ContactOverlapM : PackFollowGapHere();
+        if (trainFull) hold = Mathf.Max(hold, BumpDraft.ThirdCarGap + ExtraLength);
+        float room = gap - hold;
+        if (room > 0f) return aheadMph + BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel, _runIn) / MphToMps;
         // Inside a bumper's width: ease back a little, never far under it - asking for 5 mph under the car ahead
         // turned into a brake stab the next car had to match, and so on down the line. Touching is bump drafting.
         // A hot engine drops back more smartly, to get to the air it wants.
@@ -2100,7 +2167,7 @@ public class AIRacingBehaviour : MonoBehaviour
             float scan = Mathf.Max(30f, _spline.CurrentMph * MphToMps * packCornerLeadSeconds);
             corner = Mathf.InverseLerp(packStraightRadius, packCornerRadius, _spline.CurvatureRadiusAhead(scan));
         }
-        _packGapCached = Mathf.Lerp(packFollowGap, Mathf.Max(packFollowGap, packCornerFollowGap), corner);
+        _packGapCached = Mathf.Lerp(packFollowGap, Mathf.Max(packFollowGap, Mathf.Lerp(packCornerFollowGap, BumpDraft.RunInCornerGap, _runIn)), corner);
         return _packGapCached;
     }
 
@@ -2198,7 +2265,7 @@ public class AIRacingBehaviour : MonoBehaviour
         bool haveRun = lead != null && leadGap < 30f && myMph - leadMph > packRunMph;
         // A gamble without a run: only from back in the pack, and never out from behind a teammate.
         bool nerve = lead != null && !leadTeammate && leadGap < packFollowGap * 1.6f && tow > 0.5f
-                     && Random.value < packPullOutChance * _phaseAggression
+                     && Random.value < packPullOutChance * _phaseAggression * Mathf.Lerp(1f, BumpDraft.RunInPullOut, _runIn)
                      && CarsAheadWithin(200f) >= packGambleMinCarsAhead;
         bool makingLane = false;
         for (int dir = -1; dir <= 1; dir += 2)
@@ -3081,6 +3148,13 @@ public class AIRacingBehaviour : MonoBehaviour
             if (Mathf.Sign(latGap) == Mathf.Sign(dir) && Mathf.Abs(latGap) < sidewaysWidth) return true;
         }
         return false;
+    }
+
+    // The same as the step began, before any car moved: the bumper-to-bumper gaps of a pack.
+    static float StepGap(SplineDriver self, SplineDriver other)
+    {
+        float trackLen = self.TrackLength;
+        return Mathf.Repeat(other.StepStartDistance - self.StepStartDistance + trackLen * 0.5f, trackLen) - trackLen * 0.5f;
     }
 
     static float LongitudinalGap(SplineDriver self, SplineDriver other)

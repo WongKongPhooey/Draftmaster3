@@ -433,7 +433,8 @@ public class PaceLapAssist : MonoBehaviour
             _promptTitle = "Caution"; _promptText = "Safety car picking up the leader: pass it on the outside";
             return;
         }
-        if (!meGiveWay) _promptTitle = CautionLineup.IsFreePassDue(pvc.transform) ? "Caution: you're the free pass" : "Caution";
+        if (!meGiveWay) _promptTitle = CautionLineup.IsFreePassDue(pvc.transform) ? "Caution: you're the free pass"
+                                         : RaceDirector.StageCaution ? $"End of Stage {RaceDirector.StagesDone}" : "Caution";
         if (mySlot >= 0)
         {
             // The columns as on the formation lap (FormationLanes.Column): even slots at -lateral, odd at +lateral.
@@ -443,6 +444,7 @@ public class PaceLapAssist : MonoBehaviour
                                           : $"{line} line";
             return;
         }
+        if (RaceDirector.StageNote is string note) { _promptText = note; return; }
         if (ahead == null) { _promptText = "Hold your position"; return; }
         string who = paceCar != null ? "the safety car" : $"car #{CarNumberOf(ahead.transform)}";
         _promptText = gap > catchUpGap ? $"Close up behind {who}" : $"Hold station behind {who}";

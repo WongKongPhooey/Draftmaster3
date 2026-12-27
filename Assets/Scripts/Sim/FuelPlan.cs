@@ -22,19 +22,22 @@ namespace Draftmaster.Sim
         // With a stop required, the spare is at most this share of the race: two laps is a lot of a 9-lap road race.
         public const float MaxSpareShare = 0.07f;
 
-        // Laps one tank has to cover at full throttle.
-        public static float StintLaps(int raceLaps, int requiredStops, float spareLaps)
+        // Laps one tank has to cover at full throttle. finalStageFrom: the lap the last stage caution comes out on
+        // (RaceDirector.FinalStageFrom, 0 = none) - a tank filled under it has to reach the finish.
+        public static float StintLaps(int raceLaps, int requiredStops, float spareLaps, int finalStageFrom = 0)
         {
             float spare = Mathf.Max(0f, spareLaps);
             if (requiredStops > 0) spare = Mathf.Min(spare, MaxSpareShare * raceLaps);
-            return Mathf.Max(1f, raceLaps / (float)(Mathf.Max(0, requiredStops) + 1) + spare);
+            float plan = Mathf.Max(1f, raceLaps / (float)(Mathf.Max(0, requiredStops) + 1) + spare);
+            return finalStageFrom > 0 ? Mathf.Max(plan, raceLaps - finalStageFrom) : plan;
         }
 
         // Litres per metre at full throttle that makes a full tank last StintLaps.
-        public static float LitresPerMetreFull(float capacityLitres, int raceLaps, float lapLengthM, int requiredStops, float spareLaps)
+        public static float LitresPerMetreFull(float capacityLitres, int raceLaps, float lapLengthM, int requiredStops, float spareLaps,
+                                               int finalStageFrom = 0)
         {
             if (capacityLitres <= 0f || raceLaps <= 0 || lapLengthM <= 0f) return 0f;
-            return capacityLitres / (StintLaps(raceLaps, requiredStops, spareLaps) * lapLengthM);
+            return capacityLitres / (StintLaps(raceLaps, requiredStops, spareLaps, finalStageFrom) * lapLengthM);
         }
 
         // The driver's FuelManagement: how far they make a tank go. The worst (1/20) gets exactly the planned range -

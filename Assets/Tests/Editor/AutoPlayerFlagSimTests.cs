@@ -412,7 +412,8 @@ public class AutoPlayerFlagSimTests
         var radius = sd.GetMethod("CurvatureRadiusAhead");
         var turn = new List<float>();
         var straight = new List<float>();
-        int turnTouch = 0, straightTouch = 0;
+        int turnTouch = 0, straightTouch = 0, trains = 0, thirds = 0;
+        var pushing = new int[sim.cars.Count];   // the car each is nose to tail on, -1 = none
         int steps = Mathf.RoundToInt(40f / Time.fixedDeltaTime);
         int n = sim.cars.Count;
         var d = new float[n];
@@ -429,16 +430,26 @@ public class AutoPlayerFlagSimTests
             for (int i = 0; i < n; i++)
             {
                 float best = float.MaxValue;
+                pushing[i] = -1;
+                int bestCar = -1;
                 for (int j = 0; j < n; j++)
                 {
                     if (j == i || Mathf.Abs(lat[j] - lat[i]) > InLineLateral) continue;
                     float g = Mathf.Repeat(d[j] - d[i], sim.lap);
-                    if (g > 0.5f && g < 20f && g < best) best = g;
+                    if (g > 0.5f && g < 20f && g < best) { best = g; bestCar = j; }
                 }
                 if (best == float.MaxValue) continue;
+                if (best < NoseToTail) pushing[i] = bestCar;
                 float r = (float)radius.Invoke(sim.cars[i].spline, new object[] { 0f });
                 if (r < TurnRadius) { turn.Add(best); if (best < NoseToTail) turnTouch++; }
                 else if (r > StraightRadius) { straight.Add(best); if (best < NoseToTail) straightTouch++; }
+            }
+            // Two to a train: a car on the bumper of one that is itself on a bumper is a third.
+            for (int i = 0; i < n; i++)
+            {
+                if (pushing[i] < 0) continue;
+                trains++;
+                if (pushing[pushing[i]] >= 0) thirds++;
             }
         }
 
@@ -454,6 +465,7 @@ public class AutoPlayerFlagSimTests
         string report = $"[BumpDraftSim] {TrackId} cornerGap {cornerGap}: in line, gap to the car ahead (centre to centre)" +
                         $"\n  turns (R < {TurnRadius} m): {Stats(turn, turnTouch)}" +
                         $"\n  straights (R > {StraightRadius} m): {Stats(straight, straightTouch)}" +
+                        $"\n  cars on a bumper: {trains}, of them behind a car already on one: {(trains > 0 ? 100f * thirds / trains : 0f):0.0}%" +
                         $"\n  contacts: {sim.contacts.Count}";
         Debug.Log(report);
         if (!cornerGap) return;

@@ -215,6 +215,8 @@ public class PitStopController : MonoBehaviour
     // it is taken to be waiting for IT (PitLanes.ExitBlocked).
     float _exitWait;
     const float ExitStandoffSeconds = 3f;
+    // Seconds stood still part-way out of the box; stays at ExitStandoffSeconds once there, until the next stop.
+    float _stoodInExit;
     State _state = State.Racing;
     public string StateName => _state.ToString();   // for the logs
 
@@ -840,6 +842,7 @@ public class PitStopController : MonoBehaviour
     {
         _pullingOut = false;
         _pulledOut = false;
+        _stoodInExit = 0f;
         _lane = -1;
         int exitLane = PitLanes.BoxSide;
         bool go;
@@ -879,6 +882,7 @@ public class PitStopController : MonoBehaviour
             _spline.lateralOffset = PitBoxPath.Lateral(_pathFrom, outLat, myD - _pathStartD, _pathLength);
             if (myD - _pathStartD >= _pathLength) { _pullingOut = false; _pulledOut = true; _spline.ClearPitLateralPath(); }
         }
+        if (_stoodInExit < ExitStandoffSeconds) _stoodInExit = _spline.CurrentMph < PitLanes.MovingMph ? _stoodInExit + Time.fixedDeltaTime : 0f;
         PitLaneFollowCap();
         FallInForTheExit();
         // ...and slowly enough to make the turn out, not at full throttle from the box.
@@ -1636,6 +1640,10 @@ public class PitStopController : MonoBehaviour
         {
             myLat = _hasBody ? _bodyLat : _spline.LateralOnTrack;
             myReach = _hasBody ? _bodyHalfAcross : myHalfW;
+            // Stood beside it a while, centimetres short of clear: roll on, the curve only takes me further off it. It cannot
+            // leave its box with me level, so with each waiting for the other the two of them stood there, and everybody
+            // behind them, for the rest of the race (Daytona, 2026-12-27).
+            if (_stoodInExit >= ExitStandoffSeconds) { myLat = LaneLat(_lane); myReach = myHalfW; }
         }
         return Mathf.Abs(myLat - lat) > myReach + halfAcross + FollowSideClearance;
     }
@@ -1779,6 +1787,16 @@ public class PitStopController : MonoBehaviour
             float callAt = Draftmaster.Sim.FuelPlan.AiCallLaps(lapsLeft, _fuel.capacityLitres, _fuel.LitresPerLapFull, aiFuelCallLaps);
             if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(_fuel.fuelLitres, _fuel.LitresPerLapFull, lapsLeft, callAt))
                 return true;
+        }
+
+        // A stage caution: anybody who cannot make the finish on what is in the tank stops now, while it costs no track
+        // position to speak of. The same under any other caution in a race with stages, once a full tank from here reaches
+        // the finish: a wreck late in the stage does for the stage's own caution, and the field that stayed out under it
+        // came in one by one under green and lost the pack (Daytona, 2026-12-27).
+        if (caution && knownRace && director.FinalStageFrom > 0 && _fuel != null && _fuel.Planned)
+        {
+            float toFinish = _fuel.LitresPerLapFull * director.raceLaps * (1f - Mathf.Max(0f, RaceDirector.Progress01));
+            if (_fuel.fuelLitres < toFinish && (RaceDirector.StageCaution || _fuel.capacityLitres >= toFinish)) return true;
         }
 
         // Demo guarantee: pit once a set time into the race even on fresh tyres, so stops are always visible —
