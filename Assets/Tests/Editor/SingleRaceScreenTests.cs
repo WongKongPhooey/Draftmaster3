@@ -303,9 +303,9 @@ public class SingleRaceScreenTests
         Assert.IsNotNull(Find("You"));
     }
 
-    // On a phone the header bar is drawn bigger, still spans the screen, and the grid starts under it.
+    // On a phone the header bar is sized off the screen, never smaller than the tiles' scale; it still spans the screen, and the grid starts under it.
     [Test]
-    public void ThePhoneHeaderIsBiggerAndTheGridStartsUnderIt()
+    public void ThePhoneHeaderSpansTheScreenAndTheGridStartsUnderIt()
     {
         UiType.GetProperty("ForceHandheld").SetValue(_ui, false);
         Assert.AreEqual(1f, Find("Header").localScale.x);
@@ -314,24 +314,24 @@ public class SingleRaceScreenTests
         UiType.GetProperty("ForceHandheld").SetValue(_ui, true);
         var header = (RectTransform)Find("Header");
         float scale = header.localScale.x;
-        Assert.Greater(scale, 1f);
+        Assert.GreaterOrEqual(scale, 1f);
         float width = ((RectTransform)Find("Screen")).sizeDelta.x;
         Assert.That(header.sizeDelta.x * scale, Is.InRange(width, width + scale), "The bar spans the screen.");
         float gridTop = -((RectTransform)Find("Grid")).anchoredPosition.y;
         Assert.That(gridTop, Is.InRange(35f * scale - 0.1f, 35f * scale + 1f));
     }
 
-    // So is the footer, button and all, on every step: it sits on the bottom edge, the button stays on the screen and
+    // The footer matches it, button and all, on every step: it sits on the bottom edge, the button stays on the screen and
     // the grid stops where the footer starts.
     [Test]
-    public void ThePhoneFooterIsBiggerAndStaysOnTheScreen()
+    public void ThePhoneFooterMatchesTheHeaderAndStaysOnTheScreen()
     {
         UiType.GetProperty("ForceHandheld").SetValue(_ui, false);
         Assert.AreEqual(1f, Find("Footer").localScale.x);
 
         UiType.GetProperty("ForceHandheld").SetValue(_ui, true);
         float scale = Find("Header").localScale.x;
-        Assert.Greater(scale, 1f);
+        Assert.GreaterOrEqual(scale, 1f);
         foreach (var name in new[] { "Next", "Next", "Next", "Race" })
         {
             var screen = ((RectTransform)Find("Screen")).sizeDelta;

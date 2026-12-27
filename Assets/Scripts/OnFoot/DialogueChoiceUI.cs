@@ -193,7 +193,7 @@ public class DialogueChoiceUI : MonoBehaviour
     const float BlinkPeriod = 0.9f;
 
     GUIStyle _speakerStyle, _questionStyle, _answerStyle, _legendStyle, _keyStyle;
-    int _stylesAt;
+    float _stylesAt;
 
     void OnGUI()
     {

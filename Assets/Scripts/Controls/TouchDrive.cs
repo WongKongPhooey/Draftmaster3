@@ -79,17 +79,17 @@ namespace Draftmaster.Controls
         // stands in the upright rows bottom-left, so it takes no touch role.
         public readonly TouchRect tv;
 
-        // The size of one design pixel on a screen this big: whole numbers, so the controls land on a clean
-        // pixel grid. Taken from the short side so a portrait screen isn't given pedals wider than itself.
-        // Rounded up, where the HUD's scale rounds down: a pedal is a thumb target first, and on a screen
-        // between steps (480 or 800 lines) rounding down would shrink it to a fifth of the height or less.
-        // Up, the pedals stay between about a quarter and two fifths of the height on any screen.
+        // The size of one design pixel on a screen this big, to the nearest half. Taken from the short side so a
+        // portrait screen isn't given pedals wider than itself.
+        // Bigger than the HUD's own scale (HandheldScale.PhoneHudLines): a pedal is a thumb target first. It used to
+        // round up to a whole number, which gave an iPhone 6 (750 lines) 3x, pedals half as big again on its screen
+        // as a 1080-line phone's.
         // On a tablet (`dpi` given) the unit is held to the kit's whole-number cap (HandheldScale), so the
         // pedals are a phone's size in the hand rather than a palm's.
         public static float UnitFor(float screenWidth, float screenHeight, float dpi = 0f)
         {
             float shortSide = screenWidth < screenHeight ? screenWidth : screenHeight;
-            float u = (float)System.Math.Ceiling(shortSide / 360f - 0.001f);
+            float u = HandheldScale.HalfStep(shortSide / HandheldScale.PhoneTouchLines);
             u = HandheldScale.Apply(u, screenWidth, screenHeight, dpi);
             return u < 1f ? 1f : u;
         }

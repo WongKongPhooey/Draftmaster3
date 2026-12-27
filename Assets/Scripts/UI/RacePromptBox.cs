@@ -37,7 +37,7 @@ public static class RacePromptBox
 
     static GUIStyle _title, _detail, _footer;
     static Color _footerDefault;
-    static int _builtAt;
+    static float _builtAt;
 
     // Draws the box and returns its rect. Any of the three texts may be null or empty and is then left out.
     // `status` is drawn on the heading's line, after " - "; only a heading too long for the screen to carry both (the

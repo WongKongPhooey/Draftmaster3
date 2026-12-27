@@ -27,14 +27,14 @@ public class PixelGUISkin : MonoBehaviour
         DontDestroyOnLoad(go);
     }
 
-    int _appliedScale = -1;
+    float _appliedScale = -1;
     PixelUITheme _appliedTheme;
 
     void OnGUI()
     {
         // Only reapply when something actually changed — the skin persists between frames.
         var theme = PixelGUI.Theme;
-        int scale = PixelGUI.Scale;
+        float scale = PixelGUI.Scale;
         if (theme == null) return;
         if (_appliedTheme == theme && _appliedScale == scale) return;
         _appliedTheme = theme;
@@ -45,7 +45,7 @@ public class PixelGUISkin : MonoBehaviour
         // the editor that the skin actually took.
     }
 
-    static void Apply(GUISkin skin, PixelUITheme theme, int scale)
+    static void Apply(GUISkin skin, PixelUITheme theme, float scale)
     {
         if (skin == null) return;
 
@@ -53,8 +53,8 @@ public class PixelGUISkin : MonoBehaviour
         // keeps their hand-spaced columns lined up.
         if (theme.imguiFont != null) skin.font = theme.imguiFont;
 
-        int body = 16 * scale;   // VT323's cell
-        int small = 8 * scale;   // Silkscreen's
+        int body = PixelGUI.Pt(16);   // VT323's cell
+        int small = PixelGUI.Pt(8);   // Silkscreen's
 
         StyleText(skin.label, theme.text, body);
         StyleText(skin.textField, theme.text, body);
@@ -77,7 +77,7 @@ public class PixelGUISkin : MonoBehaviour
         StyleSlider(skin.verticalSliderThumb, PixelGUI.Solid(theme.gold), 12 * scale, 6 * scale);
     }
 
-    static void StyleSlider(GUIStyle style, Texture2D tex, int fixedWidth, int fixedHeight)
+    static void StyleSlider(GUIStyle style, Texture2D tex, float fixedWidth, float fixedHeight)
     {
         if (style == null) return;
         style.normal.background = tex;
@@ -104,7 +104,7 @@ public class PixelGUISkin : MonoBehaviour
 
     // One sprite for every state, as the kit specifies: the highlight and shade are painted into the
     // drawing, so a hover tint or a second plate would only fight it.
-    static void StyleButton(GUIStyle style, PixelUITheme theme, int scale, int size, Sprite plate, int border)
+    static void StyleButton(GUIStyle style, PixelUITheme theme, float scale, int size, Sprite plate, int border)
     {
         if (style == null) return;
         style.fontSize = size;
@@ -118,10 +118,11 @@ public class PixelGUISkin : MonoBehaviour
             style.focused.background = tex;
             style.onNormal.background = tex;
             style.onHover.background = tex;
-            style.border = new RectOffset(border * scale, border * scale, border * scale, border * scale);
+            int edge = Mathf.CeilToInt(border * scale);
+            style.border = new RectOffset(edge, edge, edge, edge);
             // A sliced background needs room for its border or the corners eat the label.
-            style.padding = new RectOffset((border + 3) * scale, (border + 3) * scale,
-                                           (border + 1) * scale, (border + 1) * scale);
+            int padX = PixelGUI.Pt(border + 3), padY = PixelGUI.Pt(border + 1);
+            style.padding = new RectOffset(padX, padX, padY, padY);
         }
 
         StyleText(style, theme.text, size);

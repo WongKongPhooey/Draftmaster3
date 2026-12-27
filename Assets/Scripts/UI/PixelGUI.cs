@@ -36,7 +36,7 @@ public static class PixelGUI
     }
 
     static PixelUITheme _builtFor;
-    static int _builtAtScale;
+    static float _builtAtScale;
     static bool _builtHandheld;
     static float _buttonLineH;
     static GUIStyle _display;
@@ -53,10 +53,10 @@ public static class PixelGUI
     struct SpriteScale : System.IEquatable<SpriteScale>
     {
         public Sprite sprite;
-        public int scale;
+        public float scale;
         public bool Equals(SpriteScale other) => sprite == other.sprite && scale == other.scale;
         public override bool Equals(object o) => o is SpriteScale s && Equals(s);
-        public override int GetHashCode() => (sprite == null ? 0 : sprite.GetHashCode()) * 397 ^ scale;
+        public override int GetHashCode() => (sprite == null ? 0 : sprite.GetHashCode()) * 397 ^ scale.GetHashCode();
     }
 
     public static PixelUITheme Theme => PixelUITheme.Instance;
@@ -76,10 +76,13 @@ public static class PixelGUI
     // size of the Canvas UI around it — and the gap widened with the display, because the two rounded to
     // whole numbers at different rates: at 1080p the canvas ran at 3x against IMGUI's 2x, at 1440p 4x
     // against 2x, at 4K 6x against 4x. The pause menu on a big monitor was the visible end of that.
-    public static int Scale => _scaleOverride > 0 ? _scaleOverride : KitScale;
+    // Whole on a desktop and a tablet; a phone may be on a half step (1.5x), so that the UI covers the same share of
+    // a 750-line phone as of a 1170-line one (HandheldScale.PhoneHudScale). Type sizes and paddings have to be whole
+    // screen pixels: take those from Pt().
+    public static float Scale => _scaleOverride > 0 ? _scaleOverride : KitScale;
 
     // The kit's own scale for this screen, whatever a MustRead scope has it drawing at.
-    public static int KitScale
+    public static float KitScale
     {
         get
         {
@@ -95,7 +98,7 @@ public static class PixelGUI
 
     // While a MustRead scope is open, everything PixelGUI draws - plates, type, keycaps, icons - is drawn at this
     // scale instead of the kit's. 0 = none open.
-    static int _scaleOverride;
+    static float _scaleOverride;
 
     // Draw a prompt bigger on a phone or tablet (HandheldType.MustReadScale); on a desktop it changes nothing. Every
     // prompt the player reads while racing or on foot is drawn in one - control hints, the TUTORIAL's plates, Skip the
@@ -108,8 +111,8 @@ public static class PixelGUI
 
     public readonly struct ScaleScope : System.IDisposable
     {
-        readonly int _previous;
-        public ScaleScope(int scale)
+        readonly float _previous;
+        public ScaleScope(float scale)
         {
             _previous = _scaleOverride;
             _scaleOverride = scale;
@@ -123,7 +126,19 @@ public static class PixelGUI
     // Simulator tab left open behind the Game view keeps reporting a phone. Every in-game scale rule (the kit,
     // the HUD canvases on DriveOrientation.CanvasScale, the touch controls) takes its dpi from here so they
     // shrink together. Full-screen menus don't: see HandheldScale.
-    public static float HandheldDpi => Handheld ? Mathf.Max(0f, UnityEngine.Device.Screen.dpi) : 0f;
+    //
+    // Never 0 on a handheld: Unity reports 0 for an iPhone newer than its own list, and 0 is how the scale rules are
+    // told "a desktop". UnknownDpi still sorts phones from tablets by their size in pixels.
+    const float UnknownDpi = 326f;
+    public static float HandheldDpi
+    {
+        get
+        {
+            if (!Handheld) return 0f;
+            float dpi = UnityEngine.Device.Screen.dpi;
+            return dpi > 0f ? dpi : UnknownDpi;
+        }
+    }
 
     // Played on a phone or tablet (or the editor's Device Simulator), where every surface is held to the
     // same two sizes of type — see Draftmaster.Controls.HandheldType. Read at runtime rather than behind
@@ -151,14 +166,20 @@ public static class PixelGUI
     // Scales a pixel measurement authored at 1x.
     public static float Px(float baseline) => baseline * Scale;
 
+    // The same as a whole number of screen pixels, for font sizes, paddings and fixed widths.
+    public static int Pt(float baseline) => Mathf.RoundToInt(baseline * Scale);
+
+    // A 9-slice border: rounded up, so on a half step it still takes in the last of the frame's pixels (see Up).
+    static int BorderPx(int baseline) => Mathf.CeilToInt(baseline * Scale);
+
     // Rounds a measurement UP to a whole UI pixel. Sizes taken from measured text come back fractional
     // (a two-letter Silkscreen label is 36.01 wide at 3x, not 36), and a plate sized off one lands its
     // frame between screen pixels, where the border smears and the content inside it looks like it has
     // burst the edge. Anything that becomes a box's width or height goes through this first.
     public static float SnapUp(float pixels)
     {
-        int s = Scale;
-        return Mathf.Ceil(pixels / s) * s;
+        float s = Scale;
+        return Mathf.Ceil(Mathf.Ceil(pixels / s) * s);
     }
 
     // One line of label/heading text at the current face and scale, plus its leading — the height a row
@@ -248,7 +269,7 @@ public static class PixelGUI
     static void Ensure()
     {
         var t = Theme;
-        int scale = Scale;
+        float scale = Scale;
         bool handheld = Handheld;
         if (_window != null && _builtFor == t && _builtAtScale == scale && _builtHandheld == handheld) return;
 
@@ -280,11 +301,11 @@ public static class PixelGUI
         // stems. Silkscreen is drawn on an 8pt cell, VT323 on 16, Pixelify Sans on 20, so each style
         // asks its face which cell it wants. With the theme on one typeface throughout (VT323) this
         // collapses to 16 for text and 32 for headings.
-        int labelPt = CellOf(display, 8) * scale;
-        int vt = 16 * scale;
+        int labelPt = Pt(CellOf(display, 8));
+        int vt = Pt(16);
         // Headings are the type scale's Heading size (16) in the data face, on its own cell.
-        int headingPt = Mathf.Max(1, Mathf.RoundToInt(16f / CellOf(data, 16))) * CellOf(data, 16) * scale;
-        int prosePt = CellOf(prose, 20) * scale;
+        int headingPt = Pt(Mathf.Max(1, Mathf.RoundToInt(16f / CellOf(data, 16))) * CellOf(data, 16));
+        int prosePt = Pt(CellOf(prose, 20));
 
         _window = new GUIStyle();
         var frame = t != null ? t.frameCream : null;
@@ -292,9 +313,9 @@ public static class PixelGUI
         {
             _window.normal.background = Up(frame);
             // Must match the sprite's authored 9-slice border (4px), scaled with the art.
-            _window.border = new RectOffset(4 * scale, 4 * scale, 4 * scale, 4 * scale);
+            _window.border = new RectOffset(BorderPx(4), BorderPx(4), BorderPx(4), BorderPx(4));
         }
-        _window.padding = new RectOffset(12 * scale, 12 * scale, 10 * scale, 10 * scale);
+        _window.padding = new RectOffset(Pt(12), Pt(12), Pt(10), Pt(10));
 
         _heading = Style(data, headingPt, Gold, TextAnchor.UpperLeft, wordWrap: true, rich: true);
         _headingSmall = Style(display, labelPt, Gold, TextAnchor.UpperLeft, rich: true);
@@ -334,10 +355,10 @@ public static class PixelGUI
             _button.active.background = tex;
             _button.focused.background = tex;
             _button.onNormal.background = tex;
-            _button.border = new RectOffset(3 * scale, 3 * scale, 3 * scale, 3 * scale);
+            _button.border = new RectOffset(BorderPx(3), BorderPx(3), BorderPx(3), BorderPx(3));
         }
         // 2px above and below the caption: Fixedsys's own line already carries its leading.
-        _button.padding = new RectOffset(6 * scale, 6 * scale, 2 * scale, 2 * scale);
+        _button.padding = new RectOffset(Pt(6), Pt(6), Pt(2), Pt(2));
         _buttonDisabled = Style(buttonFace, buttonPt, TextDisabled, TextAnchor.MiddleCenter);
 
         // Flat nav tab: solid plate, no 9-slice — Tab() draws the plate and its hard shadow itself.
@@ -359,7 +380,7 @@ public static class PixelGUI
                         body, data, dataDim, button, buttonDisabled, tab, tabSelected, label, labelDim;
     }
 
-    static readonly Dictionary<int, StyleSet> _styleSets = new Dictionary<int, StyleSet>();
+    static readonly Dictionary<float, StyleSet> _styleSets = new Dictionary<float, StyleSet>();
 
     static StyleSet Capture() => new StyleSet
     {
@@ -427,7 +448,7 @@ public static class PixelGUI
     public static Texture2D Up(Sprite sprite)
     {
         if (sprite == null) return null;
-        int scale = Scale;
+        float scale = Scale;
         var key = new SpriteScale { sprite = sprite, scale = scale };
         if (_upscaled.TryGetValue(key, out var cached) && cached != null) return cached;
 
@@ -454,17 +475,18 @@ public static class PixelGUI
             return src;
         }
 
-        var tex = new Texture2D(w * scale, h * scale, TextureFormat.RGBA32, false)
+        // On a half step (1.5x) the source pixels come out alternately 2 and 1 wide: uneven, but still hard-edged.
+        int sw = Mathf.RoundToInt(w * scale), sh = Mathf.RoundToInt(h * scale);
+        var tex = new Texture2D(sw, sh, TextureFormat.RGBA32, false)
         {
             filterMode = FilterMode.Point,
             wrapMode = src.wrapMode,
             hideFlags = HideFlags.HideAndDontSave,
         };
-        var scaled = new Color[w * scale * h * scale];
-        int sw = w * scale;
-        for (int y = 0; y < h * scale; y++)
+        var scaled = new Color[sw * sh];
+        for (int y = 0; y < sh; y++)
             for (int x = 0; x < sw; x++)
-                scaled[y * sw + x] = pixels[(y / scale) * w + (x / scale)];
+                scaled[y * sw + x] = pixels[Mathf.Min(h - 1, (int)(y / scale)) * w + Mathf.Min(w - 1, (int)(x / scale))];
         tex.SetPixels(scaled);
         tex.Apply();
 
@@ -558,7 +580,7 @@ public static class PixelGUI
     public static void Panel(Rect r, bool focused = false)
     {
         var t = Theme;
-        int scale = Scale;
+        float scale = Scale;
         var frame = t == null ? null : (focused ? t.frameGold : t.frameCream);
         if (frame == null)
         {

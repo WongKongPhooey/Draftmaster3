@@ -46,7 +46,7 @@ public static class BrandFonts
 
     // Font size for a runtime uGUI panel, stepped with the screen the same way the IMGUI panels are so the
     // two families stay the same size as each other.
-    public static int Size(int baseline) => Mathf.Max(1, baseline * PixelGUI.Scale);
+    public static int Size(int baseline) => Mathf.Max(1, PixelGUI.Pt(baseline));
 
     // Palette shortcuts, so a runtime panel does not have to reach through the theme for every colour.
     public static Color Text => PixelUITheme.Instance != null ? PixelUITheme.Instance.text : Color.white;

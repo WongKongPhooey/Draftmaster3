@@ -133,3 +133,16 @@ The fonts carry both cases (`Draftmaster > Art > Bake Pixel Fonts` bakes printab
 `Draftmaster > UI > Audit Letter Case` lists text still authored in all caps in the prefabs the build
 reaches and the demo scenes (`Docs/LetterCaseAudit.md`), with its Title Case form beside it. Text written in
 code is cased in the source; scenes are fixed through their builders.
+
+## Phone sizes
+
+In-race UI covers the same share of every phone's screen, to the nearest half step. Code: `HandheldScale`
+(`Assets/Scripts/Controls/`). Tests: `HandheldScaleTests.EveryPhoneDrawsTheHudAtTheSameShareOfItsScreen`.
+
+| What | Screen px per kit px | iPhone 6 (750) | 1060-line phone | iPhone 12 (1170) |
+|---|---|---|---|---|
+| Gauges, labels, plates (`PixelGUI.Scale`) | short side / 540 (`PhoneHudLines`) | 1.5 | 2 | 2 |
+| Pedals, wheel, top row (`TouchLayout.UnitFor`) | short side / 360 (`PhoneTouchLines`) | 2 | 3 | 3.5 |
+
+To resize one of them on every phone, change its constant. `PixelGUI.Scale` can be 1.5 on a phone, so font sizes and
+paddings come from `PixelGUI.Pt()`, never `n * Scale` cast to an int. Tablets and desktops keep whole steps.

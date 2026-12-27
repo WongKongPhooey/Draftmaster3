@@ -622,7 +622,7 @@ public class SpawnIntroUI : MonoBehaviour
             // cells rather than titleFontSize's raw pixels, so they stay crisp at any display scale.
             _titleStyle = new GUIStyle(PixelGUI.Heading)
             {
-                fontSize = 16 * PixelGUI.Scale,
+                fontSize = PixelGUI.Pt(16),
                 alignment = TextAnchor.MiddleCenter,
             };
             _titleStyle.normal.textColor = PixelGUI.Text;

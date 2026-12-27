@@ -22,7 +22,9 @@ public class HandheldTypeTests
     {
         Assert.That(HandheldType.MustReadScale(true, 1), Is.EqualTo(2));
         Assert.That(HandheldType.MustReadScale(true, 2), Is.EqualTo(3));   // a 720-line phone, or a capped tablet
-        Assert.That(HandheldType.MustReadScale(true, 3), Is.EqualTo(4));   // the usual 1080-line phone
+        Assert.That(HandheldType.MustReadScale(true, 1.5f), Is.EqualTo(2f));    // a 750-line iPhone
+        Assert.That(HandheldType.MustReadScale(true, 2.5f), Is.EqualTo(3.5f));  // a 1440-line phone
+        Assert.That(HandheldType.MustReadScale(true, 3), Is.EqualTo(4));
         Assert.That(HandheldType.MustReadScale(true, 4), Is.EqualTo(5));
         Assert.That(HandheldType.MustReadScale(true, 6), Is.EqualTo(8));
         Assert.That(HandheldType.MustReadScale(true, 0), Is.EqualTo(2));   // a bad scale is read as 1
@@ -91,7 +93,7 @@ public class HandheldTypeTests
         Assert.That(HandheldType.ButtonHeight(true, 120f, 53f, 12f, 3), Is.EqualTo(120f));
     }
 
-    // The header bar on Single Race and Master Draft, in screen pixels per design pixel, whatever scale the canvas
+    // The header bar on Master Draft, in screen pixels per design pixel, whatever scale the canvas
     // under it is at: a step over the kit on a phone, the kit's own on a tablet.
     [TestCase(2400f, 1080f, 3f, 400f, 4f)]
     [TestCase(2340f, 1080f, 2f, 400f, 4f)]    // Single Race's canvas drops to 2x here; the header doesn't
@@ -101,6 +103,26 @@ public class HandheldTypeTests
     public void APhonesHeaderBarIsSizedOffTheScreen(float w, float h, float canvas, float dpi, float screenPxPerDesignPx)
     {
         Assert.That(HandheldType.HeaderRatio(true, w, h, canvas, dpi) * canvas, Is.EqualTo(screenPxPerDesignPx).Within(1e-4f));
+    }
+
+    // Single Race's bars: screen pixels per design pixel over the canvas's own scale.
+    [TestCase(1334f, 750f, 2f, 326f, 2f)]       // iPhone 6
+    [TestCase(2532f, 1170f, 3f, 326f, 3.5f)]    // iPhone 12
+    [TestCase(1792f, 828f, 2f, 326f, 2.5f)]     // iPhone 11
+    [TestCase(2376f, 1060f, 2.5f, 400f, 3f)]    // Josh's phone
+    public void SingleRacesBarsTakeATenthOfEveryPhone(float w, float h, float canvas, float dpi, float screenPxPerDesignPx)
+    {
+        float px = HandheldType.BarRatio(true, w, h, canvas, dpi) * canvas;
+        Assert.That(px, Is.EqualTo(screenPxPerDesignPx).Within(1e-4f));
+        Assert.That(35f * px / h, Is.InRange(0.09f, 0.11f), "the header's share of the height");
+    }
+
+    [Test]
+    public void SingleRacesBarsAreAsBeforeOffAPhone()
+    {
+        Assert.That(HandheldType.BarRatio(false, 1920f, 1080f, 3f, 0f), Is.EqualTo(1f));
+        Assert.That(HandheldType.BarRatio(true, 2360f, 1640f, 2f, 264f),
+                    Is.EqualTo(HandheldType.HeaderRatio(true, 2360f, 1640f, 2f, 264f)));
     }
 
     [Test]

@@ -478,7 +478,7 @@ public class BroadcastController : MonoBehaviour
     float _tickerItemsAge = float.PositiveInfinity;
     float _stripWidthUi;          // one full copy of the crawl, in UI px (Scroll works in UI px)
     GUIStyle _sData, _sLabel;
-    int _stylesForScale;
+    float _stylesForScale;
     const float TickerRebuildSeconds = 0.5f;
 
     void OnGUI()
@@ -667,7 +667,7 @@ public class BroadcastController : MonoBehaviour
 
     void EnsureStyles()
     {
-        int scale = PixelGUI.Scale;
+        float scale = PixelGUI.Scale;
         if (_sData != null && _stylesForScale == scale && _sData.fontSize == PixelGUI.Data.fontSize) return;
         _sData = Flat(PixelGUI.Data);
         _sLabel = Flat(PixelGUI.Label);

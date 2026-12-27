@@ -436,14 +436,14 @@ public class PhoneUI : MonoBehaviour
 
         float w = PixelGUI.Px(bodySize.x), h = PixelGUI.Px(bodySize.y);
 
-        // The kit scale is floor(height / 360), which on a 1060px-tall phone rounds 2.94 down to 2 and left
+        // The kit scale is sized for the race HUD (2x on a 1060px-tall phone, HandheldScale.PhoneHudScale), which left
         // the device at ~64% of the screen — too small to read in the hand — while a 1080p editor view got
         // 3 and ~94%. The phone is the one thing that should fill the height, so it takes the largest WHOLE
         // scale that fits and is magnified to it through the matrix. Whole, so every kit pixel still lands
         // on an exact block of screen pixels; the art is drawn at the kit scale underneath, unchanged.
-        int kit = PixelGUI.Scale;
-        int fit = Mathf.Max(kit, Mathf.FloorToInt(Screen.height / Mathf.Max(bodySize.y + restGap, 1f)));
-        _zoom = (float)fit / kit;
+        float kit = PixelGUI.Scale;
+        float fit = Mathf.Max(kit, Mathf.FloorToInt(Screen.height / Mathf.Max(bodySize.y + restGap, 1f)));
+        _zoom = fit / kit;
         if (_zoom > 1f) CrispFonts();
 
         // The pivot is the bottom centre of the device — the hand. Sliding moves it, the tilt turns about

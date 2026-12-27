@@ -499,7 +499,7 @@ public class RacePauseMenu : MonoBehaviour
         _toggle = new GUIStyle(GUI.skin.toggle)
         {
             font = PixelGUI.Theme != null ? PixelGUI.Theme.imguiFont : null,
-            fontSize = 16 * PixelGUI.Scale,
+            fontSize = PixelGUI.Pt(16),
         };
         _toggle.normal.textColor = PixelGUI.TextDim;
         _toggle.onNormal.textColor = PixelGUI.Text;

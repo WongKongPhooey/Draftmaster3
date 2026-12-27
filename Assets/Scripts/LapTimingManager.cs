@@ -36,7 +36,7 @@ public class LapTimingManager : MonoBehaviour
     public float stripBottomMargin = 6f;
 
     GUIStyle _stripStyle;
-    int _stripStyleScale = -1;
+    float _stripStyleScale = -1;
 
     public class CarTimes
     {
@@ -319,7 +319,7 @@ public class LapTimingManager : MonoBehaviour
         // corner, so they belong under the action instead of across the road the driver is looking down.
         // Drawn a step below the kit's display scale as well: at full scale on a 1440p screen the strip
         // was a banner as wide as a third of the windscreen.
-        int s = StripScale;
+        float s = StripScale;
         var style = StripStyle(s);
         bool invalid = Time.time < _player.invalidFlashUntil;
 
@@ -366,20 +366,19 @@ public class LapTimingManager : MonoBehaviour
         }
     }
 
-    // Whole integer steps only. A pixel face resampled to a fraction of its own cell loses its stems,
-    // which is why PixelGUI.Scale is floored rather than continuous in the first place.
-    int StripScale => Mathf.Max(1, PixelGUI.Scale - Mathf.Max(0, stripScaleStep));
+    // Whole integer steps down only: a pixel face resampled to a fraction of its own cell loses its stems.
+    float StripScale => Mathf.Max(1f, PixelGUI.Scale - Mathf.Max(0, stripScaleStep));
 
     // The kit's data style at the strip's own scale. PixelGUI.Data is built at the display scale and
     // shared, so it cannot be resized here without shrinking every other readout on the screen with it.
-    GUIStyle StripStyle(int scale)
+    GUIStyle StripStyle(float scale)
     {
         if (_stripStyle != null && _stripStyleScale == scale) return _stripStyle;
         var theme = PixelGUI.Theme;
         var style = new GUIStyle
         {
             font = theme != null ? theme.imguiFont : null,
-            fontSize = 16 * scale,   // the data face's 16pt cell, the size the kit sets every readout at
+            fontSize = Mathf.RoundToInt(16 * scale),   // the data face's 16pt cell, the size the kit sets every readout at
             alignment = TextAnchor.MiddleCenter,
         };
         style.normal.textColor = PixelGUI.Text;

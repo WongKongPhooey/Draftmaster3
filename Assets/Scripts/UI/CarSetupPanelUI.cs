@@ -214,7 +214,7 @@ public class CarSetupPanelUI : MonoBehaviour
         _fitW = Screen.width;
         _fitH = Screen.height;
         _fitInput = InputKey();
-        int scale = PixelGUI.Scale;
+        float scale = PixelGUI.Scale;
 
         var canvas = GetComponent<Canvas>();
         var scaler = GetComponent<CanvasScaler>();

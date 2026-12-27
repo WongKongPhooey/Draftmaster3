@@ -30,7 +30,7 @@ public static class OutOfPositionBox
     static readonly Color AlarmDim = Hex(0x6a2a20ff);       // the off half of the flash: still a frame, just dull
 
     static GUIStyle _heading, _body;
-    static int _builtAt;
+    static float _builtAt;
 
     // Draws the box and returns the rect it covers, border included.
     public static Rect Draw(string instruction)

@@ -705,7 +705,10 @@ public class IronOvalRaceHUD : MonoBehaviour
         var face = PixelGUI.Data.font;
         if (face == null) face = Resources.Load<Font>("Fonts/PixelifySans-Bold");
         int cell = PixelGUI.FontCell(face, 16);
-        int pt = Mathf.Max(1, Mathf.RoundToInt(14f * dialKit / 100f * PixelGUI.Scale / cell)) * cell;
+        // A phone on a half step has no whole cell to land on: one cell at its own scale, the size 2x phones come to.
+        float s = PixelGUI.Scale;
+        int pt = s != Mathf.Floor(s) ? Mathf.RoundToInt(cell * s)
+               : Mathf.Max(1, Mathf.RoundToInt(14f * dialKit / 100f * s / cell)) * cell;
         if (_readoutStyle == null || _readoutPt != pt || _readoutFont != face)
         {
             _readoutPt = pt;
@@ -906,9 +909,9 @@ public class IronOvalRaceHUD : MonoBehaviour
     float MeterScale()
     {
         if (PixelGUI.Handheld) return 1f;
-        int full = PixelGUI.Scale;
-        int small = Mathf.Max(desktopMeterMinScale, full - 1);
-        return small >= full ? 1f : (float)small / full;
+        float full = PixelGUI.Scale;
+        float small = Mathf.Max(desktopMeterMinScale, full - 1);
+        return small >= full ? 1f : small / full;
     }
 
     // The flag: a dot right of the lap counter, a little taller than its digits (Josh, 2026-12-16 - it was a square in the

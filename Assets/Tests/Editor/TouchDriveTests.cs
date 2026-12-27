@@ -23,13 +23,15 @@ public class TouchDriveTests
     // ------------------------------------------------------------------ layout
 
     [Test]
-    public void Unit_IsAWholeNumber_FromTheShortSide_RoundedUp()
+    public void Unit_IsTheNearestHalfStep_FromTheShortSide()
     {
         Assert.AreEqual(1f, TouchLayout.UnitFor(800f, 360f));
-        Assert.AreEqual(2f, TouchLayout.UnitFor(854f, 480f), "between steps rounds up: a pedal is a thumb target");
+        Assert.AreEqual(1.5f, TouchLayout.UnitFor(854f, 480f));
         Assert.AreEqual(2f, TouchLayout.UnitFor(1280f, 720f));
         Assert.AreEqual(3f, TouchLayout.UnitFor(2400f, 1080f));
-        Assert.AreEqual(4f, TouchLayout.UnitFor(1920f, 1200f));
+        Assert.AreEqual(3.5f, TouchLayout.UnitFor(1920f, 1200f));
+        Assert.AreEqual(2f, TouchLayout.UnitFor(1334f, 750f), "iPhone 6");
+        Assert.AreEqual(3f, TouchLayout.UnitFor(2376f, 1060f), "Josh's phone");
         Assert.AreEqual(3f, TouchLayout.UnitFor(1080f, 2400f), "portrait takes the same unit as landscape");
         Assert.AreEqual(1f, TouchLayout.UnitFor(320f, 200f), "never below one pixel");
     }

@@ -43,7 +43,7 @@ public class HandlingTuner : MonoBehaviour
     float _findTimer;
     Rect _win = new Rect(16, 80, 380, 0);
     GUIStyle _head, _telem, _label, _window;
-    int _builtAtScale = -1;
+    float _builtAtScale = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -238,10 +238,9 @@ public class HandlingTuner : MonoBehaviour
         _window = new GUIStyle(PixelGUI.Window)
         {
             font = PixelGUI.Theme != null ? PixelGUI.Theme.imguiDisplayFont : null,
-            fontSize = 8 * PixelGUI.Scale,
+            fontSize = PixelGUI.Pt(8),
             alignment = TextAnchor.UpperCenter,
-            padding = new RectOffset(8 * PixelGUI.Scale, 8 * PixelGUI.Scale,
-                                     16 * PixelGUI.Scale, 8 * PixelGUI.Scale),
+            padding = new RectOffset(PixelGUI.Pt(8), PixelGUI.Pt(8), PixelGUI.Pt(16), PixelGUI.Pt(8)),
         };
         _window.normal.textColor = PixelGUI.Gold;
         _window.onNormal.textColor = PixelGUI.Gold;

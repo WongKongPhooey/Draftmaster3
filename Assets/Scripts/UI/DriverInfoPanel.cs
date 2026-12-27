@@ -24,7 +24,7 @@ public class DriverInfoPanel : MonoBehaviour
     Rect _win = new Rect(410, 80, 400, 0);
     Vector2 _scroll;
     GUIStyle _head, _label, _mono, _window;
-    int _builtAtScale = -1;
+    float _builtAtScale = -1;
 
     // Cached snapshot, rebuilt every refreshSeconds so OnGUI never hits the DB per frame.
     float _nextRefresh;
@@ -282,10 +282,9 @@ public class DriverInfoPanel : MonoBehaviour
         _window = new GUIStyle(PixelGUI.Window)
         {
             font = PixelGUI.Theme != null ? PixelGUI.Theme.imguiDisplayFont : null,
-            fontSize = 8 * PixelGUI.Scale,
+            fontSize = PixelGUI.Pt(8),
             alignment = TextAnchor.UpperCenter,
-            padding = new RectOffset(8 * PixelGUI.Scale, 8 * PixelGUI.Scale,
-                                     16 * PixelGUI.Scale, 8 * PixelGUI.Scale),
+            padding = new RectOffset(PixelGUI.Pt(8), PixelGUI.Pt(8), PixelGUI.Pt(16), PixelGUI.Pt(8)),
         };
         _window.normal.textColor = PixelGUI.Gold;
         _window.onNormal.textColor = PixelGUI.Gold;

@@ -32,10 +32,10 @@ namespace Draftmaster.Controls
         // dialogue and quest text, so its plate is grown to hold one line of that (`linePx`) with `padPx`
         // above and below, rounded up to a whole UI pixel of `scale` so the 9-slice frame stays on the grid.
         // Never shorter than the height the caller laid out for the desktop, and on a desktop exactly that.
-        public static float ButtonHeight(bool handheld, float desktopPx, float linePx, float padPx, int scale)
+        public static float ButtonHeight(bool handheld, float desktopPx, float linePx, float padPx, float scale)
         {
             if (!handheld) return desktopPx;
-            if (scale < 1) scale = 1;
+            if (scale < 1f) scale = 1f;
             float fit = System.MathF.Ceiling((linePx + padPx * 2f) / scale) * scale;
             return fit > desktopPx ? fit : desktopPx;
         }
@@ -44,23 +44,24 @@ namespace Draftmaster.Controls
         // desktop it is the kit's own: a monitor's plates are big enough. On a handheld the kit scale gives the
         // same pixel size as a 1080p monitor on glass a few centimetres tall, so these go up about a third - one
         // whole step at the usual phone scale of 3 (3 -> 4), more on denser screens - and stay on whole numbers so
-        // the pixel faces keep their cells.
-        public static int MustReadScale(bool handheld, int kitScale)
+        // the pixel faces keep their cells. A phone on a half step (HandheldScale.PhoneHudScale) goes up by half, to a
+        // half step.
+        public static float MustReadScale(bool handheld, float kitScale)
         {
-            if (kitScale < 1) kitScale = 1;
+            if (kitScale < 1f) kitScale = 1f;
             if (!handheld) return kitScale;
-            int step = kitScale / 3;
-            return kitScale + (step < 1 ? 1 : step);
+            int whole = (int)kitScale;
+            if (kitScale != whole) return System.MathF.Floor(kitScale * 1.5f * 2f) * 0.5f;
+            int step = whole / 3;
+            return whole + (step < 1 ? 1 : step);
         }
 
         // The grid a full-screen menu is authored on, as the kit's.
         public const float DesignWidth = 640f;
 
-        // How much bigger than the rest of its canvas a full-screen menu's header bar (Single Race, Master Draft) or
-        // footer bar (Single Race) is drawn. The bar is sized off the screen, not off the canvas under it: on a phone it
+        // How much bigger than the rest of its canvas a full-screen menu's header bar (Master Draft) is drawn. The bar is sized off the screen, not off the canvas under it: on a phone it
         // is the must-read size - the kit scale that fits the screen, plus a step - so it covers the same share of every
-        // phone, even where the canvas had to drop to a smaller whole number to fit its tiles (Single Race on a
-        // 2340x1080 screen draws at 2x). A tablet has the glass already, so its bar is the kit scale with no step. A
+        // phone, even where the canvas had to drop to a smaller number to fit what is on it. A tablet has the glass already, so its bar is the kit scale with no step. A
         // desktop's is the canvas's own.
         // `canvasScale` = screen pixels per design pixel of that canvas; `dpi` as HandheldScale takes it. Never below 1.
         public static float HeaderRatio(bool handheld, float screenWidth, float screenHeight, float canvasScale, float dpi)
@@ -70,6 +71,19 @@ namespace Draftmaster.Controls
             if (kit < 1) kit = 1;
             bool tablet = HandheldScale.Cap(screenWidth, screenHeight, dpi) > 0;
             float ratio = MustReadScale(!tablet, kit) / canvasScale;
+            return ratio > 1f ? ratio : 1f;
+        }
+
+        // The same for Single Race's header and footer bars, which hold what a thumb presses (Back, the filters, Next):
+        // on a phone they are the size of the touch controls (HandheldScale.PhoneTouchLines), to the nearest half step,
+        // so they take about a tenth of the height each on every one. HeaderRatio's extra step is a bigger share of a
+        // small screen: 14% of an iPhone 6's.
+        public static float BarRatio(bool handheld, float screenWidth, float screenHeight, float canvasScale, float dpi)
+        {
+            if (!handheld || canvasScale <= 0f || HandheldScale.Cap(screenWidth, screenHeight, dpi) > 0)
+                return HeaderRatio(handheld, screenWidth, screenHeight, canvasScale, dpi);
+            float fit = System.MathF.Min(screenWidth / DesignWidth, screenHeight / HandheldScale.PhoneTouchLines);
+            float ratio = HandheldScale.HalfStep(fit) / canvasScale;
             return ratio > 1f ? ratio : 1f;
         }
     }

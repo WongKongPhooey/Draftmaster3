@@ -141,7 +141,7 @@ public static class ObjectiveWidget
     static void Border(Rect r, float t, Color c) =>
         PixelGUI.Fill(new Rect(r.x - t, r.y - t, r.width + t * 2f, r.height + t * 2f), c);
 
-    static int _builtAt;
+    static float _builtAt;
 
     static void EnsureStyles()
     {

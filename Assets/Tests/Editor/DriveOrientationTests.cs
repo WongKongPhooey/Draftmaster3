@@ -140,7 +140,7 @@ public class DriveOrientationTests
         // landscape grid's height (the pause menu, the running order) fits across an upright phone.
         foreach (var w in new[] { 720f, 1080f, 1170f, 1440f })
         {
-            int s = DriveOrientation.KitScale(w, w * 2.2f);
+            float s = DriveOrientation.KitScale(w, w * 2.2f);
             Assert.GreaterOrEqual(w / s, 360f, $"{w} wide");
         }
     }

@@ -181,14 +181,14 @@ public class TutorialPopupUI : MonoBehaviour
     }
 
     static GUIStyle _bodyStyle;
-    static int _bodyStyleScale;
+    static float _bodyStyleScale;
 
     // PixelGUI.Row is a single-line list row; body copy needs to wrap and sit top-aligned.
     static GUIStyle BodyStyle
     {
         get
         {
-            int scale = PixelGUI.Scale;
+            float scale = PixelGUI.Scale;
             if (_bodyStyle != null && _bodyStyleScale == scale) return _bodyStyle;
             _bodyStyleScale = scale;
             _bodyStyle = new GUIStyle(PixelGUI.Row)

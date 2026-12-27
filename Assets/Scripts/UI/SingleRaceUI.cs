@@ -31,8 +31,8 @@ using UnityEngine.UI;
 // THE DESIGN, AND WHERE IT IS READ FROM:
 //  * Shared shell: 35 px header bar (title, slate context, BACK with an ESC keycap), a grid of tiles that scrolls
 //    under it, 34 px footer with key hints (none on a phone) on the left and "9 / 17" + the red
-//    confirm button on the right. Both bars are drawn bigger on a phone, off the screen's size as the race HUD is
-//    (HandheldType.HeaderRatio). Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
+//    confirm button on the right. Both bars are sized off the screen on a phone, as the race's touch controls are
+//    (HandheldType.BarRatio). Tiles: idle = panel fill + 3 px line outline; selected = panel-sel + 3 px gold
 //    outline + 4 px ink hard shadow + a blinking gold cursor; PC hover lifts the fill.
 //  * Track tile: blueprint art box with the layout traced off the track's own spline (RaceFlowArt), type tag
 //    (ROAD / STREET / OVAL / DIRT), length chip, name and town. Filters ALL / ROAD / OVAL / DIRT in the header.
@@ -41,7 +41,8 @@ using UnityEngine.UI;
 //    name and "48 entered" / "No field entered".
 //  * Car tile: asphalt slot with the livery at native 64x32, the player's car tagged YOU, surname, #number in
 //    red and the team.
-//  * Canvas: Constant Pixel Size at a whole-number factor (RaceFlow.ScaleFactor); PC tiles 4 x 140 / cars
+//  * Canvas: Constant Pixel Size at a whole-number factor (RaceFlow.ScaleFactor), a half step on a phone
+//    (PhoneScaleFactor); PC tiles 4 x 140 / cars
 //    6 x 92, phone 5 x 150 / 7 x 100, fewer when the canvas is narrower.
 //  * Tapping a tile selects it; tapping the selected tile again (or the confirm button) moves on.
 //  * Race settings (not in the handoff; built from the same parts): the car picked, the team-mates the player can
@@ -131,7 +132,7 @@ public class SingleRaceUI : MonoBehaviour
     string _chromeKey;
     Layout _L;
     float _W, _H;                 // canvas size in design px
-    float _barScale = 1f;         // the header and footer bars' size over the rest of the canvas's (HandheldType.HeaderRatio)
+    float _barScale = 1f;         // the header and footer bars' size over the rest of the canvas's (HandheldType.BarRatio)
 
     // Canvas px the header takes off the top of the screen, and the footer off the bottom.
     float HeaderSpace => Mathf.Ceil((HeaderH + HeaderBorder) * _barScale - 0.01f);
@@ -569,11 +570,14 @@ public class SingleRaceUI : MonoBehaviour
         _chromeKey = ChromeKey();
         _L = Handheld ? PhoneLayout : PcLayout;
 
-        int scale = RaceFlow.ScaleFactor(Screen.width, Screen.height, Handheld);
+        // Handheld with no tablet cap is a phone; a Game view previewing one (ForceHandheld) reports no dpi, so no cap.
+        bool phone = Handheld && HandheldScale.Cap(Screen.width, Screen.height, PixelGUI.HandheldDpi) == 0;
+        float scale = phone ? RaceFlow.PhoneScaleFactor(Screen.width, Screen.height)
+                            : RaceFlow.ScaleFactor(Screen.width, Screen.height, Handheld);
         _scaler.scaleFactor = scale;
-        _W = Mathf.Floor(Screen.width / (float)scale);
-        _H = Mathf.Floor(Screen.height / (float)scale);
-        _barScale = HandheldType.HeaderRatio(Handheld, Screen.width, Screen.height, scale, PixelGUI.HandheldDpi);
+        _W = Mathf.Floor(Screen.width / scale);
+        _H = Mathf.Floor(Screen.height / scale);
+        _barScale = HandheldType.BarRatio(Handheld, Screen.width, Screen.height, scale, PixelGUI.HandheldDpi);
 
         // Hidden at once (GameObject.Find and the raycaster skip it), destroyed at the end of the frame — this
         // can run inside the old screen's own button callback.

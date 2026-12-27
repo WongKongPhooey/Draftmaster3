@@ -88,6 +88,23 @@ public class RaceFlowTests
         Assert.AreEqual(1, RaceFlow.ScaleFactor(500, 300, false));
     }
 
+    // (width, height, factor, track tiles across): the iPhone 12's tiles are the reference.
+    [TestCase(2532, 1170, 3f, 5)]     // iPhone 12
+    [TestCase(1334, 750, 2f, 4)]      // iPhone 6: was 1x, tiles half this size
+    [TestCase(1792, 828, 2f, 5)]      // iPhone 11
+    [TestCase(2376, 1060, 2.5f, 5)]   // Josh's phone
+    [TestCase(1920, 1080, 3f, 4)]     // iPhone 8 Plus
+    [TestCase(3040, 1440, 3.5f, 5)]   // Galaxy S10
+    [TestCase(1136, 640, 1.5f, 4)]    // iPod touch
+    public void APhonesTilesCoverTheSameShareOfItsScreen(int w, int h, float factor, int across)
+    {
+        Assert.AreEqual(factor, RaceFlow.PhoneScaleFactor(w, h));
+        Assert.AreEqual(across, RaceFlow.Columns((int)(w / factor) - 8, 150, 10, 5));
+        Assert.That(150f * factor / h, Is.InRange(0.34f, 0.42f), "a tile's share of the height");
+        float grid = across * 150f + (across - 1) * 10f;
+        Assert.That(grid * factor / w, Is.InRange(0.8f, 1f), "the grid fills the width");
+    }
+
     [Test]
     public void OnlyTheBuiltVenuesCanBePicked()
     {

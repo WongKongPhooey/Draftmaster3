@@ -60,9 +60,9 @@ public class WeekendResultCard : MonoBehaviour
     // Not on a phone or tablet, though. The step down is about a card taking over a big monitor; a handset's
     // 1080 lines are a few centimetres tall, and a step below the kit there leaves the headline and the lines
     // that moved too small to read at arm's length. There the card is drawn at the kit's own scale.
-    static int CardScale => PixelGUI.Handheld
-        ? Mathf.Max(1, PixelGUI.Scale)
-        : Mathf.Max(1, PixelGUI.Scale - 1);
+    static float CardScale => PixelGUI.Handheld
+        ? Mathf.Max(1f, PixelGUI.Scale)
+        : Mathf.Max(1f, PixelGUI.Scale - 1f);
 
     // A pixel measurement at the card's scale rather than the kit's.
     static float Px(float baseline) => baseline * CardScale;
@@ -82,7 +82,7 @@ public class WeekendResultCard : MonoBehaviour
     const float Bottom = 10f;
 
     static GUIStyle _title, _body, _row;
-    static int _stylesAtKitScale = -1, _stylesAtCardScale = -1;
+    static float _stylesAtKitScale = -1, _stylesAtCardScale = -1;
 
     // The kit's monogram and Silkscreen faces with their type stepped down to the card's scale. Kit sizes are
     // always a whole multiple of PixelGUI.Scale, so the division is exact and the faces stay on their cells.
@@ -90,7 +90,7 @@ public class WeekendResultCard : MonoBehaviour
     // design's 16px rows are exactly one monogram cell tall.
     static void EnsureStyles()
     {
-        int kit = Mathf.Max(1, PixelGUI.Scale), card = CardScale;
+        float kit = Mathf.Max(1f, PixelGUI.Scale), card = CardScale;
         if (_title != null && _stylesAtKitScale == kit && _stylesAtCardScale == card) return;
         _stylesAtKitScale = kit;
         _stylesAtCardScale = card;
@@ -99,7 +99,7 @@ public class WeekendResultCard : MonoBehaviour
         {
             var st = new GUIStyle(from)
             {
-                fontSize = Mathf.Max(8, from.fontSize * card / kit),
+                fontSize = Mathf.Max(8, Mathf.RoundToInt(from.fontSize * card / kit)),
                 alignment = anchor, wordWrap = wrap, clipping = TextClipping.Overflow, richText = false,
                 padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0),
             };

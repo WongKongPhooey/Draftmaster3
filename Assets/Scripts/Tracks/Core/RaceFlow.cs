@@ -276,5 +276,17 @@ namespace Draftmaster.Tracks
             int s = System.Math.Min(screenWidth / minW, screenHeight / minH);
             return s < 1 ? 1 : s;
         }
+
+        // A phone's factor, in half steps, so a tile covers about the same share of every phone's height (150 px of
+        // it is 31-42%). A long phone (iPhone 12, 2.16:1) keeps the design's 800x360 and its five tiles across. A 16:9
+        // one (iPhone 6) is not wide enough for five at that size: whole steps and the 800 px minimum left it at 1x,
+        // tiles half the iPhone 12's, in the middle of the screen. It is laid out on 640x360, four across.
+        public static float PhoneScaleFactor(int screenWidth, int screenHeight)
+        {
+            float minW = screenWidth >= screenHeight * 1.9f ? 800f : 640f;
+            float fit = System.Math.Min(screenWidth / minW, screenHeight / 360f);
+            float s = (float)System.Math.Floor(fit * 2f + 0.001f) * 0.5f;
+            return s < 1f ? 1f : s;
+        }
     }
 }
