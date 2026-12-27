@@ -728,7 +728,7 @@ and `PadBindingsTests` fails if two shortcuts land on one button in the same con
 | `F10` | D-pad down | Race weekend schedule — the three-day timetable (pad opens it on foot; inside it the d-pad selects, A books, B closes) |
 | `F11` | X | Live timing for the session you are watching from a grandstand |
 | `E` | Y | Get up out of a grandstand seat |
-| `C` | X | Crew chief mode — same as the headset button in the bottom-right corner of the HUD |
+| `C` | X | Crew chief mode — same as the headset button in the bottom-right corner of the HUD. A driving player gets the car back at once when it comes off; behind the safety car (pace lap, caution) the AI keeps it until a pedal tap, so the skip stays on offer |
 | `1` – `4` | A (next screen) | Crew chief only: his Fuel / Tyres / Pace / Damage screens — or tap the console in the pit box. The mouse wheel, a drag or the left stick scrolls the field |
 | `F` | — (FUEL MAN on the chief's button stack) | Fuel man — race only, car on Auto. Walk the pit box; when the car stops a gold marker comes up at its left rear: stand on it and fuel flows (watch the HUD fuel bar). `E` / Space / A pulls the can — how long it was in is how much fuel the car gets; the car waits for it (20 s if you never connect, then leaves dry). CALL IN books the stop, CHIEF swaps back to the headset, `F` again goes back the way you came (`PitFuelMan`, `Draftmaster.Sim.FuelHose`) |
 | `,` / `.` | D-pad left / right | Crew chief only: point the camera at the previous / next car in the running order; past either end it comes back to the chief. The chief stands still while the camera is away |

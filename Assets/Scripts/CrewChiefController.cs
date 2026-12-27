@@ -500,8 +500,17 @@ public class CrewChiefController : MonoBehaviour
         {
             // Climb back in only if they got out of a car they were driving — DriveModeController retargets
             // the camera back to it. Someone who handed the wheel to the AI first is left watching.
-            if (giveCarBack && _wasDriving && !driveMode.IsDriving) driveMode.SetDriving(true);
-            else if (cameraFollow != null && _playerCar != null) cameraFollow.target = _playerCar.transform;
+            // Behind the safety car the AI drives on until they tap a pedal, as coming back from the broadcast does:
+            // given the wheel outright, a player who had been round the other views lost "Skip caution" (FormationSkip
+            // is only on offer while the AI has the car).
+            if (giveCarBack && _wasDriving && !driveMode.IsDriving)
+            {
+                if (!RaceStart.UnderSafetyCar) driveMode.SetDriving(true);
+                else if (!driveMode.HandBackPending) driveMode.Toggle();
+            }
+            // The car they are in now, which a team switch may have moved them into.
+            var car = PlayerCarNow();
+            if (cameraFollow != null && car != null) cameraFollow.target = car.transform;
         }
         else if (cameraFollow != null && _playerCar != null)
         {

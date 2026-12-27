@@ -142,4 +142,40 @@ public class FormationSkipTests
             Object.DestroyImmediate(go);
         }
     }
+
+    // Off the crew chief's headset behind the safety car, a player who had been driving was given the wheel outright and
+    // the skip went with it. The AI keeps the car until the pedal tap, as after the broadcast; under green it is theirs
+    // at once.
+    [TestCase("Formation", true)]
+    [TestCase("Caution", true)]
+    [TestCase("Green", false)]
+    public void ComingOffTheHeadsetLeavesTheCarWithTheAIBehindTheSafetyCar(string phaseName, bool aiKeepsTheCar)
+    {
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        var phase = T("RaceStart").GetProperty("Current", Any);
+        object phaseBefore = phase.GetValue(null);
+        var go = new GameObject("HeadsetHandBackTest");
+        try
+        {
+            var driveType = T("DriveModeController");
+            var chiefType = T("CrewChiefController");
+            var drive = go.AddComponent(driveType);
+            var chief = go.AddComponent(chiefType);
+            driveType.GetField("_driving", Any).SetValue(drive, false);
+            chiefType.GetField("driveMode", Any).SetValue(chief, drive);
+            chiefType.GetField("_active", Any).SetValue(chief, true);
+            chiefType.GetField("_wasDriving", Any).SetValue(chief, true);
+            phase.SetValue(null, Phase(phaseName));
+
+            chiefType.GetMethod("Exit", Any, null, new[] { typeof(bool) }, null).Invoke(chief, new object[] { true });
+
+            Assert.AreEqual(!aiKeepsTheCar, (bool)driveType.GetProperty("IsDriving").GetValue(drive));
+            Assert.AreEqual(aiKeepsTheCar, (bool)driveType.GetProperty("HandBackPending").GetValue(drive));
+        }
+        finally
+        {
+            phase.SetValue(null, phaseBefore);
+            Object.DestroyImmediate(go);
+        }
+    }
 }
