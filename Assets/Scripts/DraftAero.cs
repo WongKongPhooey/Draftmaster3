@@ -92,13 +92,12 @@ public static class DraftAero
         straight = StraightShare(track, trackLen, myDist);
         float maxGap = vi.draftingMaxGap * TrackConditions.DraftRangeScale * Draftmaster.Sim.StraightDraft.RangeScale(straight);
 
-        var drivers = RaceField.Drivers;
+        var drivers = RaceField.RacingOn(track);
         for (int i = 0; i < drivers.Count; i++)
         {
-            var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
-            if (d.track != track || d.TrackLength <= 0f) continue;
-            Accumulate(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, maxGap, d.gameObject,
+            if (drivers[i].Is(self)) continue;
+            var d = drivers[i].Driver;
+            Accumulate(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, maxGap, drivers[i].Go,
                        ref tow, ref towSource, ref sideDraft);
         }
 
@@ -205,12 +204,11 @@ public static class DraftAero
         float window = LinkGap * PushMaxChain;
         _chain.Clear();
         _chainAhead.Clear();
-        var drivers = RaceField.Drivers;
+        var drivers = RaceField.RacingOn(track);
         for (int i = 0; i < drivers.Count; i++)
         {
-            var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
-            if (d.track != track || d.TrackLength <= 0f) continue;
+            if (drivers[i].Is(self)) continue;
+            var d = drivers[i].Driver;
             AddBehind(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, window);
         }
         var obstacles = RaceObstacles.All;
@@ -261,12 +259,12 @@ public static class DraftAero
         float racingMph = TrackConditions.PlateMph * 0.75f;
         if (mySpeedMph < racingMph) return 0f;
         float nearest = float.MaxValue;
-        var drivers = RaceField.Drivers;
+        var drivers = RaceField.RacingOn(track);
         for (int i = 0; i < drivers.Count; i++)
         {
-            var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
-            if (d.track != track || d.TrackLength <= 0f || d.CurrentMph < racingMph) continue;
+            if (drivers[i].Is(self)) continue;
+            var d = drivers[i].Driver;
+            if (d.CurrentMph < racingMph) continue;
             nearest = NearerAhead(nearest, d.DistanceOnTrack - myDist, trackLen);
         }
         var obstacles = RaceObstacles.All;
@@ -294,12 +292,11 @@ public static class DraftAero
         if (track == null || trackLen <= 0f) return 0f;
         float reach = Draftmaster.Sim.EngineTemp.CarLength + (taped ? Draftmaster.Sim.GrilleTape.CleanGap : Draftmaster.Sim.EngineTemp.CleanGap);
         float cover = 0f;
-        var drivers = RaceField.Drivers;
+        var drivers = RaceField.RacingOn(track);
         for (int i = 0; i < drivers.Count; i++)
         {
-            var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
-            if (d.track != track || d.TrackLength <= 0f) continue;
+            if (drivers[i].Is(self)) continue;
+            var d = drivers[i].Driver;
             cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, d.DistanceOnTrack, d.LateralOnTrack, reach, taped));
         }
         var obstacles = RaceObstacles.All;
@@ -318,12 +315,11 @@ public static class DraftAero
     {
         if (!TrackConditions.AiPackRacing || track == null || trackLen <= 0f) return 0f;
         float cars = 0f;
-        var drivers = RaceField.Drivers;
+        var drivers = RaceField.RacingOn(track);
         for (int i = 0; i < drivers.Count; i++)
         {
-            var d = drivers[i];
-            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
-            if (d.track != track || d.TrackLength <= 0f) continue;
+            if (drivers[i].Is(self)) continue;
+            var d = drivers[i].Driver;
             cars += Draftmaster.Sim.EngineTemp.PackHeatFrom(NearerAhead(float.MaxValue, d.DistanceOnTrack - myDist, trackLen), d.LateralOnTrack - myLat);
         }
         var obstacles = RaceObstacles.All;

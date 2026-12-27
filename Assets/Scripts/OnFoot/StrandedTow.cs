@@ -108,6 +108,9 @@ public class StrandedTow : MonoBehaviour
         // A race winner's lap of the empty circuit offers its own way back on this key (WinnerVictoryLap).
         if (!_pits.IsDriving || RacePauseMenu.IsPaused || WinnerVictoryLap.Active) return false;
 
+        // Moving: nothing below matters, and where the car is standing takes some finding.
+        if (_car.SpeedMph > stoppedBelowMph) { _stoppedSince = -1f; return false; }
+
         // A blown engine is only changed by the tow's crew, so in the box does not count for that one.
         if (!Draftmaster.Sim.StrandedTowRule.MayTowFrom(PitRoad.IsUnder(_pits.track, _car.transform.position),
                                                         !_car.EngineBlown && InOwnBox(),
@@ -116,8 +119,6 @@ public class StrandedTow : MonoBehaviour
             _stoppedSince = -1f;
             return false;
         }
-
-        if (_car.SpeedMph > stoppedBelowMph) { _stoppedSince = -1f; return false; }
 
         if (_stoppedSince < 0f) _stoppedSince = Time.time;
         float damage = _bodywork != null ? _bodywork.DamageLevel : 0f;

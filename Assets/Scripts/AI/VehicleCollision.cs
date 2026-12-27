@@ -157,13 +157,16 @@ public class VehicleCollision : MonoBehaviour
         _box.offset = _baseOffset + new Vector2(shift, 0f);
     }
 
+    static readonly List<MonoBehaviour> _behaviours = new List<MonoBehaviour>();   // PickResponder's scratch
+
     ICollisionResponder PickResponder()
     {
-        var all = GetComponents<MonoBehaviour>();
+        var all = _behaviours;
+        GetComponents(all);
         ICollisionResponder enabledNonSpline = null; // a free controller that actually owns the transform (e.g. PlayerVehicleController)
         ICollisionResponder enabledAny = null;       // any enabled responder (SplineDriver on AI cars)
         ICollisionResponder fallback = null;          // disabled responder, last resort
-        for (int i = 0; i < all.Length; i++)
+        for (int i = 0; i < all.Count; i++)
         {
             if (all[i] is ICollisionResponder r)
             {
@@ -219,8 +222,15 @@ public class VehicleCollision : MonoBehaviour
         var filter = new ContactFilter2D { useLayerMask = true, layerMask = collisionMask, useTriggers = false };
         _filter = filter;
         _jumped = Jumped(nowPos, lastPlaced);
-        StopCrossing(filter);
         int count = _box.Overlap(filter, _hits);
+        // A car touching nothing has not crossed a wall and is not inside one, so long as where it was last step is
+        // still under its box: neither question is asked then (a line cast and a point query, every car, every step).
+        bool clear = count <= 0 && MovedWithinBox(nowPos);
+        if (!clear)
+        {
+            StopCrossing(filter);
+            count = _box.Overlap(filter, _hits);
+        }
 
         if (debugLog && Time.frameCount % 50 == 0)
         {
@@ -235,6 +245,7 @@ public class VehicleCollision : MonoBehaviour
             Debug.Log(sb.ToString(), this);
         }
 
+        if (clear) { _safePos = nowPos; _hasSafePos = true; return; }
         if (count <= 0) { NoteSafePosition(); return; }
 
         // Re-resolve each contact frame: the active controller (PlayerVehicleController) may be enabled AFTER our Awake,
@@ -434,6 +445,26 @@ public class VehicleCollision : MonoBehaviour
         for (int i = 0; i < n; i++)
             if (IsScenery(_pointHits[i])) return true;
         return false;
+    }
+
+    // Both ends of the step just driven are inside the box as the physics has it, so the whole of the step is: anything
+    // solid on the way would be overlapping the box. (The box is where the body was last synced, not the transform.)
+    bool MovedWithinBox(Vector2 pos)
+    {
+        if (!_hasSafePos || _jumped || _rb == null) return false;
+        float rad = _rb.rotation * Mathf.Deg2Rad;
+        float c = Mathf.Cos(rad), s = Mathf.Sin(rad);
+        Vector3 scale = transform.lossyScale;
+        float hx = _box.size.x * 0.5f * Mathf.Abs(scale.x) - 0.05f, hy = _box.size.y * 0.5f * Mathf.Abs(scale.y) - 0.05f;
+        Vector2 off = _box.offset;
+        return Within(pos) && Within(_safePos);
+
+        bool Within(Vector2 p)
+        {
+            Vector2 d = p - _rb.position;
+            float x = d.x * c + d.y * s - off.x * scale.x, y = -d.x * s + d.y * c - off.y * scale.y;
+            return x > -hx && x < hx && y > -hy && y < hy;
+        }
     }
 
     // Moved there, not driven there: a re-seed, a tow, a car parked in its box. Then where it was says nothing about

@@ -1,4 +1,5 @@
 using Draftmaster.Data;
+using Draftmaster.Weekend;
 using UnityEngine;
 
 // Which track the race scene should build. Set before the scene loads (menu, calendar, travel map), read
@@ -19,7 +20,9 @@ public static class TrackSelection
     {
         get
         {
-            string saved = PlayerPrefs.GetString(Key, "");
+            // Through the once-a-frame cache: asked by every AI car every step (the fuel stop before a stage end), and on
+            // Android a PlayerPrefs read is a call into Java - 14% of the phone's main thread on its own (2026-12-27).
+            string saved = FramePrefs.GetString(Key);
             if (!string.IsNullOrEmpty(saved)) return saved;
 
             string travel = TravelState.CurrentNodeId;
@@ -51,6 +54,7 @@ public static class TrackSelection
         }
         PlayerPrefs.SetString(Key, trackId);
         PlayerPrefs.Save();
+        FramePrefs.Invalidate();
 
         // This is the write the title screen reads back as "where you were", so it is also the moment worth
         // dating: the two are the same fact, and stamping here keeps the track and the date on the CONTINUE
@@ -71,5 +75,6 @@ public static class TrackSelection
     {
         PlayerPrefs.DeleteKey(Key);
         PlayerPrefs.Save();
+        FramePrefs.Invalidate();
     }
 }

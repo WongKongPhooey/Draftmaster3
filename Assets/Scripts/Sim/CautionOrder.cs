@@ -56,6 +56,7 @@ namespace Draftmaster.Sim
         readonly List<int> _tail = new();                   // cars sent to the tail, in tail order (any state)
         readonly Dictionary<int, TailReason> _tailReason = new();
         readonly List<int> _combined = new();               // _queue, then the tail cars holding a place
+        readonly Dictionary<int, int> _placeOf = new();     // id -> its place in _combined (Key is asked of every pair of cars, every step)
         bool _dirty = true;
         readonly Dictionary<int, int> _snapshot = new();    // id -> running position at the flag (0 = leader)
         readonly List<int> _snapOrder = new();              // the running order at the flag
@@ -337,6 +338,8 @@ namespace Draftmaster.Sim
             _combined.AddRange(_queue);
             for (int i = 0; i < _tail.Count; i++)
                 if (Holding(_tail[i])) _combined.Add(_tail[i]);
+            _placeOf.Clear();
+            for (int i = 0; i < _combined.Count; i++) _placeOf.TryAdd(_combined[i], i);
         }
 
         // Sort key, lowest first: the place in the restart order (queue, then tail); then cars on pit road, cars never
@@ -344,8 +347,7 @@ namespace Draftmaster.Sim
         public long Key(int id)
         {
             Rebuild();
-            int at = _combined.IndexOf(id);
-            if (at >= 0) return at;
+            if (_placeOf.TryGetValue(id, out int at)) return at;
             bool known = _snapshot.TryGetValue(id, out int snap);
             if (!known) snap = 9999;
             if (_dropped.Contains(id)) return 2L * 100_000_000L + snap;
@@ -366,8 +368,7 @@ namespace Draftmaster.Sim
         public double DisplayKey(int id)
         {
             Rebuild();
-            int at = _combined.IndexOf(id);
-            if (at >= 0) return at;
+            if (_placeOf.TryGetValue(id, out int at)) return at;
             if (_tailReason.ContainsKey(id))
             {
                 int holdingBefore = 0;

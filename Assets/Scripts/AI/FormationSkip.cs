@@ -207,8 +207,8 @@ public class FormationSkip : MonoBehaviour
 
     // On a phone the prompt strip along the foot of the screen is the touch controls': the plate sat across the faded
     // wheel and pedals and, upright, the lane pick and the headset / TV / teammates buttons over the steering. Held
-    // landscape it keeps to the gap between the steering and the pedals (wrapping if it has to); held upright that
-    // gap is too narrow for it, so it is squeezed onto two lines. Either way it then stands clear above every control
+    // landscape it keeps to the gap between the steering and the pedals (wrapping if it has to); held upright it is
+    // on one line, over the controls. Either way it then stands clear above every control
     // and foot-of-screen readout its span crosses (TouchPromptPlace). Called inside OnGUI's MustRead scope, so the
     // plate is measured at the size it is drawn.
     void PlaceClearOfTouchControls(string key, string text, out float bottomMargin, out float maxWidth)
@@ -216,7 +216,12 @@ public class FormationSkip : MonoBehaviour
         float gap = PixelGUI.Px(ClearGap);
         bool upright = Screen.height > Screen.width;
         if (upright)
-            maxWidth = PixelGUI.PromptButtonTwoLineWidth(key, text, _icons, PixelGUI.ActionIcon.Next);
+        {
+            // On one line wherever the plate fits across the screen (Josh, 2026-12-27); two only on a narrower one.
+            float oneLine = PixelGUI.PromptButtonOneLineWidth(key, text, _icons, PixelGUI.ActionIcon.Next);
+            maxWidth = oneLine <= Screen.width - 2f * gap ? oneLine
+                     : PixelGUI.PromptButtonTwoLineWidth(key, text, _icons, PixelGUI.ActionIcon.Next);
+        }
         else
         {
             float room = Draftmaster.Controls.TouchPromptPlace.LandscapeMaxWidth(

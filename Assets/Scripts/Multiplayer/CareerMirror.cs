@@ -317,6 +317,7 @@ public class CareerMirror : MonoBehaviour
         // Where the host is due next: the guest's objective strip and marker point at the same place. Written
         // even when empty, so a guest's own old booking never shows through.
         PlayerPrefs.SetString(WeekendAppointment.Key, appointment ?? "");
+        Draftmaster.Weekend.FramePrefs.Invalidate();
 
         // Plain statics — no prefs, nothing to protect.
         RaceWeekend.Current = (RaceWeekend.Session)Mathf.Clamp(session, 0, 2);

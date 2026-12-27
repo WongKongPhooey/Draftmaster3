@@ -262,7 +262,7 @@ public class AIRetirement : MonoBehaviour
     {
         if (RaceWeekend.IsPracticeLike) return false;
         if (!AIRetirementRule.Watched(RaceStart.IsRunning, _car.gameObject.activeInHierarchy, _car.enabled, queued)) return false;
-        if (PlayerVehicleController.IsHuman(_car) || IsTrackedAsPlayer()) return false;
+        if ((_input == null && PlayerVehicleController.IsHuman(_car)) || IsTrackedAsPlayer()) return false;
         return !RaceDirector.TookChequer(transform);
     }
 
@@ -271,9 +271,10 @@ public class AIRetirement : MonoBehaviour
     {
         var rt = RacePositionTracker.Instance;
         if (rt == null) return false;
+        // Only one car is, so it is looked for by that, not by asking every car in the order whether it is this one.
         var order = rt.Order;
         for (int i = 0; i < order.Count; i++)
-            if (order[i] != null && order[i].tf == transform) return order[i].isPlayer;
+            if (order[i] != null && order[i].isPlayer && order[i].tf == transform) return true;
         return false;
     }
 

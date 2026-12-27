@@ -19,18 +19,48 @@ namespace Draftmaster.Weekend
     public static class FramePrefs
     {
         static readonly Dictionary<(string, int), int> _ints = new();
+        static readonly Dictionary<string, string> _strings = new();
+        static readonly Dictionary<string, bool> _has = new();
         static int _frame = -1;
+
+        static void NewFrame()
+        {
+            int frame = Time.frameCount;
+            if (frame == _frame) return;
+            _ints.Clear();
+            _strings.Clear();
+            _has.Clear();
+            _frame = frame;
+        }
 
         public static int GetInt(string key, int fallback)
         {
             if (!Application.isPlaying) return PlayerPrefs.GetInt(key, fallback);
-
-            int frame = Time.frameCount;
-            if (frame != _frame) { _ints.Clear(); _frame = frame; }
-
+            NewFrame();
             if (_ints.TryGetValue((key, fallback), out int v)) return v;
             v = PlayerPrefs.GetInt(key, fallback);
             _ints[(key, fallback)] = v;
+            return v;
+        }
+
+        // "" when the key is not set.
+        public static string GetString(string key)
+        {
+            if (!Application.isPlaying) return PlayerPrefs.GetString(key, "");
+            NewFrame();
+            if (_strings.TryGetValue(key, out string v)) return v;
+            v = PlayerPrefs.GetString(key, "");
+            _strings[key] = v;
+            return v;
+        }
+
+        public static bool HasKey(string key)
+        {
+            if (!Application.isPlaying) return PlayerPrefs.HasKey(key);
+            NewFrame();
+            if (_has.TryGetValue(key, out bool v)) return v;
+            v = PlayerPrefs.HasKey(key);
+            _has[key] = v;
             return v;
         }
 

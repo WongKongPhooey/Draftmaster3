@@ -130,13 +130,16 @@ public static class PixelGUI
     // Never 0 on a handheld: Unity reports 0 for an iPhone newer than its own list, and 0 is how the scale rules are
     // told "a desktop". UnknownDpi still sorts phones from tablets by their size in pixels.
     const float UnknownDpi = 326f;
+    static int _dpiFrame = -1;
+    static float _dpi;
     public static float HandheldDpi
     {
         get
         {
             if (!Handheld) return 0f;
-            float dpi = UnityEngine.Device.Screen.dpi;
-            return dpi > 0f ? dpi : UnknownDpi;
+            // Once a frame: every PixelGUI size asks, and on Android the answer is a call into Java.
+            if (_dpiFrame != Time.frameCount) { _dpiFrame = Time.frameCount; _dpi = UnityEngine.Device.Screen.dpi; }
+            return _dpi > 0f ? _dpi : UnknownDpi;
         }
     }
 
@@ -783,6 +786,13 @@ public static class PixelGUI
     {
         if (!MeasurePrompt(key, text, icons, touchIcon, PromptBottomMargin, maxWidth, out var m)) return Vector2.zero;
         return new Vector2(m.w, m.h);
+    }
+
+    // The plate width (screen px) that holds this prompt's line without breaking it, whatever the screen's own width.
+    public static float PromptButtonOneLineWidth(string key, string text, IList<Sprite> icons, ActionIcon touchIcon)
+    {
+        if (!MeasurePrompt(key, text, icons, touchIcon, PromptBottomMargin, 0f, out var m)) return 0f;
+        return Mathf.Ceil(m.chrome + Mathf.Ceil(Body.CalcSize(PixelGUI.TempContent(text)).x));
     }
 
     // The plate width (screen px) at which this prompt's line breaks over two lines as evenly as its words allow:

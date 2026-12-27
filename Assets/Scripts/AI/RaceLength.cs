@@ -1,4 +1,5 @@
 using Draftmaster.Sim;
+using Draftmaster.Weekend;
 using UnityEngine;
 
 // The SINGLE RACE distance and stages (RACE SETTINGS screen): kept in PlayerPrefs so the next single race opens on the
@@ -11,15 +12,16 @@ public static class RaceLength
 
     public static int Percent
     {
-        get => RaceLengthRules.Clamp(PlayerPrefs.GetInt(PercentKey, RaceLengthRules.Default));
-        set { PlayerPrefs.SetInt(PercentKey, RaceLengthRules.Clamp(value)); PlayerPrefs.Save(); }
+        // Asked by every car, every step, and a PlayerPrefs read is a call into Java on Android: once a frame (FramePrefs).
+        get => RaceLengthRules.Clamp(FramePrefs.GetInt(PercentKey, RaceLengthRules.Default));
+        set { PlayerPrefs.SetInt(PercentKey, RaceLengthRules.Clamp(value)); PlayerPrefs.Save(); FramePrefs.Invalidate(); }
     }
 
     // As picked at a distance that offers them (on until switched off); StagesOn says whether this race has any.
     public static bool StagesWanted
     {
-        get => PlayerPrefs.GetInt(StagesKey, 1) != 0;
-        set { PlayerPrefs.SetInt(StagesKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        get => FramePrefs.GetInt(StagesKey, 1) != 0;
+        set { PlayerPrefs.SetInt(StagesKey, value ? 1 : 0); PlayerPrefs.Save(); FramePrefs.Invalidate(); }
     }
 
     public static bool InForce => GameSession.IsSingleRace && !TutorialRace.Active;

@@ -445,7 +445,10 @@ public static class CautionLineup
         if (yielding && Active) _yielding.Add(t); else _yielding.Remove(t);
     }
 
-    public static bool IsYielding(Transform t) => Active && t != null && _yielding.Contains(t);
+    // Any car at all is moving over: usually none is, and the per-car questions below can be skipped for the whole field.
+    public static bool AnyYielding => Active && _yielding.Count > 0;
+
+    public static bool IsYielding(Transform t) => AnyYielding && t != null && _yielding.Contains(t);
 
     // A car that has to give way (caught, sent to the tail, lapped - MustGiveWay) should be letting a car by: something
     // due ahead of it in the queue is on the track within `behindM` behind it (or alongside it). Pit road does not count
@@ -474,9 +477,10 @@ public static class CautionLineup
             if (d == null || d.transform == self || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
             if (System.Math.Abs(d.TrackLength - lapLength) > 0.5f) continue;
             if (d.qualifyingPosition == FormationOrder.SafetyCarGrid) continue;
+            float behind = PackAvoidance.SignedGap(selfDistance, d.CentreDistanceOnTrack, lapLength);
+            if (behind >= behindM) continue;   // first: cheap, and it rules out most of the field
             if (partner >= 0 && Slot(d.transform) == partner) continue;
             if (!DueBehind(self, d.transform)) continue;
-            float behind = PackAvoidance.SignedGap(selfDistance, d.CentreDistanceOnTrack, lapLength);
             if (behind < behindM && (must ? behind > -6f : OutOfPlace(myKey, d.transform, behind))) return true;
         }
         var humans = RaceObstacles.All;

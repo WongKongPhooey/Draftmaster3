@@ -286,12 +286,22 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     // lost - which a lift is enough for. SplineInputDriver brakes to this and lifts to TargetMph.
     public float BrakeMph => Mathf.Max(TargetMph, _brakeMph);
     float _brakeMph;
-    public float DistanceOnTrack => _mainLength > 0f ? ((_distance % _mainLength) + _mainLength) % _mainLength : _distance;
+    public float DistanceOnTrack => _distance >= 0f && _distance < _mainLength ? _distance   // asked by every car of every car
+                                  : _mainLength > 0f ? ((_distance % _mainLength) + _mainLength) % _mainLength : _distance;
     // Where it was as this physics step began, before any car moved (OvalLaneDirector marks the whole field, on the pack
     // tracks). Cars move one after another within a step, so DistanceOnTrack of the car ahead is a step on - 1.8 m at
     // 200 mph - for some of the field and not for the rest: more than the air a bump draft is held at.
-    public float StepStartDistance => _stepStart >= 0f && Mathf.Abs(Mathf.DeltaAngle(0f, (DistanceOnTrack - _stepStart) / Mathf.Max(1f, _mainLength) * 360f)) * _mainLength / 360f < 5f
-        ? _stepStart : DistanceOnTrack;   // not marked this step (nobody to mark it): where it is now
+    public float StepStartDistance
+    {
+        get
+        {
+            float now = DistanceOnTrack;
+            if (_stepStart < 0f) return now;
+            float moved = Mathf.Abs(now - _stepStart);
+            if (moved > _mainLength * 0.5f) moved = Mathf.Abs(_mainLength - moved);   // over the line
+            return moved < 5f ? _stepStart : now;   // not marked this step (nobody to mark it): where it is now
+        }
+    }
     float _stepStart = -1f;
     public void MarkStepStart() => _stepStart = DistanceOnTrack;
     public float LateralOnTrack => _prevLateral;

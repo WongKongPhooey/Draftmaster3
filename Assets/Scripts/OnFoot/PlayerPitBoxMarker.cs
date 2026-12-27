@@ -42,12 +42,18 @@ public class PlayerPitBoxMarker : MonoBehaviour
     Transform _car;
     bool _guiding;
 
+    static PlayerPitBoxMarker _instance;
+
     public static PlayerPitBoxMarker Ensure()
     {
-        var existing = FindFirstObjectByType<PlayerPitBoxMarker>();
-        if (existing != null) return existing;
+        // Held on to: asked every frame while the player drives (StrandedTow), the search of the whole scene was 15% of
+        // the phone's main thread at Daytona (profiled on device, 2026-12-27).
+        if (_instance != null) return _instance;
+        _instance = FindFirstObjectByType<PlayerPitBoxMarker>();
+        if (_instance != null) return _instance;
         var go = new GameObject("PlayerPitBoxMarker");
-        return go.AddComponent<PlayerPitBoxMarker>();
+        _instance = go.AddComponent<PlayerPitBoxMarker>();
+        return _instance;
     }
 
     // (Re)position over the player's current box. Cheap when nothing changed; call every frame.

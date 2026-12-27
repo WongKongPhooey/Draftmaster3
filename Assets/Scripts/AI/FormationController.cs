@@ -1371,7 +1371,7 @@ public class FormationController : MonoBehaviour
         // beyond it is. Nor, while I am letting cars by myself, is another car doing the same: each of us runs our let-by
         // pace off the road to the train (CautionYieldBaseMph), not off one another's - off the car ahead's, every
         // yielding car in a line of them ran its margin slower than the last, down to the old 45 mph at the back.
-        bool passCaught = RaceStart.IsCaution;
+        bool passCaught = RaceStart.IsCaution && CautionLineup.AnyYielding;
         bool iYield = passCaught && CautionLineup.IsYielding(transform);
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
@@ -1434,6 +1434,7 @@ public class FormationController : MonoBehaviour
     bool YieldingAhead(out float lateral)
     {
         lateral = 0f;
+        if (!CautionLineup.AnyYielding) return false;
         float len = _spline.TrackLength;
         float myC = _spline.CentreDistanceOnTrack;
         float best = float.MaxValue;

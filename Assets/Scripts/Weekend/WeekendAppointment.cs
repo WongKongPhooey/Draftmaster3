@@ -18,8 +18,8 @@ public static class WeekendAppointment
     // The id of the booking being walked to, or "" when the player is not due anywhere.
     public static string PendingId
     {
-        get => PlayerPrefs.GetString(Key, "");
-        private set { PlayerPrefs.SetString(Key, value ?? ""); PlayerPrefs.Save(); }
+        get => FramePrefs.GetString(Key);
+        private set { PlayerPrefs.SetString(Key, value ?? ""); PlayerPrefs.Save(); FramePrefs.Invalidate(); }
     }
 
     public static bool Any => !string.IsNullOrEmpty(PendingId) && Pending != null;
@@ -30,7 +30,7 @@ public static class WeekendAppointment
     {
         get
         {
-            string id = PlayerPrefs.GetString(Key, "");
+            string id = FramePrefs.GetString(Key);
             if (string.IsNullOrEmpty(id)) return null;
 
             var a = WeekendDirector.Timetable?.ById(id);
@@ -62,7 +62,7 @@ public static class WeekendAppointment
 
     // True when this activity is the one the player is currently due at — what a venue's host checks before
     // it will start anything.
-    public static bool IsPending(WeekendActivity a) => a != null && a.id == PlayerPrefs.GetString(Key, "");
+    public static bool IsPending(WeekendActivity a) => a != null && a.id == FramePrefs.GetString(Key);
 
     // Where the player has to be. Null when nothing is booked or the track has no such place.
     public static WeekendVenueAnchor Where()

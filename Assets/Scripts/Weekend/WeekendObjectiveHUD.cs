@@ -178,6 +178,20 @@ public class WeekendObjectiveHUD : MonoBehaviour
 
     void Update()
     {
+        // Made in a career and still about in a single race started after it: there is nothing to point at there, and
+        // working out what the career has booked was 3.5% of the phone's main thread (profiled 2026-12-27).
+        if (!GameSession.CareerActive)
+        {
+            if (_marked != null && SpawnIntroUI.Instance != null) SpawnIntroUI.Instance.RemoveMarker(_marked);
+            _marked = null;
+            _markedId = "";
+            _shown = null;
+            _onFoot = false;
+            _metresLeft = -1;
+            StepSlide();
+            return;
+        }
+
         SyncMarker();
         Refresh();
         StepSlide();

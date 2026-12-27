@@ -938,6 +938,14 @@ Driver Database.
 
 # Gotchas
 
+- **A `PlayerPrefs` read is slow on Android** (a call into Java each time). Anything asked every frame, or by every car
+  every physics step, reads through `Draftmaster.Weekend.FramePrefs`, and whoever writes the key calls
+  `FramePrefs.Invalidate()`. Three such reads were 30% of the phone's main thread at Daytona (2026-12-27). The same goes
+  for `FindFirstObjectByType` in an `Update`.
+- **Cars are drawn between physics steps** (`CarRenderPose`): from `LateUpdate` on, a car's transform is where it is drawn,
+  up to 20 ms behind where it is. `FixedUpdate` and `Update` always see the true one. Put game logic there, not in
+  `LateUpdate`. `CarRenderPose.On = false` turns it off to compare.
+
 - **"Force Rebuild" items destroy hand edits.** The plain `Build …` items refuse to overwrite on purpose.
 - **A modal that survives a scene load takes the clock with it.** `WeekendModal` zeroes `Time.timeScale`
   while a weekend panel is up, and those panels are `DontDestroyOnLoad` — so anything that leaves the scene
