@@ -577,6 +577,23 @@ row into `TrackConditions`, which is what the physics and the AI read: `DraftSca
 `AiLaneSpacing`, `AiPackLanes`. Tyre wear, line spread, caution proneness, grid columns and zoom are still
 unread.
 
+### Keeping the pack together (2026-12-27)
+
+Daytona and Talladega only (`AiPackRacing`), player and AI alike. Constants in `Draftmaster.Sim.PackAir`.
+
+A full line runs 198 mph at Daytona and a car on its own 190, so anyone who slipped ~12 m off the line lost ground
+for the rest of the race, and a car that pulled out alone never drew level.
+
+- **Wake**: from 12 m to 800 m behind the next car, in any lane, the top speed has a floor of up to plate + 8%
+  (205 mph), so a dropped car catches the pack.
+- **Slingshot**: a run builds over 1.5 s in the tow and is spent over about 5 s after pulling out (up to +8% top speed
+  and 2 m/s2). `DraftCarry` runs at 12 s here, 6 s elsewhere.
+- **Hot engines**: a hot AI car sat 12 m back, past the 11 m push link, which split its line, and at 105 C the
+  "cooled" mark was under where a flat-out engine settles (107). Now 10 m, 13 m and 110 C.
+
+Tuned in a standalone 40-car, 12-lap model of these formulas (8 seeds): first to last at lap 12 1243 m -> 141 m, cars
+within 150 m of the leader 36 -> 39.5. Not yet measured in the Unity sims (`AutoPlayerFlagSimTests`).
+
 ### The car package: ovals and road courses run different cars
 
 NASCAR brings a different package to an oval than to a road course, and so does this. With the road-course

@@ -388,6 +388,11 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // it (AIRacingBehaviour.TakeTow), or it would lift the moment the tow went and throw the run away itself.
     public float DraftCarryMps => Draftmaster.Sim.DraftCarry.Surplus(_carriedMps, _lastTopMps);
     float _carriedMps;   // forward-speed ceiling carried into the next substep (DraftCarry.Carried)
+    // Superspeedway packs (Draftmaster.Sim.PackAir): the wake pulling a dropped car back up to the pack, and the run a car
+    // that has pulled out of line is spending. Both 0..1, and 0 off the pack tracks.
+    public float PackWakeFactor { get; private set; }
+    public float SlingshotFactor { get; private set; }
+    float _slingCharge;
     float _lastTopMps;   // this step's own top speed, with whatever tow/push the car has now
     // Engine temperature (°C, Draftmaster.Sim.EngineTemp) and how much of the grille the car ahead covers this step.
     public float EngineTempC { get; private set; } = Draftmaster.Sim.EngineTemp.NormalC;
@@ -559,6 +564,16 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         }
     }
 
+    // The wake of the pack ahead (DraftAero.PackWake), from the same track pose as the draft field.
+    float ComputePackWake()
+    {
+        if (_brainSpline != null && _brainSpline.enabled && _brainSpline.TrackLength > 0f)
+            return PitRoad.IsDrivingDown(_brainSpline) ? 0f
+                : DraftAero.PackWake(_brainSpline.track, _brainSpline.TrackLength, _brainSpline.DistanceOnTrack, SpeedMph, gameObject);
+        return _isObstacle && track != null
+            ? DraftAero.PackWake(track, DraftAero.TrackLengthFor(track), TrackDistance, SpeedMph, gameObject) : 0f;
+    }
+
     // How much of the grille the cars ahead cover, from the same track pose as the draft field. Nothing on the pit lane.
     // Over the default tape, `air` says what the lap does to the engine too (GrilleTape).
     float ComputeRadiatorCover(float speedMps, out Draftmaster.Sim.TapedAir air)
@@ -631,6 +646,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         _headingDeg = transform.eulerAngles.z + (spriteFacesUp ? 90f : 0f) - angleOffsetDeg;
         _vx = 0f; _vy = 0f; _r = 0f;
         _carriedMps = 0f;
+        _slingCharge = 0f;
         _spinSliding = false; _spinArmTimer = 0f;
         RecomputeGeometry();
         if (track == null) track = FindFirstObjectByType<TrackBuilder>();
@@ -654,6 +670,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         _started = true;   // seeded: trust the state from here, even before Start
         _vx = forwardSpeedMps;
         _carriedMps = 0f;   // placed, not driven there: no run to carry
+        _slingCharge = 0f;
         _vy = _r = 0f;
         _spinSliding = false; _spinArmTimer = 0f;
         transform.rotation = Quaternion.Euler(0, 0, (spriteFacesUp ? _headingDeg - 90f : _headingDeg) + angleOffsetDeg);
@@ -847,11 +864,22 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // Down a straight a tow is worth more than through a turn (DraftAero.TowWorthScale, Draftmaster.Sim.StraightDraft).
         float towWorth = tow * draftShare * DraftAero.TowWorthScale(straight);
         float pushWorth = push * draftShare;
+        // Superspeedway packs: the wake that brings a dropped car back, and the run out of line (Draftmaster.Sim.PackAir).
+        bool packAir = enableDraft && TrackConditions.AiPackRacing;
+        PackWakeFactor = packAir ? ComputePackWake() : 0f;
+        _slingCharge = packAir ? Draftmaster.Sim.PackAir.StepCharge(_slingCharge, towWorth, dt) : 0f;
+        SlingshotFactor = packAir ? Draftmaster.Sim.PackAir.Slingshot(_slingCharge, towWorth) : 0f;
+        float carrySeconds = packAir ? Draftmaster.Sim.PackAir.CarrySeconds : Draftmaster.Sim.DraftCarry.Seconds;
+        float wakeTopMps = topMps * (1f + Draftmaster.Sim.PackAir.WakeTopSpeedGain * PackWakeFactor * cardDraftScale);
         // Pushed by a line of cars behind: a little less drag at the head of it (DraftAero.Push).
         if (pushWorth > 0f) topMps *= 1f + RestrictorPlate.PushTopSpeedGain * pushWorth * TrackConditions.PushScale;
         // Draft moves the aero ceiling: a full tow carries the car past its stock flat-out speed, being
         // side-drafted pulls it down (the top-speed cut is what actually slows a car already at the clamp).
-        topMps *= (1f + vehicleInfo.draftingTopSpeedGain * towWorth * cardDraftScale * TrackConditions.DraftScale) * (1f - vehicleInfo.sideDraftTopSpeedLoss * sideDraft);
+        topMps *= 1f + vehicleInfo.draftingTopSpeedGain * towWorth * cardDraftScale * TrackConditions.DraftScale
+                     + Draftmaster.Sim.PackAir.SlingTopSpeedGain * SlingshotFactor * cardDraftScale;
+        // A floor, not an extra: a car already quicker in its line gets nothing from the wake.
+        topMps = Mathf.Max(topMps, wakeTopMps);
+        topMps *= 1f - vehicleInfo.sideDraftTopSpeedLoss * sideDraft;
         topMps *= cardPowerScale;
         // An overheated engine makes less power and runs out of breath sooner.
         topMps *= Draftmaster.Sim.EngineTemp.TopSpeedFactor(EngineTempC);
@@ -868,6 +896,9 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // A couple of car lengths off the bumper ahead on a superspeedway, sucked up to it (Draftmaster.Sim.CloseDraft).
         // Acceleration only: it pulls the car in, it does not raise the line's top speed.
         if (closeDraft > 0f) accel += Draftmaster.Sim.CloseDraft.AccelMps2 * closeDraft * cardDraftScale * throttleIn;
+        if (packAir)
+            accel += (Draftmaster.Sim.PackAir.WakeAccel * PackWakeFactor + Draftmaster.Sim.PackAir.SlingAccel * SlingshotFactor)
+                     * cardDraftScale * throttleIn;
 
         // Reverse: with no throttle, holding the brake once nearly stopped drives the car slowly backward.
         // Only engages within (-reverseMaxSpeed, reverseEngageSpeed) so a fast backward slide from a spin still
@@ -1053,7 +1084,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             // Forward ceiling: top speed, or the run carried out of a draft just left wearing back down to it
             // (Draftmaster.Sim.DraftCarry). Was a hard clamp to topMps, so pulling out of a tow to pass lost every mph of
             // the run in one step. Never more than the car was doing coming into this substep (a hit, a wall).
-            float ceilingMps = Draftmaster.Sim.DraftCarry.Ceiling(topMps, Mathf.Min(_carriedMps, _vx), h);
+            float ceilingMps = Draftmaster.Sim.DraftCarry.Ceiling(topMps, Mathf.Min(_carriedMps, _vx), h, carrySeconds);
             _vx += (spun ? accel * rearDriveShare : accel) * h;
             _vx += reverseDrive * h;
             float resist = decel * h;

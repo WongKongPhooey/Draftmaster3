@@ -174,6 +174,10 @@ public static class DraftAero
     public const float PushLinkGap = 11f;      // centre to centre (m): a car further back than this is not pushing. Was 9: with the
                                                // pack following at 7.4 m (8.7 in the turns) the line behind fell out of it and the
                                                // car at the head of a train lost its push (Daytona, 2026-11-21).
+    // The same on a pack track. A car whose engine runs hot hangs back (AIRacingBehaviour.packHotFollowGap), and at 11 m
+    // it dropped out of the link and split its line into two of different speeds.
+    public const float PackPushLinkGap = 13f;
+    public static float LinkGap => TrackConditions.AiPackRacing ? PackPushLinkGap : PushLinkGap;
     public const int PushMaxChain = 8;
     static readonly System.Collections.Generic.List<float> _chain = new System.Collections.Generic.List<float>(16);
     static readonly System.Collections.Generic.List<float> _chainAhead = new System.Collections.Generic.List<float>(16);
@@ -192,7 +196,7 @@ public static class DraftAero
         if (track == null || trackLen <= 0f || vi == null) return 0f;
         float speed01 = Mathf.Clamp01((mySpeedMph - (vi.draftingMinSpeed - SpeedRampMph)) / SpeedRampMph);
         if (speed01 <= 0f) return 0f;
-        float window = PushLinkGap * PushMaxChain;
+        float window = LinkGap * PushMaxChain;
         _chain.Clear();
         _chainAhead.Clear();
         var drivers = RaceField.Drivers;
@@ -232,14 +236,48 @@ public static class DraftAero
             gaps[j + 1] = v;
         }
         int count = 0;
-        float prev = 0f;
+        float prev = 0f, link = LinkGap;
         for (int i = 0; i < gaps.Count && count < PushMaxChain; i++)
         {
-            if (gaps[i] - prev > PushLinkGap) break;
+            if (gaps[i] - prev > link) break;
             prev = gaps[i];
             count++;
         }
         return count;
+    }
+
+    // The wake of the pack ahead (0..1, Draftmaster.Sim.PackAir): what brings a car that has dropped off the back up to it
+    // again. From the nearest car ahead in any lane, so long as it is racing: a wreck or a car limping round drags no
+    // air along. 0 off the pack tracks and at anything well under pack speed (PlateDraft).
+    public static float PackWake(TrackBuilder track, float trackLen, float myDist, float mySpeedMph, GameObject self)
+    {
+        if (!TrackConditions.AiPackRacing || track == null || trackLen <= 0f) return 0f;
+        float racingMph = TrackConditions.PlateMph * 0.75f;
+        if (mySpeedMph < racingMph) return 0f;
+        float nearest = float.MaxValue;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
+            if (d.track != track || d.TrackLength <= 0f || d.CurrentMph < racingMph) continue;
+            nearest = NearerAhead(nearest, d.DistanceOnTrack - myDist, trackLen);
+        }
+        var obstacles = RaceObstacles.All;
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            var p = obstacles[i];
+            if (p == null || p.gameObject == self || p.ObstacleTrack != track || p.SpeedMph < racingMph) continue;
+            nearest = NearerAhead(nearest, p.TrackDistance - myDist, trackLen);
+        }
+        return Draftmaster.Sim.PackAir.Wake(nearest) * SpeedShare(mySpeedMph / 2.237f);
+    }
+
+    static float NearerAhead(float nearest, float gap, float trackLen)
+    {
+        if (gap > trackLen * 0.5f) gap -= trackLen;
+        else if (gap < -trackLen * 0.5f) gap += trackLen;
+        return gap > 0f && gap < nearest ? gap : nearest;
     }
 
     // How much of this car's grille the cars ahead cover (0..1, the most any one of them does) - what heats the engine

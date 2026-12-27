@@ -32,7 +32,10 @@ public static class RestrictorPlate
         if (info == null || info.segments == null || vi == null || vi.maxLateralG <= 0.01f) return false;
         plate = Mathf.Min(plateMph, vi.topSpeed);
         float flatPeak = vi.maxLateralG * TrackConditions.BaseGrip * TrackConditions.GripMultiplier * Draftmaster.Sim.BankedGrip.G;
-        float draftGain = vi.draftingTopSpeedGain * TrackConditions.DraftScale + PushTopSpeedGain * TrackConditions.PushScale;
+        // The most a car gets from the air ahead: a full tow, or in a pack the run out of one (PackAir), never both.
+        float towGain = vi.draftingTopSpeedGain * TrackConditions.DraftScale;
+        if (TrackConditions.AiPackRacing) towGain = Mathf.Max(towGain, Draftmaster.Sim.PackAir.SlingTopSpeedGain);
+        float draftGain = towGain + PushTopSpeedGain * TrackConditions.PushScale;
         float need = plate / 2.237f * (1f + draftGain) * CornerMargin;
         gripScale = GripScaleFor(info.segments, flatPeak, need);
         return true;

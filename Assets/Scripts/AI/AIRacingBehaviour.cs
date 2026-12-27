@@ -162,8 +162,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packStraightRadius = 700f;
     [Tooltip("Seconds of road ahead, at our speed, scanned for a corner. A line takes a few seconds to drop back a couple of metres without a brake stab down it, so the gap starts opening before turn-in; the current position is always in the scan, so it holds to the corner exit.")]
     public float packCornerLeadSeconds = 3f;
-    [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.HotC, until it is back under CooledC): about one and a half car lengths off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating.")]
-    public float packHotFollowGap = 12f;
+    [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.HotC, until it is back under CooledC): about a car length off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating.")]
+    public float packHotFollowGap = 10f;   // was 12: over the 11 m push link, so every hot car split its line in two (2026-12-27)
     [Tooltip("How hard (m/s²) a car is willing to shed closing speed on the car ahead in its line: the closing speed it carries is the speed it could lose at this rate over the room left. Gentle - nobody stands on the brakes in a pack.")]
     public float packCloseDecel = 1.2f;
     [Tooltip("Seconds between lane decisions. A pack changes shape over seconds, not frames.")]
@@ -1059,11 +1059,15 @@ public class AIRacingBehaviour : MonoBehaviour
             float speedMph = dynamic ? _pvc.SpeedMph : _spline.CurrentMph;
             float cleanMph = _spline.DesiredMph - _spline.aiSpeedBoostMph;
             _towCarryMph = speedMph > cleanMph
-                ? Mathf.Max(towBoost, _towCarryMph * Mathf.Exp(-step.dt / DraftCarry.Seconds))
+                ? Mathf.Max(towBoost, _towCarryMph * Mathf.Exp(-step.dt / (Pack ? PackAir.CarrySeconds : DraftCarry.Seconds)))
                 : towBoost;
             float carry = Mathf.Max(_towCarryMph, dynamic ? _pvc.DraftCarryMps / MphToMps : 0f);
             if (carry > step.speedBoost && _spline.BrakeMph - _spline.aiSpeedBoostMph >= speedMph)
                 step.speedBoost = carry;
+            // Ask for what the pack's wake and the slingshot let the car do, as for the tow (Draftmaster.Sim.PackAir).
+            if (Pack && dynamic)
+                step.speedBoost = Mathf.Max(step.speedBoost, TrackConditions.PlateMph
+                    * Mathf.Max(PackAir.WakeTopSpeedGain * _pvc.PackWakeFactor, PackAir.SlingTopSpeedGain * _pvc.SlingshotFactor));
         }
         else _towCarryMph = 0f;
     }
@@ -1940,7 +1944,7 @@ public class AIRacingBehaviour : MonoBehaviour
             s.CorridorFull = width;
         }
         float myMps = _spline.CurrentMph * MphToMps;
-        if (Pack) { s.FollowGap = PackFollowGapHere(); s.CloseDecel = packCloseDecel; }
+        if (Pack) { s.FollowGap = PackFollowGapHere(); s.CloseDecel = packCloseDecel; s.PushLinkGap = DraftAero.LinkGap; }
         else
         {
             // Away from a pack the field follows at the braking-aware gap and sheds closing speed like a racing car;

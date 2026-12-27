@@ -39,7 +39,9 @@ namespace Draftmaster.Sim
 
         public const float NormalC = 95f;     // running temperature in clean air; never cools below it
         public const float HotC = 118f;       // the gauge goes amber: time to back off
-        public const float CooledC = 105f;    // back to normal running after being hot (AI hysteresis)
+        // Back to normal running after being hot (AI hysteresis). Over NormalC + LoadRiseC (107), where an engine flat out in
+        // clean air settles: at 105 a car held flat out never counted as cooled, and hung off the bumper for good.
+        public const float CooledC = 110f;
         public const float OverheatC = 125f;  // power starts going
         public const float MaxC = 135f;       // full overheat loss; the temperature stops here
 
