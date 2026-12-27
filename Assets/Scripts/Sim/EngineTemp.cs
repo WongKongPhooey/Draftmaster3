@@ -10,7 +10,8 @@ namespace Draftmaster.Sim
     // coming down:
     //
     //   * Bumper to bumper (a push) heats it at the full rate.
-    //   * About half a car length back (HoldCarLengths) it holds whatever temperature it has.
+    //   * About three quarters of a car length back (HoldCarLengths) it holds whatever temperature it has - half a car
+    //     length on the pack tracks (PackHoldCarLengths).
     //   * Further back it cools, quicker the more clean air there is in front of the grille; an empty lane
     //     (nothing ahead within CleanCarLengths, or the car ahead a lane over) cools it quickest.
     //
@@ -28,11 +29,13 @@ namespace Draftmaster.Sim
     public static class EngineTemp
     {
         public const float CarLength = 4.8f;          // metres, nose to tail (AIRacingBehaviour.packFollowGap's car)
-        // Bumper gap at which the temperature holds. Was 0.75: a pack following in line, not touching, sat inside it, so
-        // most of the field ran hot within four laps and hung back off the bumper. Now it is the pushing that heats.
-        public const float HoldCarLengths = 0.5f;
+        public const float HoldCarLengths = 0.75f;    // bumper gap at which the temperature holds
+        // The same on a pack track (TrackConditions.AiPackRacing). At 0.75 a pack following in line, not touching, sat inside
+        // it, so most of the field ran hot within four laps and hung back off the bumper. Now it is the pushing that heats.
+        public const float PackHoldCarLengths = 0.5f;
         public const float CleanCarLengths = 3f;      // bumper gap at which the grille is in clean air
-        public const float HoldGap = CarLength * HoldCarLengths;     // 2.4 m bumper to bumper
+        public const float HoldGap = CarLength * HoldCarLengths;     // 3.6 m bumper to bumper
+        public const float PackHoldGap = CarLength * PackHoldCarLengths;   // 2.4 m
         public const float CleanGap = CarLength * CleanCarLengths;   // 14.4 m bumper to bumper
         // Lateral offset from the car ahead's line within which its wake covers the whole grille (a line of cars
         // wanders a little either side of it), and past which it misses it (DraftAero.TowLateralHalfWidth).
@@ -81,15 +84,15 @@ namespace Draftmaster.Sim
         // is ahead) and the lateral offset between us. 1 = bumper to bumper on its line, 0.5 = the hold distance,
         // 0 = clean air (CleanGap back, a lane over, or behind us).
         public const float HoldCover = 0.5f;
-        public static float Cover(float centreGap, float lateralDelta)
+        public static float Cover(float centreGap, float lateralDelta, float holdGap = HoldGap)
         {
             if (centreGap <= 0f) return 0f;
             float lat = 1f - Mathf.Clamp01((Mathf.Abs(lateralDelta) - FullCoverLateral) / (LateralHalfWidth - FullCoverLateral));
             if (lat <= 0f) return 0f;
             float gap = Mathf.Max(0f, centreGap - CarLength);   // bumper to bumper
             float c;
-            if (gap <= HoldGap) c = 1f - (1f - HoldCover) * gap / HoldGap;
-            else c = HoldCover * (1f - Mathf.Clamp01((gap - HoldGap) / (CleanGap - HoldGap)));
+            if (gap <= holdGap) c = 1f - (1f - HoldCover) * gap / holdGap;
+            else c = HoldCover * (1f - Mathf.Clamp01((gap - holdGap) / (CleanGap - holdGap)));
             return c * lat;
         }
 

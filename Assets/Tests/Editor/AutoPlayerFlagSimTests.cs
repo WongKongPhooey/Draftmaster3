@@ -477,9 +477,13 @@ public class AutoPlayerFlagSimTests
     // set to bump draft everywhere (packFollowGap and packCornerFollowGap a few tenths off the bumper) - the constant
     // pushing engine temperature is there to stop. Measured over about three laps of Daytona after the launch: every
     // running car's engine temperature, and its gap (centre to centre) to the car ahead in its line, split by whether
-    // the engine was hot.
+    // it was backing off to cool (AIRacingBehaviour.CoolingEngine: from HotC down to CooledC) and had had BackOffSeconds
+    // to do it. Not by the temperature being over HotC: a car is only that hot for the moment it starts to back off,
+    // still on the bumper, so that measured the bump draft it was coming out of.
     // The pack as tuned (bump draft on the straights only) measured 2026-11-20: peak engine temperature median 96.2 C,
     // max 99.1 C - its gaps (9.3 m mean in line) keep the engines cool without the hot-car gap ever coming into it.
+    const float BackOffSeconds = 6f;
+
     [Test]
     public void APackPushingEverywhereHeatsItsEnginesAndAHotCarBacksOff()
     {
@@ -497,6 +501,7 @@ public class AutoPlayerFlagSimTests
         var latP = Runtime("SplineDriver").GetProperty("LateralOnTrack");
         var tempP = Runtime("PlayerVehicleController").GetProperty("EngineTempC");
         var coverP = Runtime("PlayerVehicleController").GetProperty("RadiatorCover");
+        var coolingP = Runtime("AIRacingBehaviour").GetProperty("CoolingEngine");
         var speedP = Runtime("PlayerVehicleController").GetProperty("SpeedMps");
         float plateMps = (float)Runtime("TrackConditions").GetField("PlateMph").GetValue(null) / 2.237f;
         double coverSum = 0, shareSum = 0, mphSum = 0;
@@ -509,6 +514,9 @@ public class AutoPlayerFlagSimTests
         var peak = new float[n];
         var hotGaps = new List<float>();
         var coolGaps = new List<float>();
+        var coolingSince = new float[n];
+        for (int i = 0; i < n; i++) coolingSince[i] = -1f;
+        int coolings = 0, cooled = 0;
         int samples = 0, hotSamples = 0, overheatSamples = 0;
         int steps = Mathf.RoundToInt(150f / Time.fixedDeltaTime);
         for (int s = 0; s < steps; s++)
@@ -526,6 +534,9 @@ public class AutoPlayerFlagSimTests
             {
                 if (sim.cars[i].player || float.IsNaN(temp[i])) continue;
                 samples++;
+                bool cooling = (bool)coolingP.GetValue(sim.cars[i].racing);
+                if (cooling && coolingSince[i] < 0f) { coolingSince[i] = sim.t; coolings++; }
+                else if (!cooling && coolingSince[i] >= 0f) { coolingSince[i] = -1f; cooled++; }
                 float cover = (float)coverP.GetValue(sim.cars[i].pvc);
                 float v = (float)speedP.GetValue(sim.cars[i].pvc);
                 coverSum += cover;
@@ -542,7 +553,8 @@ public class AutoPlayerFlagSimTests
                     if (g > 0.5f && g < 20f && g < best) best = g;
                 }
                 if (best == float.MaxValue) continue;
-                (temp[i] >= hotC ? hotGaps : coolGaps).Add(best);
+                if (!cooling) coolGaps.Add(best);
+                else if (sim.t - coolingSince[i] >= BackOffSeconds) hotGaps.Add(best);
             }
         }
 
@@ -551,7 +563,8 @@ public class AutoPlayerFlagSimTests
         sorted.Sort();
         string report = $"[EngineTempSim] {TrackId}, 150 s of racing: peak engine temp per car min {sorted[0]:0.0} median {sorted[n / 2]:0.0} max {sorted[n - 1]:0.0} C" +
                         $"\n  hot (>= {hotC} C) {100f * hotSamples / Mathf.Max(1, samples):0.0}% of car-samples, overheating (> {overheatC} C) {100f * overheatSamples / Mathf.Max(1, samples):0.0}%" +
-                        $"\n  in line, gap to the car ahead: hot {Mean(hotGaps):0.00} m ({hotGaps.Count}), not hot {Mean(coolGaps):0.00} m ({coolGaps.Count})" +
+                        $"\n  in line, gap to the car ahead: cooling {Mean(hotGaps):0.00} m ({hotGaps.Count}), not {Mean(coolGaps):0.00} m ({coolGaps.Count}); " +
+                        $"backed off {coolings} times, cooled and back in line {cooled}" +
                         $"\n  mean speed {mphSum / Mathf.Max(1, samples):0.0} mph (plate {plateMps * 2.237f:0.0}), speed share {shareSum / Mathf.Max(1, samples):0.000}, " +
                         $"radiator cover {coverSum / Mathf.Max(1, samples):0.000}, closer than the hold distance {100f * heatingSamples / Mathf.Max(1, samples):0.0}%" +
                         $"\n  contacts: {sim.contacts.Count}";
@@ -563,8 +576,9 @@ public class AutoPlayerFlagSimTests
         Assert.GreaterOrEqual(sorted[n - 1], hotC, "Nobody pushed long enough to run hot. " + report);
         // A hot car backs off the bumper: it does not sit pushing into an overheat.
         Assert.Less((float)overheatSamples / samples, 0.05f, "Cars sit overheating in the pack. " + report);
-        if (hotGaps.Count >= 50)
-            Assert.Greater(Mean(hotGaps), Mean(coolGaps), "A hot car runs as close to the car ahead as a cool one. " + report);
+        Assert.Greater(hotGaps.Count, 50, "Too few samples of a car backing off to judge. " + report);
+        Assert.Greater(Mean(hotGaps), Mean(coolGaps) + 1f, "A hot car runs as close to the car ahead as a cool one. " + report);
+        Assert.Greater(cooled, 0, "No car that backed off ever cooled down again. " + report);
     }
 
     // ---- The field ----

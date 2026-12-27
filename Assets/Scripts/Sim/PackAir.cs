@@ -22,8 +22,10 @@ namespace Draftmaster.Sim
         // ---- Wake ----
         public const float WakeTopSpeedGain = 0.08f;   // share of top speed: 205 mph against the line's 198
         public const float WakeAccel = 0.8f;           // m/s² under throttle, to get there
-        public const float WakeNearM = 12f;            // centre to centre: nothing this close, the tow has it
-        public const float WakeFullM = 40f;            // all of it from here...
+        // Centre to centre: nothing this close, the tow has it. Was 12 to 40: at 30 m the wake was worth just the line's
+        // own speed, so the last dozen cars sat 30 m apart in single file for the whole race (Daytona, 2026-12-27).
+        public const float WakeNearM = 8f;
+        public const float WakeFullM = 20f;            // all of it from here...
         public const float WakeFadeM = 400f;           // ...to here
         public const float WakeEndM = 800f;            // and none past here: about nine seconds back
 

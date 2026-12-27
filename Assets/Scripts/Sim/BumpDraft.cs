@@ -16,11 +16,13 @@ namespace Draftmaster.Sim
     // 5% -> 14%, bumps there 125 -> 341 a race, those over 3 m/s (which do damage) 7 -> 7.
     public static class BumpDraft
     {
-        public const float ShoveSeconds = 2.5f;
-        public const float RestSeconds = 4f;          // at middling aggression
+        public const float ShoveSeconds = 3f;
+        public const float RestSeconds = 3f;          // at middling aggression
         public const float ContactOverlapM = 0.05f;   // aimed this far into the bumper, so the cars do meet
         public const float AlignedM = 0.6f;           // squarely behind only: a bump off a corner turns the car ahead
-        public const float CornerLeadSeconds = 1.5f;  // over before the line opens up for a corner (packCornerLeadSeconds)
+        // Over this long before the line opens up for a corner (packCornerLeadSeconds, 3 s). Was 1.5: 4.5 s of road at
+        // 198 mph is 400 m, all of Daytona's front stretch, so nobody pushed anywhere but the start of the back straight.
+        public const float CornerLeadSeconds = 0.25f;
 
         public const float BumperDecel = 0.3f;        // m/s² the closing speed is planned on, up close...
         public const float NearRoomM = 10f, FarRoomM = 60f;   // ...from here, and the caller's own rate from there out

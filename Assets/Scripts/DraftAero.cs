@@ -312,7 +312,9 @@ public static class DraftAero
         if (g > trackLen * 0.5f) g -= trackLen;
         else if (g < -trackLen * 0.5f) g += trackLen;
         if (g <= 0f || g > reach) return 0f;
-        return taped ? Draftmaster.Sim.GrilleTape.Wake(g, otherLat - myLat) : Draftmaster.Sim.EngineTemp.Cover(g, otherLat - myLat);
+        return taped ? Draftmaster.Sim.GrilleTape.Wake(g, otherLat - myLat)
+            : Draftmaster.Sim.EngineTemp.Cover(g, otherLat - myLat, TrackConditions.AiPackRacing
+                ? Draftmaster.Sim.EngineTemp.PackHoldGap : Draftmaster.Sim.EngineTemp.HoldGap);
     }
 
     static void AddBehind(float trackLen, float myDist, float myLat, float otherDist, float otherLat, float window)

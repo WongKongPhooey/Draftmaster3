@@ -162,8 +162,10 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packStraightRadius = 700f;
     [Tooltip("Seconds of road ahead, at our speed, scanned for a corner. A line takes a few seconds to drop back a couple of metres without a brake stab down it, so the gap starts opening before turn-in; the current position is always in the scan, so it holds to the corner exit.")]
     public float packCornerLeadSeconds = 3f;
-    [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.HotC, until it is back under CooledC): about a car length off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating.")]
-    public float packHotFollowGap = 10f;   // was 12: over the 11 m push link, so every hot car split its line in two (2026-12-27)
+    [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.HotC, until it is back under CooledC): over a car length off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating. Inside the push link (DraftAero.PackPushLinkGap, 13 m), or every hot car splits its line in two.")]
+    public float packHotFollowGap = 11.5f;
+    [Tooltip("The most (mph) a car with a hot engine drops under the speed of the car ahead while it backs off to packHotFollowGap. More than the 2.5 of a car a little too close: it means to go. Under the flat-out brake margin (3 m/s), so it is a lift and never the brake.")]
+    public float packHotBackOffMph = 4f;
     [Tooltip("How hard (m/s²) a car is willing to shed closing speed on the car ahead in its line, from a distance (up close: Draftmaster.Sim.BumpDraft.BumperDecel): the closing speed it carries is the speed it could lose at this rate over the room left. Gentle - nobody stands on the brakes in a pack.")]
     public float packCloseDecel = 1.2f;
     [Tooltip("Seconds between lane decisions. A pack changes shape over seconds, not frames.")]
@@ -429,6 +431,8 @@ public class AIRacingBehaviour : MonoBehaviour
             return _pvc != null && _pvc.enabled ? _pvc.TowFactor : 0f;
         }
     }
+    // Backing off the bumper ahead to cool a hot engine: the pack leaves it alone (MayShove), and the sims read it.
+    public bool CoolingEngine => Pack && EngineHot;
     // The engine is running hot (EngineTemp): latched at HotC, cleared back under CooledC, so a car backs off the
     // bumper until it has properly cooled rather than flicking back on at the threshold.
     bool _engineHot;
@@ -941,9 +945,10 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (lg <= 0f || lg > step.scanDist) continue;
                 float ov = PackCorridorOverlap01(other);
                 if (ov <= 0f) continue;
-                bool leadMoving = _byDriver.TryGetValue(other, out var lead) && lead != null && lead._packMoving;
+                // Not a car on its way across, nor one backing off to cool its engine: a shove keeps it on the bumper.
+                bool leaveIt = _byDriver.TryGetValue(other, out var lead) && lead != null && (lead._packMoving || lead.CoolingEngine);
                 step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway, step.followMargin,
-                                                         step.launchCapBlend, UnderYellow, !leadMoving && MayShove(other.CarLateral)));
+                                                         step.launchCapBlend, UnderYellow, !leaveIt && MayShove(other.CarLateral)));
             }
         }
         else
@@ -2064,7 +2069,8 @@ public class AIRacingBehaviour : MonoBehaviour
         if (room > 0f) return aheadMph + BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel) / MphToMps;
         // Inside a bumper's width: ease back a little, never far under it - asking for 5 mph under the car ahead
         // turned into a brake stab the next car had to match, and so on down the line. Touching is bump drafting.
-        return Mathf.Max(0f, aheadMph + Mathf.Max(room * 0.6f, -2.5f));
+        // A hot engine drops back more smartly, to get to the air it wants.
+        return Mathf.Max(0f, aheadMph + Mathf.Max(room * 0.6f, EngineHot ? -packHotBackOffMph : -2.5f));
     }
 
     // The centre-to-centre gap to hold behind the car ahead in a line here: a bump draft (packFollowGap) on the

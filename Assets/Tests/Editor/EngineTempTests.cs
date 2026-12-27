@@ -2,7 +2,7 @@ using Draftmaster.Sim;
 using NUnit.Framework;
 
 // Engine temperature (EngineTemp): pushing overheats the engine in about two laps of Daytona, three quarters of a car
-// length back holds it, more room or an empty lane cools it, and slowing down (a caution) cools everything.
+// length back (half of one on the pack tracks) holds it, more room or an empty lane cools it, and slowing down (a caution) cools everything.
 public class EngineTempTests
 {
     const float Mph = 1f / 2.237f;
@@ -39,17 +39,19 @@ public class EngineTempTests
         }
     }
 
-    [Test]
-    public void HalfACarLengthHoldsTheTemperature()
+    // Three quarters of a car length back; half of one on the pack tracks, so a line that isn't touching stays cool.
+    [TestCase(EngineTemp.HoldCarLengths, EngineTemp.HoldGap)]
+    [TestCase(EngineTemp.PackHoldCarLengths, EngineTemp.PackHoldGap)]
+    public void AShortWayBackHoldsTheTemperature(float lengths, float holdGap)
     {
-        float cover = EngineTemp.Cover(Centre(0.5f), 0f);
+        float cover = EngineTemp.Cover(Centre(lengths), 0f, holdGap);
         Assert.AreEqual(EngineTemp.HoldCover, cover, 1e-4f);
         Assert.AreEqual(0f, EngineTemp.Rate(cover, 1f), 1e-4f);
         // Held where it is, hot or not.
         Assert.AreEqual(120f, EngineTemp.Step(120f, cover, 1f, 10f), 1e-3f);
         // A touch closer heats, a touch further cools.
-        Assert.Greater(EngineTemp.Rate(EngineTemp.Cover(Centre(0.35f), 0f), 1f), 0f);
-        Assert.Less(EngineTemp.Rate(EngineTemp.Cover(Centre(0.65f), 0f), 1f), 0f);
+        Assert.Greater(EngineTemp.Rate(EngineTemp.Cover(Centre(lengths - 0.15f), 0f, holdGap), 1f), 0f);
+        Assert.Less(EngineTemp.Rate(EngineTemp.Cover(Centre(lengths + 0.15f), 0f, holdGap), 1f), 0f);
     }
 
     [Test]
