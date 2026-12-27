@@ -40,16 +40,16 @@ public class EngineTempTests
     }
 
     [Test]
-    public void ThreeQuartersOfACarLengthHoldsTheTemperature()
+    public void HalfACarLengthHoldsTheTemperature()
     {
-        float cover = EngineTemp.Cover(Centre(0.75f), 0f);
+        float cover = EngineTemp.Cover(Centre(0.5f), 0f);
         Assert.AreEqual(EngineTemp.HoldCover, cover, 1e-4f);
         Assert.AreEqual(0f, EngineTemp.Rate(cover, 1f), 1e-4f);
         // Held where it is, hot or not.
         Assert.AreEqual(120f, EngineTemp.Step(120f, cover, 1f, 10f), 1e-3f);
         // A touch closer heats, a touch further cools.
-        Assert.Greater(EngineTemp.Rate(EngineTemp.Cover(Centre(0.6f), 0f), 1f), 0f);
-        Assert.Less(EngineTemp.Rate(EngineTemp.Cover(Centre(0.9f), 0f), 1f), 0f);
+        Assert.Greater(EngineTemp.Rate(EngineTemp.Cover(Centre(0.35f), 0f), 1f), 0f);
+        Assert.Less(EngineTemp.Rate(EngineTemp.Cover(Centre(0.65f), 0f), 1f), 0f);
     }
 
     [Test]

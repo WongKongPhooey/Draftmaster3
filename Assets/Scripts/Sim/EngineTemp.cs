@@ -10,7 +10,7 @@ namespace Draftmaster.Sim
     // coming down:
     //
     //   * Bumper to bumper (a push) heats it at the full rate.
-    //   * About three quarters of a car length back (HoldCarLengths) it holds whatever temperature it has.
+    //   * About half a car length back (HoldCarLengths) it holds whatever temperature it has.
     //   * Further back it cools, quicker the more clean air there is in front of the grille; an empty lane
     //     (nothing ahead within CleanCarLengths, or the car ahead a lane over) cools it quickest.
     //
@@ -28,9 +28,11 @@ namespace Draftmaster.Sim
     public static class EngineTemp
     {
         public const float CarLength = 4.8f;          // metres, nose to tail (AIRacingBehaviour.packFollowGap's car)
-        public const float HoldCarLengths = 0.75f;    // bumper gap at which the temperature holds
+        // Bumper gap at which the temperature holds. Was 0.75: a pack following in line, not touching, sat inside it, so
+        // most of the field ran hot within four laps and hung back off the bumper. Now it is the pushing that heats.
+        public const float HoldCarLengths = 0.5f;
         public const float CleanCarLengths = 3f;      // bumper gap at which the grille is in clean air
-        public const float HoldGap = CarLength * HoldCarLengths;     // 3.6 m bumper to bumper
+        public const float HoldGap = CarLength * HoldCarLengths;     // 2.4 m bumper to bumper
         public const float CleanGap = CarLength * CleanCarLengths;   // 14.4 m bumper to bumper
         // Lateral offset from the car ahead's line within which its wake covers the whole grille (a line of cars
         // wanders a little either side of it), and past which it misses it (DraftAero.TowLateralHalfWidth).

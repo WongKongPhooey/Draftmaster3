@@ -643,7 +643,11 @@ Talladega into every turn and dragged whole lines through the lanes beside them)
   target with the throttle wide open (`TargetMph`, not the accel-curve ramp, which held it at 30-40%). Lifting
   is proportional and gentle; full brakes only past `flatOutPanicMps` over target.
 - **Bump drafting.** A car closes to `packFollowGap` (6.2 m centre to centre - a bumper's width) on the car
-  ahead in its lane and sits there; inside it, it eases no more than 2.5 mph under it.
+  ahead in its lane and sits there; inside it, it eases no more than 2.5 mph under it. On the straights it goes
+  right up to the bumper and leans on it for ~2.5 s at a time (`Draftmaster.Sim.BumpDraft`), closing the last few
+  metres at 1-2 mph so it doesn't turn the car ahead round. Not in the turns, off a green, mid lane change or with
+  a hot engine. An engine now holds its temperature half a car length back (was three quarters), so it is the
+  pushing that heats it, not sitting in line.
 - **Lanes are decided by flow** (`PackLanes`, every ~0.4 s): go with your leader when it moves (decided the
   moment it commits, ~85% of the time); move to a lane that is running quicker if there's a hole; pull out
   into an empty lane only with a run (or, on the bumper in the tow, on an aggression roll); tuck into a line if

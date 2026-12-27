@@ -153,7 +153,7 @@ public class AIRacingBehaviour : MonoBehaviour
 
     [Header("Pack Racing (superspeedways - TrackConditions.AiPackRacing)")]
     [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line: a car is 4.8 m long, so this is a bumper's width - bump-drafting distance.")]
-    public float packFollowGap = 7.2f;   // was 6.2: pushing at 1.4 m of bumper room turned into 3 m/s+ contacts that threw the pusher sideways into the next lane (Daytona, 2026-11-21). Still well inside the tow (35 m) and a push link (9 m).
+    public float packFollowGap = 6.2f;   // back from 7.2 on 2026-12-27, with the closing speed held down instead (Draftmaster.Sim.BumpDraft). 7.2 was for: pushing at 1.4 m of bumper room turned into 3 m/s+ contacts that threw the pusher sideways into the next lane (Daytona, 2026-11-21). Still well inside the tow (35 m) and a push link (9 m).
     [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line through the corners: a few metres clear of its bumper, still well inside the tow (DraftAero.PushLinkGap). Bump drafting is for the straights - a car shoved along through a banked turn at full speed is the car that gets turned round, and that was most of the big ones at Daytona. Blended in from packFollowGap by packCornerRadius / packStraightRadius.")]
     public float packCornerFollowGap = 8.5f;
     [Tooltip("Driven-line radius (m) at or under which the road ahead is a corner, for packCornerFollowGap. Daytona's and Talladega's turns run ~300 m.")]
@@ -164,7 +164,7 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packCornerLeadSeconds = 3f;
     [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.HotC, until it is back under CooledC): about a car length off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating.")]
     public float packHotFollowGap = 10f;   // was 12: over the 11 m push link, so every hot car split its line in two (2026-12-27)
-    [Tooltip("How hard (m/s²) a car is willing to shed closing speed on the car ahead in its line: the closing speed it carries is the speed it could lose at this rate over the room left. Gentle - nobody stands on the brakes in a pack.")]
+    [Tooltip("How hard (m/s²) a car is willing to shed closing speed on the car ahead in its line, from a distance (up close: Draftmaster.Sim.BumpDraft.BumperDecel): the closing speed it carries is the speed it could lose at this rate over the room left. Gentle - nobody stands on the brakes in a pack.")]
     public float packCloseDecel = 1.2f;
     [Tooltip("Seconds between lane decisions. A pack changes shape over seconds, not frames.")]
     public float packDecisionInterval = 0.4f;
@@ -930,6 +930,7 @@ public class AIRacingBehaviour : MonoBehaviour
             // Every car in the corridor, as off the pack tracks. Keyed off the nearest one, a car diagonally ahead in the
             // middle of a lane change (or only committed to one) hid the car square in front of us: at Daytona the
             // field drove into the back of a slowing line at 5-10 m/s with the throttle open (PackRaceSimTests).
+            StepShove(step.dt);
             var field = RaceField.Drivers;
             for (int i = 0; i < field.Count; i++)
             {
@@ -940,8 +941,9 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (lg <= 0f || lg > step.scanDist) continue;
                 float ov = PackCorridorOverlap01(other);
                 if (ov <= 0f) continue;
+                bool leadMoving = _byDriver.TryGetValue(other, out var lead) && lead != null && lead._packMoving;
                 step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway, step.followMargin,
-                                                         step.launchCapBlend, UnderYellow));
+                                                         step.launchCapBlend, UnderYellow, !leadMoving && MayShove(other.CarLateral)));
             }
         }
         else
@@ -995,7 +997,7 @@ public class AIRacingBehaviour : MonoBehaviour
             {
                 if (pOverlap > 0f)
                 {
-                    float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg), step.launchCapBlend);
+                    float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg, MayShove(p.TrackLateral)), step.launchCapBlend);
                     step.speedCap = Mathf.Min(step.speedCap, Mathf.Lerp(_spline.DesiredMph, pCap, pOverlap));
                 }
             }
@@ -1781,7 +1783,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // The speed (mph) a car in our corridor this far (m) ahead allows us, faded by how squarely it sits in our path.
     // float.MaxValue when it allows anything.
     float FollowCap(float blockerMph, float blockGap, float overlap01, float headway, float followMargin,
-                    float launchCapBlend, bool underYellow)
+                    float launchCapBlend, bool underYellow, bool shove = false)
     {
         float cap = float.MaxValue;
         float mySpeedMps = _spline.CurrentMph * MphToMps;
@@ -1794,7 +1796,7 @@ public class AIRacingBehaviour : MonoBehaviour
         if (packFollow)
         {
             // Bump drafting: close up to a bumper's width behind the car ahead and sit there.
-            float packCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(blockerMph, blockGap), launchCapBlend);
+            float packCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(blockerMph, blockGap, shove), launchCapBlend);
             cap = Mathf.Min(cap, Mathf.Lerp(_spline.DesiredMph, packCap, overlap01));
         }
         else if (blockGap < reqGap)
@@ -2031,13 +2033,35 @@ public class AIRacingBehaviour : MonoBehaviour
 
     // ---- Pack racing ----
 
-    // The speed (mph) to hold behind a car in our line: close on it no faster than we could shed at packCloseDecel
-    // over the room left to a bumper's width behind it (more through a corner - PackFollowGapHere), then sit there - a
-    // touch under its speed if we're inside it.
-    float PackFollowCap(float aheadMph, float gap)
+    // Bump drafting (Draftmaster.Sim.BumpDraft): this driver's clock, a few seconds leaning on the car ahead and a few
+    // hanging back from it.
+    bool _shoving;
+    float _shoveTimer;
+    void StepShove(float dt)
     {
-        float room = gap - PackFollowGapHere();
-        if (room > 0f) return aheadMph + Mathf.Sqrt(2f * packCloseDecel * room) / MphToMps;
+        _shoveTimer -= dt;
+        if (_shoveTimer > 0f) return;
+        _shoving = !_shoving;
+        _shoveTimer = BumpDraft.PhaseSeconds(_shoving, _phaseAggression, Random.value);
+    }
+
+    // May we lean on the car ahead, whose body is at this lateral? Up to speed on a straight that has a while to run,
+    // squarely behind it, neither changing lane nor running hot.
+    bool MayShove(float aheadLateral)
+    {
+        if (!_shoving || !Pack || UnderYellow || _packMoving || RestartSettling(_greenSeconds) || EngineHot) return false;
+        if (Mathf.Abs(aheadLateral - _spline.CarLateral) > BumpDraft.AlignedM) return false;
+        float scan = _spline.CurrentMph * MphToMps * (packCornerLeadSeconds + BumpDraft.CornerLeadSeconds);
+        return _spline.CurvatureRadiusAhead(Mathf.Max(30f, scan)) >= packStraightRadius;
+    }
+
+    // The speed (mph) to hold behind a car in our line: close on it gently enough to stop at the gap we keep there (more
+    // through a corner - PackFollowGapHere; none, the bumpers touching, for a shove), then sit there - a touch under its
+    // speed if we're inside it.
+    float PackFollowCap(float aheadMph, float gap, bool shove = false)
+    {
+        float room = gap - (shove ? CarLength - BumpDraft.ContactOverlapM : PackFollowGapHere());
+        if (room > 0f) return aheadMph + BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel) / MphToMps;
         // Inside a bumper's width: ease back a little, never far under it - asking for 5 mph under the car ahead
         // turned into a brake stab the next car had to match, and so on down the line. Touching is bump drafting.
         return Mathf.Max(0f, aheadMph + Mathf.Max(room * 0.6f, -2.5f));
