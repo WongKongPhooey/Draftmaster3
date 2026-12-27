@@ -294,6 +294,30 @@ public class CautionRulesTests
     }
 
     [Test]
+    public void OnlyACarThatIsNotAheadOfTheLeaderDrivesPastTheWaitingSafetyCar()
+    {
+        const float lap = 4023f, leader = 5f * lap + 2700f;
+        Assert.IsFalse(CautionRules.MayPassSafetyCar(leader + 19f, leader), "P2, by the leader since the flag");
+        Assert.IsTrue(CautionRules.MayPassSafetyCar(leader - 3f, leader), "P2, still behind it");
+        Assert.IsTrue(CautionRules.MayPassSafetyCar(leader + 300f - lap, leader), "a lapped car up the road of the leader");
+    }
+
+    // Daytona on the phone, 2026-12-27: by the safety car, and round to 895 m behind it with a lap in hand.
+    [Test]
+    public void GoingRoundTheSafetyCarToTheBackOfTheTrainGainsNoLap()
+    {
+        const float lap = 4023f, pace = 6f * lap + 500f;
+        Assert.AreEqual(1, CautionRules.LapsGainedOnSafetyCar(pace + 400f, pace, lap), "just gone by");
+        Assert.AreEqual(1, CautionRules.LapsGainedOnSafetyCar(pace + lap - 895f, pace, lap), "round to the back");
+        Assert.AreEqual(2, CautionRules.LapsGainedOnSafetyCar(pace + 2f * lap - 895f, pace, lap), "twice");
+        Assert.AreEqual(0, CautionRules.LapsGainedOnSafetyCar(pace - 26f, pace, lap), "the leader, behind it");
+        Assert.AreEqual(0, CautionRules.LapsGainedOnSafetyCar(pace + 20f, pace, lap), "alongside, being let by");
+        Assert.AreEqual(0, CautionRules.LapsGainedOnSafetyCar(pace + 400f - lap, pace, lap), "a lapped car up the road");
+        // Taken off once, it is not taken off again on the way round.
+        Assert.AreEqual(0, CautionRules.LapsGainedOnSafetyCar(pace + 400f - lap + 3000f, pace + 1000f, lap));
+    }
+
+    [Test]
     public void ALeaderAlreadyAtTheSafetyCarsPaceStillGetsTheMinimumGap()
     {
         Assert.AreEqual(80f, CautionRules.PickupGap(60f / 2.237f, 60f / 2.237f, 6f, 80f), 0.01f);

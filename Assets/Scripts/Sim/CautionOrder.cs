@@ -12,6 +12,7 @@ namespace Draftmaster.Sim
         PitRoadClosed = 3,  // came onto pit road while it was closed
         PitSpeeding = 4,    // over the pit-road speed limit under the caution
         Damaged = 5,        // pit road has shut and it is still bent: out of the pack's way until it pits (CautionPitGate)
+        PassedSafetyCar = 6, // went by the safety car and round to the back of the train: the lap it gained is taken off
     }
 
     // The restart order under a full-course caution: a queue, taken from the running order the moment the caution comes

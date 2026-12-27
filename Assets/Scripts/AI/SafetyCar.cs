@@ -175,9 +175,24 @@ public class SafetyCar : MonoBehaviour
     [NonSerialized] public Transform PickupLeader;
     // Under a caution, still on its way out of the pits or crawling on the inside waiting for the leader.
     public bool PickingUp => _caution && _stage != CautionStage.Leading;
-    // A car that drives past the safety car rather than keeping station off it: everybody but the leader, while it
-    // is picking the leader up.
-    public bool PassableBy(Transform car) => PickingUp && car != null && car != PickupLeader;
+    // A car that drives past the safety car rather than keeping station off it, while it is picking the leader up:
+    // everybody but the leader, and any car that has got ahead of the leader since the flag (CautionRules.MayPassSafetyCar).
+    public bool PassableBy(Transform car)
+    {
+        if (!PickingUp || car == null || car == PickupLeader) return false;
+        var rt = RacePositionTracker.Instance;
+        if (rt == null || !rt.TryRaceDistance(PickupLeader, out float leader) || !rt.TryRaceDistance(car, out float mine)) return true;
+        return CautionRules.MayPassSafetyCar(mine, leader);
+    }
+
+    // How far (m) into the race the safety car is, on the field's own scale (RacePositionTracker): from the leader it picked
+    // up, and what it has covered since. False until it has one.
+    float _raceDistanceAtPickup = -1f;
+    public bool TryRaceDistance(out float distance)
+    {
+        distance = _raceDistanceAtPickup + _travelled;
+        return _caution && _stage == CautionStage.Leading && _raceDistanceAtPickup >= 0f;
+    }
     // Seconds from the caution to picking up the leader (-1 not yet), and whether the backstop called it instead.
     public float PickupSeconds { get; private set; } = -1f;
     public bool PickupTimedOut { get; private set; }
@@ -596,6 +611,7 @@ public class SafetyCar : MonoBehaviour
         _paceMph = cruiseMph;
         _despawnTimer = despawnAfterPitSeconds;
         _cautionTime = 0f;
+        _raceDistanceAtPickup = -1f;
         PickupSeconds = -1f;
         PickupTimedOut = false;
         _awaitTuckIn = false;
@@ -815,6 +831,10 @@ public class SafetyCar : MonoBehaviour
         _stage = CautionStage.Leading;
         PickupSeconds = _cautionTime;
         PickupTimedOut = !found;
+        var rt = RacePositionTracker.Instance;
+        if (found && rt != null && rt.TryRaceDistance(PickupLeader, out float leaderRace)
+            && LeaderOnRoad.TryPickupLeader(PickupLeader, _spline.track, _spline.TrackLength, out float leaderAt))
+            _raceDistanceAtPickup = leaderRace + Mathf.Repeat(_spline.CentreDistanceOnTrack - leaderAt, _spline.TrackLength);
         // The caution's plan runs from here, in front of the leader.
         PlanFromPickup(_spline.DistanceOnTrack);
         _paceMph = Mathf.Max(_spline.CurrentMph, 1f);

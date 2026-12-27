@@ -103,6 +103,25 @@ public class RacePositionTracker : MonoBehaviour
         return true;
     }
 
+    // Take back laps a car gained by passing the safety car under a caution (CautionLineup): AwardLap the other way.
+    public void TakeLaps(Transform tf, int laps)
+    {
+        if (laps <= 0 || tf == null || !_byTf.TryGetValue(tf, out var e)) return;
+        float len = e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f ? e.spline.TrackLength : _len;
+        e.lap -= laps;
+        e.progress -= laps * len;
+        e.prevProgress -= laps * len;
+    }
+
+    // How far (m) into the race a car is (Entry.progress). False if it isn't in the field.
+    public bool TryRaceDistance(Transform tf, out float distance)
+    {
+        distance = 0f;
+        if (tf == null || !_byTf.TryGetValue(tf, out var e) || !e.seeded) return false;
+        distance = e.progress;
+        return true;
+    }
+
     // Current lap (0-based, as counted across the line) for a car by its transform. 0 if unknown.
     public int LapOf(Transform tf)
     {

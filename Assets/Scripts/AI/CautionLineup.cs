@@ -273,6 +273,10 @@ public static class CautionLineup
     {
         if (!Active || rt == null) return;
         _order.PitRoadClosed = pitEntryPenalised;
+        var pace = FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
+        float paceDistance = 0f;
+        // Until the restart order is set: from then on the free pass and the wave-arounds go round it for their lap back.
+        bool paceKnown = !_order.Settled && pace != null && pace.TryRaceDistance(out paceDistance);
         var order = rt.Order;
         var track = rt.track;
         for (int i = 0; i < order.Count; i++)
@@ -294,6 +298,12 @@ public static class CautionLineup
                                                        track.PitEntryCrossDistance);
             _lastPos[id] = e.tf.position;
             var before = _order.TailReasonOf(id);
+            int gained = paceKnown && !retired ? CautionRules.LapsGainedOnSafetyCar(e.progress, paceDistance, rt.TrackLength) : 0;
+            if (gained > 0)
+            {
+                rt.TakeLaps(e.tf, gained);
+                _order.SendToTail(id, TailReason.PassedSafetyCar);
+            }
             _order.Observe(id, onPit, retired ? 0f : SpeedOf(e), e.progress, crossedLine);
             _order.SetStaying(id, onPit && PitBodyRepair.SecondsLeftOn(e.tf) > LongRepairSeconds);
             CheckPitSpeeding(e.tf, id);
@@ -382,6 +392,7 @@ public static class CautionLineup
         TailReason.PitRoadClosed => "pitted with pit road closed",
         TailReason.PitSpeeding => "speeding on pit road",
         TailReason.Damaged => "damaged, to pit before the restart",
+        TailReason.PassedSafetyCar => "passed the safety car, no lap gained",
         _ => "",
     };
 

@@ -419,6 +419,7 @@ public class PaceLapAssist : MonoBehaviour
                          : tailReason == Draftmaster.Sim.TailReason.WaveAround ? "Wave-around: lap back"
                          : tailReason == Draftmaster.Sim.TailReason.PitRoadClosed ? "Penalty: pit road was closed"
                          : tailReason == Draftmaster.Sim.TailReason.PitSpeeding ? "Penalty: speeding on pit road"
+                         : tailReason == Draftmaster.Sim.TailReason.PassedSafetyCar ? "Penalty: passed the safety car"
                          : meCaught ? "Caught in the wreck"
                          : "Lapped car";
             _promptColor = lapBack ? new Color(0.55f, 1f, 0.55f) : new Color(1f, 0.3f, 0.2f);

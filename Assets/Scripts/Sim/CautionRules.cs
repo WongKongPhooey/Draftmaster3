@@ -38,6 +38,25 @@ namespace Draftmaster.Sim
         // When the caution comes out, a car does not stamp on the brakes: it drives on round at this share of its
         // racing pace until it reaches the train behind the safety car (or the car in front that already has).
         public const float ApproachPace = 0.85f;
+        // While the safety car waits for the leader the rest of the field drives by it, to come round and join the back of
+        // the train: cars a lap or more down, that is. A car further into the race than the leader it is waiting for
+        // passed that leader after the flag, and stops behind the safety car to let it by. (P2, level with the leader as
+        // the flag flew, went by and all the way round to the back of the queue: a lap up on everybody. Daytona, phone,
+        // 2026-12-27.) Both race distances in metres.
+        public static bool MayPassSafetyCar(float raceDistance, float leaderRaceDistance) => raceDistance <= leaderRaceDistance;
+
+        // Further (m) up the road of the safety car than this, once it has the leader, and a car has passed it. Short of it,
+        // it may be a car just being let by, or the two distances disagreeing over a lap of a line that is not the centreline.
+        public const float PassedSafetyCarM = 100f;
+
+        // Laps a car has gained by passing the safety car, for its scoring to give back: nobody is further into the race
+        // than the safety car leading it. 0 for everybody who has not.
+        public static int LapsGainedOnSafetyCar(float raceDistance, float safetyCarRaceDistance, float lap)
+        {
+            float over = raceDistance - safetyCarRaceDistance;
+            return lap <= 0f || over <= PassedSafetyCarM ? 0 : (int)System.Math.Ceiling(over / lap);
+        }
+
         // The gentle lift (m/s^2) from racing pace down to ApproachPace, and from there down onto the train. A pace or
         // speed cap under a caution never falls faster than this, unless a car right in front calls for more.
         public const float ApproachDecelMps2 = 2f;

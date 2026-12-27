@@ -97,6 +97,12 @@ Ask one of these for the leader you mean; do not work it out again.
 | **Restart leader** | Lowest slot in the two-wide line-up, or head of the restart queue before that | `CautionLineup.RestartLeader`, `LeaderOnRoad.TryRestartLeader` | The front row that cars late off pit road close up to; the wave-around if the safety car is already in |
 | **Green leader** | Under a caution the restart leader. On the pace lap, or with no restart leader on the track, the front of the train: the car with the most empty road ahead | `LeaderOnRoad.GreenLeaderToLine` | Waving the green, and `SecondsToGreen` |
 
+**Nobody gains a lap round the safety car** (2026-12-27). While it waits for the pickup leader the rest of the field
+drives past it, but not a car that is further into the race than that leader (`CautionRules.MayPassSafetyCar`): it queues
+behind the safety car and lets the leader by. One that gets past all the same has the lap taken off as the safety car
+picks the leader up, and restarts from the tail (`CautionRules.LapsGainedOnSafetyCar`, `TailReason.PassedSafetyCar`);
+the player too. Before this, P2 level with the leader at the flag drove round to the back of the queue a lap up.
+
 ## Where they differ on purpose
 
 - **Pickup and restart leader.** Normally the same car. The pickup leader also skips cars `CautionWatch` has flagged (8 mph
