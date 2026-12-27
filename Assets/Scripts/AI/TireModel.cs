@@ -218,7 +218,8 @@ public class TireModel : MonoBehaviour
         float lap = _spline != null && _spline.TrackLength > 0f ? _spline.TrackLength
                   : _pvc != null ? DraftAero.TrackLengthFor(_pvc.track) : 0f;
         if (lap <= 0f) return false;
-        float stintLaps = FuelPlan.StintLaps(rd.raceLaps, RaceLength.RequiredStops, TrackConditions.FuelSpareLaps, rd.FinalStageFrom);
+        float stintLaps = FuelPlan.StintLaps(rd.raceLaps, RaceLength.RequiredStops, TrackConditions.FuelSpareLaps, rd.FuelStageLaps,
+                                               FuelPlan.MaxTankLaps(lap));
         _wearPerMetre = TyrePlan.WearPerMetre(stintLaps, lap);
         _planLapM = lap;
         _lapFront = default; _lapRear = default;

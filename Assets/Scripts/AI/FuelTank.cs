@@ -53,17 +53,18 @@ public class FuelTank : MonoBehaviour
         ResolveDriverBurnScale();
         _litresPerMetreFull = Draftmaster.Sim.FuelPlan.LitresPerMetreFull(capacityLitres, raceLaps, lapLengthM,
             RaceLength.RequiredStops, TrackConditions.FuelSpareLaps,
-            RaceDirector.Instance != null ? RaceDirector.Instance.FinalStageFrom : 0) * driverBurnScale;
+            RaceDirector.Instance != null ? RaceDirector.Instance.FuelStageLaps : 0) * driverBurnScale;
         LitresPerLapFull = _litresPerMetreFull * lapLengthM;
     }
 
     // ---- The driver's FuelManagement (FuelPlan.DriverRange) ----
-    // A 20/20 fuel saver makes the same tank go 20% further than a 1/20 one; the worst gets the planned range. Read
+    // A 20/20 fuel saver goes 10 miles further on a full-size tank than a 10/20 one, who gets the planned range, and the
+    // worst 10 miles less. Read
     // off the driver behind the wheel when the race is planned (and when practice burn starts): the player's own row
     // for the player's car, the bound AIDriverBinding row for an AI car. Folded into LitresPerLapFull, so the AI's
     // fuel-save lift and the crew chief's fuel call both see how far this driver actually goes.
     [Tooltip("Multiplier on this car's burn from its driver's FuelManagement (FuelPlan.DriverBurnScale): 1 = the planned " +
-             "rate (1/20), 1/1.2 for a 20/20 driver. Set when the race is planned.")]
+             "rate (10/20), less for a better fuel saver. Set when the race is planned.")]
     public float driverBurnScale = 1f;
     bool _driverResolved;
 

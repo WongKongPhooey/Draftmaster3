@@ -693,17 +693,21 @@ Daytona), and a race of thirty or more has a second stage end at two thirds. Rul
   the stage (once eight have), or 12 s after the winner. `FullCourseCaution` runs it like any other, prompt "End of
   Stage 1", with the player's place and points for its first 9 s. A wreck caution already out does for both. Broadcast
   mode has no wreck to replay under it and stays with the field.
-- **Stops**: any AI car that can't reach the finish on its fuel comes in under it. The tank is sized so that one filled
-  there lasts to the flag (`FuelPlan.StintLaps`, `RaceDirector.FinalStageFrom`), which makes it a little bigger than half
-  the race. The player's stop is their own call, as ever.
+- **Stops**: any AI car that can't reach the finish on its fuel comes in under it. The player's stop is their own call, as ever.
+- **Fuel**: a full tank is the longest stage plus 2% and a lap (`FuelPlan.StintLaps`, `RaceDirector.FuelStageLaps`), so
+  the field gets to the caution close to empty, and one filled there lasts the next stage. No tank goes further than 112.5
+  miles, 45 laps of Daytona, stages or not, so the longest races have green-flag stops as well. The driver's
+  FuelManagement moves that by 10 miles either way, 20/20 to 0/20 with 10/20 in the middle; on a tank scaled down to a
+  short stage the miles scale with it (`FuelPlan.DriverRange`, about 9%). An AI car, or the crew chief, that can reach
+  the caution on its fuel does not stop just short of it.
 - **The run-in** (`RaceDirector.RunIn01`): the last two laps of a stage and of the race. AI aggression goes to its
   closing-laps figure, and on the pack tracks shoves are longer, closer together and quicker, cars run closer through the
-  turns and pull out more, and a hot engine is only backed off at 129 C instead of 118 (power goes from 125, the engine
+  turns and pull out more, and a hot engine is only backed off at 127 C instead of 122 (power goes from 125, the engine
   blows at 135).
 - **Points** show in a Stage column on the results table. They are not added to the championship: a career race is five
   laps, too short for a stage. Give career races ten laps or more and `SeasonChampionships.RecordPlayerRace` is where
   they would go.
-- **Single races** have stages only at 25% of the real distance or more, and RACE SETTINGS can switch them off there
+- **Single races** have stages only at 20% of the real distance or more, and RACE SETTINGS can switch them off there
   (`RaceLength`, `Draftmaster.Sim.RaceLengthRules`). Under that a race is one run; from 10% up there is still a fuel stop
   to make, under green unless a caution comes along, and at 3% and 5% there is none.
 - **Road courses** score the stage without a caution (they have local yellows only). Not in Master Draft, or the tutorial.

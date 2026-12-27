@@ -7,10 +7,10 @@ namespace Draftmaster.Sim
     // laps, so 10% is 20. Pure: RaceLength keeps the settings, RaceDirector and the fuel plan read them.
     public static class RaceLengthRules
     {
-        public static readonly int[] Percents = { 3, 5, 10, 25, 50, 75, 100 };
+        public static readonly int[] Percents = { 3, 5, 10, 20, 25, 33, 50, 100 };
         public const int Default = 10;
         // Stages from this much of the distance up.
-        public const int StagesFromPercent = 25;
+        public const int StagesFromPercent = 20;
         // A tank doesn't last the distance from here up, so everybody stops: under green if no caution comes along first.
         // Shorter, nobody has to stop at all.
         public const int FuelStopFromPercent = 10;

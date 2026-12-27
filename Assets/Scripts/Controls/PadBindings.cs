@@ -96,7 +96,8 @@ namespace Draftmaster.Controls
             new Shortcut("Full field (hold)", "CLICK HEADER", LeaderboardExpand, Context.Anywhere, "Right hook"),
 
             new Shortcut("Throttle", "W", Throttle, Context.Driving),
-            new Shortcut("Brake", "S", Brake, Context.Driving),
+            // On Auto it is LIFT: off the gas, never the brake.
+            new Shortcut("Brake / lift", "S", Brake, Context.Driving),
             // The limiter only arms inside the pit lane, and a tow is never offered there.
             new Shortcut("Pit limiter", "L", PitLimiter, Context.Driving, "Tow", "Pit"),
             new Shortcut("Tow", "P", Tow, Context.Driving, "Pit limiter", "Pit"),

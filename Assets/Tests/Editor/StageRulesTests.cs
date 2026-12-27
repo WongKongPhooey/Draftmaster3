@@ -54,7 +54,7 @@ public class StageRulesTests
         Assert.Less(BumpDraft.PhaseSeconds(false, 0.5f, 0.5f, 1f), 0.5f * BumpDraft.PhaseSeconds(false, 0.5f, 0.5f));
         Assert.Greater(BumpDraft.ClosingMps(3f, 3f, 1.2f, 1f), BumpDraft.ClosingMps(3f, 3f, 1.2f));
         Assert.Less(BumpDraft.ClosingMps(0.05f, 0f, 1.2f, 1f), 1.5f, "meets the bumper well under the 3 m/s that does damage");
-        Assert.AreEqual(EngineTemp.HotC, EngineTemp.BackOffC(0f));
+        Assert.AreEqual(EngineTemp.BackOffFromC, EngineTemp.BackOffC(0f));
         Assert.AreEqual(EngineTemp.CooledC, EngineTemp.BackInC(0f));
         Assert.Greater(EngineTemp.BackOffC(1f), EngineTemp.OverheatC);
         // Still short of the top of the gauge, where the engine blows.

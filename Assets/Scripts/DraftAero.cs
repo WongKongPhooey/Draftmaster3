@@ -34,7 +34,13 @@ public static class DraftAero
     {
         // Plate tracks: NR2003's (v / vTop)^10 against the plate speed (Draftmaster.Sim.PlateDraft) - nothing off a
         // rolling start, all of it at pack speed.
-        if (TrackConditions.PlateMph > 0f) return Draftmaster.Sim.PlateDraft.SpeedShare(speedMps, TrackConditions.PlateMph / 2.237f);
+        if (TrackConditions.PlateMph > 0f)
+        {
+            float share = Draftmaster.Sim.PlateDraft.SpeedShare(speedMps, TrackConditions.PlateMph / 2.237f);
+            // A pack doesn't drop a car that has scrubbed off a few mph (Draftmaster.Sim.PackAir).
+            return TrackConditions.AiPackRacing
+                ? Mathf.Max(share, Draftmaster.Sim.PackAir.SpeedShare(speedMps, TrackConditions.PlateMph / 2.237f)) : share;
+        }
         if (!TrackConditions.DraftBySpeed || TrackConditions.AiPackRacing || !TrackConditions.AiLanes) return 1f;
         float q = speedMps / ReferenceMps;
         return Mathf.Clamp(q * q, 0f, 1.3f);
@@ -304,6 +310,30 @@ public static class DraftAero
             cover = Mathf.Max(cover, CoverFrom(trackLen, myDist, myLat, p.TrackDistance, p.TrackLateral, reach, taped));
         }
         return cover;
+    }
+
+    // The hot air this car is driving through on a pack track (0..1, Draftmaster.Sim.EngineTemp.PackHeat01): every car
+    // running ahead of it, in its own lane and the ones beside it. 0 off the pack tracks.
+    public static float PackHeat(TrackBuilder track, float trackLen, float myDist, float myLat, GameObject self)
+    {
+        if (!TrackConditions.AiPackRacing || track == null || trackLen <= 0f) return 0f;
+        float cars = 0f;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || !d.isActiveAndEnabled || d.gameObject == self || PitRoad.IsDrivingDown(d)) continue;
+            if (d.track != track || d.TrackLength <= 0f) continue;
+            cars += Draftmaster.Sim.EngineTemp.PackHeatFrom(NearerAhead(float.MaxValue, d.DistanceOnTrack - myDist, trackLen), d.LateralOnTrack - myLat);
+        }
+        var obstacles = RaceObstacles.All;
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            var p = obstacles[i];
+            if (p == null || p.gameObject == self || p.ObstacleTrack != track) continue;
+            cars += Draftmaster.Sim.EngineTemp.PackHeatFrom(NearerAhead(float.MaxValue, p.TrackDistance - myDist, trackLen), p.TrackLateral - myLat);
+        }
+        return Draftmaster.Sim.EngineTemp.PackHeat01(cars);
     }
 
     static float CoverFrom(float trackLen, float myDist, float myLat, float otherDist, float otherLat, float reach, bool taped)

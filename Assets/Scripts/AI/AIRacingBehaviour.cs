@@ -162,7 +162,7 @@ public class AIRacingBehaviour : MonoBehaviour
     public float packStraightRadius = 700f;
     [Tooltip("Seconds of road ahead, at our speed, scanned for a corner. A line takes a few seconds to drop back a couple of metres without a brake stab down it, so the gap starts opening before turn-in; the current position is always in the scan, so it holds to the corner exit.")]
     public float packCornerLeadSeconds = 3f;
-    [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.HotC, until it is back under CooledC): over a car length off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating. Inside the push link (DraftAero.PackPushLinkGap, 13 m), or every hot car splits its line in two.")]
+    [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line while this car's engine runs hot (Draftmaster.Sim.EngineTemp.BackOffFromC, until it is back under CooledC): over a car length off the bumper, where the radiator gets air and the engine cools, instead of pushing it into overheating. Inside the push link (DraftAero.PackPushLinkGap, 13 m), or every hot car splits its line in two.")]
     public float packHotFollowGap = 11.5f;
     [Tooltip("The most (mph) a car with a hot engine drops under the speed of the car ahead while it backs off to packHotFollowGap. More than the 2.5 of a car a little too close: it means to go. Under the flat-out brake margin (3 m/s), so it is a lift and never the brake.")]
     public float packHotBackOffMph = 4f;
@@ -434,7 +434,7 @@ public class AIRacingBehaviour : MonoBehaviour
     }
     // Backing off the bumper ahead to cool a hot engine: the pack leaves it alone (MayShove), and the sims read it.
     public bool CoolingEngine => Pack && EngineHot;
-    // The engine is running hot (EngineTemp): latched at HotC, cleared back under CooledC, so a car backs off the
+    // The engine is running hot (EngineTemp): latched at BackOffC, cleared back under CooledC, so a car backs off the
     // bumper until it has properly cooled rather than flicking back on at the threshold.
     bool _engineHot;
     bool EngineHot
@@ -1080,7 +1080,7 @@ public class AIRacingBehaviour : MonoBehaviour
             if (towFactor > 0f)
             {
                 // Down a straight the tow is worth more, as the physics has it (DraftAero.TowWorthScale).
-                towBoost = vinfo.draftingMaxBonus * towFactor * TrackConditions.DraftScale
+                towBoost = vinfo.draftingMaxBonus * (Pack ? PackAir.TowWorth(towFactor) : towFactor) * TrackConditions.DraftScale
                            * DraftAero.SpeedShare(_spline.CurrentMph * MphToMps)
                            * DraftAero.TowWorthScale(straight);
                 step.speedBoost = Mathf.Max(step.speedBoost, towBoost);

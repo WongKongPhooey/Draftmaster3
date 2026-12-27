@@ -15,6 +15,11 @@ namespace Draftmaster.Sim
     //   * the SLINGSHOT: a car tucked in builds up a run, and keeps it for a few seconds when it pulls out. On its own
     //     it gets alongside and then stalls out; with a car going with it to push, it clears the car it is passing.
     //
+    //   * the TOW is worth more than elsewhere, and half of one nearly as much as a whole: at a half tow the plain 5% made
+    //     194 mph against the line's 198, so a car half a lane off the line, or a few lengths back in it, was dropped with
+    //     its draft gauge half full (Josh, 2026-12-27). At half a tow the car can now run 204, so it closes up. How fast an
+    //     AI car asks to go is still its own business (AIRacingBehaviour.TakeTow), so the pack itself is no quicker.
+    //
     // Player and AI alike. Tuned in a 40-car, 12-lap model of Daytona built on these formulas, not in the Unity sims:
     // first to last 1240 m -> 140 m at lap 12.
     public static class PackAir
@@ -35,6 +40,23 @@ namespace Draftmaster.Sim
             if (gapM <= WakeNearM || gapM >= WakeEndM) return 0f;
             return Mathf.InverseLerp(WakeNearM, WakeFullM, gapM) * (1f - Mathf.InverseLerp(WakeFadeM, WakeEndM, gapM));
         }
+
+        // ---- Tow ----
+        public const float TowTopSpeedGain = 0.1f;     // share of top speed for a full tow
+        public const float TowAccel = 2f;              // m/s² under throttle
+
+        // What a tow (the gauge, 0..1) is worth: 0.44 of it all at a quarter, 0.75 at half.
+        public static float TowWorth(float tow)
+        {
+            float miss = 1f - Mathf.Clamp01(tow);
+            return 1f - miss * miss;
+        }
+
+        // The draft is worth all it can be from 95% of the plate speed (180 mph at Daytona), and nothing for this under 82%,
+        // so a field still getting going off the green has only PlateDraft's share.
+        public const float ShareFrom = 0.82f, ShareFull = 0.95f;
+        public static float SpeedShare(float speedMps, float plateMps) =>
+            plateMps <= 0f ? 0f : Mathf.InverseLerp(ShareFrom, ShareFull, speedMps / plateMps);
 
         // ---- Slingshot ----
         public const float SlingTopSpeedGain = 0.08f;  // share of top speed, for a full tow's run

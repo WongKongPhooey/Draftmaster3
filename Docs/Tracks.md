@@ -589,8 +589,15 @@ for the rest of the race, and a car that pulled out alone never drew level.
   apart, where the floor was worth no more than the line's own speed.
 - **Slingshot**: a run builds over 1.5 s in the tow and is spent over about 5 s after pulling out (up to +8% top speed
   and 2 m/s2). `DraftCarry` runs at 12 s here, 6 s elsewhere.
-- **Hot engines**: at 118 C an AI car drops back to 11.5 m (at up to 4 mph), out of the push but inside the 13 m push
-  link, and stays there until 110 C; the car behind leaves it alone meanwhile (`AIRacingBehaviour.CoolingEngine`). On
+- **Tow**: up to +10% top speed and 2 m/s2, and half a tow is worth three quarters of that (`PackAir.TowWorth`), so a car
+  half a lane off the line or 45 m back in it still closes on it. At the plain 5% half a tow made 194 mph and the player
+  was dropped with the draft gauge half full. The draft is worth all of it from 95% of the plate speed, not only at it.
+  What an AI car asks for is still its own 6 mph, so the pack is no quicker.
+- **Hot air**: every car ahead within 35 m, in its own lane or the ones beside it, warms the engine
+  (`EngineTemp.PackHeatFrom`): in the middle of a three-wide pack it settles at up to 118 C, in the amber (from 115), and
+  at the front at 107. Bumper to bumper heats at 0.7 C/s here, 0.33 elsewhere.
+- **Hot engines**: at 122 C an AI car drops back to 11.5 m (at up to 4 mph), out of the push but inside the 13 m push
+  link, and stays there until 119.5 C; the car behind leaves it alone meanwhile (`AIRacingBehaviour.CoolingEngine`). On
   these tracks the temperature holds at half a car length (`EngineTemp.PackHoldCarLengths`; three quarters elsewhere),
   so it is the pushing that heats an engine, not sitting in line.
 

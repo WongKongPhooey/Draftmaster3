@@ -187,7 +187,7 @@ public class TouchDriveControls : MonoBehaviour
     static bool Broadcasting => DriveModeController.Current != null && !DriveModeController.Current.IsDriving;
 
     // Draftmaster 2's lane controls have the car on Auto: the steer buttons stay up to pick the lane, with the lane
-    // shown on a plate over them, the pedals fade, and the AUTO button reads Auto, lit (tapping it takes the car back).
+    // shown on a plate over them, the brake reads Lift, the gas fades, and the AUTO button reads Auto, lit (tapping it takes the car back).
     static bool LaneSteering => DriveModeController.Current != null && DriveModeController.Current.LaneSteering;
 
     // The limiter button only while there is something to toggle: in the pit lane, with a hand toggle allowed.
@@ -290,9 +290,10 @@ public class TouchDriveControls : MonoBehaviour
         {
             DrawPedal(_layout.steerLeft, "<", _state.SteerLeftHeld, PixelGUI.Gold);
             DrawPedal(_layout.steerRight, ">", _state.SteerRightHeld, PixelGUI.Gold);
-            // The pedals are not the player's while the lanes drive (AUTO, then a pedal tap, takes the car back), but
-            // they still draw, faded, as on plain Auto: an empty corner read as the controls having gone missing.
-            DrawPedal(_layout.brake, "Brake", false, PixelGUI.Danger, disabled: true);
+            // The brake is a LIFT while the lanes drive: off the gas for as long as it is held, to save fuel
+            // (DriveModeController.UpdateLift). The gas is not the player's (AUTO, then a pedal tap, takes the car back),
+            // but still draws, faded, as on plain Auto: an empty corner read as the controls having gone missing.
+            DrawPedal(_layout.brake, "Lift", _state.Brake > 0f, PixelGUI.Gold);
             DrawPedal(_layout.throttle, "Gas", false, PixelGUI.Confirm, disabled: true);
         }
         else

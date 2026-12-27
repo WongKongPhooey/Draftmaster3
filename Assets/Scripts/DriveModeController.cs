@@ -22,6 +22,8 @@ using Draftmaster.Controls;
 // right do not steer the car: each press moves it a lane across the road (Draftmaster.Controls.LaneSelect): the inside
 // line, the middle line or the outside line, which the AI then drives (AIRacingBehaviour.playerLane), speed and
 // following its own. On a road course the three are Defend, Ideal and Attack instead (Draftmaster.Sim.RoadCourseTactics).
+// The brake is a LIFT there: held, it eases the car off the gas and never brakes, to save fuel (and cool the engine)
+// while Auto goes on steering and racing (SplineInputDriver.playerLift).
 // Auto off, the player steers with the keys, pad, wheel or touch controls. V and the AUTO button switch between the
 // two (the usual pedal-tap hand-back); nothing switches Auto on for the player.
 public class DriveModeController : MonoBehaviour
@@ -148,6 +150,7 @@ public class DriveModeController : MonoBehaviour
         if (!_driving && InSeat && RaceStart.IsRunning) EnsureAutoPitBrain();
         UpdatePitHandBack();
         UpdateLanes();
+        UpdateLift();
         UpdateButton();
         KeepScreenOn(!_driving && !RaceDirector.InResults && Time.timeScale > 0f);
     }
@@ -298,6 +301,27 @@ public class DriveModeController : MonoBehaviour
         _laneWaitToward = 0;
         if (_laneBrain != null) _laneBrain.playerLane = AIRacingBehaviour.NoPlayerLane;
         _laneBrain = null;
+    }
+
+    // ---- LIFT: the brake pedal while Auto has the car ----
+
+    // How far off the gas the player is holding the car (0..1), eased on and off so the car behind sees it coming.
+    public float Lift01 { get; private set; }
+    public bool Lifting => Lift01 > 0.05f;
+    const float LiftEaseSeconds = 0.35f;
+    SplineInputDriver _liftOn;
+
+    void UpdateLift()
+    {
+        float ask = 0f;
+        if (_laneActive && !PadInput.ModalOpen) ReadPedals(out _, out ask);
+        Lift01 = _laneActive ? Mathf.MoveTowards(Lift01, Mathf.Clamp01(ask), Time.deltaTime / LiftEaseSeconds) : 0f;
+        if (_liftOn == null || _liftOn.gameObject != playerCar)
+        {
+            if (_liftOn != null) _liftOn.playerLift = 0f;
+            _liftOn = playerCar != null ? playerCar.GetComponent<SplineInputDriver>() : null;
+        }
+        if (_liftOn != null) _liftOn.playerLift = Lift01;
     }
 
     // Left / right, read the way PlayerVehicleController reads its steering when the human drives: the left stick,
@@ -700,7 +724,8 @@ public class DriveModeController : MonoBehaviour
         var rd = RaceDirector.Instance;
         float progress = RaceDirector.Progress01;
         float lapsLeft = rd != null && rd.raceLaps > 0 && progress >= 0f ? rd.raceLaps * (1f - progress) : -1f;
-        if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(tank.fuelLitres, tank.LitresPerLapFull, lapsLeft)) pit.RequestStop();
+        if (Draftmaster.Sim.FuelPlan.ChiefCallsStop(tank.fuelLitres, tank.LitresPerLapFull, lapsLeft,
+                lapsToStageCaution: rd != null ? rd.LapsToStageCaution : -1f)) pit.RequestStop();
     }
 
     // The engine has quit - the race tank run dry (PlayerVehicleController.FuelDry) or the engine blown (EngineBlown) -
@@ -800,10 +825,11 @@ public class DriveModeController : MonoBehaviour
         {
             if (_hint.activeSelf != hintShown) _hint.SetActive(hintShown);
             // Over the button: what takes the car back, on Auto the lane it is in (an arrow each
-            // way a press can move it, or the arrows counting up the way it is waiting to go), or that the AI is
+            // way a press can move it, or the arrows counting up the way it is waiting to go) or that they are holding
+            // it off the gas, or that the AI is
             // taking it home.
             string hintText = broughtIn ? "BRINGING YOU IN"
-                            : _laneActive ? LaneLabel : "TAP GAS OR BRAKE";
+                            : Lifting ? "LIFTING" : _laneActive ? LaneLabel : "TAP GAS OR BRAKE";
             if (_hintText != null && _hintText.text != hintText)
             {
                 _hintText.text = hintText;

@@ -50,8 +50,8 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   (`PlayerCarLivery.SingleRaceLivery`) against that championship's own cars and drivers (`SingleRaceField`, read by
   `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Indy Open Wheel is the irl24
   cars and their 2024 drivers (`IndyEntryList2024`), and on a road course it races a car of its own (below). Preview the phone layout with `SingleRaceUI.ForceHandheld`.
-  The last screen is **RACE SETTINGS**: race length (3, 5, 10, 25, 50, 75 or 100% of the Cup race's laps at that track; 10%
-  to start with, Daytona 20 laps), stages on or off (greyed out and off under 25%) and the AI difficulty. From 10% up a
+  The last screen is **RACE SETTINGS**: race length (3, 5, 10, 20, 25, 33, 50 or 100% of the Cup race's laps at that track; 10%
+  to start with, Daytona 20 laps), stages on or off (greyed out and off under 20%) and the AI difficulty. From 10% up a
   tank doesn't last the race, so there is a stop to make, under green if no caution comes along; at 3% and 5% there is
   none. Rules in `Draftmaster.Sim.RaceLengthRules`, kept by `RaceLength`. The career, the tutorial and Master Draft
   keep their own distances.
@@ -784,6 +784,10 @@ wrapping into a second row where the screen is short of room. The phone's back
 gesture arrives as `Esc`, so it pauses. The pause menu's rows can be tapped. Everything else in the car
 (panels, limiter, tow, crew chief key) needs a pad. On foot there are no touch controls. To try it without a
 phone, use Window > General > Device Simulator and click with the mouse.
+
+On **Auto** the brake reads **LIFT** (S / Down, LT on a pad): held, it takes the car off the gas and never brakes, to save
+fuel and cool the engine while Auto goes on steering and racing (`DriveModeController.UpdateLift`,
+`SplineInputDriver.playerLift`). The gas stays faded.
 
 **A pad paired with the phone** drives exactly as on a PC: an Xbox pad comes up as `XboxOneGamepadAndroid`,
 a PlayStation pad as `DualShock4GamepadAndroid` (PlayStation icons), and anything else as a generic

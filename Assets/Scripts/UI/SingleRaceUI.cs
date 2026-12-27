@@ -47,7 +47,7 @@ using UnityEngine.UI;
 //  * Tapping a tile selects it; tapping the selected tile again (or the confirm button) moves on.
 //  * Race settings (not in the handoff; built from the same parts): the car picked, the team-mates the player can
 //    take over in the race (TeamSwitchController), how much of the real distance to run and whether in stages
-//    (RaceLengthRules; stages greyed out and off under 25%), and the AI difficulty for this race, 50-100% in 5% steps
+//    (RaceLengthRules; stages greyed out and off under 20%), and the AI difficulty for this race, 50-100% in 5% steps
 //    (RaceDifficultyRules). Up / down picks a setting, left / right changes it, or tap. Difficulty only changes the AI.
 public class SingleRaceUI : MonoBehaviour
 {

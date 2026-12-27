@@ -4,6 +4,22 @@ using NUnit.Framework;
 // The pack's wake and the slingshot (Draftmaster.Sim.PackAir). Engine-free: also runs headless.
 public class PackAirTests
 {
+    // Josh, 2026-12-27: could not stay with the pack with the draft gauge around half full.
+    [Test]
+    public void HalfATowIsEnoughToStayWithThePackAndCloseUp()
+    {
+        const float line = 198f, plate = 190f;
+        float At(float tow, float mph) => plate * (1f + PackAir.TowTopSpeedGain * PackAir.TowWorth(tow)
+            * System.Math.Max(PlateDraft.SpeedShare(mph, plate), PackAir.SpeedShare(mph, plate)));
+        Assert.Greater(At(0.5f, plate), line + 4f, "closes up");
+        Assert.Greater(At(0.25f, plate), line, "holds on");
+        Assert.Less(At(0.1f, plate), line, "but a sniff of one is not a tow");
+        // A car that has scrubbed off ten mph is towed back up, not dropped...
+        Assert.Greater(At(0.5f, 180f), line);
+        // ...and a field getting going off the green is not pulled together.
+        Assert.AreEqual(0f, PackAir.SpeedShare(150f, plate));
+    }
+
     const float Dt = 0.02f;
     const float LinePush = 0.045f;   // RestrictorPlate.PushTopSpeedGain x the superspeedway pushScale: a full line
 

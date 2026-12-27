@@ -351,6 +351,9 @@ public class SplineInputDriver : MonoBehaviour
     FuelTank _fuelTank;
     AIRacingBehaviour _racing;
 
+    // How far off the gas (0..1) the player is holding their car on Auto: the LIFT pedal (DriveModeController).
+    [System.NonSerialized] public float playerLift;
+
     // The most throttle this car can use and still finish on the fuel it has (1 = no saving needed).
     float FuelThrottleCap()
     {
@@ -742,6 +745,9 @@ public class SplineInputDriver : MonoBehaviour
             // Bell, Daytona, 2026-11-21) and the slide it started was past catching.
             _packSteer = steerInput;
         }
+
+        // The player's LIFT pedal on Auto (DriveModeController): off the gas by as much as they ask, and nothing else.
+        if (playerLift > 0f) throttle = Mathf.Min(throttle, 1f - playerLift);
 
         _car.SetInput(steerInput, throttle, brake);
 

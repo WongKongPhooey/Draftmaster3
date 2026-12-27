@@ -22,8 +22,14 @@ namespace Draftmaster.Sim
     // which cools it - pushing regulates itself. PlayerVehicleController runs it for every dynamic car, player and
     // AI alike; AIRacingBehaviour opens its pack gap when its engine runs hot.
     //
+    // In a superspeedway pack there is a second heat: the air is hot and stirred up by every car in front, in this lane
+    // and the ones beside it (PackHeat). It lifts where the engine settles, by up to PackRiseC, so a car in the middle of a
+    // three-wide pack runs in the amber within a couple of laps without touching anybody, and one at the front does not.
+    // And there, bumper to bumper heats twice as quickly (PackHeatRate). Josh, 2026-12-27: several laps in the middle of
+    // the pack at half tape never reached the amber, and bump drafting hardly moved the gauge.
+    //
     // On top of the wake, the engine's own work warms it: an engine idling in the box sits at NormalC, and flat out
-    // in clean air it settles up to LoadRiseC above that (Settle), which never reaches HotC - only someone's wake, or
+    // in clean air it settles up to LoadRiseC above that (Settle), which never reaches HotC - only someone's wake, a pack, or
     // a heavily taped grille, takes it into the amber. Pinned at MaxC with the throttle down it is living on borrowed
     // time: BlowSeconds of full throttle there and it lets go (StepStrain / Blown).
     public static class EngineTemp
@@ -43,17 +49,19 @@ namespace Draftmaster.Sim
         public const float LateralHalfWidth = 2.5f;
 
         public const float NormalC = 95f;     // running temperature in clean air; never cools below it
-        public const float HotC = 118f;       // the gauge goes amber: time to back off
-        // Back to normal running after being hot (AI hysteresis). Over NormalC + LoadRiseC (107), where an engine flat out in
-        // clean air settles: at 105 a car held flat out never counted as cooled, and hung off the bumper for good.
-        public const float CooledC = 110f;
+        public const float HotC = 115f;       // the gauge goes amber
+        // An AI driver's own amber: backs off the bumper at BackOffFromC, and is back to normal running at CooledC. Both over
+        // NormalC + LoadRiseC + PackRiseC (118), where an engine flat out in the middle of a pack settles: under it a car
+        // never counts as cooled, and hangs off the bumper for good.
+        public const float BackOffFromC = 122f;
+        public const float CooledC = 119.5f;
         public const float OverheatC = 125f;  // power starts going
 
         // Where an AI driver backs off the bumper to cool the engine, and where it goes back in. On the run-in to the end
         // of a stage or the race (StageRules.RunIn01) it pushes on into the red instead: a little power gone, still well
         // short of MaxC, and there is a caution or the flag to cool down after.
-        public const float RunInBackOffC = 129f, RunInBackInC = 124f;
-        public static float BackOffC(float runIn01) => Mathf.Lerp(HotC, RunInBackOffC, runIn01);
+        public const float RunInBackOffC = 127f, RunInBackInC = 123f;
+        public static float BackOffC(float runIn01) => Mathf.Lerp(BackOffFromC, RunInBackOffC, runIn01);
         public static float BackInC(float runIn01) => Mathf.Lerp(CooledC, RunInBackInC, runIn01);
         public const float MaxC = 135f;       // full overheat loss; the temperature stops here
 
@@ -61,6 +69,16 @@ namespace Draftmaster.Sim
         // nose to tail is ~90 s - two laps of Daytona at pack speed; an empty lane takes it back down in a minute.
         public const float HeatRate = 0.33f;
         public const float CoolRate = 0.5f;
+        // Bumper to bumper on a pack track: a bar of the gauge every eight seconds or so.
+        public const float PackHeatRate = 0.7f;
+
+        // The hot air of a pack: every car ahead within PackReachM (centre to centre), less the further ahead and the
+        // further across it is, PackFullCars of it for the whole PackRiseC.
+        public const float PackRiseC = 11f;
+        public const float PackReachM = 35f, PackHalfWidthM = 8f, PackFullCars = 2.5f;
+        public static float PackHeatFrom(float centreGap, float lateralDelta) =>
+            centreGap <= 0f ? 0f : Mathf.Clamp01(1f - centreGap / PackReachM) * Mathf.Clamp01(1f - Mathf.Abs(lateralDelta) / PackHalfWidthM);
+        public static float PackHeat01(float cars) => Mathf.Clamp01(cars / PackFullCars);
 
         // Speed (m/s, ~168 mph) at which the engine is working flat out for heat; off a plate track. On a plate
         // track it is the plate speed, where the pack races.
@@ -106,7 +124,8 @@ namespace Draftmaster.Sim
         // °C per second for a grille this covered (the most any car ahead covers it) at this speed share, with this
         // much grille tape on (GrilleTape; the default half-taped grille is the model as described above). Over half
         // taped it goes by the lap as well: `tapedAir` is that side of it.
-        public static float Rate(float cover, float speedShare, float tape = GrilleTape.Default, TapedAir tapedAir = default)
+        public static float Rate(float cover, float speedShare, float tape = GrilleTape.Default, TapedAir tapedAir = default,
+                                 float heatRate = HeatRate)
         {
             cover = Mathf.Clamp01(cover);
             speedShare = Mathf.Clamp01(speedShare);
@@ -116,21 +135,23 @@ namespace Draftmaster.Sim
             else clean = (hold - cover) / hold;   // cooling goes with the share of the grille in clean air
             // Heat goes with the work; a slow engine cools whatever is in front of it.
             float cool = Mathf.Clamp01(clean + (1f - speedShare));
-            float rate = HeatRate * GrilleTape.HeatScale(tape) * speedShare * heat - CoolRate * cool;
+            float rate = heatRate * GrilleTape.HeatScale(tape) * speedShare * heat - CoolRate * cool;
             return GrilleTape.Rate(tape, rate, tapedAir);
         }
 
         // Where the engine's own work settles it in clean air: NormalC idling, NormalC + LoadRiseC flat out at speed.
-        public static float Settle(float load) => NormalC + LoadRiseC * Mathf.Clamp01(load);
+        // In a pack, up to PackRiseC more (packHeat 0..1), by how much of the grille is taped.
+        public static float Settle(float load, float packHeat = 0f, float tape = GrilleTape.Default) =>
+            NormalC + (LoadRiseC + PackRiseC * Mathf.Clamp01(packHeat) * GrilleTape.HeatScale(tape)) * Mathf.Clamp01(load);
 
         // One step of the engine's temperature, held between NormalC and MaxC. `load` (throttle x SpeedShare, 0..1)
         // warms it toward Settle(load); the wake heats it past that, and clean air cools it back down - never below
         // what the engine's work holds it at. Load 0 is the wake-only model.
         public static float Step(float tempC, float cover, float speedShare, float dt, float tape = GrilleTape.Default,
-                                 float load = 0f, TapedAir tapedAir = default)
+                                 float load = 0f, TapedAir tapedAir = default, float heatRate = HeatRate, float packHeat = 0f)
         {
-            float settle = Settle(load);
-            float next = tempC + Rate(cover, speedShare, tape, tapedAir) * dt;
+            float settle = Settle(load, packHeat, tape);
+            float next = tempC + Rate(cover, speedShare, tape, tapedAir, heatRate) * dt;
             float floor = tempC <= settle ? tempC + (settle - tempC) * Mathf.Clamp01(dt / SettleSeconds) : settle;
             return Mathf.Clamp(Mathf.Max(next, floor), NormalC, MaxC);
         }

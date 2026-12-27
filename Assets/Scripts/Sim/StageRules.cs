@@ -20,6 +20,21 @@ namespace Draftmaster.Sim
         public static int EndLap(int raceLaps, int stage) =>
             stage < 1 || stage > StageEnds(raceLaps) ? 0 : Mathf.RoundToInt(raceLaps * stage / 3f);
 
+        // The most laps between one stage end (or the green) and the next (or the flag): what a tank of fuel is sized to
+        // (FuelPlan.StintLaps). 0 = no stages.
+        public static int LongestStage(int raceLaps)
+        {
+            int ends = StageEnds(raceLaps), from = 0, longest = 0;
+            if (ends == 0) return 0;
+            for (int s = 1; s <= ends; s++)
+            {
+                int end = EndLap(raceLaps, s);
+                longest = Mathf.Max(longest, end - from);
+                from = end;
+            }
+            return Mathf.Max(longest, raceLaps - from);
+        }
+
         // ---- Points ----
 
         public const int PlacesPaid = 8;

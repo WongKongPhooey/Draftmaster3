@@ -10,7 +10,7 @@ using UnityEngine;
 // The laps up to a stage end, and to the chequer, are the run-in (RunIn01): the AI races harder and stops looking after
 // its engine (AIRacingBehaviour).
 //
-// A single race has them only at a quarter of the real distance or more, and can switch them off (RaceLength).
+// A single race has them only at a fifth of the real distance or more, and can switch them off (RaceLength).
 //
 // Not in Master Draft, which pays on the finish alone, nor in the tutorial, whose wreck is staged on lap two.
 public partial class RaceDirector
@@ -39,6 +39,15 @@ public partial class RaceDirector
 
     // The lap the stage now being run ends on; 0 in the race's last stage, or a race without any.
     public int StageEndLap => StagesOn ? StageRules.EndLap(StageLaps, _stagesDone + 1) : 0;
+
+    // The stage a full tank is sized to (FuelPlan.StintLaps), 0 for none. A road course's stages end without a caution to
+    // fill up under, so with a single stage end there the tank goes by the race.
+    public int FuelStageLaps =>
+        StagesOn && (StageCautions || StageRules.StageEnds(StageLaps) > 1) ? StageRules.LongestStage(StageLaps) : 0;
+
+    // Laps the leader has to go to the next stage caution; -1 with none to come.
+    public float LapsToStageCaution =>
+        StageCautions && StageEndLap > 0 && Progress01 >= 0f ? Mathf.Max(0f, StageEndLap - StageLaps * Progress01) : -1f;
 
     // The lap the last stage caution comes out on, 0 for a race with none: a tank filled there has to last to the finish.
     public int FinalStageFrom => StagesOn && StageCautions ? StageRules.EndLap(StageLaps, StageRules.StageEnds(StageLaps)) : 0;

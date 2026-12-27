@@ -594,11 +594,15 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         return 0f;
     }
 
+    // How hot the air of the pack ahead is on a superspeedway (0..1, DraftAero.PackHeat).
+    public float PackHeat01 { get; private set; }
+
     float RadiatorCoverAt(TrackBuilder on, float len, float dist, float lat, float speedMps, out Draftmaster.Sim.TapedAir air)
     {
         air = grilleTape > Draftmaster.Sim.GrilleTape.Default
             ? new Draftmaster.Sim.TapedAir(DraftAero.RadiatorCover(on, len, dist, lat, gameObject, taped: true), speedMps, len)
             : default;
+        PackHeat01 = DraftAero.PackHeat(on, len, dist, lat, gameObject);
         return DraftAero.RadiatorCover(on, len, dist, lat, gameObject);
     }
 
@@ -822,13 +826,15 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // a plate track, where the pack races.
         if (enableEngineTemp)
         {
+            PackHeat01 = 0f;   // set along with the cover
             RadiatorCover = ComputeRadiatorCover(speedNow, out var tapedAir);
             float heatRefMps = TrackConditions.PlateMph > 0f ? TrackConditions.PlateMph / 2.237f : Draftmaster.Sim.EngineTemp.ReferenceMps;
             float share = Draftmaster.Sim.EngineTemp.SpeedShare(speedNow, heatRefMps);
             // The engine's own work warms it too: throttle x how hard it is working at this speed. A dead engine
             // does no work, so a blown one only cools.
             float load = EngineBlown ? 0f : Mathf.Clamp01(throttleIn) * share;
-            EngineTempC = Draftmaster.Sim.EngineTemp.Step(EngineTempC, RadiatorCover, share, dt, grilleTape, load, tapedAir);
+            EngineTempC = Draftmaster.Sim.EngineTemp.Step(EngineTempC, RadiatorCover, share, dt, grilleTape, load, tapedAir,
+                TrackConditions.AiPackRacing ? Draftmaster.Sim.EngineTemp.PackHeatRate : Draftmaster.Sim.EngineTemp.HeatRate, PackHeat01);
             if (!EngineBlown)
             {
                 EngineStrain = Draftmaster.Sim.EngineTemp.StepStrain(EngineStrain, EngineTempC, throttleIn, dt);
@@ -864,8 +870,17 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // Down a straight a tow is worth more than through a turn (DraftAero.TowWorthScale, Draftmaster.Sim.StraightDraft).
         float towWorth = tow * draftShare * DraftAero.TowWorthScale(straight);
         float pushWorth = push * draftShare;
-        // Superspeedway packs: the wake that brings a dropped car back, and the run out of line (Draftmaster.Sim.PackAir).
+        // Superspeedway packs: a stronger tow, the wake that brings a dropped car back, and the run out of line
+        // (Draftmaster.Sim.PackAir).
         bool packAir = enableDraft && TrackConditions.AiPackRacing;
+        float towTopGain = vehicleInfo.draftingTopSpeedGain * TrackConditions.DraftScale;
+        float towAccel = vehicleInfo.draftingTowAccel * TrackConditions.DraftScale;
+        if (packAir)
+        {
+            towWorth = Draftmaster.Sim.PackAir.TowWorth(tow) * draftShare;
+            towTopGain = Draftmaster.Sim.PackAir.TowTopSpeedGain;
+            towAccel = Draftmaster.Sim.PackAir.TowAccel;
+        }
         PackWakeFactor = packAir ? ComputePackWake() : 0f;
         _slingCharge = packAir ? Draftmaster.Sim.PackAir.StepCharge(_slingCharge, towWorth, dt) : 0f;
         SlingshotFactor = packAir ? Draftmaster.Sim.PackAir.Slingshot(_slingCharge, towWorth) : 0f;
@@ -875,7 +890,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         if (pushWorth > 0f) topMps *= 1f + RestrictorPlate.PushTopSpeedGain * pushWorth * TrackConditions.PushScale;
         // Draft moves the aero ceiling: a full tow carries the car past its stock flat-out speed, being
         // side-drafted pulls it down (the top-speed cut is what actually slows a car already at the clamp).
-        topMps *= 1f + vehicleInfo.draftingTopSpeedGain * towWorth * cardDraftScale * TrackConditions.DraftScale
+        topMps *= 1f + towTopGain * towWorth * cardDraftScale
                      + Draftmaster.Sim.PackAir.SlingTopSpeedGain * SlingshotFactor * cardDraftScale;
         // A floor, not an extra: a car already quicker in its line gets nothing from the wake.
         topMps = Mathf.Max(topMps, wakeTopMps);
@@ -891,7 +906,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         float accel = SampleAccel(_vx / (aiStretch * Mathf.Max(1f, tapeSpeed))) * TrackConditions.EffectivePower * aiPower * pkgSpeed * cardPowerScale * enginePower * throttleIn;
         // Tow = less drag to push against: extra accel under throttle (the accel curve alone dies at vmax,
         // so without this additive term the raised ceiling would never be reached).
-        if (tow > 0f) accel += vehicleInfo.draftingTowAccel * towWorth * cardDraftScale * TrackConditions.DraftScale * throttleIn;
+        if (tow > 0f) accel += towAccel * towWorth * cardDraftScale * throttleIn;
         if (pushWorth > 0f) accel += RestrictorPlate.PushAccel * pushWorth * TrackConditions.PushScale * throttleIn;
         // A couple of car lengths off the bumper ahead on a superspeedway, sucked up to it (Draftmaster.Sim.CloseDraft).
         // Acceleration only: it pulls the car in, it does not raise the line's top speed.

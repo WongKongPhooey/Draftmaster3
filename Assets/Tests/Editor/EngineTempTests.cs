@@ -142,6 +142,50 @@ public class EngineTempTests
         Assert.Less(t, EngineTemp.HotC);
     }
 
+    // Josh, 2026-12-27: several laps in the middle of a three-wide pack at half tape should at least reach the amber, and
+    // bump drafting should visibly move the gauge.
+    static float PackHeat(params int[] lanes)
+    {
+        float cars = 0f;
+        foreach (int lane in lanes)
+            for (float gap = 9f; gap < 60f; gap += 9f) cars += EngineTemp.PackHeatFrom(gap, lane * 3.6f);
+        return EngineTemp.PackHeat01(cars);
+    }
+
+    static float InAPack(float fromC, float seconds, float cover, float packHeat, float tape = GrilleTape.Default)
+    {
+        float t = fromC;
+        for (int i = 0; i < (int)(seconds / Dt); i++)
+            t = EngineTemp.Step(t, cover, 1f, Dt, tape, 1f, default, EngineTemp.PackHeatRate, packHeat);
+        return t;
+    }
+
+    [Test]
+    public void TheMiddleOfAThreeWidePackRunsInTheAmber_WithoutOverheating()
+    {
+        float middle = PackHeat(-1, 0, 1);
+        float cover = EngineTemp.Cover(9f, 0f, EngineTemp.PackHoldGap);
+        Assert.Greater(InAPack(EngineTemp.Settle(1f), 2f * DaytonaLapSeconds, cover, middle), EngineTemp.HotC, "two laps in it");
+        float hours = InAPack(EngineTemp.Settle(1f), 1200f, cover, middle);
+        Assert.Less(hours, EngineTemp.CooledC, "an AI car there still counts as cool");
+        // The front row, or a car on its own, is not; a short single line runs warmer than clean air but stays out of it.
+        Assert.AreEqual(0f, PackHeat(), 1e-6f);
+        Assert.Less(InAPack(EngineTemp.Settle(1f), 1200f, cover, PackHeat(0)), EngineTemp.HotC);
+        Assert.AreEqual(0f, EngineTemp.PackHeatFrom(-5f, 0f), "a car behind heats nothing");
+        // Less tape, less of it.
+        Assert.Less(InAPack(EngineTemp.Settle(1f), 1200f, cover, middle, 0.25f), EngineTemp.HotC);
+    }
+
+    [Test]
+    public void BumperToBumperInAPackMovesTheGauge()
+    {
+        float warm = EngineTemp.Settle(1f, 0.6f);
+        float after10 = InAPack(warm, 10f, 1f, 0.6f);
+        Assert.Greater(EngineTemp.Gauge01(after10) - EngineTemp.Gauge01(warm), 0.1f, "more than a bar in ten seconds");
+        Assert.Greater(EngineTemp.PackHeatRate, 2f * EngineTemp.HeatRate);
+        Assert.Less(InAPack(warm, 10f, 1f, 0.6f), EngineTemp.OverheatC, "ten seconds of pushing is always there to be had");
+    }
+
     [Test]
     public void WarmEngine_CoolsBackToWhatItsWorkHoldsWhenLoadDrops()
     {
