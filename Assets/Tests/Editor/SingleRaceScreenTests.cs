@@ -188,7 +188,7 @@ public class SingleRaceScreenTests
         if (mates == 0) Assert.IsNotNull(Find("NoTeammates"));
 
         // Left / right step the difficulty; a bar sets it outright; it stops at 50% and 100%.
-        Call("SetDifficulty", 100);
+        Call("SetDifficulty", 100);   // ...and makes it the one left / right changes
         Call("MoveCursor", 1, 0);
         Assert.AreEqual(100, Get<int>("Difficulty"));
         Call("MoveCursor", -1, 0);
@@ -204,6 +204,40 @@ public class SingleRaceScreenTests
         Assert.AreEqual("Car", Step);
         Call("ConfirmSelection");
         Assert.AreEqual(50, Get<int>("Difficulty"));
+    }
+
+    [Test]
+    public void RaceSettingsOfferTheLengthsAndStagesFromAQuarterDistance()
+    {
+        for (int i = 0; i < 3; i++) Call("ConfirmSelection");
+        Assert.AreEqual("Settings", Step);
+        Call("SetLength", 10);
+        foreach (int p in new[] { 3, 5, 10, 25, 50, 75, 100 }) Assert.IsNotNull(Find("Length_" + p)?.GetComponent<Button>(), p + "%");
+        StringAssert.StartsWith(Get<int>("RaceLaps") + " laps", Text(Find("LengthNote")));
+
+        // Under a quarter distance the stages are greyed out, and off.
+        Assert.IsFalse(Find("StagesOn").GetComponent<Button>().interactable);
+        Assert.IsFalse(Find("StagesOff").GetComponent<Button>().interactable);
+        Assert.IsFalse(Get<bool>("StagesOn"));
+        Call("SetStages", true);
+        Assert.IsFalse(Get<bool>("StagesOn"));
+        Call("MoveCursor", 0, 1);
+        Assert.AreEqual("Difficulty", Get<string>("SettingName"), "Down goes past the greyed-out stages.");
+        Call("MoveCursor", 0, -1);
+        Assert.AreEqual("Length", Get<string>("SettingName"));
+
+        // From 25% they can be switched, and the choice is kept through a shorter length.
+        Call("MoveCursor", 1, 0);
+        Assert.AreEqual(25, Get<int>("LengthPercent"));
+        Assert.IsTrue(Find("StagesOn").GetComponent<Button>().interactable);
+        Find("StagesOn").GetComponent<Button>().onClick.Invoke();
+        Assert.IsTrue(Get<bool>("StagesOn"));
+        Call("MoveCursor", -1, 0);
+        Assert.IsFalse(Get<bool>("StagesOn"));
+        Find("Length_5").GetComponent<Button>().onClick.Invoke();
+        Assert.AreEqual(5, Get<int>("LengthPercent"));
+        Find("Length_100").GetComponent<Button>().onClick.Invoke();
+        Assert.IsFalse(Get<bool>("StagesOn"), "switched off at 25%, still off at 100%");
     }
 
     // The Challenger Series fields the xfi25 cars: every tile a car with that carset's paint and a driver's name.

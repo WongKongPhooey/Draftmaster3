@@ -89,6 +89,25 @@ namespace Draftmaster.Sim
             return Mathf.Clamp((closingMps - want) * ThirdGain, 0f, MaxThirdDecel);
         }
 
+        // Now and then a driver overdoes it: onto the bumper too quickly, not quite square, and still leaning on it into the
+        // turn. That is what wrecks a plate race, and with every push done properly there were none: no wreck caution in
+        // five 15-lap Daytona races (Josh, 2026-12-27: too few). The chance is per shove; an aggressive driver's is
+        // three times a careful one's, and it doubles on the run-in. One AI car to another only: never the player's car.
+        public const float OverdoneChance = 0.02f, OverdoneRunIn = 2f;
+        public static float OverdoneShare(float aggression01, float runIn01) =>
+            OverdoneChance * Mathf.Lerp(0.5f, 1.5f, aggression01) * Mathf.Lerp(1f, OverdoneRunIn, runIn01);
+        public const float OverdoneClosing = 4f;     // times the closing speed of a proper one
+        public const float OverdoneAlignedM = 0.9f;  // as far off square (m) as it still pushes from
+        public const float OverdoneOverlapM = 0.4f;  // aimed this far into the bumper
+        // One that lands hooks the car ahead this often: onto a corner of its bumper, turning it round. Square on, even a
+        // 5 m/s hit only shoves it forward - 54 overdone pushes in two 20-lap Daytona races wrecked nobody.
+        public const float HookChance = 0.06f;
+        public const float HookYawDeg = 100f;        // deg/s it is turned at: at 200 mph a driver saves 70, and 90 goes right round
+        // offM: how far off square the push is. Dead square it is half as likely, at the limit half as likely again.
+        public static float HookShare(float offM) => HookChance * Mathf.Lerp(0.5f, 1.5f, Mathf.Abs(offM) / OverdoneAlignedM);
+        // Which way: a push on the left of the bumper (offM of the pusher from the car ahead, + = left) turns the nose right.
+        public static float HookYaw(float offM) => offM >= 0f ? -HookYawDeg : HookYawDeg;
+
         // How long the next shove or rest lasts (s). roll: 0..1.
         public static float PhaseSeconds(bool shove, float aggression01, float roll, float runIn01 = 0f)
             => shove ? ShoveSeconds * Mathf.Lerp(0.8f, 1.2f, roll) * Mathf.Lerp(1f, RunInShove, runIn01)

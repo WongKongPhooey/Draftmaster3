@@ -955,10 +955,11 @@ public class AIRacingBehaviour : MonoBehaviour
                 // one close behind another car: the shove would put it on that bumper, and there are the three.
                 bool known = _byDriver.TryGetValue(other, out var lead) && lead != null;
                 bool trainFull = known && lead._carsPushed >= BumpDraft.MaxPushCars - 1;
-                bool leaveIt = trainFull || known && (lead._packMoving || lead.CoolingEngine || lead._lineGap < BumpDraft.PushRoomGap);
-                bool shove = !leaveIt && MayShove(other.CarLateral);
+                bool leaveIt = trainFull || known && (lead._packMoving || lead.CoolingEngine || lead._pitHuntCapMph < float.MaxValue || lead._lineGap < BumpDraft.PushRoomGap);
+                bool shove = !leaveIt && MayShove(other.CarLateral, known && lead._pvc != null && lead._pvc == PlayerVehicleController.Local);
                 if (InTrainWith(lg, shove, other.CarLateral))
                 {
+                    if (_overdoing && shove && known && !_hookRolled && lg < CarLength) RollForHook(lead, other.CarLateral);
                     carsPushed = Mathf.Max(carsPushed, 1 + (known ? lead._carsPushed : 0));
                     if (known) lead._pushedSteps = PushedForSteps;
                 }
@@ -1029,7 +1030,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 {
                     // The player's car counts in a train like any other: not a third car behind one that is pushing.
                     bool pTrainFull = ObstacleBehind(p, len, CarLength + BumpDraft.TouchingM);
-                    bool pShove = !ObstacleBehind(p, len, BumpDraft.PushRoomGap) && MayShove(p.TrackLateral);
+                    bool pShove = !ObstacleBehind(p, len, BumpDraft.PushRoomGap) && MayShove(p.TrackLateral, byHand: true);
                     _lineGap = Mathf.Min(_lineGap, pg);
                     if (InTrainWith(pg, pShove, p.TrackLateral)) _carsPushed = Mathf.Max(_carsPushed, pTrainFull ? 2 : 1);
                     float pCap = Mathf.Lerp(_spline.DesiredMph, PackFollowCap(pSpeedMph, pg, pShove, pTrainFull), step.launchCapBlend);
@@ -1795,6 +1796,8 @@ public class AIRacingBehaviour : MonoBehaviour
         // ...but never past a stopped car we have not yet got out from behind. The train leaves stopped cars to this
         // while the car is steering round one (SplineDriver.avoidingStopped), so it is the only brake for it then.
         step.speedCap = Mathf.Min(step.speedCap, step.stopShortCap);
+        if (!Pack || UnderYellow || !HeadingInToPit) _pitHuntCapMph = float.MaxValue;
+        step.speedCap = Mathf.Min(step.speedCap, _pitHuntCapMph);
         // The grass speed is for the grass. While the car is still on the road heading for it, the wreck itself is the
         // brake (stopShortCap): capping it the moment the grass opened stood a car on its brakes from 197 mph in the
         // middle of the Daytona pack, a hundred metres short of the wreck, and the cars behind ran into it (2026-11-21).
@@ -2072,9 +2075,11 @@ public class AIRacingBehaviour : MonoBehaviour
     // hanging back from it.
     bool _shoving;
     float _shoveTimer;
+    bool _overdoing;   // this shove is one the driver gets wrong (BumpDraft.OverdoneShare)
     int _carsPushed;   // cars ahead in the train this one is on the back of, 0 = on nobody's bumper
     float _lineGap = float.MaxValue;   // centre-to-centre gap (m) to the car ahead in our line, MaxValue = clear road
     int _pushedSteps;  // steps left of having somebody on our own bumper
+    bool _hookRolled;  // this shove has landed, and had its chance of turning the car ahead
     const int PushedForSteps = 4;
 
     // On the bumper of the car ahead, in its line: leaning on it, or as good as touching without meaning to.
@@ -2086,7 +2091,7 @@ public class AIRacingBehaviour : MonoBehaviour
     float BumperBrake(float aheadMph, float gap, bool trainFull)
     {
         float closing = (_spline.CurrentMph - aheadMph) * MphToMps, air = gap - CarLength;
-        float brake = BumpDraft.CheckDecel(closing, air);
+        float brake = _overdoing ? 0f : BumpDraft.CheckDecel(closing, air);
         return trainFull && !UnderYellow ? Mathf.Max(brake, BumpDraft.ThirdCarDecel(closing, air, BumpDraft.ThirdCarGap + ExtraLength - CarLength)) : brake;
     }
 
@@ -2110,16 +2115,32 @@ public class AIRacingBehaviour : MonoBehaviour
         _shoveTimer -= dt;
         if (_shoveTimer > 0f) return;
         _shoving = !_shoving;
+        _hookRolled = false;
         _shoveTimer = BumpDraft.PhaseSeconds(_shoving, _phaseAggression, Random.value, _runIn);
+        _overdoing = _shoving && _pvc != PlayerVehicleController.Local && Random.value < BumpDraft.OverdoneShare(_phaseAggression, _runIn);
+    }
+
+    // An overdone push has landed: once a shove, it may turn the car ahead (BumpDraft.HookShare).
+    void RollForHook(AIRacingBehaviour lead, float aheadLateral)
+    {
+        _hookRolled = true;
+        float off = _spline.CarLateral - aheadLateral;
+        if (lead._pvc == null || !lead._pvc.enabled || Random.value >= BumpDraft.HookShare(off)) return;
+        // CarLateral is + to the right of travel, a yaw + to the left.
+        lead._pvc.ApplyHook(BumpDraft.HookYaw(-off));
+        Debug.Log($"[Push] {name} hooks {lead.name} at {_spline.DistanceOnTrack:0} m, {off:0.0} m off square");
     }
 
     // May we lean on the car ahead, whose body is at this lateral? Up to speed on a straight that has a while to run,
-    // squarely behind it, neither changing lane nor running hot.
-    bool MayShove(float aheadLateral)
+    // squarely behind it, neither changing lane nor running hot. byHand: the car ahead is a player's, and nobody overdoes
+    // a push on one.
+    bool MayShove(float aheadLateral, bool byHand = false)
     {
+        if (byHand) _overdoing = false;
         if (!_shoving || !Pack || UnderYellow || _packMoving || RestartSettling(_greenSeconds) || EngineHot) return false;
-        if (Mathf.Abs(aheadLateral - _spline.CarLateral) > BumpDraft.AlignedM) return false;
+        if (Mathf.Abs(aheadLateral - _spline.CarLateral) > (_overdoing ? BumpDraft.OverdoneAlignedM : BumpDraft.AlignedM)) return false;
         if (_pushedSteps > 0 && _carsPushed == 0) return false;   // somebody is pushing us: that is the train
+        if (_overdoing) return true;   // turn or no turn
         float scan = _spline.CurrentMph * MphToMps * (packCornerLeadSeconds + BumpDraft.CornerLeadSeconds);
         return _spline.CurvatureRadiusAhead(Mathf.Max(30f, scan)) >= packStraightRadius;
     }
@@ -2130,10 +2151,11 @@ public class AIRacingBehaviour : MonoBehaviour
     // trainFull: it is already pushing somebody, so hang back further (BumpDraft.ThirdCarGap).
     float PackFollowCap(float aheadMph, float gap, bool shove = false, bool trainFull = false)
     {
-        float hold = shove ? CarLength - BumpDraft.ContactOverlapM : PackFollowGapHere();
+        bool overdone = shove && _overdoing;
+        float hold = shove ? CarLength - (overdone ? BumpDraft.OverdoneOverlapM : BumpDraft.ContactOverlapM) : PackFollowGapHere();
         if (trainFull) hold = Mathf.Max(hold, BumpDraft.ThirdCarGap + ExtraLength);
         float room = gap - hold;
-        if (room > 0f) return aheadMph + BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel, _runIn) / MphToMps;
+        if (room > 0f) return aheadMph + (overdone ? BumpDraft.OverdoneClosing : 1f) * BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel, _runIn) / MphToMps;
         // Inside a bumper's width: ease back a little, never far under it - asking for 5 mph under the car ahead
         // turned into a brake stab the next car had to match, and so on down the line. Touching is bump drafting.
         // A hot engine drops back more smartly, to get to the air it wants.
@@ -2182,6 +2204,7 @@ public class AIRacingBehaviour : MonoBehaviour
     bool PackLanes(float dt, out float lateral)
     {
         lateral = _spline.LateralOnTrack;
+        _pitHuntCapMph = float.MaxValue;
         if (!LaneGeometry(out _, out _, out int count)) return false;
         float here = _spline.LateralOnTrack;
         int cur = NearestLane(here);
@@ -2214,6 +2237,12 @@ public class AIRacingBehaviour : MonoBehaviour
             _newLaneRival = null;
             int down = RaceCraft.PackPitLane(cur, _spline.InfieldSide > 0f ? count - 1 : 0, _packLaneFree ??= PackLaneClear);
             if (down != cur) return MoveTo(down, out lateral);
+            // No hole there: ease a little under the car nearest in it, so its line slides by until there is one. At the
+            // same speed beside a line of cars there never was: 28 wave-offs in one 20-lap Daytona race, and a car
+            // called in three times ran dry and was hit at 80 mph (2026-12-27).
+            int want = cur + System.Math.Sign((_spline.InfieldSide > 0f ? count - 1 : 0) - cur);
+            if (want != cur)
+                _pitHuntCapMph = NearestMphInLane(want, 40f) - Draftmaster.Sim.PitLaneMove.LiftMps(_spline.pitLaneUrgency01) / MphToMps;
             lateral = LaneLateral(cur);
             return true;
         }
@@ -2388,6 +2417,27 @@ public class AIRacingBehaviour : MonoBehaviour
 
     // Room to drop into a lane here: nobody in it from a length behind (more if they're closing) to a length ahead
     // (more if we're closing). Tighter than LaneClear - a pack fills every hole - but it never cuts across a car.
+    // The speed (mph) a car called in to pit holds to find a hole in the groove below; MaxValue when it isn't looking.
+    float _pitHuntCapMph = float.MaxValue;
+
+    // The speed (mph) of the car nearest us, up or down the road, in a pack groove; no limit with none within `range` (m).
+    float NearestMphInLane(int lane, float range)
+    {
+        float laneLat = LaneLateral(lane), nearest = range, mph = float.MaxValue;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var other = drivers[i];
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
+            if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
+            float gap = Mathf.Abs(LongitudinalGap(_spline, other));
+            if (gap >= nearest || Mathf.Abs(other.LateralOnTrack - laneLat) > LaneSpacing * 0.5f) continue;
+            nearest = gap;
+            mph = other.CurrentMph;
+        }
+        return mph;
+    }
+
     bool PackLaneClear(int lane)
     {
         float laneLat = LaneLateral(lane);

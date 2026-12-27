@@ -10,6 +10,8 @@ using UnityEngine;
 // The laps up to a stage end, and to the chequer, are the run-in (RunIn01): the AI races harder and stops looking after
 // its engine (AIRacingBehaviour).
 //
+// A single race has them only at a quarter of the real distance or more, and can switch them off (RaceLength).
+//
 // Not in Master Draft, which pays on the finish alone, nor in the tutorial, whose wreck is staged on lap two.
 public partial class RaceDirector
 {
@@ -31,7 +33,7 @@ public partial class RaceDirector
     float _runIn01;
     bool _stageCautionDue, _stageCautionOut;
 
-    bool StagesOn => stageRacing && !GameSession.IsMasterDraft && !TutorialRace.Active;
+    bool StagesOn => stageRacing && !GameSession.IsMasterDraft && !TutorialRace.Active && RaceLength.StagesAllowed;
     int StageLaps => _scheduledLaps > 0 ? _scheduledLaps : raceLaps;
     static bool StageCautions => TrackCatalog.TypeOf(TrackSelection.CurrentId) != Draftmaster.Data.TrackType.RoadCourse;
 

@@ -46,11 +46,13 @@ using UnityEngine.UI;
 //    6 x 92, phone 5 x 150 / 7 x 100, fewer when the canvas is narrower.
 //  * Tapping a tile selects it; tapping the selected tile again (or the confirm button) moves on.
 //  * Race settings (not in the handoff; built from the same parts): the car picked, the team-mates the player can
-//    take over in the race (TeamSwitchController), and the AI difficulty for this race, 50-100% in 5% steps
-//    (RaceDifficultyRules) - left / right or a tap on a bar. Only the AI change; the player's car never does.
+//    take over in the race (TeamSwitchController), how much of the real distance to run and whether in stages
+//    (RaceLengthRules; stages greyed out and off under 25%), and the AI difficulty for this race, 50-100% in 5% steps
+//    (RaceDifficultyRules). Up / down picks a setting, left / right changes it, or tap. Difficulty only changes the AI.
 public class SingleRaceUI : MonoBehaviour
 {
     public enum Step { Track, Series, Car, Settings }
+    public enum Setting { Length, Stages, Difficulty }
 
     [Tooltip("Scene the flow ends in. Must be in the build settings.")]
     public string raceSceneName = "RaceScene";
@@ -106,6 +108,9 @@ public class SingleRaceUI : MonoBehaviour
     Driver _driver;
     bool _loading, _opened;
     int _difficulty = -1;                     // race settings: held here, saved only when RACE is pressed
+    int _length = -1;                         // share of the real distance, %
+    bool _stages = true;                      // as picked; StagesOn is what the race gets
+    Setting _setting = Setting.Length;        // the one left / right changes
     List<Driver> _mates = new();              // race settings: the chosen car's team-mates
 
     // Option sources.
@@ -164,6 +169,11 @@ public class SingleRaceUI : MonoBehaviour
         Step.Track => _tracks.Count, Step.Series => _allSeries.Count, Step.Car => CarCount, _ => 0,
     };
     public int Difficulty => _difficulty;
+    public int LengthPercent => _length;
+    public int RaceLaps => RaceLengthRules.Laps(TrackCatalog.DefaultLaps(_trackId), _length);
+    public bool StagesOn => RaceLengthRules.StagesOn(_length, _stages);
+    public bool StagesOffered => RaceLengthRules.StagesOffered(_length);
+    public string SettingName => _setting.ToString();
     public int TeammateCount => _mates.Count;
     public int SelectedIndex => _index;
     public int Columns => _cols;
@@ -325,6 +335,8 @@ public class SingleRaceUI : MonoBehaviour
             case Step.Settings:
                 _mates = Teammates(_drivers, _driver);
                 if (_difficulty < 0) _difficulty = RaceDifficulty.Percent;
+                if (_length < 0) { _length = RaceLength.Percent; _stages = RaceLength.StagesWanted; }
+                _setting = Setting.Length;
                 _index = 0;
                 break;
         }
@@ -336,7 +348,7 @@ public class SingleRaceUI : MonoBehaviour
     public void MoveCursor(int dx, int dy)
     {
         if (_loading) return;
-        if (_step == Step.Settings) { if (dx != 0) StepDifficulty(dx); return; }
+        if (_step == Step.Settings) { if (dy != 0) MoveSetting(dy); if (dx != 0) StepSetting(dx); return; }
         if (OptionCount == 0) return;
         int next = RaceFlow.Move(_index, OptionCount, _cols, dx, dy);
         if (next != _index) Select(next);
@@ -403,6 +415,48 @@ public class SingleRaceUI : MonoBehaviour
         }
     }
 
+    // Race settings: up / down to the next setting, passing over the stages where there are none to be had.
+    void MoveSetting(int dir)
+    {
+        int to = (int)_setting + System.Math.Sign(dir);
+        if (to == (int)Setting.Stages && !StagesOffered) to += System.Math.Sign(dir);
+        if (to < 0 || to > (int)Setting.Difficulty) return;
+        Focus((Setting)to);
+    }
+
+    void StepSetting(int dir)
+    {
+        switch (_setting)
+        {
+            case Setting.Length: SetLength(RaceLengthRules.StepBy(_length, dir)); break;
+            case Setting.Stages: SetStages(dir > 0); break;
+            default: StepDifficulty(dir); break;
+        }
+    }
+
+    void Focus(Setting setting)
+    {
+        _setting = setting;
+        RefreshSettings();
+        ScrollToSetting();
+    }
+
+    public void SetLength(int percent)
+    {
+        if (_loading || _step != Step.Settings) return;
+        _length = RaceLengthRules.Clamp(percent);
+        _setting = Setting.Length;
+        RefreshSettings();
+    }
+
+    public void SetStages(bool on)
+    {
+        if (_loading || _step != Step.Settings || !StagesOffered) return;
+        _stages = on;
+        _setting = Setting.Stages;
+        RefreshSettings();
+    }
+
     // Race settings: the difficulty a step down or up (left / right), or straight to a value (a tap on its bar).
     public void StepDifficulty(int dir) => SetDifficulty(RaceDifficultyRules.StepBy(_difficulty, dir));
 
@@ -410,7 +464,8 @@ public class SingleRaceUI : MonoBehaviour
     {
         if (_loading || _step != Step.Settings) return;
         _difficulty = RaceDifficultyRules.Clamp(percent);
-        RefreshDifficulty();
+        _setting = Setting.Difficulty;
+        RefreshSettings();
     }
 
     public void GoBack()
@@ -470,6 +525,8 @@ public class SingleRaceUI : MonoBehaviour
         string problem = Launch(_trackId, _series, _driver, raceSceneName);
         if (problem != null) { SetStatus(problem); return; }
         RaceDifficulty.Percent = _difficulty;
+        RaceLength.Percent = _length;
+        RaceLength.StagesWanted = _stages;
         _loading = true;
     }
 
@@ -693,7 +750,7 @@ public class SingleRaceUI : MonoBehaviour
             if (InputGlyphs.UsingGamepad)
             {
                 x = Keycap(left, "D-PAD", x, y) + 8f;
-                x = Hint(left, _step == Step.Settings ? "DIFFICULTY" : "MOVE", x, y) + 6f + 8f;
+                x = Hint(left, _step == Step.Settings ? "PICK AND CHANGE" : "MOVE", x, y) + 6f + 8f;
                 if (_step == Step.Track)
                 {
                     x = Keycap(left, InputGlyphs.PadName(PadButton.LeftShoulder).ToUpperInvariant(), x, y) + 8f;
@@ -703,9 +760,9 @@ public class SingleRaceUI : MonoBehaviour
             }
             else
             {
-                foreach (var k in _step == Step.Settings ? new[] { "A", "D" } : new[] { "W", "A", "S", "D" })
+                foreach (var k in new[] { "W", "A", "S", "D" })
                     x = Keycap(left, k, x, y) + 8f;
-                x = Hint(left, _step == Step.Settings ? "DIFFICULTY" : "MOVE", x, y) + 6f + 8f;
+                x = Hint(left, _step == Step.Settings ? "PICK AND CHANGE" : "MOVE", x, y) + 6f + 8f;
                 if (_step == Step.Track)
                 {
                     x = Keycap(left, "Q", x, y) + 8f;
@@ -717,7 +774,7 @@ public class SingleRaceUI : MonoBehaviour
         else
         {
             // The track, series and car screens say nothing: tapping a tile needs no telling (Josh, 2026-12-23).
-            if (_step == Step.Settings) Hint(left, "TAP A BAR TO SET THE DIFFICULTY", 0, Mathf.Floor(mid - 4f));
+            if (_step == Step.Settings) Hint(left, "TAP A SETTING TO CHANGE IT", 0, Mathf.Floor(mid - 4f));
         }
         _status = Mono(foot, "Status", "", Pal.Cream);
         Place(_status.rectTransform, 10, Mathf.Floor(mid - Row / 2f), Mathf.Max(0f, bx - 100f - 10f), Row);
@@ -819,10 +876,18 @@ public class SingleRaceUI : MonoBehaviour
     readonly List<Image> _difficultyBars = new();
     TextMeshProUGUI _difficultyValue, _difficultyNote;
 
-    // One column, top to bottom: the car, the team-mates, the difficulty. Scrolls when the canvas is too short.
+    readonly List<(Image face, TMP_Text caption)> _lengthPills = new();
+    (Image face, TMP_Text caption) _stagesOff, _stagesOnPill;
+    TextMeshProUGUI _lengthNote, _stagesNote;
+    readonly TextMeshProUGUI[] _settingTags = new TextMeshProUGUI[3];
+    readonly float[] _settingTop = new float[3], _settingBottom = new float[3];
+
+    // One column, top to bottom: the car, the team-mates, the length, the stages, the difficulty. Scrolls when the canvas
+    // is too short.
     void BuildSettings()
     {
         _difficultyBars.Clear();
+        _lengthPills.Clear();
         float w = Mathf.Min(_W - 24f, 460f), x0 = Mathf.Floor((_W - w) / 2f), y = GridPadY + 4f;
 
         // The car.
@@ -877,8 +942,43 @@ public class SingleRaceUI : MonoBehaviour
             y += rows * (cardH + 8f) + 6f;
         }
 
+        // The length: a pill per share of the real distance, and the laps it comes to here.
+        const float choiceH = 20f, choiceGap = 8f;
+        y = SettingsTag("RACE LENGTH", x0, y, Setting.Length);
+        float px = x0 + 2f;
+        foreach (int percent in RaceLengthRules.Percents)
+        {
+            int value = percent;
+            var pill = Pill(_content, "Length_" + value, value + "%", 0f, choiceH, Pal.ChipOff, Pal.Sand, () => SetLength(value));
+            if (px > x0 + 2f && px + pill.sizeDelta.x > x0 + w) { px = x0 + 2f; y += choiceH + choiceGap; }
+            Place(pill, px, y + 2f, pill.sizeDelta.x, choiceH);
+            _lengthPills.Add(Parts(pill));
+            px += pill.sizeDelta.x + choiceGap;
+        }
+        y += choiceH + 8f;
+        _lengthNote = Mono(_content, "LengthNote", "", Pal.Slate);
+        Place(_lengthNote.rectTransform, x0, y, w, Row);
+        y += Row;
+        _settingBottom[(int)Setting.Length] = y;
+        y += 14f;
+
+        // The stages: off or on, greyed out where the race is too short for them.
+        y = SettingsTag("STAGES", x0, y, Setting.Stages);
+        var off = Pill(_content, "StagesOff", "OFF", 0f, choiceH, Pal.ChipOff, Pal.Sand, () => SetStages(false));
+        Place(off, x0 + 2f, y + 2f, off.sizeDelta.x, choiceH);
+        var on = Pill(_content, "StagesOn", "ON", 0f, choiceH, Pal.ChipOff, Pal.Sand, () => SetStages(true));
+        Place(on, x0 + 2f + off.sizeDelta.x + choiceGap, y + 2f, on.sizeDelta.x, choiceH);
+        _stagesOff = Parts(off);
+        _stagesOnPill = Parts(on);
+        y += choiceH + 8f;
+        _stagesNote = Mono(_content, "StagesNote", "", Pal.Slate);
+        Place(_stagesNote.rectTransform, x0, y, w, Row);
+        y += Row;
+        _settingBottom[(int)Setting.Stages] = y;
+        y += 14f;
+
         // The difficulty: < [eleven bars] > 85%, what it means, and that only the AI change.
-        y = SettingsTag("AI DIFFICULTY", x0, y);
+        y = SettingsTag("AI DIFFICULTY", x0, y, Setting.Difficulty);
         const float barW = 14f, barH = 16f, barGap = 3f, pillH = 20f;
         var down = Pill(_content, "DifficultyDown", "<", 0f, pillH, Pal.ChipOff, Pal.Sand, () => StepDifficulty(-1));
         Place(down, x0 + 2f, y + 2f, down.sizeDelta.x, pillH);
@@ -911,9 +1011,55 @@ public class SingleRaceUI : MonoBehaviour
         only.text = Fit(only, "Only the AI change: your own car is the same at any difficulty.", w);
         Place(only.rectTransform, x0, y, w, Row);
         y += Row;
+        _settingBottom[(int)Setting.Difficulty] = y;
 
         _content.sizeDelta = new Vector2(0f, y + GridPadY * 2f);
+        RefreshSettings();
+    }
+
+    static (Image face, TMP_Text caption) Parts(RectTransform pill) =>
+        (pill.GetComponentInChildren<Button>().GetComponent<Image>(), pill.GetComponentInChildren<TMP_Text>());
+
+    static void Paint((Image face, TMP_Text caption) pill, bool picked, bool offered = true)
+    {
+        pill.face.color = picked ? Pal.Gold : Pal.ChipOff;
+        pill.caption.color = picked ? Pal.Ink : offered ? Pal.Sand : Pal.Line;
+        pill.face.GetComponent<Button>().interactable = offered;
+    }
+
+    void RefreshSettings()
+    {
+        if (_difficultyValue == null) return;
+        // With keys, the setting left / right changes has the gold heading; by touch they all do.
+        for (int i = 0; i < _settingTags.Length; i++)
+            _settingTags[i].color = !ShowKeys || i == (int)_setting ? Pal.Gold : Pal.Slate;
+
+        for (int i = 0; i < _lengthPills.Count; i++) Paint(_lengthPills[i], RaceLengthRules.Percents[i] == _length);
+        int full = TrackCatalog.DefaultLaps(_trackId);
+        _lengthNote.text = Fit(_lengthNote, $"{RaceLaps} laps. The real race is {full}. " +
+            (RaceLengthRules.RequiredStops(_length, 1) > 0 ? "You will need to pit." : "No pit stop needed."), _lengthNote.rectTransform.sizeDelta.x);
+
+        bool offered = StagesOffered;
+        // Not picked out in gold when greyed out, but said: off.
+        Paint(_stagesOff, offered && !_stages, offered);
+        Paint(_stagesOnPill, offered && _stages, offered);
+        if (!offered) _stagesOff.caption.color = Pal.Slate;
+        _stagesNote.text = Fit(_stagesNote, !offered ? $"Off. For races of {RaceLengthRules.StagesFromPercent}% or longer."
+            : _stages ? TrackCatalog.TypeOf(_trackId) == TrackType.RoadCourse ? "The top 8 at each stage end score points."
+                      : "The top 8 score points, then a caution to pit."
+            : "One long run to the flag.", _stagesNote.rectTransform.sizeDelta.x);
+
         RefreshDifficulty();
+    }
+
+    void ScrollToSetting()
+    {
+        if (_content == null || _viewport == null) return;
+        float view = _viewport.rect.height > 0f ? _viewport.rect.height : _viewport.sizeDelta.y;
+        float max = Mathf.Max(0f, _content.sizeDelta.y - view), y = _content.anchoredPosition.y;
+        y = Mathf.Min(Mathf.Max(y, _settingBottom[(int)_setting] + GridPadY - view), _settingTop[(int)_setting] - GridPadY);
+        if (_scroll != null) _scroll.StopMovement();
+        _content.anchoredPosition = new Vector2(0f, Mathf.Clamp(Mathf.Round(y), 0f, max));
     }
 
     void RefreshDifficulty()
@@ -935,6 +1081,14 @@ public class SingleRaceUI : MonoBehaviour
         var tag = Silk(_content, "Tag_" + text, text, Pal.Gold, 1f);
         Place(tag.rectTransform, x, y, Width(tag), 8f);
         return y + 8f + 6f;
+    }
+
+    float SettingsTag(string text, float x, float y, Setting setting)
+    {
+        float below = SettingsTag(text, x, y);
+        _settingTags[(int)setting] = _content.Find("Tag_" + text).GetComponent<TextMeshProUGUI>();
+        _settingTop[(int)setting] = y;
+        return below;
     }
 
     // Asphalt with the car's livery at native size, centred; its number when it has no paint.

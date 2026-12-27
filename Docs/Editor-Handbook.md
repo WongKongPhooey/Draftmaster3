@@ -50,6 +50,11 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   (`PlayerCarLivery.SingleRaceLivery`) against that championship's own cars and drivers (`SingleRaceField`, read by
   `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Indy Open Wheel is the irl24
   cars and their 2024 drivers (`IndyEntryList2024`), and on a road course it races a car of its own (below). Preview the phone layout with `SingleRaceUI.ForceHandheld`.
+  The last screen is **RACE SETTINGS**: race length (3, 5, 10, 25, 50, 75 or 100% of the Cup race's laps at that track; 10%
+  to start with, Daytona 20 laps), stages on or off (greyed out and off under 25%) and the AI difficulty. From 10% up a
+  tank doesn't last the race, so there is a stop to make, under green if no caution comes along; at 3% and 5% there is
+  none. Rules in `Draftmaster.Sim.RaceLengthRules`, kept by `RaceLength`. The career, the tutorial and Master Draft
+  keep their own distances.
 * **OPTIONS** opens `Assets/Scenes/Options.unity` (`OptionsUI`), which is where the player sets their
   first and last name. Both halves are saved, and so is the joined name in `career.drivername` — the one
   key the garage plate, the timing tower and every `{playerfirst}` an NPC speaks already read, so nothing

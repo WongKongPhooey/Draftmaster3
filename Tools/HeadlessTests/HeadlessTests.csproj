@@ -63,6 +63,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PlayerLanes.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\RoadCourseTactics.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\RaceDifficultyRules.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\RaceLengthRules.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\BroadcastShots.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\RevDialScale.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WreckReplayTape.cs" />
@@ -143,6 +144,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PlayerLanesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\RoadCourseTacticsTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\RaceDifficultyRulesTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\RaceLengthRulesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\HandheldScaleTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\TouchPromptPlaceTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\HandheldTypeTests.cs" />

@@ -356,7 +356,7 @@ public class SplineInputDriver : MonoBehaviour
     {
         if (_fuelTank == null) _fuelTank = GetComponent<FuelTank>();
         if (_fuelTank == null || !_fuelTank.Planned) return 1f;
-        if (TrackConditions.FuelRequiredStops > 0) return 1f;   // the pit stop makes the distance, not the lift
+        if (RaceLength.RequiredStops > 0) return 1f;   // the pit stop makes the distance, not the lift
         // Never while a pack is still forming off a start or restart: the player's Auto car on a 10 L load held 50%
         // throttle from the green and the field behind ran into it (Daytona, 2026-11-21).
         if (_racing == null) _racing = GetComponent<AIRacingBehaviour>();

@@ -149,9 +149,15 @@ public partial class RaceDirector : MonoBehaviour
         }
         Instance = this;
 
-        // A single race runs a set distance, 60 km on an oval and 50 km on a road course (RaceFlow.SingleRaceLaps), set here so the HUD's lap
-        // count and the fuel plan read it from the first frame. Master Draft sets its own distance.
-        if (GameSession.IsSingleRace)
+        // A single race runs the share of the real distance picked on its settings screen (RaceLength), set here so the HUD's
+        // lap count and the fuel plan read it from the first frame. Master Draft sets its own distance; the tutorial keeps
+        // the fixed one its wreck was staged in, 60 km on an oval and 50 km on a road course (RaceFlow.SingleRaceLaps).
+        if (RaceLength.InForce)
+        {
+            int laps = Draftmaster.Sim.RaceLengthRules.Laps(TrackCatalog.DefaultLaps(TrackSelection.CurrentId), RaceLength.Percent);
+            if (laps > 0) raceLaps = laps;
+        }
+        else if (GameSession.IsSingleRace)
         {
             var geometry = TrackCatalog.Geometry(TrackSelection.CurrentId);
             bool roadCourse = TrackCatalog.TypeOf(TrackSelection.CurrentId) == Draftmaster.Data.TrackType.RoadCourse;

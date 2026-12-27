@@ -530,7 +530,9 @@ public class AutoPlayerFlagSimTests
         for (int i = 0; i < n; i++) coolingSince[i] = -1f;
         int coolings = 0, cooled = 0;
         int samples = 0, hotSamples = 0, overheatSamples = 0;
-        int steps = Mathf.RoundToInt(150f / Time.fixedDeltaTime);
+        // Long enough for a car that gets hot late to cool again: that takes about 45 s (Daytona races, 2026-12-27).
+        const float seconds = 210f;
+        int steps = Mathf.RoundToInt(seconds / Time.fixedDeltaTime);
         for (int s = 0; s < steps; s++)
         {
             StepAll(sim, null);
@@ -573,7 +575,7 @@ public class AutoPlayerFlagSimTests
         float Mean(List<float> g) { float m = 0f; foreach (var x in g) m += x; return g.Count > 0 ? m / g.Count : float.NaN; }
         var sorted = new List<float>(peak);
         sorted.Sort();
-        string report = $"[EngineTempSim] {TrackId}, 150 s of racing: peak engine temp per car min {sorted[0]:0.0} median {sorted[n / 2]:0.0} max {sorted[n - 1]:0.0} C" +
+        string report = $"[EngineTempSim] {TrackId}, {seconds:0} s of racing: peak engine temp per car min {sorted[0]:0.0} median {sorted[n / 2]:0.0} max {sorted[n - 1]:0.0} C" +
                         $"\n  hot (>= {hotC} C) {100f * hotSamples / Mathf.Max(1, samples):0.0}% of car-samples, overheating (> {overheatC} C) {100f * overheatSamples / Mathf.Max(1, samples):0.0}%" +
                         $"\n  in line, gap to the car ahead: cooling {Mean(hotGaps):0.00} m ({hotGaps.Count}), not {Mean(coolGaps):0.00} m ({coolGaps.Count}); " +
                         $"backed off {coolings} times, cooled and back in line {cooled}" +

@@ -656,6 +656,11 @@ Talladega into every turn and dragged whole lines through the lanes beside them)
   that is itself right behind another - the shove only puts it on that bumper. Long trains buckled into turn 1.
 - **Too close** (`BumpDraft.CheckDecel`): arriving on a bumper more than 1.5 m/s quicker, or with the nose past it, a
   car brakes just enough. The pack's own pedal is gentle on purpose and gave 3% to a car about to hit at 3.5 m/s.
+- **A push that goes wrong** (`BumpDraft.OverdoneShare`). Now and then, more often for an aggressive driver and on the
+  run-in, a shove is made too quickly, not quite square, or held on into the turn. This is where most green-flag wrecks
+  come from; the target is about one caution a race, the stage ones not counted. Never on the player's car.
+- **Called in to pit** a car goes down a groove at a time as each opens. With no hole beside it, it eases 3 mph under the
+  line below (6 on its last lap of fuel, `PitLaneMove.LiftMps`) until one slides up; at the line's own speed none did.
 - **Gaps are measured from where everybody was as the step began** (`SplineDriver.StepStartDistance`, marked by
   `OvalLaneDirector`). Cars move one after another inside a physics step, so for part of the field the car ahead read
   a step further on - 1.8 m at 200 mph, more than the air a bump draft is held at - and those cars drove into it.

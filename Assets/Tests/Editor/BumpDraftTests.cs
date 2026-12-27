@@ -85,4 +85,22 @@ public class BumpDraftTests
         Assert.Greater(BumpDraft.PhaseSeconds(false, 1f, 0f), 1f);
         Assert.AreEqual(BumpDraft.ShoveSeconds, BumpDraft.PhaseSeconds(true, 0.3f, 0.5f), 1e-4f);
     }
+
+    // A push goes wrong now and then: more for a hard charger, more on the run-in, and most do no harm.
+    [Test]
+    public void AnAggressiveDriverOverdoesItMoreAndTheRunInDoublesIt()
+    {
+        Assert.Greater(BumpDraft.OverdoneShare(1f, 0f), 2f * BumpDraft.OverdoneShare(0f, 0f));
+        Assert.AreEqual(2f * BumpDraft.OverdoneShare(0.5f, 0f), BumpDraft.OverdoneShare(0.5f, 1f), 1e-5f);
+        Assert.Less(BumpDraft.OverdoneShare(1f, 1f), 0.1f);
+    }
+
+    [Test]
+    public void OffSquareHooksMoreOftenAndTurnsTheNoseAwayFromThePush()
+    {
+        Assert.Greater(BumpDraft.HookShare(0.8f), BumpDraft.HookShare(0f));
+        Assert.AreEqual(BumpDraft.HookShare(0.8f), BumpDraft.HookShare(-0.8f), 1e-6f);
+        Assert.Less(BumpDraft.HookYaw(0.5f), 0f, "pushed on the left of the bumper: nose to the right");
+        Assert.Greater(BumpDraft.HookYaw(-0.5f), 0f);
+    }
 }

@@ -1229,6 +1229,15 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         CarImpactApplied?.Invoke(yawKick * Mathf.Rad2Deg, lateralDv);
     }
 
+    // Turned by a push on the corner of the rear bumper (BumpDraft.HookShare): a yaw rate (deg/s, + = to the left) on top of
+    // whatever the contact itself gave. Whether it spins or is caught is up to the tyres and the driver, as after any hit.
+    public void ApplyHook(float yawDeg)
+    {
+        _r += yawDeg * Mathf.Deg2Rad;
+        _spinArmTimer = spinSlideArmSeconds;
+        CarImpactApplied?.Invoke(yawDeg, 0f);
+    }
+
     // What a car-vs-car hit did to this car on one step: yaw rate added (deg/s) and sideways velocity added in
     // the body frame (m/s, + = left). SplineInputDriver reads it so a hard hit actually upsets an AI driver
     // instead of being caught on the very next step.

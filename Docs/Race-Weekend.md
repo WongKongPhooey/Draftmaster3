@@ -684,8 +684,8 @@ one is reported rather than quietly dragged inside.
 
 ## 9. Stage racing (2026-12-27)
 
-A race of ten laps or more is run in stages: stage 1 ends a third of the way in (lap 5 of 15 at Daytona, 8 of 25 at
-Texas), and a race of thirty or more has a second stage end at two thirds. Rules in `Draftmaster.Sim.StageRules`, run by
+A race of ten laps or more is run in stages: stage 1 ends a third of the way in (lap 17 of 50 at
+Daytona), and a race of thirty or more has a second stage end at two thirds. Rules in `Draftmaster.Sim.StageRules`, run by
 `RaceDirector` (`RaceDirector.Stages.cs`).
 
 - **The finish of a stage** is raced like the finish of the race. The first eight over the line score 8 points down to 1.
@@ -703,5 +703,8 @@ Texas), and a race of thirty or more has a second stage end at two thirds. Rules
 - **Points** show in a Stage column on the results table. They are not added to the championship: a career race is five
   laps, too short for a stage. Give career races ten laps or more and `SeasonChampionships.RecordPlayerRace` is where
   they would go.
+- **Single races** have stages only at 25% of the real distance or more, and RACE SETTINGS can switch them off there
+  (`RaceLength`, `Draftmaster.Sim.RaceLengthRules`). Under that a race is one run; from 10% up there is still a fuel stop
+  to make, under green unless a caution comes along, and at 3% and 5% there is none.
 - **Road courses** score the stage without a caution (they have local yellows only). Not in Master Draft, or the tutorial.
 - Off: `stageRacing` on the RaceDirector.
