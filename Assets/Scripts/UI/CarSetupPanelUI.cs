@@ -200,7 +200,11 @@ public class CarSetupPanelUI : MonoBehaviour
     const float ColGap = 8f;
     const float RowGap = 6f;
     const float MinSliderW = 112f;
-    const float SliderH = 8f;
+    const float SliderTrackH = 4f;
+    // Handle, kit px. A finger needs more to aim at than a mouse, so a handheld gets a handle about twice the size
+    // (and a hit area the size of the row, see FitTouchArea).
+    static float SliderH => PixelGUI.Handheld ? 14f : 8f;
+    static float HandleW => PixelGUI.Handheld ? 12f : 6f;
     int _fitW, _fitH;
     (bool, bool, bool, PadFamily) _fitInput;
     Button _confirm;
@@ -236,6 +240,7 @@ public class CarSetupPanelUI : MonoBehaviour
             t.fontSize = textPx;
             t.resizeTextForBestFit = false;
             t.lineSpacing = 1f;
+            t.raycastTarget = false;   // captions sit inside the sliders' touch areas
         }
         StyleAsKitWindow(panel);
 
@@ -288,9 +293,10 @@ public class CarSetupPanelUI : MonoBehaviour
             Place(Find<Text>($"Panel/{row}/Label"), Pad, ry, labelW, lineH);
             Place(Find<Text>($"Panel/{row}/Value"), sliderX + sliderW + ColGap, ry, valueW, lineH);
             var slider = Find<Slider>($"Panel/{row}/Slider");
+            float sliderY = Mathf.Round((lineH - SliderH) * 0.5f);
             if (slider != null)
             {
-                TopLeft((RectTransform)slider.transform, sliderX, Mathf.Round((lineH - SliderH) * 0.5f), sliderW, SliderH);
+                TopLeft((RectTransform)slider.transform, sliderX, sliderY, sliderW, SliderH);
                 FitSlider(slider);
             }
             ry += lineH;
@@ -314,6 +320,7 @@ public class CarSetupPanelUI : MonoBehaviour
                 subH = Mathf.Max(subH, lineH);
             }
             ry += subH;
+            if (slider != null) FitTouchArea(slider, sliderY, ry);
 
             TopLeft(rowRt, 0f, y, panelW, ry);
             y += ry + RowGap;
@@ -405,28 +412,42 @@ public class CarSetupPanelUI : MonoBehaviour
     }
 
     // The slider parts were authored in 1080 units (a 22 px handle, 5/15 px insets), which on the kit grid
-    // would make the handle a fifth of the slider. Kit-sized: a 6 px handle on a 4 px track, fill under it.
+    // would make the handle a fifth of the slider. Kit-sized: a small handle (bigger on a handheld) on a 4 px
+    // track, fill under it.
     static void FitSlider(Slider slider)
     {
         var root = (RectTransform)slider.transform;
-        if (root.Find("Background") is RectTransform bg)
-        {
-            bg.anchorMin = new Vector2(0f, 0.25f);
-            bg.anchorMax = new Vector2(1f, 0.75f);
-            bg.offsetMin = bg.offsetMax = Vector2.zero;
-        }
-        if (root.Find("Fill Area") is RectTransform fillArea)
-        {
-            fillArea.offsetMin = new Vector2(3f, fillArea.offsetMin.y);
-            fillArea.offsetMax = new Vector2(-3f, fillArea.offsetMax.y);
-        }
+        float inset = (SliderH - SliderTrackH) * 0.5f;
+        float half = HandleW * 0.5f;
+        if (root.Find("Background") is RectTransform bg) Stretch(bg, 0f, inset);
+        if (root.Find("Fill Area") is RectTransform fillArea) Stretch(fillArea, half, inset);
         if (slider.fillRect != null) slider.fillRect.sizeDelta = new Vector2(0f, slider.fillRect.sizeDelta.y);
-        if (root.Find("Handle Slide Area") is RectTransform handleArea)
-        {
-            handleArea.offsetMin = new Vector2(3f, 0f);
-            handleArea.offsetMax = new Vector2(-3f, 0f);
-        }
-        if (slider.handleRect != null) slider.handleRect.sizeDelta = new Vector2(6f, 0f);
+        if (root.Find("Handle Slide Area") is RectTransform handleArea) Stretch(handleArea, half, 0f);
+        if (slider.handleRect != null) slider.handleRect.sizeDelta = new Vector2(HandleW, 0f);
+    }
+
+    // On a handheld the whole height of the row under the slider takes the touch, up to halfway across the gap
+    // to the next row, so a finger that lands off the thin track still grabs it. The mouse keeps the drawn size.
+    static void FitTouchArea(Slider slider, float sliderY, float rowH)
+    {
+        if (slider.transform.Find("Background") is not RectTransform bg || !bg.TryGetComponent<Image>(out var track))
+            return;
+        track.raycastTarget = true;
+        if (!PixelGUI.Handheld) { track.raycastPadding = Vector4.zero; return; }
+
+        float trackY = sliderY + (SliderH - SliderTrackH) * 0.5f;
+        float top = trackY + RowGap * 0.5f;
+        float bottom = rowH - trackY - SliderTrackH + RowGap * 0.5f;
+        // Left, bottom, right, top; negative grows the area.
+        track.raycastPadding = new Vector4(-ColGap, -bottom, -ColGap, -top);
+    }
+
+    static void Stretch(RectTransform rt, float insetX, float insetY)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(insetX, insetY);
+        rt.offsetMax = new Vector2(-insetX, -insetY);
     }
 
     static float Place(Text t, float x, float y, float w, float h)
