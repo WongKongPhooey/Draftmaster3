@@ -4,13 +4,14 @@ using UnityEngine;
 
 // Stage racing (Draftmaster.Sim.StageRules): a third of the way in, stage 1 ends. The field races to the line as if it
 // were the finish, the first eight score 8 points down to 1, and once the main group is over the line a caution comes
-// out (FullCourseCaution reads StageCautionDue) so everybody can stop before the race goes on. A long race has a second
-// stage end at two thirds. Points only on a road course, which has no full-course cautions to throw.
+// out (FullCourseCaution reads StageCautionDue) so everybody can stop before the race goes on. A long race has two stage
+// ends, at a quarter and half way. Points only on a road course, which has no full-course cautions to throw.
 //
 // The laps up to a stage end, and to the chequer, are the run-in (RunIn01): the AI races harder and stops looking after
 // its engine (AIRacingBehaviour).
 //
-// A single race has them only at a fifth of the real distance or more, and can switch them off (RaceLength).
+// A single race has them only at a fifth of the real distance or more, one stage end up to a third of it and two over
+// that, and can switch them off (RaceLength).
 //
 // Not in Master Draft, which pays on the finish alone, nor in the tutorial, whose wreck is staged on lap two.
 public partial class RaceDirector
@@ -35,22 +36,24 @@ public partial class RaceDirector
 
     bool StagesOn => stageRacing && !GameSession.IsMasterDraft && !TutorialRace.Active && RaceLength.StagesAllowed;
     int StageLaps => _scheduledLaps > 0 ? _scheduledLaps : raceLaps;
+    // How many stages end before the race's last one: by the share of the real distance in a single race, else by the laps.
+    int StageEnds => !StagesOn ? 0 : RaceLength.InForce ? RaceLengthRules.StageEnds(RaceLength.Percent) : StageRules.StageEnds(StageLaps);
     static bool StageCautions => TrackCatalog.TypeOf(TrackSelection.CurrentId) != Draftmaster.Data.TrackType.RoadCourse;
 
     // The lap the stage now being run ends on; 0 in the race's last stage, or a race without any.
-    public int StageEndLap => StagesOn ? StageRules.EndLap(StageLaps, _stagesDone + 1) : 0;
+    public int StageEndLap => StageRules.EndLap(StageLaps, _stagesDone + 1, StageEnds);
 
     // The stage a full tank is sized to (FuelPlan.StintLaps), 0 for none. A road course's stages end without a caution to
     // fill up under, so with a single stage end there the tank goes by the race.
     public int FuelStageLaps =>
-        StagesOn && (StageCautions || StageRules.StageEnds(StageLaps) > 1) ? StageRules.LongestStage(StageLaps) : 0;
+        StageCautions || StageEnds > 1 ? StageRules.LongestStage(StageLaps, StageEnds) : 0;
 
     // Laps the leader has to go to the next stage caution; -1 with none to come.
     public float LapsToStageCaution =>
         StageCautions && StageEndLap > 0 && Progress01 >= 0f ? Mathf.Max(0f, StageEndLap - StageLaps * Progress01) : -1f;
 
     // The lap the last stage caution comes out on, 0 for a race with none: a tank filled there has to last to the finish.
-    public int FinalStageFrom => StagesOn && StageCautions ? StageRules.EndLap(StageLaps, StageRules.StageEnds(StageLaps)) : 0;
+    public int FinalStageFrom => StageCautions ? LastStageEndLap : 0;
 
     public IReadOnlyList<StagePlace> StagePlaces => _stagePlaces;
 
@@ -58,6 +61,13 @@ public partial class RaceDirector
 
     // Stages finished and scored so far.
     public static int StagesDone => Live != null ? Live._stagesDone : 0;
+
+    // This race has stages, and the one being run now: 1 or 2, 0 in the last run to the flag or a race without any.
+    public static bool HasStages => Live != null && Live.StageEnds > 0;
+    public static int CurrentStage => Live != null && Live.StageEndLap > 0 ? Live._stagesDone + 1 : 0;
+
+    // The lap the race's last stage end comes on; 0 for a race without any.
+    public int LastStageEndLap => StageRules.EndLap(StageLaps, StageEnds, StageEnds);
 
     // The main group has finished the stage and the caution should come out now.
     public static bool StageCautionDue => Live != null && Live._stageCautionDue;

@@ -100,6 +100,7 @@ public class RacePositionTracker : MonoBehaviour
         e.lap++;
         e.progress += len;
         e.prevProgress += len;   // not a speed: the car did not drive the lap
+        if (LapTimingManager.Instance != null) LapTimingManager.Instance.ShiftLapCount(tf, 1);
         return true;
     }
 
@@ -111,6 +112,7 @@ public class RacePositionTracker : MonoBehaviour
         e.lap -= laps;
         e.progress -= laps * len;
         e.prevProgress -= laps * len;
+        if (LapTimingManager.Instance != null) LapTimingManager.Instance.ShiftLapCount(tf, -laps);
     }
 
     // How far (m) into the race a car is (Entry.progress). False if it isn't in the field.

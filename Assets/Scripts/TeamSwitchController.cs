@@ -217,6 +217,9 @@ public class TeamSwitchController : MonoBehaviour
         if (RacePositionTracker.Instance != null) RacePositionTracker.Instance.SetLocalPlayer(target.transform);
         var hud = FindObjectOfType<PlayerTelemetryHUD>();
         if (hud != null) hud.target = target.GetComponent<PlayerVehicleController>();
+        IronOvalRaceHUD.RebindNow();
+        var tyreBoard = FindObjectOfType<TireTempWearUI>();
+        if (tyreBoard != null && tyreBoard.autoFindPlayer) tyreBoard.tires = target.GetComponent<TireModel>();
 
         PlayerStatsLedger.Increment("teamswitches");
         // The window is a fixed frame around a growing list, so it is resized to whatever the content

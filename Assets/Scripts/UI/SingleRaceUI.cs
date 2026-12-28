@@ -1035,9 +1035,7 @@ public class SingleRaceUI : MonoBehaviour
             _settingTags[i].color = !ShowKeys || i == (int)_setting ? Pal.Gold : Pal.Slate;
 
         for (int i = 0; i < _lengthPills.Count; i++) Paint(_lengthPills[i], RaceLengthRules.Percents[i] == _length);
-        int full = TrackCatalog.DefaultLaps(_trackId);
-        _lengthNote.text = Fit(_lengthNote, $"{RaceLaps} laps. The real race is {full}. " +
-            (RaceLengthRules.RequiredStops(_length, 1) > 0 ? "You will need to pit." : "No pit stop needed."), _lengthNote.rectTransform.sizeDelta.x);
+        _lengthNote.text = Fit(_lengthNote, RaceLengthRules.Note(_length, RaceLaps), _lengthNote.rectTransform.sizeDelta.x);
 
         bool offered = StagesOffered;
         // Not picked out in gold when greyed out, but said: off.

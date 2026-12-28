@@ -56,6 +56,11 @@ public class LapTimingManager : MonoBehaviour
         public float bestLap = -1f;
         public int lapsCompleted;     // valid laps only
 
+        // Line to line, whatever happened in between: a lap down pit road or off the track counts, as on a real timing
+        // screen. For the crew chief's pace screen; the session's times are the ones above. -1 = none yet.
+        public float previousLap = -1f;
+        public float crossedAt = -1f; // Time.time the car last crossed the line
+
         public bool hooked;           // wall-hit event wired
         public float invalidFlashUntil;
         // The car was moved rather than driven (a tow home). Whatever its lap counter did across the jump
@@ -156,8 +161,20 @@ public class LapTimingManager : MonoBehaviour
                 c.resync = false;
                 c.lapStarted = false;
                 c.prevLap = e.lap;
+                c.previousLap = c.crossedAt = -1f;
                 continue;
             }
+
+            float crossTime = 0f;
+            if (e.lap > c.prevLap)
+            {
+                // Crossed the line going forward. The crossing was detected up to a frame late, so pull the instant back
+                // by how far past the line the car already is (the tracker measures prevDist from the line, on pit road too).
+                crossTime = Time.time - Mathf.Min(e.prevDist / Mathf.Max(e.speedMps, 1f), 0.25f);
+                c.previousLap = c.crossedAt >= 0f ? crossTime - c.crossedAt : -1f;
+                c.crossedAt = crossTime;
+            }
+            else if (e.lap < c.prevLap) c.previousLap = c.crossedAt = -1f;   // backed up across it
 
             // Pit lane voids the lap in progress; timing re-arms at the next line crossing.
             //
@@ -182,19 +199,6 @@ public class LapTimingManager : MonoBehaviour
 
             if (e.lap > c.prevLap)
             {
-                // Crossed the line going forward. The crossing was detected up to a frame late, so pull the
-                // instant back by how far past the line the car already is.
-                float dist = (e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f)
-                    ? e.spline.DistanceOnTrack
-                    : track.NearestCenterlineDistance(e.tf.position);
-                // Past the start/finish line, not past lap distance 0: the line sits elsewhere on most tracks
-                // (TrackInfoV2.startFinishDistance - Daytona 2358 m, Watkins Glen 250 m, Texas mid front stretch).
-                float lapLen = e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f ? e.spline.TrackLength : 0f;
-                if (lapLen > 0f && track != null && track.track != null)
-                    dist = Mathf.Repeat(dist - track.track.startFinishDistance, lapLen);
-                float overshoot = dist / Mathf.Max(e.speedMps, 1f);
-                float crossTime = Time.time - Mathf.Min(overshoot, 0.25f);
-
                 if (c.lapStarted)
                 {
                     float t = crossTime - c.lapStartTime;
@@ -267,6 +271,14 @@ public class LapTimingManager : MonoBehaviour
         c.lapStarted = false;
         c.valid = false;
         c.resync = true;
+    }
+
+    // A car was given laps, or had them taken back, without driving them (RacePositionTracker.AwardLap / TakeLaps). Its
+    // count moves but it has crossed no line: without this a free pass was timed as a lap, seconds long, and could stand
+    // as the car's best.
+    public void ShiftLapCount(Transform car, int laps)
+    {
+        if (car != null && _cars.TryGetValue(car, out var c)) c.prevLap += laps;
     }
 
     void Invalidate(CarTimes c)

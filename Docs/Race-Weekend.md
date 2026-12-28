@@ -684,9 +684,9 @@ one is reported rather than quietly dragged inside.
 
 ## 9. Stage racing (2026-12-27)
 
-A race of ten laps or more is run in stages: stage 1 ends a third of the way in (lap 17 of 50 at
-Daytona), and a race of thirty or more has a second stage end at two thirds. Rules in `Draftmaster.Sim.StageRules`, run by
-`RaceDirector` (`RaceDirector.Stages.cs`).
+A race of ten laps or more is run in stages: stage 1 ends a third of the way in (lap 17 of 50 at Daytona). A race of
+thirty or more, or a single race over 33% of the real distance, has two stage ends instead, at a quarter and half way.
+Rules in `Draftmaster.Sim.StageRules`, run by `RaceDirector` (`RaceDirector.Stages.cs`).
 
 - **The finish of a stage** is raced like the finish of the race. The first eight over the line score 8 points down to 1.
 - **The caution** comes out once the main group is over the line: at the first 150 m hole behind a car that has finished
@@ -694,12 +694,13 @@ Daytona), and a race of thirty or more has a second stage end at two thirds. Rul
   Stage 1", with the player's place and points for its first 9 s. A wreck caution already out does for both. Broadcast
   mode has no wreck to replay under it and stays with the field.
 - **Stops**: any AI car that can't reach the finish on its fuel comes in under it. The player's stop is their own call, as ever.
-- **Fuel**: a full tank is the longest stage plus 2% and a lap (`FuelPlan.StintLaps`, `RaceDirector.FuelStageLaps`), so
-  the field gets to the caution close to empty, and one filled there lasts the next stage. No tank goes further than 112.5
-  miles, 45 laps of Daytona, stages or not, so the longest races have green-flag stops as well. The driver's
-  FuelManagement moves that by 10 miles either way, 20/20 to 0/20 with 10/20 in the middle; on a tank scaled down to a
-  short stage the miles scale with it (`FuelPlan.DriverRange`, about 9%). An AI car, or the crew chief, that can reach
-  the caution on its fuel does not stop just short of it.
+- **Fuel**: a full tank is the longest stage - the run from the last stage end to the flag - plus 2% and a lap
+  (`FuelPlan.StintLaps`, `RaceDirector.FuelStageLaps`), so one filled under the last stage caution lasts to the flag;
+  the field gets to the end of stage 1 on about half a tank. No tank goes further than 112.5 miles, 45 laps of
+  Daytona, stages or not, so the longest races have green-flag stops as well. The driver's FuelManagement moves that
+  by 10 miles either way, 20/20 to 0/20 with 10/20 in the middle; on a tank scaled down to a short stage the miles
+  scale with it (`FuelPlan.DriverRange`, about 9%). An AI car, or the crew chief, that can reach the caution on its
+  fuel does not stop just short of it.
 - **The run-in** (`RaceDirector.RunIn01`): the last two laps of a stage and of the race. AI aggression goes to its
   closing-laps figure, and on the pack tracks shoves are longer, closer together and quicker, cars run closer through the
   turns and pull out more, and a hot engine is only backed off at 127 C instead of 122 (power goes from 125, the engine
@@ -707,7 +708,10 @@ Daytona), and a race of thirty or more has a second stage end at two thirds. Rul
 - **Points** show in a Stage column on the results table. They are not added to the championship: a career race is five
   laps, too short for a stage. Give career races ten laps or more and `SeasonChampionships.RecordPlayerRace` is where
   they would go.
-- **Single races** have stages only at 20% of the real distance or more, and RACE SETTINGS can switch them off there
+- **The HUD** has `STAGE 1` or `STAGE 2` over the lap count in place of `LAP` until that stage ends, and counts to the end
+  of it with the race distance after: `14/18(67)`. The last run to the flag is `LAP` and `40/67` again.
+- **Single races** have stages only at 20% of the real distance or more - one stage end at 20, 25 and 33%, two at 50 and
+  100% - and RACE SETTINGS can switch them off there
   (`RaceLength`, `Draftmaster.Sim.RaceLengthRules`). Under that a race is one run; from 10% up there is still a fuel stop
   to make, under green unless a caution comes along, and at 3% and 5% there is none.
 - **Road courses** score the stage without a caution (they have local yellows only). Not in Master Draft, or the tutorial.

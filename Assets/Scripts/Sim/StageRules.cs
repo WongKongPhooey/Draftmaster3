@@ -10,25 +10,31 @@ namespace Draftmaster.Sim
     {
         // A stage caution costs about three laps behind the safety car, so a race under this has no room for one.
         public const int MinRaceLaps = 10;
-        // A second stage end, at two thirds, only where there are enough laps between the cautions to race.
+        // A second stage end only where there are enough laps between the cautions to race.
         public const int MinRaceLapsForTwo = 30;
 
         // How many stages end before the race's last one.
         public static int StageEnds(int raceLaps) => raceLaps < MinRaceLaps ? 0 : raceLaps < MinRaceLapsForTwo ? 1 : 2;
 
-        // The lap the stage (1, 2) ends on the completion of: a third of the distance, then two thirds. 0 = no such stage.
-        public static int EndLap(int raceLaps, int stage) =>
-            stage < 1 || stage > StageEnds(raceLaps) ? 0 : Mathf.RoundToInt(raceLaps * stage / 3f);
+        // The lap the stage (1, 2) ends on the completion of, in a race with this many stage ends: a third of the way in with
+        // one, a quarter and half way with two, so the last run to the flag is always the longest (Josh, 2026-12-28).
+        // 0 = no such stage.
+        public static int EndLap(int raceLaps, int stage, int ends) =>
+            stage < 1 || stage > ends ? 0 : Mathf.RoundToInt(raceLaps * stage / (ends + 2f));
+
+        public static int EndLap(int raceLaps, int stage) => EndLap(raceLaps, stage, StageEnds(raceLaps));
 
         // The most laps between one stage end (or the green) and the next (or the flag): what a tank of fuel is sized to
         // (FuelPlan.StintLaps). 0 = no stages.
-        public static int LongestStage(int raceLaps)
+        public static int LongestStage(int raceLaps) => LongestStage(raceLaps, StageEnds(raceLaps));
+
+        public static int LongestStage(int raceLaps, int ends)
         {
-            int ends = StageEnds(raceLaps), from = 0, longest = 0;
-            if (ends == 0) return 0;
+            int from = 0, longest = 0;
+            if (ends <= 0) return 0;
             for (int s = 1; s <= ends; s++)
             {
-                int end = EndLap(raceLaps, s);
+                int end = EndLap(raceLaps, s, ends);
                 longest = Mathf.Max(longest, end - from);
                 from = end;
             }

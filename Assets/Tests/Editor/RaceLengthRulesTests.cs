@@ -50,6 +50,16 @@ public class RaceLengthRulesTests
             Assert.Greater(StageRules.StageEnds(RaceLengthRules.Laps(dim.cupLaps, RaceLengthRules.StagesFromPercent)), 0, dim.id);
     }
 
+    [TestCase(10, 0)] [TestCase(20, 1)] [TestCase(25, 1)] [TestCase(33, 1)] [TestCase(50, 2)] [TestCase(100, 2)]
+    public void OneStageEndUpToAThirdOfTheDistanceAndTwoOverIt(int percent, int ends) =>
+        Assert.AreEqual(ends, RaceLengthRules.StageEnds(percent));
+
+    [TestCase(5, "10 laps. No pit stop needed.")] [TestCase(10, "20 laps. You will need to pit.")]
+    [TestCase(25, "50 laps. You will need to pit.")] [TestCase(33, "66 laps.")] [TestCase(50, "100 laps.")]
+    [TestCase(100, "200 laps. Good luck.")]
+    public void TheNoteSaysWhatIsNotObvious(int percent, string note) =>
+        Assert.AreEqual(note, RaceLengthRules.Note(percent, RaceLengthRules.Laps(200, percent)));
+
     [TestCase(3, false)] [TestCase(5, false)] [TestCase(10, true)] [TestCase(25, true)] [TestCase(100, true)]
     public void OnlyTheShortestRacesGoTheDistanceOnOneTank(int percent, bool stop)
     {
@@ -68,7 +78,7 @@ public class RaceLengthRulesTests
             foreach (int p in RaceLengthRules.Percents)
             {
                 if (!RaceLengthRules.StagesOffered(p)) continue;
-                int laps = RaceLengthRules.Laps(dim.cupLaps, p), stage = StageRules.LongestStage(laps);
+                int laps = RaceLengthRules.Laps(dim.cupLaps, p), stage = StageRules.LongestStage(laps, RaceLengthRules.StageEnds(p));
                 float most = FuelPlan.MaxTankLaps(dim.LapMetres);
                 float tank = FuelPlan.StintLaps(laps, 1, 2f, stage, most);
                 string at = $"{dim.id} at {p}%: {laps} laps, stage {stage}, tank {tank:0.0}";
@@ -81,11 +91,11 @@ public class RaceLengthRulesTests
             }
     }
 
-    [TestCase(20, 14)] [TestCase(25, 17)] [TestCase(33, 22)]
-    public void ADaytonaStageLeavesATankCloseToEmpty(int percent, int stage)
+    [TestCase(20, 27)] [TestCase(25, 33)] [TestCase(33, 44)]
+    public void TheRunToTheFlagAtDaytonaLeavesATankCloseToEmpty(int percent, int stage)
     {
         int laps = RaceLengthRules.Laps(200, percent);
-        Assert.AreEqual(stage, StageRules.LongestStage(laps));
+        Assert.AreEqual(stage, StageRules.LongestStage(laps, RaceLengthRules.StageEnds(percent)));
         float tank = FuelPlan.StintLaps(laps, 1, 2f, stage, 45f);
         Assert.Less((tank - stage) / tank, 0.2f, "share of the tank left, flat out");
     }

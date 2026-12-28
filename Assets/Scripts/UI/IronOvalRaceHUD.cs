@@ -196,6 +196,12 @@ public class IronOvalRaceHUD : MonoBehaviour
         if (show && _player != null) StandDownOlderReadouts();
     }
 
+    // The player has just changed cars: show the new one's readings now rather than at the next rebind.
+    public static void RebindNow()
+    {
+        if (Instance != null) Instance.Rebind();
+    }
+
     void Rebind()
     {
         // The local player's car, driven by them or by Auto for them (PlayerVehicleController.Local). Human alone
@@ -203,7 +209,17 @@ public class IronOvalRaceHUD : MonoBehaviour
         // off (formation lap, a caution) the HUD let go and never found it again, so POS, LAP and MPH were gone for
         // the rest of the Auto run. Off the registry rather than a scene search — on foot this rebind never latches,
         // so it would otherwise scan the whole paddock four times a second for the entire walk.
-        if (_pvc == null || !_pvc.isActiveAndEnabled) _pvc = PlayerVehicleController.Local;
+        // Asked every time, not only once the car bound is gone: after a swap into a team-mate's (TeamSwitchController) the
+        // car left behind races on under the AI, and its tyres, fuel, draft and speed stayed on the screen.
+        var local = PlayerVehicleController.Local;
+        if (local != null) _pvc = local;
+        else if (_pvc != null)
+        {
+            // Out of the seat (the headset): stay on the car, or the one swapped into from there.
+            var swapped = RacePositionTracker.Instance != null ? RacePositionTracker.Instance.PlayerTransform : null;
+            if (swapped != null && swapped != _pvc.transform) _pvc = swapped.GetComponent<PlayerVehicleController>();
+            if (_pvc != null && !_pvc.isActiveAndEnabled) _pvc = null;
+        }
         // The player has the fuel can (PitFuelMan): out of the seat, so Local has no car for them, but the plate is how
         // they watch the tank fill while the can is in - it stays on their car.
         if (_pvc == null && PitFuelMan.Current != null) _pvc = PitFuelMan.Current.CarController;
@@ -281,16 +297,25 @@ public class IronOvalRaceHUD : MonoBehaviour
         _posRect = DrawReadoutBlock(1, "POS", pos.ToString(), "/" + Mathf.Max(field, pos), out _, out _);
     }
 
-    // The lap, over the position in the same layout: small "LAP", the lap in the big numerals, "/200" beside it, and
+    // The lap, over the position in the same layout: small "LAP" - "STAGE 1" or "STAGE 2" while one is being run - the lap in the big numerals, "/200" beside it, and
     // the flag dot after that (DrawCautionFlag). Practice and open-ended sessions have no total, so just the lap. A
-    // race reads "-" until the green: the pace lap is not lap one.
+    // race reads "-" until the green: the pace lap is not lap one. During a stage the lap is out of the one it ends on,
+    // with the race distance after it: "14/18(67)".
     void DrawLapBlock()
     {
         int lap = CurrentLap(out int total);
         if (lap == 0) return;
-        _lapRect = DrawReadoutBlock(0, "LAP", lap < 0 ? "-" : lap.ToString(), total > 0 ? "/" + total : null,
+        int stageEnd = RaceDirector.CurrentStage > 0 ? RaceDirector.Instance.StageEndLap : 0;
+        // Over the line at the end of a stage, the stage is not closed until the main group is home: no "19/18" meanwhile.
+        if (stageEnd > 0) lap = Mathf.Min(lap, stageEnd);
+        _lapRect = DrawReadoutBlock(0, LapCaption, lap < 0 ? "-" : lap.ToString(), LapSuffix(stageEnd, total),
                                     out _lapLineRight, out _lapLineMidY);
     }
+
+    static string LapSuffix(int stageEnd, int total) =>
+        total <= 0 ? null : stageEnd > 0 ? $"/{stageEnd}({total})" : "/" + total;
+
+    static string LapCaption => RaceDirector.CurrentStage switch { 1 => "STAGE 1", 2 => "STAGE 2", _ => "LAP" };
 
     // Where the LAP and POS readouts were drawn this frame (screen px; zero-sized when not drawn), for RacePromptBox to
     // clear the pair (UprightTopBottom); and the right end and middle of the lap's numerals line, where the flag dot goes.
@@ -358,16 +383,20 @@ public class IronOvalRaceHUD : MonoBehaviour
         EnsureHandheldStyles();
         int lap = CurrentLap(out int total);
         int digits = Mathf.Max(2, Mathf.Max(total, lap).ToString().Length);
-        float right = PixelGUI.Px(10f) + HandheldLineWidth(new string('8', digits), total > 0 ? "/" + total : null)
+        int stageEnd = RaceDirector.HasStages ? RaceDirector.Instance.LastStageEndLap : 0;
+        float right = PixelGUI.Px(10f) + HandheldLineWidth(new string('8', digits), LapSuffix(stageEnd, total))
                       + FlagDotGap + PixelGUI.Px(FlagDotKit + 2) + PixelGUI.Px(UprightUnderRowGap);
+        if (RaceDirector.HasStages)
+            right = Mathf.Max(right, PixelGUI.Px(10f + 2f + UprightUnderRowGap) + Measure(_phoneCaption, "STAGE 2"));
         if (right <= TouchDriveControls.TopRowLeft) return corner;
         return Mathf.Max(corner, Mathf.Ceil(TouchDriveControls.TvSlot.yMax + PixelGUI.Px(UprightUnderRowGap)));
     }
 
     // POS and LAP share one column, as wide as the wider of the two plus a gap, so the two numbers start at the
-    // same x and read as a column.
+    // same x and read as a column. A race with stages keeps room for "STAGE 2" to the end, so they never move.
     static float LabelColumnW =>
-        Mathf.Max(Measure(PixelGUI.HeadingSmall, "POS"), Measure(PixelGUI.HeadingSmall, "LAP")) + PixelGUI.Px(3f);
+        Mathf.Max(Measure(PixelGUI.HeadingSmall, "POS"),
+                  Measure(PixelGUI.HeadingSmall, RaceDirector.HasStages ? "STAGE 2" : "LAP")) + PixelGUI.Px(3f);
 
     // Phone sizes, all whole multiples of each face's own cell so nothing is resampled soft: the Silkscreen
     // caption at two cells (16, the handheld body size — Docs/Type-Scale.md), the numerals at three cells of the

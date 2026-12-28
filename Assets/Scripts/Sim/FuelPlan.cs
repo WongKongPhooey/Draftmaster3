@@ -8,8 +8,8 @@ namespace Draftmaster.Sim
     // stop but not with much to play with. With requiredStops = 1 a tank covers half the race plus spare, so it takes
     // a stop to make the distance.
     //
-    // With stages (StageRules) the tank is sized to the stage instead: a full one goes a couple of laps further than the
-    // longest stage, so the field reaches the stage caution close to empty and fills up there. Either way no tank goes
+    // With stages (StageRules) the tank is sized to the longest of them instead, the run from the last stage end to the flag:
+    // a full one goes a lap or so further, so one filled under the last stage caution makes the finish. Either way no tank goes
     // further than MaxTankMetres, 45 laps of Daytona, which is what a Cup car does (Josh, 2026-12-27).
     //
     // Burn goes with distance and throttle: flat out burns the planned rate, a lift or a tow burns less (a car never

@@ -9,7 +9,8 @@ using Draftmaster.Sim;
 //
 //   Fuel & Tyres - what is in our tank and the lap it runs dry on; the life in our set and what a worn set costs a
 //                  lap here; and roughly the same for everybody else.
-//   Pace         - who was quickest last lap, and whether the cars either side of us are quicker or slower.
+//   Pace         - whether the cars either side of us are quicker or slower, and everybody's last lap in running order
+//                  against ours.
 //   Damage       - how bent the car is, what it costs a lap, and what a stop to put it right would cost.
 //
 // Our own car is measured; a rival's tank and tyres are the wall's guess (PitWallBoard.Rough01), shown with a ~. The
@@ -47,15 +48,18 @@ public class CrewChiefConsole : MonoBehaviour
     struct Row
     {
         public string pos, name, a, b, c;
-        public Color colour;
+        public Color colour, nameColour;
     }
 
     readonly List<Line> _lines = new();
     readonly List<Row> _rows = new();
     string _tableTitle, _headA, _headB, _headC;
     float _refreshAt;
-    int _scroll;
-    bool _centreOnUs;        // the next layout brings our own row into view
+    // Our own row stays in the middle of the table wherever we are running, with blank rows beyond the ends of the field.
+    // Scrolling looks away from it for a while.
+    const float ScrollHoldSeconds = 4f;
+    int _scroll;             // rows the table is scrolled off our own
+    float _scrolledAt;
     int _ourRow;
     float _dragRows, _stickRows;
     Rect _box;               // the screen, in GUI pixels, as last drawn
@@ -84,7 +88,6 @@ public class CrewChiefConsole : MonoBehaviour
         _open = screen;
         _refreshAt = 0f;
         _scroll = 0;
-        _centreOnUs = screen != (int)Screens.Pace;   // the pace table is read from the top
         // Both go down the left of the screen.
         if (screen >= 0 && TimingScreenUI.Instance != null) TimingScreenUI.Instance.Hide();
     }
@@ -117,14 +120,20 @@ public class CrewChiefConsole : MonoBehaviour
         if (TouchTaps.Dragging && Touchscreen.current != null)
         {
             Vector2 p = Touchscreen.current.primaryTouch.position.ReadValue();
-            if (_box.Contains(new Vector2(p.x, Screen.height - p.y))) _dragRows += TouchTaps.DragDelta.y / rowH;
+            if (_box.Contains(new Vector2(p.x, Screen.height - p.y)))
+            {
+                _dragRows += TouchTaps.DragDelta.y / rowH;
+                _scrolledAt = Time.unscaledTime;
+            }
         }
         else _dragRows = 0f;
         _scroll += TakeWhole(ref _dragRows);
 
         float stick = Gamepad.current != null ? Gamepad.current.leftStick.ReadValue().y : 0f;
         _stickRows = Mathf.Abs(stick) > 0.3f ? _stickRows - stick * 14f * Time.unscaledDeltaTime : 0f;
+        if (_stickRows != 0f) _scrolledAt = Time.unscaledTime;
         _scroll += TakeWhole(ref _stickRows);
+        if (Time.unscaledTime - _scrolledAt > ScrollHoldSeconds) _scroll = 0;
     }
 
     static int TakeWhole(ref float rows)
@@ -217,7 +226,7 @@ public class CrewChiefConsole : MonoBehaviour
         float foot = Mathf.Min(Screen.height - edge,
                                (IronOvalRaceHUD.FootButtonsTop(edge, edge + w) ?? Screen.height) - edge);
         float room = foot - top;
-        _visibleRows = table ? Mathf.Clamp(Mathf.FloorToInt((room - chrome) / rowH), 1, _rows.Count) : 0;
+        _visibleRows = table ? PitWallBoard.CentredRows(Mathf.FloorToInt((room - chrome) / rowH), _rows.Count) : 0;
         float h = chrome + _visibleRows * rowH;
         if (h > room) top = Mathf.Max(0f, foot - h);   // too tall for its place: up over the lap counter
         _box = new Rect(edge, top, w, h);
@@ -225,14 +234,11 @@ public class CrewChiefConsole : MonoBehaviour
         if (Event.current.type == EventType.ScrollWheel && _box.Contains(Event.current.mousePosition))
         {
             _scroll += Event.current.delta.y > 0f ? 3 : -3;
+            _scrolledAt = Time.unscaledTime;
             Event.current.Use();
         }
-        if (_centreOnUs && table)
-        {
-            _scroll = _ourRow - _visibleRows / 2;
-            _centreOnUs = false;
-        }
-        _scroll = Mathf.Clamp(_scroll, 0, Mathf.Max(0, _rows.Count - _visibleRows));
+        _scroll = table ? Mathf.Clamp(_scroll, -_ourRow, _rows.Count - 1 - _ourRow) : 0;
+        int first = _ourRow + _scroll - _visibleRows / 2;   // may be before the leader or run past the last car
 
         PixelGUI.Panel(_box, focused: true);
         var c = PixelGUI.PanelContent(_box, Margin);
@@ -274,8 +280,8 @@ public class CrewChiefConsole : MonoBehaviour
 
         y += PixelGUI.Px(4f);
         Draw(new Rect(c.x, y, c.width, dimH), _tableTitle, dim, null, TextAnchor.MiddleLeft);
-        if (_visibleRows < _rows.Count)
-            Draw(new Rect(c.x, y, c.width, dimH), $"{_scroll + 1}-{_scroll + _visibleRows} of {_rows.Count}", dim, null, TextAnchor.MiddleRight);
+        if (first > 0 || first + _visibleRows < _rows.Count)
+            Draw(new Rect(c.x, y, c.width, dimH), $"{Mathf.Max(first, 0) + 1}-{Mathf.Min(first + _visibleRows, _rows.Count)} of {_rows.Count}", dim, null, TextAnchor.MiddleRight);
         y += dimH;
         float nameX = c.x + _posW + gap;
         float bRight = c.width - (_cW > 0f ? _cW + gap : 0f);
@@ -288,11 +294,12 @@ public class CrewChiefConsole : MonoBehaviour
         PixelGUI.Rule(c.x, y + PixelGUI.Px(1f), c.width);
         y += PixelGUI.Px(4f);
 
-        for (int k = 0; k < _visibleRows; k++)
+        for (int k = first; k < first + _visibleRows; k++)
         {
-            var r = _rows[_scroll + k];
-            Draw(new Rect(c.x, y, _posW, rowH), r.pos, data, r.colour, TextAnchor.MiddleLeft);
-            Draw(new Rect(nameX, y, c.width, rowH), r.name, data, r.colour, TextAnchor.MiddleLeft);
+            if (k < 0 || k >= _rows.Count) { y += rowH; continue; }
+            var r = _rows[k];
+            Draw(new Rect(c.x, y, _posW, rowH), r.pos, data, r.nameColour, TextAnchor.MiddleLeft);
+            Draw(new Rect(nameX, y, c.width, rowH), r.name, data, r.nameColour, TextAnchor.MiddleLeft);
             Draw(new Rect(c.x, y, aRight, rowH), r.a, data, r.colour, TextAnchor.MiddleRight);
             Draw(new Rect(c.x, y, bRight, rowH), r.b, data, r.colour, TextAnchor.MiddleRight);
             Draw(new Rect(c.x, y, c.width, rowH), r.c, data, r.colour, TextAnchor.MiddleRight);
@@ -527,11 +534,9 @@ public class CrewChiefConsole : MonoBehaviour
             _wornLoss[i] = _newLap > 0f ? PitWallPace.LapSeconds(_car, _track, _tyres.WearGrip(1f - WornLife[i]), 0f) - _newLap : 0f;
     }
 
-    readonly List<(RacePositionTracker.Entry e, float lap)> _byLap = new();
-
     void BuildPace()
     {
-        float ours = LastLap(_us, out _);
+        float ours = PreviousLap(_us);
         Pair("Our last lap", ours > 0f ? LapTimingManager.Format(ours) : "--", PixelGUI.Text);
 
         int at = -1;
@@ -540,30 +545,24 @@ public class CrewChiefConsole : MonoBehaviour
         Rival("Car ahead", Neighbour(at, -1), ours);
         Rival("Car behind", Neighbour(at, +1), ours);
 
-        _byLap.Clear();
+        float fastest = float.PositiveInfinity;
         for (int i = 0; i < order.Count; i++)
         {
-            var e = order[i];
-            if (e == null || e.tf == null || AIRetirement.IsOutOfRace(e.tf)) continue;
-            float lap = LastLap(e, out _);
-            if (lap > 0f) _byLap.Add((e, lap));
+            if (order[i] == null || order[i].tf == null || AIRetirement.IsOutOfRace(order[i].tf)) continue;
+            float lap = PreviousLap(order[i]);
+            if (lap > 0f) fastest = Mathf.Min(fastest, lap);
         }
-        if (_byLap.Count == 0) { Heading("Fastest last lap"); Note("No laps timed yet", PixelGUI.TextDim); return; }
 
-        _byLap.Sort((x, y) => x.lap.CompareTo(y.lap));
-        _tableTitle = "Fastest last lap";
+        _tableTitle = "Last lap, running order";
         _headA = "Lap";
-        _headB = _headC = "";
-        for (int i = 0; i < _byLap.Count; i++)
+        _headB = "To us";
+        _headC = "";
+        ForEachCar((e, us) =>
         {
-            var (e, lap) = _byLap[i];
-            if (e == _us) _ourRow = i;
-            _rows.Add(new Row
-            {
-                pos = (i + 1).ToString(), name = NameOf(e), a = LapTimingManager.Format(lap), b = "", c = "",
-                colour = e == _us ? PixelGUI.Confirm : i == 0 ? PixelGUI.Gold : PixelGUI.Text,
-            });
-        }
+            float lap = PreviousLap(e);
+            return (lap > 0f ? LapTimingManager.Format(lap) : "--", PitWallBoard.PaceDelta(lap, ours), "",
+                    lap > 0f && lap <= fastest ? PixelGUI.Gold : PixelGUI.Text);
+        });
     }
 
     // The car `step` places from row `from` of the running order that is still racing.
@@ -579,7 +578,12 @@ public class CrewChiefConsole : MonoBehaviour
     void Rival(string what, RacePositionTracker.Entry e, float ours)
     {
         Heading(what);
-        if (e == null) { Note("Nobody", PixelGUI.TextDim); return; }
+        if (e == null)
+        {
+            Note("Nobody", PixelGUI.TextDim);
+            Note("", PixelGUI.TextDim);   // as many lines as with a car there, so the table below stays put
+            return;
+        }
         float metres = Mathf.Abs(e.progress - _us.progress);
         int lapsApart = _lapLength > 0f ? Mathf.FloorToInt(metres / _lapLength) : 0;
         string gap = lapsApart > 0 ? $"{lapsApart} lap{(lapsApart > 1 ? "s" : "")}" : $"{metres / Mathf.Max(8f, _us.speedMps):0.0} s";
@@ -587,7 +591,7 @@ public class CrewChiefConsole : MonoBehaviour
 
         // Good news is green whichever side of us it is: a slower car ahead is being caught, a slower one behind is not
         // doing the catching.
-        float theirs = LastLap(e, out _);
+        float theirs = PreviousLap(e);
         string lap = LapTimingManager.Format(theirs);
         switch (PitWallBoard.Compare(theirs, ours))
         {
@@ -598,14 +602,22 @@ public class CrewChiefConsole : MonoBehaviour
         }
     }
 
-    // The car's previous lap, in seconds; -1 when it has not just done one.
+    // The car's previous lap line to line, a stop included, in seconds; -1 before its first.
+    static float PreviousLap(RacePositionTracker.Entry e) => TimesOf(e)?.previousLap ?? -1f;
+
+    static LapTimingManager.CarTimes TimesOf(RacePositionTracker.Entry e)
+    {
+        var lt = LapTimingManager.Instance;
+        if (lt == null || e == null) return null;
+        for (int i = 0; i < lt.Rows.Count; i++)
+            if (lt.Rows[i] != null && lt.Rows[i].tf == e.tf) return lt.Rows[i];
+        return null;
+    }
+
+    // The previous lap if it was a whole one on the track, in seconds; -1 when the car has not just done one.
     static float LastLap(RacePositionTracker.Entry e, out LapTimingManager.CarTimes times)
     {
-        times = null;
-        var lt = LapTimingManager.Instance;
-        if (lt == null || e == null) return -1f;
-        for (int i = 0; i < lt.Rows.Count; i++)
-            if (lt.Rows[i] != null && lt.Rows[i].tf == e.tf) { times = lt.Rows[i]; break; }
+        times = TimesOf(e);
         return times != null && PitWallBoard.IsPreviousLap(times.lastLap, Time.time - times.lastLapAt) ? times.lastLap : -1f;
     }
 
@@ -698,18 +710,29 @@ public class CrewChiefConsole : MonoBehaviour
     void Note(string text, Color colour) => _lines.Add(new Line { left = text, colour = colour });
     void Heading(string text) => _lines.Add(new Line { left = text, heading = true });
 
-    // A table row for every car still racing, in running order.
+    // A table row for every car still racing, in running order: ours green, our team-mates' blue, but for a figure with a
+    // colour of its own (worn tyres, the quickest lap).
     void ForEachCar(System.Func<RacePositionTracker.Entry, bool, (string a, string b, string c, Color colour)> read)
     {
         var order = _order.Order;
+        var ourLabel = _us.tf.GetComponent<DriverLabel>();
+        int ourTeam = ourLabel != null && ourLabel.teamId >= 0 ? ourLabel.teamId : 0;   // team 0 is the player's
         for (int i = 0; i < order.Count; i++)
         {
             var e = order[i];
             if (e == null || e.tf == null || AIRetirement.IsOutOfRace(e.tf)) continue;
             bool us = e == _us;
+            var label = e.tf.GetComponent<DriverLabel>();
+            bool teamMate = !us && label != null && label.teamId == ourTeam;
             var (a, b, c, colour) = read(e, us);
             if (us) _ourRow = _rows.Count;
-            _rows.Add(new Row { pos = "P" + e.position, name = NameOf(e), a = a, b = b, c = c, colour = us ? PixelGUI.Confirm : colour });
+            Color plain = us ? PixelGUI.Confirm : teamMate ? PixelGUI.Info : PixelGUI.Text;
+            _rows.Add(new Row
+            {
+                pos = "P" + e.position, name = NameOf(e), a = a, b = b, c = c,
+                nameColour = us || teamMate ? plain : colour,
+                colour = us || colour == PixelGUI.Text ? plain : colour,
+            });
         }
     }
 

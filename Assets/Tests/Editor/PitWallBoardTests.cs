@@ -65,11 +65,32 @@ public class PitWallBoardTests
     }
 
     [Test]
+    public void ASlowerCarReadsPlusAgainstUs()
+    {
+        Assert.AreEqual("+0.25", PitWallBoard.PaceDelta(48.25f, 48f));
+        Assert.AreEqual("-0.50", PitWallBoard.PaceDelta(47.5f, 48f));
+        Assert.AreEqual("0.00", PitWallBoard.PaceDelta(48f, 48f));
+        Assert.AreEqual("0.00", PitWallBoard.PaceDelta(47.998f, 48f), "no minus on nothing");
+        Assert.AreEqual("--", PitWallBoard.PaceDelta(-1f, 48f));
+        Assert.AreEqual("--", PitWallBoard.PaceDelta(48f, -1f));
+    }
+
+    [Test]
     public void AnOldLapIsNotThePreviousOne()
     {
         Assert.IsTrue(PitWallBoard.IsPreviousLap(48f, 40f));
         Assert.IsFalse(PitWallBoard.IsPreviousLap(48f, 120f), "it has been in the pits since");
         Assert.IsFalse(PitWallBoard.IsPreviousLap(-1f, 1f));
+    }
+
+    [Test]
+    public void OurRowHasAMiddleToStandIn()
+    {
+        Assert.AreEqual(13, PitWallBoard.CentredRows(13, 44));
+        Assert.AreEqual(13, PitWallBoard.CentredRows(14, 44), "an even number has no middle row");
+        Assert.AreEqual(9, PitWallBoard.CentredRows(20, 5), "every car shows, first to last");
+        Assert.AreEqual(1, PitWallBoard.CentredRows(0, 44));
+        Assert.AreEqual(1, PitWallBoard.CentredRows(13, 1));
     }
 
     [Test]

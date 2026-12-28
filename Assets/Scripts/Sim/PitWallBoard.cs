@@ -89,10 +89,24 @@ namespace Draftmaster.Sim
             return d < 0f ? Pace.Faster : Pace.Slower;
         }
 
+        // A car's last lap against ours, in seconds: "+0.25" is a quarter of a second slower than us. "--" = no lap to
+        // compare.
+        public static string PaceDelta(float theirLap, float ourLap) =>
+            theirLap <= 0f || ourLap <= 0f ? "--" : (theirLap - ourLap).ToString("+0.00;-0.00;0.00");
+
         // Is a lap time that was set `age` seconds ago still the car's previous lap? A car that has since pitted or
         // stopped has an old time left standing, and it is not its pace any more.
         public static bool IsPreviousLap(float lapSeconds, float age) =>
             lapSeconds > 0f && age >= 0f && age < lapSeconds * 1.5f + 5f;
+
+        // ---- the table of cars ----
+        // Rows to draw with room for `fit` of them and our own always in the middle one: an odd number, and no more than
+        // it takes to show all `cars` from either end of the order.
+        public static int CentredRows(int fit, int cars)
+        {
+            int rows = Mathf.Clamp(fit, 1, Mathf.Max(1, cars * 2 - 1));
+            return rows % 2 == 0 ? rows - 1 : rows;
+        }
 
         // ---- the roof ----
         // How solid the pit box's roof is at this camera size: gone at insideSize or closer, whole at outsideSize.

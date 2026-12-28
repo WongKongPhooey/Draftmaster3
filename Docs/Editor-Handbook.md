@@ -51,7 +51,7 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Indy Open Wheel is the irl24
   cars and their 2024 drivers (`IndyEntryList2024`), and on a road course it races a car of its own (below). Preview the phone layout with `SingleRaceUI.ForceHandheld`.
   The last screen is **RACE SETTINGS**: race length (3, 5, 10, 20, 25, 33, 50 or 100% of the Cup race's laps at that track; 10%
-  to start with, Daytona 20 laps), stages on or off (greyed out and off under 20%) and the AI difficulty. From 10% up a
+  to start with, Daytona 20 laps), stages on or off (greyed out and off under 20%; one stage end up to 33%, two over it) and the AI difficulty. From 10% up a
   tank doesn't last the race, so there is a stop to make, under green if no caution comes along; at 3% and 5% there is
   none. Rules in `Draftmaster.Sim.RaceLengthRules`, kept by `RaceLength`. The career, the tutorial and Master Draft
   keep their own distances.
@@ -292,11 +292,16 @@ The screens:
 - **Fuel & Tyres** (front chair) — litres left, the lap it runs dry on, laps spare or short of the flag; our four
   corners and seconds a lap lost at 75 / 50 / 25 / 0% life; then one table guessing everybody else's fuel, the lap
   it runs out on, and tyre life.
-- **Pace** (the chief's own, middle chair) — our last lap against the cars ahead and behind, then the field by last lap.
+- **Pace** (the chief's own, middle chair) — our last lap against the cars ahead and behind, then the field in
+  running order: each car's last lap line to line (a pit stop included) and the gap to ours, `+0.25` = 0.25 s slower
+  than us. Gold is the quickest last lap.
 - **Damage** (back chair) — bodywork and engine, seconds a lap it costs, and what a stop to repair it costs. A repair
   comes after the tyres and takes longer the more there is to fix (`PitRepair`: 8 s at 10% damage, 32 s at 25%, two
   minutes from 60% up - enough to go a lap down, which the free pass can give back);
   the dents come out as the car sits in its box, and a driver who leaves early takes the rest of them along.
+
+Both tables of cars keep our row (green) in the middle and team-mates (same `DriverLabel.teamId`) in blue. Scroll to
+look elsewhere; it comes back to us after 4 s.
 
 Rivals' tanks and tyres are rounded and deliberately a bit wrong (`PitWallBoard.Rough01`, shown with a `~`). The
 seconds come from `PitWallPace`, which laps the car round the track's ideal line with that much grip and damage.

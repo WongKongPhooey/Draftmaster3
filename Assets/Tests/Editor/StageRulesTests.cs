@@ -7,8 +7,8 @@ public class StageRulesTests
     [TestCase(5, 0, 0, 0)]      // a five-lap career race: no room for a caution in it
     [TestCase(15, 1, 5, 0)]     // Daytona
     [TestCase(25, 1, 8, 0)]     // Texas
-    [TestCase(60, 2, 20, 40)]
-    public void StagesEndAtAThirdAndTwoThirds(int laps, int ends, int first, int second)
+    [TestCase(60, 2, 15, 30)]
+    public void OneStageEndIsAtAThirdAndTwoAreAtAQuarterAndHalf(int laps, int ends, int first, int second)
     {
         Assert.AreEqual(ends, StageRules.StageEnds(laps));
         Assert.AreEqual(first, StageRules.EndLap(laps, 1));
