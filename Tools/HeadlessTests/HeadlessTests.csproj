@@ -39,6 +39,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CloseDraft.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PackAir.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\BumpDraft.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\CrashTurn.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\StageRules.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\StraightDraft.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\DraftCarry.cs" />
@@ -122,6 +123,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\CloseDraftTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\PackAirTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\BumpDraftTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\CrashTurnTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\StageRulesTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\StraightDraftTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\DraftCarryTests.cs" />

@@ -555,7 +555,62 @@ public class FormationController : MonoBehaviour
 
     bool StillCrashing() =>
         _pvc != null && _pvc.enabled && _input != null && _input.enabled && _pvc.SpeedMps > WreckStoppedMps
-        && CautionWatch.Instance != null && CautionWatch.Instance.IsWrecking(transform);
+        && (_knocked ? KnockedLoose || !Settled()
+                     : CautionWatch.Instance != null && CautionWatch.Instance.IsWrecking(transform));
+
+    const float KnockedLooseSeconds = 0.6f;   // a hit takes this long to show whether it turns the car
+    const float KnockAgainSeconds = 4f;
+    const float SettledDeg = 15f;
+    float _looseUntil = -1f, _knockedAt = -99f;
+    bool _knocked;   // on its own model from a hit under the caution, not from being in the crash as the flag came out
+
+    // What a knocked car's driver asks for until it is back in the queue: easing down off the speed it was hit at, as the
+    // cars round it are, and no faster than one right in front. Sent straight down to the safety car's pace it braked four
+    // times as hard as they did, and was a wall for everybody behind it: twice the cars in the wreck (soak races, 2026-12-28).
+    const float KnockedEaseMps2 = 3f;
+    float _knockedMph;
+    void RollOutOfHit()
+    {
+        float cruise = FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : cruiseMph;
+        _knockedMph = Mathf.Max(cruise, Mathf.Min(_knockedMph, _pvc.SpeedMph + 5f) - KnockedEaseMps2 * PackAvoidance.MpsToMph * Time.fixedDeltaTime);
+        _spline.SetSpeedLimit(AISystem.Formation, CarAtTheNose(out float itsMph) ? Mathf.Min(_knockedMph, itsMph) : _knockedMph);
+        HasPlan = false;
+    }
+
+    // Straight on the road again and not sliding. Back to the queue at once then: nothing on a car's own model keeps it off
+    // the car in front under a caution (the racing brain is off), and one left on it drove into the pile again and again -
+    // 35 hard hits in the seconds after the flag against 5 (Daytona soak races, 2026-12-28).
+    bool Settled() =>
+        !_pvc.IsSpinSliding && _pvc.TravelAngleDeg < SettledDeg
+        && Mathf.Abs(Mathf.DeltaAngle(_spline.MainTangentWorldDeg(_spline.CentreDistanceOnTrack), _pvc.HeadingDeg)) < SettledDeg;
+
+    // Just hit hard behind the safety car, and on its own model for it.
+    public bool KnockedLoose => Time.time < _looseUntil;
+
+    // Hit hard under the caution (VehicleCollision): back on its own model, as a car already in the crash at the flag stays
+    // on it. The whole field goes onto its paths the moment the yellow is out, with half of a wreck still to happen, and a
+    // car on a path cannot turn or slide: they ran into each other at up to 26 m/s with every nose dead straight, a line of
+    // cars closing up like an accordion (Josh, phone, 2026-12-28; Daytona soak races the same day). Back into the queue when
+    // it has come to the end of it (WaitOutCrash). False for a car that is staying where it is: not in our charge, on pit
+    // road, out of fuel, or the player's.
+    public bool KnockLoose()
+    {
+        if (!isActiveAndEnabled || !RaceStart.IsCaution || kinematic || _pvc == null || _pvc.enabled || _input == null
+            || _spline == null || _spline.track == null || _spline.TrackLength <= 0f || _pvc == PlayerVehicleController.Local
+            || HeldInBox || PitRoad.HasTurnedIn(_spline) || _pvc.FuelDry || Time.time - _knockedAt < KnockAgainSeconds) return false;
+        _knockedAt = Time.time;
+        _knockedMph = _spline.CurrentMph;
+        _knocked = true;
+        _pvc.SeedPose(transform.position, _spline.CommandedHeadingDeg, _spline.CommandedSpeedMps);
+        _pvc.enabled = true;
+        _input.enabled = true;
+        _input.KeepModelState();
+        _looseUntil = Time.time + KnockedLooseSeconds;
+        _wreckUntil = Time.time + wreckSettleSeconds;
+        _turnRoundFor = _blockedTurningFor = 0f;
+        HasPlan = false;
+        return true;
+    }
 
     [Tooltip("...and once it is out of it but pointing the wrong way, it drives itself round on its own model before joining the queue, for up to this long (s). A stuck car is taken at once. Taken over facing backwards it was swung to face down the road on the spot.")]
     public float turnRoundMaxSeconds = 20f;
@@ -570,8 +625,11 @@ public class FormationController : MonoBehaviour
         && Mathf.Abs(Mathf.DeltaAngle(_spline.MainTangentWorldDeg(_spline.CentreDistanceOnTrack), _pvc.HeadingDeg)) > QueueFacingDeg;
 
     // A car just in front of the nose while turning round: wait for it. The racing brain, which would, is off under a caution.
-    bool CarAtTheNose()
+    bool CarAtTheNose() => CarAtTheNose(out _);
+
+    bool CarAtTheNose(out float itsMph)
     {
+        itsMph = 0f;
         float h = _pvc.HeadingDeg * Mathf.Deg2Rad;
         Vector2 forward = new Vector2(Mathf.Cos(h), Mathf.Sin(h)), me = transform.position;
         var drivers = RaceField.Drivers;
@@ -580,7 +638,9 @@ public class FormationController : MonoBehaviour
             if (drivers[i] == null || drivers[i] == _spline) continue;
             Vector2 to = (Vector2)drivers[i].transform.position - me;
             float ahead = Vector2.Dot(to, forward);
-            if (ahead > 0f && ahead < 9f && Mathf.Abs(forward.x * to.y - forward.y * to.x) < 2.5f) return true;
+            if (ahead <= 0f || ahead >= 9f || Mathf.Abs(forward.x * to.y - forward.y * to.x) >= 2.5f) continue;
+            itsMph = drivers[i].CurrentMph;
+            return true;
         }
         return false;
     }
@@ -688,6 +748,7 @@ public class FormationController : MonoBehaviour
         bool crashing = Time.time < _wreckUntil && StillCrashing();
         if (crashing || StillTurningRound())
         {
+            if (crashing && _knocked) { RollOutOfHit(); return true; }
             bool blocked = !crashing && CarAtTheNose();
             if (!crashing) _turnRoundFor += Time.fixedDeltaTime;
             _blockedTurningFor = blocked ? _blockedTurningFor + Time.fixedDeltaTime : 0f;
@@ -696,6 +757,7 @@ public class FormationController : MonoBehaviour
             HasPlan = false;
             return true;
         }
+        _knocked = false;
         OnPhaseChanged(RaceStart.Current);   // it has come to the end of it: into the queue
         return false;
     }

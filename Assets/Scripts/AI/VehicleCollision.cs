@@ -84,6 +84,49 @@ public class VehicleCollision : MonoBehaviour
     static bool MovesOnPush(ICollisionResponder r) => r != null && !(r is SplineDriver);
     Vector2 _vel;                 // world velocity from position delta (kinematic body)
     public Vector2 Velocity => _vel;
+    // _vel with this step's impulses on top: what the next hit is worked out from. The bodywork and the effects go by _vel,
+    // the speed the cars came together at.
+    Vector2 _liveVel;
+    float _measuredStep = -1f;
+    bool _measuredEarly;          // by the car that ran into this one, before our own pass
+    Vector2 _lastPlaced;          // where the car was when it was measured the step before
+
+    // How fast this car is really going, once a step. By the time any car's contacts run every car has moved, so whoever
+    // asks first measures it. Each car used to measure itself in its own pass, and one of any two was then a step behind:
+    // the car it had just shoved still read as slow as before the hit. Two cars alone are apart again by the next step and it
+    // did not matter; with the front one jammed against a third they are not, and the same hit was paid out twice. 60 m/s
+    // into the back of a queue at 30 left the striker at 36 and the car it hit at 54, not 45 each: the striker shot backwards
+    // into the field (Herbst and Bell, phone, 2026-12-28; CarHitMomentumSimTests).
+    void Measure()
+    {
+        float dt = Time.fixedDeltaTime;
+        Vector2 pos = transform.position;
+        Vector2 measured = dt > 0f ? (pos - _prevPos - _pushedSinceMeasure) / dt : Vector2.zero;
+        _pushedSinceMeasure = Vector2.zero;
+        if (measured.sqrMagnitude <= maxMeasuredSpeedMps * maxMeasuredSpeedMps) _vel = measured;
+        _liveVel = _vel;
+        _believed = false;
+        _lastPlaced = _prevPos;
+        _prevPos = pos;
+        _measuredStep = Time.fixedTime;
+    }
+
+    bool _believed;   // _vel checked against the car's own speed (only for a car in contact: it costs a GetComponents)
+
+    void CheckAgainstOwnSpeed(ICollisionResponder driver)
+    {
+        if (_believed) return;
+        _believed = true;
+        if (driver is IVehicleSpeedReadout own) _vel = _liveVel = Draftmaster.Sim.CarContact.Believable(_vel, own.SpeedMps);
+    }
+
+    // Asked by a car in contact with this one.
+    void MeasureEarly()
+    {
+        if (!enabled || _measuredStep == Time.fixedTime) return;
+        Measure();
+        _measuredEarly = true;
+    }
 
     // Fired when this car contacts a static barrier, with the closing speed (m/s). Lap timing
     // listens to invalidate the current lap on a wall hit.
@@ -211,13 +254,10 @@ public class VehicleCollision : MonoBehaviour
         if (_box == null) return;
 
         // Track world velocity from the kinematic body's position delta (used for impact-speed damage).
-        float dt = Time.fixedDeltaTime;
+        if (!_measuredEarly || _measuredStep != Time.fixedTime) Measure();
+        _measuredEarly = false;
         Vector2 nowPos = transform.position;
-        Vector2 lastPlaced = _prevPos;
-        Vector2 measured = dt > 0f ? (nowPos - _prevPos - _pushedSinceMeasure) / dt : Vector2.zero;
-        _pushedSinceMeasure = Vector2.zero;
-        if (measured.sqrMagnitude <= maxMeasuredSpeedMps * maxMeasuredSpeedMps) _vel = measured;
-        _prevPos = nowPos;
+        Vector2 lastPlaced = _lastPlaced;
 
         var filter = new ContactFilter2D { useLayerMask = true, layerMask = collisionMask, useTriggers = false };
         _filter = filter;
@@ -251,6 +291,7 @@ public class VehicleCollision : MonoBehaviour
         // Re-resolve each contact frame: the active controller (PlayerVehicleController) may be enabled AFTER our Awake,
         // so a responder cached at Awake goes stale (was picking the dormant SplineDriver, which can't move a free car).
         _responder = PickResponder();
+        CheckAgainstOwnSpeed(_responder);
 
         int processed = 0;
         for (int i = 0; i < count && processed < maxContacts; i++)
@@ -285,6 +326,11 @@ public class VehicleCollision : MonoBehaviour
             // Damage scales with CLOSING SPEED, not penetration depth, so a slow sustained nudge does nothing
             // while a real impact dents hard. d.normal points along the contact; relVel·normal = approach rate.
             var otherVC = other.GetComponent<VehicleCollision>();
+            if (otherVC != null)
+            {
+                otherVC.MeasureEarly();
+                if (!otherVC._believed) otherVC.CheckAgainstOwnSpeed(otherVC.PickResponder());
+            }
             Vector2 otherVel = otherVC != null ? otherVC.Velocity : Vector2.zero;
             float closingSpeed = Mathf.Max(0f, Vector2.Dot(_vel - otherVel, d.normal));
             float severity = Mathf.Clamp01(closingSpeed / Mathf.Max(damageSpeedFull, 0.1f));
@@ -336,8 +382,13 @@ public class VehicleCollision : MonoBehaviour
                 float total = Mathf.Max(mA + mB, 1f);
 
                 Vector2 n = d.normal; // points from this car (A) toward the other (B)
-                float vn = Vector2.Dot(_vel - otherVel, n); // >0 = closing along the normal
+                float vn = Vector2.Dot(_liveVel - (otherVC != null ? otherVC._liveVel : otherVel), n); // >0 = closing along the normal
                 Vector2 dvA = Vector2.zero, dvB = Vector2.zero;
+                if (otherVC != null && vn > Draftmaster.Sim.CrashTurn.KnockLooseMps)
+                {
+                    KnockLoose();
+                    otherVC.KnockLoose();
+                }
                 // The other car's own controller for its share of the impulse - the one its VehicleCollision picked, not
                 // whichever responder GetComponent finds first (the SplineDriver on an AI car, dormant or on rails).
                 var impulseB = otherVC != null ? otherVC.PickResponder() : otherResponder;
@@ -356,6 +407,8 @@ public class VehicleCollision : MonoBehaviour
                         mB, spunB.YawInertia, d.pointB - (Vector2)other.transform.position);
                     dvA = -(j / mA) * n; // A slows / rebounds
                     dvB = (j / mB) * n;  // B is shunted forward
+                    _liveVel += dvA;
+                    if (otherVC != null) otherVC._liveVel += dvB;
                 }
 
                 // The positional push goes where it always has (each car's own pass separates the pair); the impulse
@@ -368,6 +421,7 @@ public class VehicleCollision : MonoBehaviour
                     otherResponder.ApplyCarImpact(-pushWorld * (mA / total), d.pointB, Vector2.zero, severity);
                     if (dvB != Vector2.zero) impulseB.ApplyCarImpact(Vector2.zero, d.pointB, dvB, severity);
                 }
+                if (dvB != Vector2.zero && otherVC != null) TurnInCrash(otherVC, vn);
                 if (MovesOnPush(_responder)) NotePushed(pushWorld * (mB / total));
                 if (otherVC != null && MovesOnPush(otherResponder)) otherVC.NotePushed(-pushWorld * (mA / total));
                 AnyCarHit?.Invoke(transform, other.transform, closingSpeed);
@@ -414,6 +468,51 @@ public class VehicleCollision : MonoBehaviour
             processed++;
         }
         NoteSafePosition();
+    }
+
+    float _turnedAt = -99f;
+
+    // A hard hit from behind turns both cars (Draftmaster.Sim.CrashTurn): the square boxes alone left a wreck in a straight
+    // line, nose to tail. AI cars under their own physics only - never a human's car, nor one still on rails.
+    void TurnInCrash(VehicleCollision other, float closingMps)
+    {
+        if (DamageSuppressed) return;
+        bool wrecking = Wrecking(other);
+        if (!Draftmaster.Sim.CrashTurn.Turns(closingMps, wrecking)) return;
+        Vector2 fwd = transform.right, otherFwd = other.transform.right, to = other.transform.position - transform.position;
+        if (!Draftmaster.Sim.CrashTurn.EndOn(fwd, otherFwd, to)) return;
+        var ahead = Vector2.Dot(fwd, to) >= 0f ? other : this;
+        var behind = ahead == this ? other : this;
+        Vector2 left = new Vector2(-ahead.transform.right.y, ahead.transform.right.x);
+        float off = Vector2.Dot(behind.transform.position - ahead.transform.position, left);
+        float yaw = Draftmaster.Sim.CrashTurn.YawDeg(closingMps, wrecking, off, Random.value, Random.value);
+        ahead.Turn(yaw);
+        behind.Turn(yaw * Draftmaster.Sim.CrashTurn.StrikerShare * Random.Range(0.6f, 1.4f));
+    }
+
+    // Either car of the two is in the wreck already.
+    bool Wrecking(VehicleCollision other)
+    {
+        var watch = CautionWatch.Instance;
+        return watch != null && (watch.IsWrecking(transform) || watch.IsWrecking(other.transform));
+    }
+
+    FormationController _formation;
+    FormationController Formation => _formation != null ? _formation : _formation = GetComponent<FormationController>();
+
+    // A car on its path behind the safety car goes back on its own model for a hard hit (FormationController.KnockLoose).
+    void KnockLoose()
+    {
+        if (RaceStart.IsCaution && Formation != null && Formation.KnockLoose()) _responder = PickResponder();
+    }
+
+    void Turn(float yawDeg)
+    {
+        if (Time.time - _turnedAt < Draftmaster.Sim.CrashTurn.AgainSeconds) return;
+        if (!(PickResponder() is PlayerVehicleController car) || !car.enabled || !car.externalInput
+            || car == PlayerVehicleController.Local) return;
+        _turnedAt = Time.time;
+        car.ApplyHook(yawDeg * Draftmaster.Sim.CrashTurn.SpeedScale(car.SpeedMps));
     }
 
     // Where this car sat at the end of its last collision pass: resolved, so on the side of every wall it was

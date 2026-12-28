@@ -39,6 +39,9 @@ public class AIImpactSimTests
     [SetUp]
     public void SpawnTrack()
     {
+        // A Daytona race run in this editor session leaves its grip and pack settings behind: at Watkins Glen they turn a
+        // light tap into a spin.
+        Runtime("TrackConditions").GetMethod("Reset").Invoke(null, null);
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PackagePath);
         Assert.IsNotNull(prefab, $"track package missing at {PackagePath}");
         _package = (GameObject)PrefabUtility.InstantiatePrefab(prefab);

@@ -174,6 +174,55 @@ public class AutoPlayerFlagSimTests
         }
     }
 
+    // ---- Hit hard under the caution ----
+
+    // The whole field goes onto its paths as the yellow comes out, and a car on a path cannot turn: cars still arriving at
+    // the wreck piled up nose to tail in a dead straight line (Josh, phone, 2026-12-28). A hard hit puts a car back on its
+    // own model (FormationController.KnockLoose): it goes round, still moving, and then finds its own way into the queue.
+    [Test]
+    public void ACarHitHardUnderTheCautionGoesRoundAndThenRejoinsTheQueue()
+    {
+        var sim = Build(false);
+        RunFormation(sim, 6f);
+        Green(sim);
+        var log = new StringBuilder();
+        Run(sim, 12f, log, null);
+        PlaceWreckBehindTheField(sim, 3);
+        var order = RunningOrder(sim);
+        Caution(sim, order);
+        Run(sim, 1f, log, null);
+
+        var car = order.FindLast(c => !c.player);
+        var pvcType = Runtime("PlayerVehicleController");
+        var speed = pvcType.GetProperty("SpeedMps");
+        var heading = pvcType.GetProperty("HeadingDeg");
+        var tangent = Runtime("SplineDriver").GetMethod("MainTangentWorldDeg");
+        Func<float> nose = () => Mathf.Abs(Mathf.DeltaAngle(
+            (float)tangent.Invoke(car.spline, new object[] { CentreD(sim, car) }), (float)heading.GetValue(car.pvc)));
+        Assert.IsFalse(((Behaviour)car.pvc).enabled, "The field is not on its paths under the caution: this tests nothing.");
+        float before = (float)Runtime("SplineDriver").GetProperty("SpeedMps").GetValue(car.spline);
+        Vector3 was = car.spline.transform.position;
+
+        Assert.IsTrue((bool)car.fc.GetType().GetMethod("KnockLoose").Invoke(car.fc, null), "A car in the queue was not let go.");
+        Assert.Less(Vector3.Distance(was, car.spline.transform.position), 0.1f, "It was moved by being let go.");
+        Assert.AreEqual(before, (float)speed.GetValue(car.pvc), 1f, "It lost its speed being let go.");
+        // OnEnable runs inside KnockLoose in the game; out here SyncEnable plays it, afterwards.
+        SyncEnable(car);
+        car.input.GetType().GetMethod("KeepModelState").Invoke(car.input, null);
+        pvcType.GetMethod("ApplyHook").Invoke(car.pvc, new object[] { 260f });
+        float most = 0f;
+        for (int k = 0; k < 8; k++) { Run(sim, 0.1f, log, null); most = Mathf.Max(most, nose()); }
+        Assert.Greater(most, 25f, $"Hit at {before:0} m/s and it never turned.");
+        Assert.Greater((float)speed.GetValue(car.pvc), 3f, "It stopped dead.");
+
+        // The clock stands still outside play mode: it has had its moment, and stays on its own until it is straight again.
+        Set(car.fc, "_looseUntil", -1f);
+        float took = 0f;
+        while (((Behaviour)car.pvc).enabled && took < 30f) { Run(sim, 0.5f, log, null); took += 0.5f; }
+        Debug.Log($"[KnockLoose] {car.name} hit at {before:0} m/s: nose {most:0} deg off the road at most, back in the queue after {took:0.0} s");
+        Assert.IsFalse(((Behaviour)car.pvc).enabled, "It never went back into the queue.");
+    }
+
     // ---- Lane AI: the caution hands the lanes back in place ----
 
     // Texas on Auto with the lane controls (Josh, 2026-11-29): the player's car on the Inside lane with the Outside lane

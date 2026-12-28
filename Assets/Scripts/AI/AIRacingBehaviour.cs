@@ -153,9 +153,9 @@ public class AIRacingBehaviour : MonoBehaviour
 
     [Header("Pack Racing (superspeedways - TrackConditions.AiPackRacing)")]
     [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line: a car is 4.8 m long, so this is a bumper's width - bump-drafting distance.")]
-    public float packFollowGap = 6.2f;   // back from 7.2 on 2026-12-27, with the closing speed held down instead (Draftmaster.Sim.BumpDraft). 7.2 was for: pushing at 1.4 m of bumper room turned into 3 m/s+ contacts that threw the pusher sideways into the next lane (Daytona, 2026-11-21). Still well inside the tow (35 m) and a push link (9 m).
+    public float packFollowGap = BumpDraft.LineGap;
     [Tooltip("Centre-to-centre gap (m) held behind the car ahead in a line through the corners: a few metres clear of its bumper, still well inside the tow (DraftAero.PushLinkGap). Bump drafting is for the straights - a car shoved along through a banked turn at full speed is the car that gets turned round, and that was most of the big ones at Daytona. Blended in from packFollowGap by packCornerRadius / packStraightRadius.")]
-    public float packCornerFollowGap = 8.5f;
+    public float packCornerFollowGap = BumpDraft.LineGap;   // was 8.5: opening it for the corner ran down the line like a concertina (BumpDraft.LineGap)
     [Tooltip("Driven-line radius (m) at or under which the road ahead is a corner, for packCornerFollowGap. Daytona's and Talladega's turns run ~300 m.")]
     public float packCornerRadius = 450f;
     [Tooltip("Driven-line radius (m) at or over which the road ahead is a straight and the line closes up to packFollowGap again - a bump draft. Between the two the gap blends: Daytona's tri-oval dogleg (~600 m) keeps most of the bump.")]
@@ -940,7 +940,8 @@ public class AIRacingBehaviour : MonoBehaviour
             StepShove(step.dt);
             var field = RaceField.Drivers;
             int carsPushed = 0;
-            float check = 0f, lineGap = float.MaxValue;
+            float check = 0f, lineGap = float.MaxValue, nextHold = 0f;
+            _line.Clear();
             for (int i = 0; i < field.Count; i++)
             {
                 var other = field[i];
@@ -950,6 +951,7 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (lg <= 0f || lg > step.scanDist) continue;
                 float ov = PackCorridorOverlap01(other);
                 if (ov <= 0f) continue;
+                if (ov > LineOverlap) _line.Add(new LineCar { gap = lg, mph = other.CurrentMph, overlap = ov });
                 // Not a car on its way across, nor one backing off to cool its engine: a shove keeps it on the bumper. Nor
                 // one that is pushing somebody itself: two to a train (BumpDraft.MaxPushCars), and the third hangs back. Nor
                 // one close behind another car: the shove would put it on that bumper, and there are the three.
@@ -965,12 +967,14 @@ public class AIRacingBehaviour : MonoBehaviour
                 }
                 step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway, step.followMargin,
                                                          step.launchCapBlend, UnderYellow, shove, trainFull));
-                if (ov > 0.25f)
+                if (ov > LineOverlap)
                 {
+                    if (lg < lineGap) nextHold = PackHold(shove, trainFull);
                     check = Mathf.Max(check, BumperBrake(other.CurrentMph, lg, trainFull));
                     lineGap = Mathf.Min(lineGap, lg);
                 }
             }
+            step.speedCap = Mathf.Min(step.speedCap, LineCap(nextHold, step.launchCapBlend));
             _carsPushed = carsPushed;
             _lineGap = lineGap;
             _spline.BumperCheckMps2 = check;
@@ -995,6 +999,37 @@ public class AIRacingBehaviour : MonoBehaviour
                                                          step.followMargin, step.launchCapBlend, UnderYellow));
             }
         }
+    }
+
+    // The cars ahead in our own line this step (BumpDraft.LineCarsWatched).
+    struct LineCar { public float gap, mph, overlap; }
+    const float LineOverlap = 0.25f;   // this much of the corridor and it is in our line
+    readonly System.Collections.Generic.List<LineCar> _line = new System.Collections.Generic.List<LineCar>(8);
+
+    // The speed (mph) our place in the line allows: so many gaps back from the second, third and fourth cars up it. The next
+    // one is FollowCap's. nextHold: the gap we want to that one, which a shove makes smaller.
+    float LineCap(float nextHold, float launchCapBlend)
+    {
+        float cap = float.MaxValue;
+        if (UnderYellow || _line.Count < 2) return cap;
+        float gapEach = PackFollowGapForRoad() + ExtraLength;
+        for (int i = 0; i < _line.Count; i++)
+        {
+            var car = _line[i];
+            int place = 1;
+            for (int k = 0; k < _line.Count; k++)
+                if (k != i && _line[k].gap < car.gap) place++;
+            if (place < 2 || place > BumpDraft.LineCarsWatched) continue;
+            // One off the pace (spun, pitting, crawling) is not somebody to keep station with: the wreck code has it.
+            if (car.mph < _spline.CurrentMph * 0.75f) continue;
+            float room = car.gap - BumpDraft.LineHold(place, nextHold, gapEach);
+            float mph = car.mph + (room > 0f ? BumpDraft.ClosingMps(room, car.gap, packCloseDecel, _runIn) / MphToMps
+                                             : Mathf.Max(room * 0.6f, -2.5f));
+            float blend = RaceCraft.LaunchFollowShare(launchCapBlend, _spline.CurrentMph, car.mph, packLaunchSlowMph);
+            mph = Mathf.Lerp(_spline.DesiredMph, mph, blend);
+            cap = Mathf.Min(cap, Mathf.Lerp(_spline.DesiredMph, mph, car.overlap));
+        }
+        return cap;
     }
 
     // Human player car(s) — driven free with SplineDriver off, so absent from RaceField and invisible to the
@@ -2145,6 +2180,13 @@ public class AIRacingBehaviour : MonoBehaviour
         return _spline.CurvatureRadiusAhead(Mathf.Max(30f, scan)) >= packStraightRadius;
     }
 
+    // The gap (m, centre to centre) wanted to the next car in our line.
+    float PackHold(bool shove, bool trainFull)
+    {
+        float hold = shove ? CarLength - (_overdoing ? BumpDraft.OverdoneOverlapM : BumpDraft.ContactOverlapM) : PackFollowGapHere();
+        return trainFull ? Mathf.Max(hold, BumpDraft.ThirdCarGap + ExtraLength) : hold;
+    }
+
     // The speed (mph) to hold behind a car in our line: close on it gently enough to stop at the gap we keep there (more
     // through a corner - PackFollowGapHere; none, the bumpers touching, for a shove), then sit there - a touch under its
     // speed if we're inside it.
@@ -2152,9 +2194,7 @@ public class AIRacingBehaviour : MonoBehaviour
     float PackFollowCap(float aheadMph, float gap, bool shove = false, bool trainFull = false)
     {
         bool overdone = shove && _overdoing;
-        float hold = shove ? CarLength - (overdone ? BumpDraft.OverdoneOverlapM : BumpDraft.ContactOverlapM) : PackFollowGapHere();
-        if (trainFull) hold = Mathf.Max(hold, BumpDraft.ThirdCarGap + ExtraLength);
-        float room = gap - hold;
+        float room = gap - PackHold(shove, trainFull);
         if (room > 0f) return aheadMph + (overdone ? BumpDraft.OverdoneClosing : 1f) * BumpDraft.ClosingMps(room, gap - CarLength, packCloseDecel, _runIn) / MphToMps;
         // Inside a bumper's width: ease back a little, never far under it - asking for 5 mph under the car ahead
         // turned into a brake stab the next car had to match, and so on down the line. Touching is bump drafting.
@@ -2189,7 +2229,8 @@ public class AIRacingBehaviour : MonoBehaviour
             float scan = Mathf.Max(30f, _spline.CurrentMph * MphToMps * packCornerLeadSeconds);
             corner = Mathf.InverseLerp(packStraightRadius, packCornerRadius, _spline.CurvatureRadiusAhead(scan));
         }
-        _packGapCached = Mathf.Lerp(packFollowGap, Mathf.Max(packFollowGap, Mathf.Lerp(packCornerFollowGap, BumpDraft.RunInCornerGap, _runIn)), corner);
+        _packGapCached = Mathf.Lerp(packFollowGap, Mathf.Max(packFollowGap, packCornerFollowGap), corner)
+                         - _runIn * (BumpDraft.LineGap - BumpDraft.RunInLineGap);
         return _packGapCached;
     }
 

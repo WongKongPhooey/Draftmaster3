@@ -60,10 +60,26 @@ namespace Draftmaster.Sim
         public const float RunInShove = 2f, RunInRest = 0.35f;
         // ...closing on the bumper this much quicker (still well under the 3 m/s that does damage as they meet).
         public const float RunInClosing = 1.3f;
-        // Centre-to-centre gap through the corners there (m).
-        public const float RunInCornerGap = 7.5f;
+        // Centre-to-centre gap a line holds there (m), against LineGap.
+        public const float RunInLineGap = 6.6f;
         // Pull-outs without a run, against the rest of the race.
         public const float RunInPullOut = 2f;
+
+        // ---- A line's spacing ----
+        // One gap (m, centre to centre) all the way round. It used to be 6.2 on the straights and 8.5 through the corners,
+        // and that is not 2.3 m of room, it is 2.3 m for every car in the line: the tenth car had to lose 23 m on the leader
+        // in the few seconds before turn 1. The line folded up from the front, the back of it arrived 4-5 m/s too fast and
+        // stacked up bumper to bumper, trains of five to eight every lap at both turn entries, and a car that had just run
+        // into the one ahead looked as if it had hit something that was not there (Josh, 2026-12-28; phone log of a 40-lap
+        // race and 5 Hz logs of 17 more). Pushing is what closes a pair up, not the gap.
+        public const float LineGap = 7.2f;
+        // A car keeps its place to this many cars ahead of it, not only to the next one. The pair ahead closing up or
+        // dropping back is then theirs to do: the third car is where it was either way. And a line slowing down is seen by
+        // the car at the back when the front of it slows, instead of one bumper at a time.
+        public const int LineCarsWatched = 4;
+        // The gap (m) to keep to the car this many places up the line (1 = the next one). next: the gap wanted to that one.
+        public static float LineHold(int place, float next, float lineGap) =>
+            next + (Mathf.Min(place, LineCarsWatched) - 1) * lineGap;
 
         // The most cars in one train, the one being pushed included (Josh, 2026-12-27): the third in line knows not to join.
         // A longer one buckles: with a whole lane of ten in contact into turn 1 the cars in the middle were squeezed a metre

@@ -103,4 +103,26 @@ public class BumpDraftTests
         Assert.Less(BumpDraft.HookYaw(0.5f), 0f, "pushed on the left of the bumper: nose to the right");
         Assert.Greater(BumpDraft.HookYaw(-0.5f), 0f);
     }
+
+    // The pair ahead closes up to push and drops back again: the third car's place does not move, so neither does anybody's
+    // behind it.
+    [Test]
+    public void ThePairAheadClosingUpMovesNobodyBehindIt()
+    {
+        const float each = BumpDraft.LineGap;
+        Assert.AreEqual(each, BumpDraft.LineHold(1, each, each), 1e-4f);
+        Assert.AreEqual(2f * each, BumpDraft.LineHold(2, each, each), 1e-4f, "to the car being pushed, whatever the pusher does");
+        // The pusher itself: on the bumper of the next car, and that much nearer the one beyond.
+        float shove = BumpDraft.LineHold(2, 5f, each);
+        Assert.AreEqual(5f + each, shove, 1e-4f, "or its place in the line would hold it off the bumper");
+        Assert.AreEqual(BumpDraft.LineHold(BumpDraft.LineCarsWatched, each, each), BumpDraft.LineHold(9, each, each), 1e-4f);
+    }
+
+    [Test]
+    public void ALineIsRoomierThanATouchAndTighterOnTheRunIn()
+    {
+        Assert.Greater(BumpDraft.LineGap, BumpDraft.PushRoomGap, "or no car in a line could ever be pushed");
+        Assert.Greater(BumpDraft.RunInLineGap, BumpDraft.PushRoomGap);
+        Assert.Less(BumpDraft.RunInLineGap, BumpDraft.LineGap);
+    }
 }

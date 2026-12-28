@@ -267,6 +267,15 @@ public class SplineInputDriver : MonoBehaviour
         _car = GetComponent<PlayerVehicleController>();
     }
 
+    // Switched on in the middle of a hit (FormationController.KnockLoose), the model already seeded and about to be shoved:
+    // the seed on the next step would put it back where it was, straight and at its old speed.
+    public void KeepModelState()
+    {
+        if (_tireModel == null) _tireModel = GetComponent<TireModel>();
+        if (_tireState == null) _tireState = GetComponent<TireState>();
+        _seeded = true;
+    }
+
     void OnEnable()
     {
         // SplineDriver stops writing the transform (the dynamic model owns it); PlayerVehicleController takes AI inputs.

@@ -652,12 +652,18 @@ Talladega into every turn and dragged whole lines through the lanes beside them)
 - **Flat out.** `SplineDriver` plans the turns at top speed and `SplineInputDriver` drives to the brain's
   target with the throttle wide open (`TargetMph`, not the accel-curve ramp, which held it at 30-40%). Lifting
   is proportional and gentle; full brakes only past `flatOutPanicMps` over target.
-- **Bump drafting.** A car closes to `packFollowGap` (6.2 m centre to centre - a bumper's width) on the car
+- **Bump drafting.** A car closes to `packFollowGap` (7.2 m centre to centre, `BumpDraft.LineGap`) on the car
   ahead in its lane and sits there; inside it, it eases no more than 2.5 mph under it. On the straights it goes
   right up to the bumper and leans on it for ~5 s at a time (`Draftmaster.Sim.BumpDraft`), closing the last few
   metres at 1-2 mph so it doesn't turn the car ahead round. Not in the turns, off a green, mid lane change, with
   a hot engine or behind a car backing off to cool one. On the run-in to a stage end or the flag (Stage racing, in
   `Docs/Race-Weekend.md`) shoves are longer, closer together and quicker, and engines run into the red.
+- **One gap all the way round** (2026-12-28). It was 6.2 m on the straights and 8.5 m in the corners, and every car in the
+  line had to find that 2.3 m on top of everybody's ahead of it: the tenth had to lose 23 m in the few seconds before
+  turn 1. Lines folded up from the front at both turn entries, the back of them arriving 4-5 m/s too fast, in trains of
+  up to eight or ten. A car also keeps its place to the second, third and fourth cars up its line
+  (`BumpDraft.LineHold`, `AIRacingBehaviour.LineCap`), so a pair closing up or splitting ahead moves nobody behind it, and
+  a line slowing down is seen from the back at once.
 - **Two to a train** (`BumpDraft.MaxPushCars`). The third car hangs back at 8.5 m with a dab of brake (a lift alone
   doesn't shed anything in the tow of two cars), a car being pushed doesn't start pushing, and nobody pushes a car
   that is itself right behind another - the shove only puts it on that bumper. Long trains buckled into turn 1.
@@ -666,6 +672,18 @@ Talladega into every turn and dragged whole lines through the lanes beside them)
 - **A push that goes wrong** (`BumpDraft.OverdoneShare`). Now and then, more often for an aggressive driver and on the
   run-in, a shove is made too quickly, not quite square, or held on into the turn. This is where most green-flag wrecks
   come from; the target is about one caution a race, the stage ones not counted. Never on the player's car.
+- **What a crash does to the cars in it.** `VehicleCollision` works a hit out from both cars' speeds as of this step, less
+  what this step's other hits have already taken: before 2026-12-28 one of the pair was a step out of date, and in a pile
+  (the front car jammed against a third) the same hit was paid twice, throwing the striker backwards into the field
+  (`CarHitMomentumSimTests`). A hard hit from behind also turns both cars (`Draftmaster.Sim.CrashTurn`, over 6 m/s, or 3.5
+  into a car already wrecking): square boxes hit flat, so wrecks used to stack up nose to tail in a straight line. AI cars
+  only, on every track. No car brings more speed to a hit than its own speedometer shows (`CarContact.Believable`).
+- **Hit under the caution.** The field goes onto its paths behind the safety car the moment the yellow is out, and a car
+  on a path cannot turn. A hard hit (over 14 m/s, `CrashTurn.KnockLooseMps`) puts it back on its own model
+  (`FormationController.KnockLoose`) until it is straight again, then back in the queue at once: on its own model nothing
+  keeps it off the car in front. Forced-crash Daytona races, cars collected after the flag: 11 with nobody knocked loose,
+  17 at 8 m/s, 12 at 14 m/s. Having every car within 400 m of the crash brake at once at 9 m/s² was tried as well: 23, a
+  pack that tight only runs into itself.
 - **Called in to pit** a car goes down a groove at a time as each opens. With no hole beside it, it eases 3 mph under the
   line below (6 on its last lap of fuel, `PitLaneMove.LiftMps`) until one slides up; at the line's own speed none did.
 - **Gaps are measured from where everybody was as the step began** (`SplineDriver.StepStartDistance`, marked by

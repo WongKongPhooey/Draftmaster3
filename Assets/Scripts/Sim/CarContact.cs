@@ -27,6 +27,19 @@ namespace Draftmaster.Sim
             return (1f + Mathf.Max(0f, restitution)) * closingSpeed / Mathf.Max(denom, 1e-6f);
         }
 
+        // The speed (m/s) over its own a car may be measured at: the measure is a position over one step.
+        public const float MeasureSlackMps = 2f;
+
+        // A car brings no more to a hit than it was going at. Velocity is measured from how far the car moved in the step,
+        // and one eased out of a pile or put back on its path moves without going anywhere: half a metre in a step is 25 m/s.
+        // Two cars standing against each other were scored at 45 and thrown apart (Daytona soak races, 2026-12-28).
+        public static Vector2 Believable(Vector2 measured, float ownMps)
+        {
+            float most = Mathf.Max(0f, ownMps) + MeasureSlackMps;
+            float speed = measured.magnitude;
+            return speed > most ? measured * (most / speed) : measured;
+        }
+
         static float Turning(Vector2 r, Vector2 n, float inertia)
         {
             if (!(inertia > 0f) || float.IsInfinity(inertia)) return 0f;
