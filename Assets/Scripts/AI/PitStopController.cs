@@ -523,6 +523,7 @@ public class PitStopController : MonoBehaviour
     // ramp, and swung the body across the box and back.
     void DriveToBox()
     {
+        if (_stoppedWide) { GetInFromTheLane(); return; }
         var run = new BoxRun { cutCapMph = float.MaxValue, edgeBy = float.MaxValue };
 
         TakeOverFromRacing();
@@ -637,7 +638,7 @@ public class PitStopController : MonoBehaviour
         float edgeMove = DynamicBoxPathLength(run.edgeLat - _spline.lateralOffset);
         // Still in the far lane with the edge move due: across now, unless that is in front of a car
         // in the box-side lane (then held, as the cut is: StartCut).
-        if (run.twoLanes && _lane == PitLanes.FarSide && run.edgeBy < edgeMove)
+        if (run.twoLanes && _lane == PitLanes.FarSide && run.edgeBy < edgeMove + 1f)
         {
             if (_crossWait < MaxCrossWaitSeconds && (BoxLaneCarBeside(run.myD, out _) || BoxLaneCarClosing(run.myD)))
                 run.waiting = run.yieldToBoxLane = true;
@@ -650,7 +651,10 @@ public class PitStopController : MonoBehaviour
         // Waiting for the box-side lane to clear: pull up in the far lane short of where the move across
         // has to start, and go from there with the whole move still to make. Held to the last few metres
         // instead, the car threw itself across the lane at its box and stopped half out of it.
-        if (run.waiting)
+        // Slowed for that point all the way there, not only once it is reached: braking from it, the car ran on 10 m
+        // past it, was let across with that much too little road left, and stopped up to 1.6 m out of its box
+        // (PitFarLaneBoxStopTests).
+        if (run.waiting || run.twoLanes && _lane == PitLanes.FarSide)
             run.cutCapMph = Mathf.Min(run.cutCapMph,
                 Mathf.Sqrt(2f * Mathf.Max(0.5f, boxApproachDecel) * Mathf.Max(0f, run.edgeBy - edgeMove - 1f)) / MphToMps);
     }
@@ -756,6 +760,56 @@ public class PitStopController : MonoBehaviour
         if (!_spline.HeldOnPitRoad && run.remaining > 0.5f && _spline.PitProgress01 < run.targetFrac) return;
 
         _spline.HoldOnPitRoad();
+        // (Coming in to park, StayParked eases it over.)
+        if (!_parking && WideOfBox)
+        {
+            _stoppedWide = true;
+            _crossWait = 0f;
+            _cutting = true;   // still on its way across, to the cars behind (SweepTarget)
+            _laneMoving = false;
+            if (Debug.isDebugBuild)
+                Debug.Log($"[PitWide] {name} reached box {BoxIndex} {OffBoxM():0.0} m out to the side of it " +
+                          $"under {(RaceStart.IsCaution ? "caution" : "green")}: lane {_lane}, cut from {_pathFrom:0.0} over {_pathLength:0.0} m");
+            return;
+        }
+        BeginStop();
+    }
+
+    // Level with its box, but the car itself is out in the lane beside it. The brain's place across pit road runs down the
+    // planned cut whatever the car does; a car that had too little road left to steer it, or was leaning on another one,
+    // is still where it was, and would be serviced there. Josh saw one serviced across pit road from its box (2026-12-30).
+    const float WideOfBoxM = 2f;   // m from the middle of the box: a car's width
+    bool _stoppedWide;
+    bool WideOfBox => PitLane.Configured && _spline.MovedByModel && _spline.track != null && OffBoxM() > WideOfBoxM;
+
+    // How far (m) across pit road the car itself is from the middle of its box. Straight from the car to the box, not _bodyLat:
+    // that is the brain's own answer once the car is MaxCarLagM behind it, as one held up out in the lane can be.
+    float OffBoxM()
+    {
+        Vector3 at = _spline.PitPointWorld(PitLane.BoxDistance(BoxIndex, _spline.PitLength));
+        if (!_spline.ProjectOntoPit(at, out _, out _, out Vector2 along)) return 0f;
+        Vector2 off = _spline.track.transform.InverseTransformPoint(transform.position) - _spline.track.transform.InverseTransformPoint(at);
+        return Mathf.Abs(Vector2.Dot(off, new Vector2(along.y, -along.x)) - PitLane.ParkLateral);
+    }
+
+    // Stopped beside its box: over into it once there is a gap in the box-side lane, and only then does the stop begin.
+    void GetInFromTheLane()
+    {
+        _spline.HoldOnPitRoad();
+        if (!_spline.parkedHold)
+        {
+            _crossWait += Time.fixedDeltaTime;
+            if (_spline.externalActualSpeedMps < 0.3f && !BoxLaneBlocksCut(_hasBody ? _bodyD : _spline.CentreDistanceOnPit))
+                _spline.HoldInPitBox(PitLane.BoxDistance(BoxIndex, _spline.PitLength), PitLane.ParkLateral);
+        }
+        else if (OffBoxM() < 0.1f) BeginStop();
+    }
+
+    // Stopped in the box: parked there, or the crew's turn.
+    void BeginStop()
+    {
+        _stoppedWide = false;
+        _crossWait = 0f;
         _cutting = false;
         _spline.ClearPitLateralPath();
         if (_parking)
@@ -860,7 +914,7 @@ public class PitStopController : MonoBehaviour
         {
             _lane = exitLane;
             SpeedLimitMph = 200f;
-            _spline.ReleaseOnPitRoad();
+            _spline.Unpark();   // parked, if it had to be moved over into its box (GetInFromTheLane)
         }
     }
 
@@ -998,6 +1052,7 @@ public class PitStopController : MonoBehaviour
         _raceOver = true;
         _coolDownMetres = float.MaxValue;
         _parking = true;
+        _stoppedWide = false;
         _spline.Unpark();
         _cutting = _pullingOut = _pulledOut = _laneMoving = false;
         _crossWait = 0f;
@@ -1037,9 +1092,10 @@ public class PitStopController : MonoBehaviour
         if (_state == State.Servicing && _crew != null) _crew.EndService();
         _crew = null;
         _repair.Stop();
+        _stoppedWide = false;
         if (_spline != null)
         {
-            _spline.ReleaseOnPitRoad();
+            _spline.Unpark();
             _spline.ResetSpeedLimits();
             _spline.LetGo(AISystem.Pit);
             _spline.ClearPitApproach();
@@ -1062,6 +1118,7 @@ public class PitStopController : MonoBehaviour
         if (_ai != null) _ai.enabled = false;
         _raceOver = true;
         _parking = true;
+        _stoppedWide = false;
         _state = State.Parked;
         _spline.ClearPitLateralPath();
         _spline.SnapToPitBox(PitLane.BoxDistance(BoxIndex, _spline.PitLength), PitLane.ParkLateral);
