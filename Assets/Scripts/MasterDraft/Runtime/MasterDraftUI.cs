@@ -1200,10 +1200,12 @@ public partial class MasterDraftUI : MonoBehaviour
         // Who to send where.
         var drivers = TeamRules.TeamDrivers(team, p);
         var hints = new List<string>();
+        var teamCar = p.Find(team.car)?.def;   // a shiny car lifts the driver at one kind of track (PaintBoosts)
         foreach (var kind in RacedKinds())
         {
             var best = TeamRules.BestDriverFor(kind, drivers);
-            hints.Add(best == null ? $"{CardText.TrackKindShort(kind)}  -" : $"{CardText.TrackKindShort(kind)}  {Surname(best.def.name)} {best.def.Aptitude(kind)}");
+            hints.Add(best == null ? $"{CardText.TrackKindShort(kind)}  -" : $"{CardText.TrackKindShort(kind)}  {Surname(best.def.name)} {PaintBoosts.Aptitude(best.def, teamCar, kind)}" +
+                (PaintBoosts.For(teamCar, kind) > 0 ? $" (+{PaintBoosts.For(teamCar, kind)})" : ""));
         }
         Text(_content, string.Join("\n", hints), IronOvalUI.Role.Data, T.textDim, new Vector2(0f, y), new Vector2(196f, Mathf.Max(16f, 236f + y)), wrap: false);
 

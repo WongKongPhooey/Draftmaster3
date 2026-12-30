@@ -336,7 +336,7 @@ namespace Draftmaster.MasterDraft
         static DraftResult Open(MasterDraftProfile profile, CardCatalog catalog, PackKind kind, PaintCatalog paints)
         {
             var defs = PackGenerator.Open(kind, catalog, profile.NextPackSeed(), paints);
-            PackGenerator.SortForReveal(defs);
+            PackReveal.Sort(defs);
             profile.packsOpened++;
             var result = new DraftResult { ok = true };
             foreach (var d in defs)

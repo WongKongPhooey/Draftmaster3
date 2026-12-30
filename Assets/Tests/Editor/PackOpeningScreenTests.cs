@@ -127,8 +127,8 @@ public class PackOpeningScreenTests
 
         var flipped = new bool[6];
         int last = 0;
-        bool sawEpicCallout = false;
-        for (int step = 0; step < 400 && Stage != "Revealed"; step++)
+        bool sawEpicCallout = false, sawEpicGlow = false;
+        for (int step = 0; step < 700 && Stage != "Revealed"; step++)
         {
             Call("AdvancePack", 0.02f);
             if (Stage == "Revealed") break;
@@ -137,6 +137,14 @@ public class PackOpeningScreenTests
             Assert.GreaterOrEqual(up, last, "cards never turn back over");
             Assert.LessOrEqual(up - last, 1, "one card at a time");
             last = up;
+
+            var glow = Find("PackCard2").Find("Glow").GetComponent<UnityEngine.UI.Image>();
+            if (glow.enabled)
+            {
+                sawEpicGlow = true;
+                Assert.AreEqual(2, up, "the Epic glows while it is next, face down");
+            }
+            Assert.IsFalse(Find("PackCard0").Find("Glow").GetComponent<UnityEngine.UI.Image>().enabled, "a Common never glows");
 
             int turning = 0;
             for (int i = 0; i < 6; i++)
@@ -156,6 +164,7 @@ public class PackOpeningScreenTests
         Assert.AreEqual(6, Crunches, "one crunch per card, no more");
         for (int i = 0; i < 6; i++) Assert.IsTrue(flipped[i], $"card {i} turned over (scaled about its centre)");
         Assert.IsTrue(sawEpicCallout, "the Epic gets a call-out");
+        Assert.IsTrue(sawEpicGlow, "and glows before it turns over");
         Assert.IsNotNull(Find("Button_pack.done"), "Done once the pack is open");
         Assert.IsNotNull(Find("Button_pack.again"), "a bought pack offers another");
     }
@@ -191,6 +200,7 @@ public class PackOpeningScreenTests
             id = "CAR-CHV-1", type = CardType.Car, name = "Chevrolet Camaro Pro", overall = 74, rarity = Rarity.Rare,
             power = 78, handling = 73, draft = 73, reliability = 78,
             paint = "cup26_21_alt1", paintLivery = "cup26livery21blankalt1", paintName = "No. 21 alt paint",
+            boostTrack = TrackKind.Superspeedway, boost = 2,
         });
         return cards;
     }
@@ -200,16 +210,26 @@ public class PackOpeningScreenTests
     {
         Call("BuildOfflinePack", TestProfile(), ShinyPack(), PackKind.Standard);
         Call("ConfirmPack");
-        bool sawCallout = false;
-        for (int step = 0; step < 600 && Stage != "Revealed"; step++)
+        const string callout = "Shiny Alt Paint!   Superspeedway +2";
+        bool sawCallout = false, sawDim = false;
+        for (int step = 0; step < 700 && Stage != "Revealed"; step++)
         {
             Call("AdvancePack", 0.02f);
             var caption = Find("Caption");   // none until the cards are dealt
-            if (caption != null && caption.GetComponent<TMPro.TMP_Text>().text == "Shiny Alt Paint!") sawCallout = true;
+            if (caption != null && caption.GetComponent<TMPro.TMP_Text>().text == callout) sawCallout = true;
+            var first = Find("PackCard0");
+            if (Stage == "Flipping" && first.GetComponent<CanvasGroup>().alpha < 0.9f)
+            {
+                sawDim = true;
+                Assert.AreEqual(1f, Find("PackCard4").GetComponent<CanvasGroup>().alpha, "the shiny itself stays lit");
+            }
         }
         Assert.AreEqual("Revealed", Stage);
         Assert.IsTrue(sawCallout, "the shiny car gets a call-out as it turns over");
-        Assert.AreEqual("Shiny Alt Paint!", Find("Caption").GetComponent<TMPro.TMP_Text>().text, "and over the opened pack");
+        Assert.IsTrue(sawDim, "the rest of the pack dims behind it");
+        Assert.AreEqual(1f, Find("PackCard0").GetComponent<CanvasGroup>().alpha, "and comes back");
+        Assert.AreEqual("SSW +2", Find("PackCard4").Find("Card/Inner/Stats").GetComponent<TMPro.TMP_Text>().text, "the boost is on the card");
+        Assert.AreEqual(callout, Find("Caption").GetComponent<TMPro.TMP_Text>().text, "and over the opened pack");
 
         // Only the alt paint card shines.
         for (int i = 0; i < 6; i++)

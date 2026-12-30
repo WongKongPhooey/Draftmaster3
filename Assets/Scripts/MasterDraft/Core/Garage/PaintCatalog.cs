@@ -22,6 +22,19 @@ namespace Draftmaster.MasterDraft
         public int rarity;         // 1-4 stars (Common, Rare, Epic, Legend)
         public string rarityFrom;  // the DM2 car the rarity came from, "cup24_9"; "" = none had the number (Common)
 
+        public string boostTrack;  // an alternate's boost to its driver (PaintBoosts): a TrackKind name, "Superspeedway"
+        public int boost;          // aptitude points it adds there; 0 = none
+
+        public bool TryGetBoost(out TrackKind kind, out int by)
+        {
+            kind = default;
+            by = 0;
+            if (boost <= 0 || string.IsNullOrEmpty(boostTrack)) return false;
+            if (!Enum.TryParse(boostTrack, out kind) || !Enum.IsDefined(typeof(TrackKind), kind)) return false;
+            by = boost;
+            return true;
+        }
+
         public bool Named => !string.IsNullOrEmpty(sponsor);
 
         // The card's name: the sponsor, else what it is until it's named ("No. 9 paint", "No. 21 alt paint").
@@ -60,6 +73,7 @@ namespace Draftmaster.MasterDraft
                 p.rarity = Math.Max(CarCatalog.MinRarity, Math.Min(CarCatalog.MaxRarity, p.rarity));
                 p.sponsor ??= "";
                 p.rarityFrom ??= "";
+                p.boostTrack ??= "";
                 paints.Add(p);
                 byId[p.id] = p;
             }

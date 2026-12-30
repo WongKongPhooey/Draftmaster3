@@ -121,6 +121,7 @@ public class LocalMasterDraftBackend : IMasterDraftBackend
             _profile = MasterDraftProfile.New("local-" + Guid.NewGuid().ToString("N").Substring(0, 12), "Player", Cars);
             Write();
         }
+        PaintBoosts.Refresh(_profile, Paints);
         return Task.FromResult(_profile);
     }
 

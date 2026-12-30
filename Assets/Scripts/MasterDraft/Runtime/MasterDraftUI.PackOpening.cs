@@ -16,9 +16,11 @@ using UnityEngine.UI;
 //  * Opening — confirm or a tap: the pack shakes, flashes and is gone.
 //  * Dealing — the cards rise into rows face down, showing a playing-card back (procedural: cream border, red
 //    lattice, the 3 medallion).
-//  * Flipping — the cards turn over one at a time, left to right, each a stepped flip on its vertical axis; an
-//    Epic or Legendary pull holds a beat longer and gets a call-out, and so does a shiny car (an alt paint, which
-//    glitters: MasterDraftCardShine). Each face landing gets the title logo's metal crunch (TitleAudio) — not a
+//  * Flipping — the cards turn over one at a time, left to right, each a stepped flip on its vertical axis. The
+//    best are last (PackReveal.Sort: shiny cars after everything) and the pace drops towards them (PackReveal.Plan):
+//    an Epic, a Legendary or a shiny lifts and shakes face down with a glow in its colour, then turns over slowly
+//    and gets a call-out. The rest of the pack dims behind a Legendary or a shiny (an alt paint, which glitters:
+//    MasterDraftCardShine). Each face landing gets the title logo's metal crunch (TitleAudio) — not a
 //    skip, which turns the rest over silently.
 //  * Revealed — every card face up and pickable (opens the card's detail), Done, and Open Another for a bought pack.
 // Confirm, a tap, R / pad North or Esc during the animation skips straight to Revealed (the cards are already in the
@@ -56,15 +58,16 @@ public partial class MasterDraftUI
     const float PackBobPeriod = 1.2f, PromptBlinkPeriod = 1f;
     const float PackShakeTime = 0.3f, PackFlashTime = 0.2f;
     const float DealStagger = 0.07f, DealRiseTime = 0.25f;
-    const float FlipLead = 0.35f, FlipInterval = 0.45f, FlipHalf = 0.12f, BigPullHold = 0.5f, RevealHold = 0.3f;
-    const int FlipSteps = 3;
+    // The flips' own timing is PackReveal's (Core).
+    const float RevealHold = 0.3f, FlipStepTime = 0.04f, ShakeStepTime = 0.05f;
+    const float GlowPx = 4f, DimAlpha = 0.45f;
     const float PackW = 140f, PackH = 186f, HeaderH = 30f, FooterH = 38f;
 
     PackStage _packStage;
     PackKind _packKind;
     float _packTime;
     string _packNote = "";
-    float[] _flipStarts = new float[0];
+    PackBeat[] _beats = new PackBeat[0];
     bool[] _flipCrunched = new bool[0];
     float _flipEnd;
 
@@ -84,8 +87,8 @@ public partial class MasterDraftUI
         public Vector2 home;
         public CanvasGroup group;
         public GameObject back, face;
-        public Rarity rarity;
-        public bool shiny;   // a car card in an alt paint (CardDefinition.Shiny)
+        public Image glow;   // behind the card while a big pull charges and turns
+        public CardDefinition def;
     }
 
     // ------------------------------------------------------------------ what the screen shows (EditMode tests)
@@ -124,7 +127,7 @@ public partial class MasterDraftUI
         _packNote = note ?? "";
         _packStage = PackStage.Sealed;
         _packTime = 0f;
-        _flipStarts = new float[0];
+        _beats = new PackBeat[0];
         _flipCrunched = new bool[0];
         PackCrunches = 0;
         _overlay = Overlay.Reveal;
@@ -219,20 +222,23 @@ public partial class MasterDraftUI
 
     float DealEnd => DealRiseTime + DealStagger * Mathf.Max(0, _reveal.Count - 1);
 
-    // When each card starts to turn: left to right, a big pull holding the next one back a beat.
+    // When each card charges and turns (PackReveal.Plan).
     void PlanFlips()
     {
-        int n = _reveal.Count;
-        _flipStarts = new float[n];
-        _flipCrunched = new bool[n];
-        float t = FlipLead;
-        for (int i = 0; i < n; i++)
-        {
-            _flipStarts[i] = t;
-            var def = _reveal[i].def;
-            t += FlipInterval + (def.rarity >= Rarity.Epic || def.Shiny ? BigPullHold : 0f);
-        }
-        _flipEnd = n == 0 ? 0f : _flipStarts[n - 1] + 2f * FlipHalf;
+        var defs = new List<CardDefinition>(_reveal.Count);
+        foreach (var c in _reveal) defs.Add(c.def);
+        _beats = PackReveal.Plan(defs);
+        _flipCrunched = new bool[_beats.Length];
+        _flipEnd = _beats.Length == 0 ? 0f : _beats[_beats.Length - 1].End;
+    }
+
+    // The card charging or turning over right now, or -1 between cards.
+    int CardInHand()
+    {
+        if (_packStage != PackStage.Flipping) return -1;
+        for (int i = 0; i < _beats.Length; i++)
+            if (_packTime >= _beats[i].charge && _packTime < _beats[i].End) return i;
+        return -1;
     }
 
     // ------------------------------------------------------------------ animation
@@ -269,12 +275,14 @@ public partial class MasterDraftUI
     void AnimateCards()
     {
         int faceUp = 0;
-        Rarity latest = Rarity.Common, best = Rarity.Common;
-        bool latestShiny = false, anyShiny = false;
+        CardDefinition latest = null, best = null;   // the newest face up, and the biggest pull of those showing
+        int inHand = CardInHand();
+        var handTier = inHand >= 0 ? _beats[inHand].tier : PullTier.Ordinary;
+        bool handFaceDown = inHand >= 0 && _packTime < _beats[inHand].FaceUp;
         for (int i = 0; i < _packCards.Count; i++)
         {
             var card = _packCards[i];
-            float rise = 1f, scaleX = 1f, lift = 0f;
+            float rise = 1f, scaleX = 1f, lift = 0f, shake = 0f, glow = 0f;
             bool face = false;
 
             if (_packStage == PackStage.Dealing)
@@ -282,16 +290,30 @@ public partial class MasterDraftUI
                 float k = Mathf.Clamp01((_packTime - i * DealStagger) / DealRiseTime);
                 rise = Mathf.Floor(k * 5f) / 5f;
             }
-            else if (_packStage == PackStage.Flipping && i < _flipStarts.Length)
+            else if (_packStage == PackStage.Flipping && i < _beats.Length)
             {
-                float t = _packTime - _flipStarts[i];
-                if (t >= 2f * FlipHalf) face = true;
+                var beat = _beats[i];
+                float t = _packTime - beat.turn;
+                if (_packTime >= beat.End) face = true;
                 else if (t >= 0f)
                 {
                     lift = 4f;
-                    int s = Mathf.Min(FlipSteps - 1, Mathf.FloorToInt((t % FlipHalf) / FlipHalf * FlipSteps));
-                    if (t < FlipHalf) scaleX = 1f - (s + 1f) / FlipSteps;     // back narrows to an edge
-                    else { face = true; scaleX = (s + 1f) / FlipSteps; }       // face opens out
+                    glow = 1f;
+                    int steps = Mathf.Max(3, Mathf.RoundToInt(beat.half / FlipStepTime));
+                    bool opening = _packTime >= beat.FaceUp;
+                    float into = opening ? t - beat.half : t;
+                    int s = Mathf.Clamp(Mathf.FloorToInt(into / beat.half * steps), 0, steps - 1);
+                    if (!opening) scaleX = 1f - (s + 1f) / steps;     // back narrows to an edge
+                    else { face = true; scaleX = (s + 1f) / steps; }   // face opens out
+                }
+                else if (_packTime >= beat.charge)
+                {
+                    // Charging: off the table, a shake that grows and a glow that comes up in steps.
+                    float k = (_packTime - beat.charge) / beat.ChargeTime;
+                    lift = 4f;
+                    float px = beat.tier == PullTier.Ordinary ? 1f : Mathf.Min(2f, Mathf.Floor(k * 3f) + 1f);
+                    shake = Mathf.FloorToInt(_packTime / ShakeStepTime) % 2 == 0 ? -px : px;
+                    glow = Mathf.Ceil(k * 4f) / 4f;
                 }
                 if (face && i < _flipCrunched.Length && !_flipCrunched[i])
                 {
@@ -301,18 +323,27 @@ public partial class MasterDraftUI
             }
             else if (_packStage == PackStage.Revealed) face = true;
 
-            card.group.alpha = rise;
-            card.slot.anchoredPosition = card.home + new Vector2(0f, -18f * (1f - rise) + lift);
+            bool dim = handTier >= PullTier.Legendary && i != inHand;
+            card.group.alpha = dim ? DimAlpha : rise;
+            card.slot.anchoredPosition = card.home + new Vector2(shake, -18f * (1f - rise) + lift);
             card.slot.localScale = new Vector3(scaleX, 1f, 1f);
             card.back.SetActive(!face);
             card.face.SetActive(face);
+            var tier = PackReveal.TierOf(card.def);
+            card.glow.enabled = glow > 0f && !face && tier != PullTier.Ordinary;
+            if (card.glow.enabled)
+            {
+                var colour = tier == PullTier.Shiny
+                    ? MasterDraftCardShine.Holo[Mathf.FloorToInt(_packTime / 0.14f) % MasterDraftCardShine.Holo.Length]
+                    : MasterDraftCardView.RarityColour(card.def.rarity);
+                colour.a = glow;
+                card.glow.color = colour;
+            }
             if (face)
             {
                 faceUp++;
-                latest = card.rarity;
-                latestShiny = card.shiny;
-                anyShiny |= card.shiny;
-                if (card.rarity > best) best = card.rarity;
+                latest = card.def;
+                if (best == null || tier >= PackReveal.TierOf(best)) best = card.def;
             }
         }
         PackCardsFaceUp = faceUp;
@@ -320,20 +351,20 @@ public partial class MasterDraftUI
 
         if (_packCaption != null)
         {
-            // The call-out while a big pull is the newest card face up, and over the finished pack.
-            // A shiny (alt paint) card outshines rarity: its call-out while it's the newest face, and over the
-            // finished pack.
-            Rarity? pulled = _packStage == PackStage.Revealed ? best : faceUp > 0 ? latest : (Rarity?)null;
-            bool shiny = _packStage == PackStage.Revealed ? anyShiny : faceUp > 0 && latestShiny;
-            if (shiny)
+            // The call-out while a big pull is the newest card face up, and over the finished pack. A shiny (alt
+            // paint) card outshines rarity. The last call-out goes while the next big one is still face down.
+            var pulled = _packStage == PackStage.Revealed ? best : handFaceDown && handTier != PullTier.Ordinary ? null : latest;
+            var pulledTier = PackReveal.TierOf(pulled);
+            if (pulledTier == PullTier.Shiny)
             {
-                _packCaption.text = "Shiny Alt Paint!";
+                string boost = PaintBoosts.Long(pulled);
+                _packCaption.text = boost.Length > 0 ? $"Shiny Alt Paint!   {boost}" : "Shiny Alt Paint!";
                 _packCaption.color = MasterDraftCardShine.CalloutColour;
             }
-            else if (pulled.HasValue && pulled.Value >= Rarity.Epic)
+            else if (pulledTier != PullTier.Ordinary)
             {
-                _packCaption.text = $"{CardText.RarityName(pulled.Value)} Pull!";
-                _packCaption.color = MasterDraftCardView.RarityColour(pulled.Value);
+                _packCaption.text = $"{CardText.RarityName(pulled.rarity)} Pull!";
+                _packCaption.color = MasterDraftCardView.RarityColour(pulled.rarity);
             }
             else
             {
@@ -582,6 +613,8 @@ public partial class MasterDraftUI
             slot.anchoredPosition = home;
 
             Plate(slot, "Shadow", PackStyle.Shadow, new Vector2(3f, -3f), size);
+            var glow = Plate(slot, "Glow", Color.white, new Vector2(-GlowPx, GlowPx), size + 2f * GlowPx * Vector2.one).GetComponent<Image>();
+            glow.enabled = false;
             var back = Plate(slot, "Back", Color.white, Vector2.zero, size);
             var backImg = back.GetComponent<Image>();
             backImg.sprite = CardBackSprite(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y));
@@ -595,7 +628,7 @@ public partial class MasterDraftUI
             var view = new PackCardView
             {
                 slot = slot, home = home, group = slot.GetComponent<CanvasGroup>(),
-                back = back.gameObject, face = face.gameObject, rarity = def.rarity, shiny = def.Shiny,
+                back = back.gameObject, face = face.gameObject, glow = glow, def = def,
             };
             _packCards.Add(view);
 

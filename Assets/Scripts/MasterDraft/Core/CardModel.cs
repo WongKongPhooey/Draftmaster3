@@ -54,6 +54,9 @@ namespace Draftmaster.MasterDraft
         public string paint;
         public string paintLivery;
         public string paintName;
+        // What the paint adds to its driver's aptitude for one kind of track (PaintBoosts). 0 = nothing.
+        public TrackKind boostTrack;
+        public int boost;
 
         // Drawn shiny (holo frame, sheen, glitter) by MasterDraftCardView.
         public bool Shiny => type == CardType.Car && !string.IsNullOrEmpty(paint);

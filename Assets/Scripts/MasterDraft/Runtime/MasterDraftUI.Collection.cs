@@ -393,6 +393,7 @@ public partial class MasterDraftUI
         int slots = BuildRules.SlotTypes.Length + 1;   // the three cards and the number
         float total = slots * BuildCardW + (slots - 1) * BuildCardGap;
         float x0 = Mathf.Round((600f - total) / 2f);
+        int boost = PaintBoosts.For(cards.car?.def, build.track);   // what a shiny car adds to the driver here
         for (int i = 0; i < BuildRules.SlotTypes.Length; i++)
         {
             var type = BuildRules.SlotTypes[i];
@@ -402,9 +403,14 @@ public partial class MasterDraftUI
             string label = CardText.TypeName(type);
             bool any = BuildRules.Choices(build, p, type).Count > 0;
             string caption = card == null ? (any ? $"Pick a {label}" : $"No {label} card yet")
-                : type == CardType.Driver ? $"{label}  {CardText.TrackKindShort(build.track)} {card.def.Aptitude(build.track)}"
+                : type == CardType.Driver ? (boost > 0
+                    ? $"{CardText.TrackKindShort(build.track)} {PaintBoosts.Aptitude(card.def, cards.car.def, build.track)} (+{boost})"
+                    : $"{label}  {CardText.TrackKindShort(build.track)} {card.def.Aptitude(build.track)}")
+                : type == CardType.Car && PaintBoosts.HasBoost(card.def) ? $"{label}  {PaintBoosts.Short(card.def)}"
                 : label;
-            var text = Small(slot, caption, CollectionStyle.Meta, Vector2.zero, new Vector2(BuildCardW, 10f), tracked: true);
+            // The boost at work: the driver's caption and the car's light up when the paint suits this build's track.
+            bool lit = boost > 0 && card != null && type != CardType.CrewChief;
+            var text = Small(slot, caption, lit ? MasterDraftCardShine.CalloutColour : CollectionStyle.Meta, Vector2.zero, new Vector2(BuildCardW, 10f), tracked: true);
             text.name = "Label";
             text.alignment = TextAlignmentOptions.Top;
             var face = MasterDraftCardView.Build(slot, card?.def, new Vector2(BuildCardW, BuildCardH), faceDown: card == null);
@@ -826,7 +832,9 @@ public partial class MasterDraftUI
         name.name = "Name";
         name.overflowMode = TextOverflowModes.Ellipsis;
 
-        var set = Small(body, "Cup '26", CollectionStyle.Meta, new Vector2(5f, -82f), new Vector2(inner, 10f));
+        // An alternate's boost shows before it's collected: a reason to chase it.
+        string boost = PaintBoosts.Short(def);
+        var set = Small(body, boost.Length > 0 ? $"Cup '26  {boost}" : "Cup '26", CollectionStyle.Meta, new Vector2(5f, -82f), new Vector2(inner, 10f));
         set.name = "Set";
         if (owned)
         {
@@ -849,8 +857,10 @@ public partial class MasterDraftUI
     void ShowPaint(PaintDef def, bool owned)
     {
         if (def == null) return;
-        if (!owned) { SetStatus($"Not collected yet: a {CardCollection.RarityName(def.rarity)} Cup '26 paint."); return; }
-        SetStatus($"{def.DisplayName}  {CardCollection.RarityName(def.rarity)}  No. {def.number}{(def.alt > 0 ? " alt" : "")}  {PaintOrigin(def)}");
+        string boost = PaintBoosts.Short(def);
+        if (boost.Length > 0) boost = $"  Driver boost {boost}";
+        if (!owned) { SetStatus($"Not collected yet: a {CardCollection.RarityName(def.rarity)} Cup '26 paint.{boost}"); return; }
+        SetStatus($"{def.DisplayName}  {CardCollection.RarityName(def.rarity)}  No. {def.number}{(def.alt > 0 ? " alt" : "")}{boost}  {PaintOrigin(def)}");
     }
 
     // The car detail (the CarDetail overlay) is the Card Detail screen: MasterDraftUI.CardDetail.cs.

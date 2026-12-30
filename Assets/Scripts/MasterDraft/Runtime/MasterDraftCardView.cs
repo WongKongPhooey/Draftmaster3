@@ -12,7 +12,8 @@ using UnityEngine.UI;
 //
 // SHINY: a car card wearing an alternate paint (CardDefinition.Shiny — a pack's alt paint pull) shows the paint's
 // livery between the name and the stats, reads ALT where the type goes, and carries MasterDraftCardShine: a holo
-// frame, a sweeping sheen and twinkling glitter.
+// frame, a sweeping sheen and twinkling glitter. Its boost to the driver (PaintBoosts) is printed as "SSW +2": in place
+// of the stat line on a small card, on the rarity line on a big one.
 public static class MasterDraftCardView
 {
     public const string ArtFolder = "MasterDraft/Cards/";
@@ -78,6 +79,7 @@ public static class MasterDraftCardView
                        $"Tyre Management {d.tyreManagement}";
             case CardType.Car:
                 return (d.Shiny ? $"Alt paint: {d.paintName}\n" : "") +
+                       (PaintBoosts.HasBoost(d) ? $"Driver boost: {PaintBoosts.Long(d)}\n" : "") +
                        $"Power {d.power}   Handling {d.handling}\nDraft {d.draft}   Reliability {d.reliability}";
             default:
                 return $"Pit Speed {d.pitSpeed}   Strategy {d.strategy}\nSetup {d.setup}";
@@ -164,8 +166,10 @@ public static class MasterDraftCardView
         }
         else if (small)
         {
-            string body = lines[0];
-            var stat = IronOvalUI.Label(inner, "Stats", body, IronOvalUI.Role.Data, t != null ? t.textDim : Color.grey);
+            string boost = PaintBoosts.Short(d);
+            string body = boost.Length > 0 ? boost : lines[0];
+            var stat = IronOvalUI.Label(inner, "Stats", body, IronOvalUI.Role.Data,
+                                        boost.Length > 0 ? MasterDraftCardShine.CalloutColour : t != null ? t.textDim : Color.grey);
             BottomLeft(stat.rectTransform, new Vector2(pad, pad), new Vector2(size.x - 6f - 2 * pad, 18f));
             stat.overflowMode = TextOverflowModes.Ellipsis;
             stat.textWrappingMode = TextWrappingModes.NoWrap;
@@ -178,7 +182,8 @@ public static class MasterDraftCardView
             stat.textWrappingMode = TextWrappingModes.Normal;
             stat.overflowMode = TextOverflowModes.Ellipsis;
 
-            var rarity = IronOvalUI.Label(inner, "Rarity", CardText.RarityName(d.rarity) + (d.Shiny ? "  Alt Paint" : ""),
+            string alt = PaintBoosts.HasBoost(d) ? "  " + PaintBoosts.Short(d) : d.Shiny ? "  Alt Paint" : "";
+            var rarity = IronOvalUI.Label(inner, "Rarity", CardText.RarityName(d.rarity) + alt,
                                           IronOvalUI.Role.Data, RarityColour(d.rarity));
             BottomLeft(rarity.rectTransform, new Vector2(pad, pad), new Vector2(size.x - 6f - 2 * pad, 16f));
         }

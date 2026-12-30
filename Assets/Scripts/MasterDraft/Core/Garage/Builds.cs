@@ -169,7 +169,8 @@ namespace Draftmaster.MasterDraft
         }
 
         // The cards that can go in a slot, best first. Drivers by their aptitude for the build's track kind, then
-        // OVR; cars and crew chiefs by OVR. Ties keep the collection's order (uid).
+        // OVR; cars and crew chiefs by OVR. Cars level on OVR: the one whose paint boosts the build's track most.
+        // Ties keep the collection's order (uid).
         public static List<CardInstance> Choices(DraftBuild b, MasterDraftProfile p, CardType type)
         {
             var list = new List<CardInstance>();
@@ -184,7 +185,9 @@ namespace Draftmaster.MasterDraft
                     if (a != 0) return a;
                 }
                 int o = y.def.overall.CompareTo(x.def.overall);
-                return o != 0 ? o : string.CompareOrdinal(x.uid, y.uid);
+                if (o != 0) return o;
+                int paint = PaintBoosts.For(y.def, kind).CompareTo(PaintBoosts.For(x.def, kind));
+                return paint != 0 ? paint : string.CompareOrdinal(x.uid, y.uid);
             });
             return list;
         }

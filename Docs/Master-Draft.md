@@ -47,7 +47,15 @@ cycler on the right, next to Sort (and the carset Set, on Builds).
   `paintLivery` / `paintName`): `MasterDraftCardView` shows the paint's livery and "ALT", and
   `MasterDraftCardShine` gives it a holo frame, a sweeping sheen and twinkling glitter; the pack reveal holds on it
   and calls out "Shiny Alt Paint!". Opening it adds the paint to `profile.paints` (a duplicate is just the card).
-  Only alt paints are awarded this way. `Draftmaster > Master Draft > Give Every Paint (Offline Profile)` (not in
+  Only alt paints are awarded this way.
+  **An alt paint boosts its driver (2026-12-26):** `boostTrack` / `boost` in `Paints.json` add aptitude points at one
+  kind of track to whichever driver is used with that car card, in a build or in My Team (Core `PaintBoosts`). The
+  #21 alt gives +2 at Superspeedways; #77 the same, #22 and #45 Speedways, #24 Road Courses, #41 Short Tracks. It goes
+  on top of the 0-20 scale (20 becomes 22). The shiny card prints it ("SSW +2"), the Cars tab shows it even before the
+  paint is collected, Builds shows the driver's boosted figure ("SSW 16 (+2)"), and Auto Fill uses it to split cars
+  level on OVR. Cards already pulled pick up changes to `Paints.json` on load. A paint paid as a reward only joins the
+  Cars tab: it isn't on a car card, so it boosts nobody. **No race reads driver card stats yet, so neither does the
+  boost.** Coverage: `MasterDraftPaintBoostTests`. `Draftmaster > Master Draft > Give Every Paint (Offline Profile)` (not in
   Play Mode) fills the list for testing. Coverage: `MasterDraftAltPaintTests` (headless), `PackOpeningScreenTests.Shiny_*`.
 * **Builds (2026-11-21):** the player's **five builds** (`profile.builds`, Core `Garage/Builds.cs` — `DraftBuild` +
   `BuildRules`). Each is a driver, car and crew chief card from the collection plus a car number, kept for a kind of
@@ -186,13 +194,16 @@ Ordinary slots: rarity weights Common 60 / Rare 28 / Epic 10 / Legendary 2; type
 / Crew Chief 25. Feature slot: 0 / 75 / 20 / 5. Guarantees are built by filling the guaranteed
 slots first — there is no re-roll loop. A pool with nothing at the wanted rarity falls back to the nearest
 rarity. The seed for a profile's Nth pack is `Hash(playerId) ^ N × 0x5DEECE66D`, so a pack can be re-derived
-and audited. Cards are revealed commons first, best card last.
+and audited. Cards are revealed commons first, then Rare, Epic and
+Legendary, with shiny cards after everything whatever their rarity (`PackReveal.Sort`).
 
 **The pack opening screen** (`MasterDraftUI.PackOpening.cs`, to the design handoff's `PackSealed_PC`): a
 full-screen layer — "Open Packs" header bar, the dark stage with diagonal stripes, the sealed pack floating over
 its shadow (stepped 4 px bob) and a blinking "Click or press Enter". Confirm or a tap tears it open; the cards are
 dealt face down showing a playing-card back (procedural: cream border, red lattice, the 3 medallion) and turn
-over one at a time, left to right; an Epic or Legendary pull holds a beat and gets a call-out. Confirm, R or Esc
+over one at a time, left to right, slowing towards the end (`PackReveal.Plan` holds all the timings): the gaps grow,
+the last card always waits a beat, and an Epic, Legendary or shiny lifts and shakes face down with a glow in its colour
+(0.8 / 1.4 / 1.6 s), then turns slowly and gets a call-out. The rest of the pack dims for a Legendary or shiny. Confirm, R or Esc
 skips to the opened pack (the cards are already saved). The opened layout is a placeholder until the design
 settles. EditMode coverage: `PackOpeningScreenTests`.
 
@@ -288,6 +299,8 @@ outcome.
 | `  CardModel.cs` | `CardType`, `Rarity`, `TrackKind` (mirrors `Draftmaster.Data.TrackType`), `CardDefinition`, `CardInstance` |
 | `  CardCatalog.cs` | `DriverSource` / `CrewChiefSource` DTOs, `CardCatalog` pools, `CardFactory` |
 | `  PackGenerator.cs` | Starter / Standard packs |
+| `  PackReveal.cs` | The reveal's order and pace |
+| `  PaintBoosts.cs` | What a shiny car adds to its driver |
 | `  TeamRules.cs` | `MasterDraftTeam`, validation, rating, best driver, auto-build |
 | `  RaceEffects.cs` | `TeamEffects` (car / chief trims) |
 | `  MasterDraftProfile.cs` | Profile + JSON (through `ProfileJson`, installed by the runtime), `Economy`, `DraftResult`, `ProfileOps` transactions |

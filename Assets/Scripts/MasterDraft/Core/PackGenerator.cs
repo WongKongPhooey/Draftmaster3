@@ -62,10 +62,7 @@ namespace Draftmaster.MasterDraft
             foreach (var c in cards)
             {
                 if (c.type != CardType.Car || rng.Next(AltPaintOneIn) != 0) continue;
-                var p = rng.Pick(alts);
-                c.paint = p.id;
-                c.paintLivery = p.livery;
-                c.paintName = p.DisplayName;
+                PaintBoosts.Wear(c, rng.Pick(alts));
             }
         }
 
@@ -98,12 +95,6 @@ namespace Draftmaster.MasterDraft
             var type = (CardType)rng.Weighted(TypeWeights);
             var rarity = (Rarity)rng.Weighted(rarityWeights);
             return catalog.Pick(type, rarity, rng);
-        }
-
-        // The order a pack is revealed in: commons first, the best card last.
-        public static void SortForReveal(List<CardDefinition> cards)
-        {
-            cards.Sort((a, b) => a.rarity != b.rarity ? a.rarity.CompareTo(b.rarity) : a.overall.CompareTo(b.overall));
         }
     }
 }

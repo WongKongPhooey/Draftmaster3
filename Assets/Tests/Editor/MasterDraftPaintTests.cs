@@ -68,6 +68,21 @@ public class MasterDraftPaintTests
         Assert.AreEqual(paints.Get("cup26_21").rarity, paints.Get("cup26_21_alt1").rarity, "an alternate keeps its car's rarity");
     }
 
+    [Test]
+    public void EveryAlternateBoostsItsDriverAndNoMainSchemeDoes()
+    {
+        var paints = Load();
+        foreach (var p in paints.Paints)
+        {
+            bool boosts = p.TryGetBoost(out _, out int by);
+            Assert.AreEqual(p.alt > 0, boosts, $"{p.id}: boostTrack '{p.boostTrack}' boost {p.boost}");
+            if (boosts) Assert.That(by, Is.InRange(1, 5), p.id);
+        }
+        Assert.IsTrue(paints.Get("cup26_21_alt1").TryGetBoost(out var kind, out int twentyOne));
+        Assert.AreEqual(TrackKind.Superspeedway, kind);
+        Assert.AreEqual(2, twentyOne);
+    }
+
     // ---- the rules ----------------------------------------------------------------------------------------
 
     [Test]
