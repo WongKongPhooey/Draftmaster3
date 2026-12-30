@@ -555,6 +555,13 @@ Now, on a lane-AI oval (`OvalLaneDirector.Applies && Enabled`, so not the plate 
   (up to speed). Then it eases onto its racing lane over `startLaneReleaseSeconds` (3 s, smoothstep). A low car waits
   while a high car beside it (`startLanePartnerMetres`, 9 m) still holds, so the pair never closes. Hard cap
   `startLaneMaxHoldSeconds` (20 s). `SplineDriver.startLanes` off = the racing lanes from the green.
+- **First moves in their own time (2026-12-30)**: a car's first lane move of its own choosing after a green (a pass,
+  tidying up a pair, folding onto the ideal) waits a random 0 to `firstMoveSpreadSeconds` (14 s) from when it is off
+  its start lane, and for `firstMovesOrderlySeconds` (45 s) after the green none starts within
+  `firstMoveNeighbourMetres` (25 m) of a car already moving across (`SplineDriver.MayMoveAfterGreen`). Before, nobody
+  moved until the exit of turn 2, then 7-11 of 30 cars were crossing at once (1-5 now, several seeds, two grid
+  slots: `AutoPlayerFlagSimTests.FirstMovesOverSeeds`). The player's lane pick, a called-in car's move and the split
+  for a car alongside are never held; the player's car's own fold onto the ideal is (`firstMovesHoldFold`).
 - **Along the road, not across the dog-legs (2026-12-21)**: the start lanes are the lanes *before*
   `StraightenFrontStretchBand` (`TrackBuilder.TryGetOvalLanesAlongRoad`), parallel to the road through a trioval. On
   the straightened lanes the whole two-wide field swung 5 m down onto the apron together two seconds after the green

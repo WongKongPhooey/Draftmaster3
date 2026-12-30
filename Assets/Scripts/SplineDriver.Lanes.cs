@@ -126,6 +126,29 @@ public partial class SplineDriver
     public float LaneTargetLateralAt(float distance) =>
         LateralAt(distance) + LaneShiftAt(distance) + (LaneFollowing && !_onPit ? _styleLateral : 0f);
 
+    float _firstMoveIn;   // s still to wait, once off the start lane, before the first lane move of its own (firstMoveSpreadSeconds)
+
+    // Whether the car may start a lane move nobody asked for and nothing forces, this soon after a green. A 30-car Texas
+    // green had not one car move for 14 s, then 15 of them in 5 s from the exit of turn 2, 6 on the same physics step: the
+    // launch ends down a whole column at once, and each car then eased off its start lane over the same 3 s
+    // (Josh, 2026-12-30: "everyone moves at once causing blocks, chops across and loose cars").
+    bool MayMoveAfterGreen()
+    {
+        if (firstMoveSpreadSeconds <= 0f || RaceStart.SecondsSinceGreen > firstMovesOrderlySeconds) return true;
+        if (_firstMoveIn > 0f || _startSide != 0) return false;
+        float len = TrackLength, myD = CentreDistanceOnTrack;
+        if (len <= 0f) return true;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == this || !d.LaneChanging || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d)) continue;
+            float along = Mathf.Repeat(d.CentreDistanceOnTrack - myD + len * 0.5f, len) - len * 0.5f;
+            if (Mathf.Abs(along) < firstMoveNeighbourMetres) return false;
+        }
+        return true;
+    }
+
     // Runs first thing each step, before the line is rebuilt for a new ovalLane, so a change and its re-lay land on
     // the same step. Reads last step's train (StepTrain).
     void StepLaneChange()
@@ -169,6 +192,7 @@ public partial class SplineDriver
         }
 
         _laneCooldown -= dt;
+        if (_firstMoveIn > 0f && _startSide == 0 && LaneFollowing && RaceStart.IsGreen) _firstMoveIn -= dt;
         // The player chose this car's lane (legacy lane controls): no passes or splits of its own, only the move into
         // that lane, made as soon as the corner and the room allow - the same checks a move back to the ideal makes.
         // The pick is the lane through the turns: down a straight with nobody level the car runs the ideal, as an AI
@@ -193,7 +217,10 @@ public partial class SplineDriver
                 // Not a car called in to pit: it folded onto the ideal down the back straight, was caught there by a car
                 // coming up the Inside, and could not get back down (Jones into Haley, Herbst into Hocevar at the
                 // turn 3 turn-in, Texas soaks 2026-12-22). It holds the Inside lane to the apron.
-                bool fold = idealWhenSingleFile && !launching && !forcedLaneForPit && ChosenLaneFoldsToIdeal();
+                // Nor, with firstMovesHoldFold, off the lane just picked in the middle of a restart: onto the ideal and back
+                // again among cars moving across.
+                bool fold = idealWhenSingleFile && !launching && !forcedLaneForPit && ChosenLaneFoldsToIdeal()
+                            && (!firstMovesHoldFold || ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Ideal || MayMoveAfterGreen());
                 var want = fold ? Draftmaster.Tracks.OvalLanes.Lane.Ideal : forcedOvalLane;
                 // The field is two-wide on Inside + Middle here: a pick from the inside column to the Outside goes by way of
                 // the Middle, with its own room check, rather than across in one move through the car beside it. So does a car
@@ -261,7 +288,7 @@ public partial class SplineDriver
         }
         _passAdvantage = Mathf.Lerp(_passAdvantage, advantage, Mathf.Clamp01(dt / Mathf.Max(dt, spec.advantageSeconds)));
 
-        if (_laneCooldown > 0f || TrainEmergency) { _passWaitSeconds = 0f; return; }
+        if (_laneCooldown > 0f || TrainEmergency || !MayMoveAfterGreen()) { _passWaitSeconds = 0f; return; }
         if (!Draftmaster.Sim.LaneChange.WantsToPass(spec, _passAdvantage, TrainGap, PassEngageGap)) { _passWaitSeconds = 0f; return; }
         // Wanting out and held up: the longer it goes on, the tighter a gap the driver takes (LaneCommit, by aggression).
         _passWaitSeconds += dt;
@@ -669,7 +696,7 @@ public partial class SplineDriver
                 BeginLaneMove(target, null, true);
                 return true;
             }
-            if (_laneCooldown > 0f || TrainEmergency || InCornerAt(here)) return false;
+            if (_laneCooldown > 0f || TrainEmergency || InCornerAt(here) || !MayMoveAfterGreen()) return false;
             var tidy = OvalPass.Spec;
             float move = Mathf.Abs(LaneLateralAt(target, here) - myLine);
             float vt = OvalTrain.SpeedOf(this);
@@ -708,7 +735,7 @@ public partial class SplineDriver
             if (still) return false;
             _pairPassing = null;
         }
-        if (_laneCooldown > 0f || TrainEmergency) return false;
+        if (_laneCooldown > 0f || TrainEmergency || !MayMoveAfterGreen()) return false;
         if (TryFindConvergingNeighbour(out _, out _)) return false;
         var spec = OvalPass.Spec;
         float spacing = Mathf.Abs(LaneLateralAt(Ideal, here) - LaneLateralAt(ovalLane, here));

@@ -6,6 +6,9 @@ public partial class SplineDriver
     // This step the brain is steering round a stopped car (AIRacingBehaviour). The lane train then leaves stopped
     // cars to the brain's own stop-short cap instead of braking for one the car is already steering out from behind.
     [System.NonSerialized] public bool avoidingStopped;
+    // 0-1: how far the brain is holding a place across the road rather than an offset off its line (the player's Attack and
+    // Defend picks on a road course). PathPointAhead aims at that place.
+    [System.NonSerialized] public float placeHeld;
 
     // This step's train (see trainFollowing): whether there is a car ahead in the lane, the most the gap to it
     // allows (m/s), whether closing on it is an emergency, and the gap itself and the gap wanted (m, centre to centre).
@@ -148,6 +151,7 @@ public partial class SplineDriver
             // Lane AI only (OvalLaneDirector).
             _launchHold = flatOutLaunch && staggeredLaunch && OvalLaneDirector.Applies && OvalLaneDirector.Enabled && !_onPit;
             _launchHoldMps = OvalTrain.SpeedOf(this);
+            _firstMoveIn = firstMoveSpreadSeconds > 0f ? Random.value * firstMoveSpreadSeconds : 0f;
             SecondsSinceLaunch = _launchHold ? -1f : 0f;
             _launchHeldSeconds = 0f;
         }

@@ -224,6 +224,15 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     [Tooltip("A car out of line on a pass stays in its side lane until it is alongsideClearMetres clear ahead of the car it is passing, or this many seconds have gone (the pass has stalled), then goes back to the ideal when there is room.")]
     public float pairPassGiveUpSeconds = 30f;
 
+    [Tooltip("After a green (a start or a restart), each car makes its first lane move of its own choosing - a pass, or tidying up onto another lane - at a time of its own, spread over this many seconds from when it is off its start lane. The whole field used to come free on the same step at the exit of turn 2 and move at once. Never the player's lane pick, nor a move out of the way of a car. 0 = the old way.")]
+    public float firstMoveSpreadSeconds = 14f;
+    [Tooltip("...and for this long (s) after the green, none starts such a move with a car this close (firstMoveNeighbourMetres) already moving across.")]
+    public float firstMovesOrderlySeconds = 45f;
+    [Tooltip("Metres along the track, centre to centre, ahead or behind.")]
+    public float firstMoveNeighbourMetres = 25f;
+    [Tooltip("The player's car, for the same time after a green, also keeps to the lane it was given instead of folding onto the ideal down a straight.")]
+    public bool firstMovesHoldFold = true;
+
     [Tooltip("A move straight across the Middle lane needs nobody in it this close (m, centre to centre) ahead or behind.")]
     public float crossMiddleRoomMetres = 12f;
     [Tooltip("Metres before the next turn the car is back in the player's chosen lane, having run the ideal down the straight.")]

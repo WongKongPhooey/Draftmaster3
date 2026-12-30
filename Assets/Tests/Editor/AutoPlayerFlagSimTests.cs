@@ -308,6 +308,8 @@ public class AutoPlayerFlagSimTests
     {
         TrackId = "FortWorth";
         var sim = Build(false, 20, PlayerSlot);   // 21 cars, seven rows of three
+        // Every car is given a lane here to fill all three; in a race only the player's car has one, so only it waits to fold.
+        foreach (var c in sim.cars) if (!c.player) Set(c.spline, "firstMovesHoldFold", false);
         RunFormation(sim, 6f);
         Green(sim);
         Run(sim, 6f, new StringBuilder(), null);
@@ -434,6 +436,145 @@ public class AutoPlayerFlagSimTests
         Assert.That(movedAt, Is.InRange(0f, laneAI ? 0.5f : 2.5f), "The pick waited. " + report);
         Assert.That(landedAt, Is.InRange(0f, 6f), "The car took too long to get to the lane picked. " + report);
     }
+
+    static int s_seed = 11;
+
+    // The first lap after a Texas green or restart, from a full field: who moves lane, when and where, and how long the
+    // player's pick waits (pickAt seconds after the green; -1 = none).
+    class FirstLap
+    {
+        public float waited = -1f, movedD;   // the player's pick: seconds from picking to moving, and where
+        public int busiest;                  // most cars that began a move across within any one second
+        public float busiestAt, busiestD;
+        public int starts, contacts;
+        public int clashes;                  // pairs of moves begun within 1.5 s of each other by cars within 25 m
+        public int mostAtOnce;               // most cars part-way across at one time
+        public string report;
+    }
+
+    FirstLap RunFirstLap(int slot, int pick, float pickAt, int cars, float seconds, bool spread = true, bool holdFold = true)
+    {
+        TrackId = "FortWorth";
+        var sim = Build(true, cars, slot);
+        var sd = Runtime("SplineDriver");
+        var player = sim.cars[sim.playerIndex];
+        int outward = (float)sd.GetProperty("InfieldSide").GetValue(player.spline) > 0f ? -1 : 1;
+        int lined = slot % 2 == 1 ? 0 : -outward;
+        Set(player.racing, "playerLane", lined);
+        Set(player.racing, "playerStartLane", lined);
+        RunFormation(sim, 6f);
+        Green(sim);
+        var startedP = sd.GetProperty("LaneChangesStarted");
+        var laneF = sd.GetField("ovalLane");
+        var holdP = sd.GetProperty("StartLaneHolding");
+        var launchP = sd.GetProperty("TrainLaunching");
+        var cornerM = sd.GetMethod("InCornerAt");
+        int n = sim.cars.Count;
+        if (!spread) foreach (var c in sim.cars) Set(c.spline, "firstMoveSpreadSeconds", 0f);
+        if (!holdFold) foreach (var c in sim.cars) Set(c.spline, "firstMovesHoldFold", false);
+        var count = new int[n];
+        for (int i = 0; i < n; i++) count[i] = (int)startedP.GetValue(sim.cars[i].spline);
+        var moves = new List<(float t, float d, string who)>();
+        var trace = new StringBuilder();
+        var r = new FirstLap();
+        string from = null;
+        int steps = Mathf.RoundToInt(seconds / Time.fixedDeltaTime);
+        for (int s = 0; s < steps; s++)
+        {
+            if (pickAt >= 0f && from == null && sim.t >= pickAt)
+            {
+                Set(player.racing, "playerLane", pick * outward);
+                from = laneF.GetValue(player.spline).ToString();
+            }
+            StepAll(sim, null);
+            for (int i = 0; i < n; i++)
+            {
+                var sp = sim.cars[i].spline;
+                int c = (int)startedP.GetValue(sp);
+                if (c != count[i] && sim.t > 0.5f)
+                {
+                    moves.Add((sim.t, CentreD(sim, sim.cars[i]), $"{sim.cars[i].name}>{laneF.GetValue(sp)}"));
+                    if (sim.cars[i].player && from != null && r.waited < 0f) { r.waited = sim.t - pickAt; r.movedD = CentreD(sim, sim.cars[i]); }
+                }
+                count[i] = c;
+            }
+            int across = 0;
+            foreach (var c in sim.cars) if ((bool)sd.GetProperty("LaneChanging").GetValue(c.spline)) across++;
+            r.mostAtOnce = Mathf.Max(r.mostAtOnce, across);
+            if (sim.t < 1.7f && s % 10 == 0)
+            {
+                trace.Append($"\n    green t{sim.t:0.0}:");
+                for (int i = Mathf.Max(0, slot - 2); i < Mathf.Min(n, slot + 14); i++)
+                    if (i >= 2) trace.Append($" {i}:{Mathf.Repeat(CentreD(sim, sim.cars[i - 2]) - CentreD(sim, sim.cars[i]), sim.lap):0.0}m/{sim.cars[i].prevMps * 2.237f:0}");
+            }
+            if (s % 50 != 0) continue;
+            int holding = 0, launching = 0, changing = 0, corner = 0;
+            foreach (var c in sim.cars)
+            {
+                if ((bool)holdP.GetValue(c.spline)) holding++;
+                if ((bool)launchP.GetValue(c.spline)) launching++;
+                if ((bool)sd.GetProperty("LaneChanging").GetValue(c.spline)) changing++;
+                if ((bool)cornerM.Invoke(c.spline, new object[] { CentreD(sim, c) })) corner++;
+            }
+            trace.Append($"\n    t{sim.t:0} player at {CentreD(sim, player):0} m {player.prevMps * 2.237f:0} mph {laneF.GetValue(player.spline)}, waited {(float)sd.GetProperty("ChosenLaneWaitSeconds").GetValue(player.spline):0.0}; " +
+                         $"field: {holding} on start lanes, {launching} launching, {corner} in a turn, {changing} moving across; contacts {sim.contacts.Count}");
+        }
+        foreach (var m in moves)
+        {
+            int k = moves.FindAll(o => o.t >= m.t && o.t < m.t + 1f).Count;
+            if (k > r.busiest) { r.busiest = k; r.busiestAt = m.t; r.busiestD = m.d; }
+        }
+        for (int a = 0; a < moves.Count; a++)
+            for (int b = a + 1; b < moves.Count; b++)
+            {
+                if (moves[a].who.Split('>')[0] == moves[b].who.Split('>')[0]) continue;   // one car, out and back
+                float apart = moves[b].t - moves[a].t;
+                float along = Mathf.Repeat(moves[b].d - moves[a].d - apart * 75f + sim.lap * 0.5f, sim.lap) - sim.lap * 0.5f;
+                if (apart < 1.5f && Mathf.Abs(along) < 25f) r.clashes++;
+            }
+        r.starts = moves.Count;
+        r.contacts = sim.contacts.Count;
+        r.report = $"[FirstLapSim] spread {spread} slot {slot} pick {pick} at {pickAt:0.0}: {r.clashes} clashing pairs, {r.mostAtOnce} across at once; player waited {r.waited:0.0} s, moved at {r.movedD:0} m; {r.starts} moves across, busiest second {r.busiest} " +
+                   $"from t{r.busiestAt:0.0} ({r.busiestD:0} m), {r.contacts} contacts: {string.Join("; ", sim.contacts)}" +
+                   "\n    moves: " + string.Join(" ", moves.ConvertAll(m => $"t{m.t:0.0}@{m.d:0}:{m.who}")) + trace;
+        return r;
+    }
+
+    // Everybody used to hold their lane until the exit of turn 2 and then move at once (Josh, 2026-12-30: "everyone moves at
+    // once causing blocks, chops across and loose cars"): 8 of 30 cars part-way across at the same time, pairs of them
+    // beside each other. Each now goes in its own time (SplineDriver.MayMoveAfterGreen); the player's pick still goes at once.
+    [TestCase(10, 7f, true)] [TestCase(11, 7f, true)]
+    [TestCase(10, 7f, false, Explicit = true, Reason = "Comparison only: every car free at the same moment (the old way).")]
+    [TestCase(11, 7f, false, Explicit = true, Reason = "Comparison only: every car free at the same moment (the old way).")]
+    public void TheFieldDoesNotAllMoveAtOnceAfterAGreen_AtTexas(int slot, float pickAt, bool spread)
+    {
+        var r = RunFirstLap(slot, slot % 2 == 0 ? 0 : -1, pickAt, 29, 32f, spread);   // the player picks the other column
+        Debug.Log(r.report);
+        if (!spread) return;
+        Assert.LessOrEqual(r.mostAtOnce, 6, r.report);   // the old way: 7 to 11 over three seeds (FirstMovesOverSeeds); now 1 to 5
+        Assert.LessOrEqual(r.clashes, 2, r.report);
+        Assert.That(r.waited, Is.InRange(0f, 4f), "The player's pick waited. " + r.report);
+        Assert.Greater(r.starts, 4, "Nobody races any more. " + r.report);
+    }
+
+    // One roll of the dice says little: the same field and code gave 3 and 6 cars across at once on two runs.
+    [Test, Explicit("a measurement: the old way, the new, and the new without holding the player's own fold, over several seeds")]
+    public void FirstMovesOverSeeds([Values(1, 2, 3)] int seed, [Values(10, 11)] int slot, [Values(0, 1, 2)] int variant)
+    {
+        s_seed = seed;
+        try
+        {
+            var r = RunFirstLap(slot, slot % 2 == 0 ? 0 : -1, 7f, 29, 22f, variant > 0, variant < 2);
+            string first = r.report.Substring(0, r.report.IndexOf("\n    t", System.StringComparison.Ordinal));
+            Debug.Log($"[FirstMoves] {(variant == 0 ? "old" : variant == 1 ? "new, fold held" : "new, fold free")} slot {slot} seed {seed}: " +
+                      $"clashes {r.clashes}, across {r.mostAtOnce}, busiest {r.busiest}, waited {r.waited:0.0}, starts {r.starts}, contacts {r.contacts}{first.Substring(first.IndexOf('\n'))}");
+        }
+        finally { s_seed = 11; }
+    }
+
+    [Test, Explicit("a measurement: a full field")]
+    public void FirstLapAfterATexasGreen([Values(24, 25)] int slot) =>
+        Debug.Log(RunFirstLap(slot, slot % 2 == 0 ? 0 : -1, 7f, 43, 30f).report);
 
     // ---- Bump drafting: the straights only ----
 
@@ -648,7 +789,7 @@ public class AutoPlayerFlagSimTests
 
     internal Sim Build(bool laneControls, int fieldCars = FieldCars, int playerSlot = PlayerSlot)
     {
-        UnityEngine.Random.InitState(11);   // the brains roll reaction times and the like: the same roll every run
+        UnityEngine.Random.InitState(s_seed);   // the brains roll reaction times and the like: the same roll every run
         var calib = Runtime("AIPaceCalibration").GetMethod("ApplyFor");
         calib.Invoke(null, new object[] { TrackId });
         var raceStart = Runtime("RaceStart");
