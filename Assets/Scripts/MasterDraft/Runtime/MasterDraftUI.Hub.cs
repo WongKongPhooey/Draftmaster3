@@ -16,7 +16,7 @@ using UnityEngine.UI;
 //    timer, a big Go Racing button, today's three missions, the season track and the trophy cabinet.
 //  * Packs: the free pack, the unopened pile, the Standard Pack to buy, the Starter Pack until it's opened.
 //  * Overlays: Daily (the welcome popup on the first visit of a day), Reward (what a claim paid, the coins counting
-//    up over a burst), Season (all thirty tiers) and Trophies.
+//    up), Season (all thirty tiers) and Trophies.
 //
 // Every claim goes through the backend (IMasterDraftBackend.Claim) - nothing here changes the profile itself.
 public partial class MasterDraftUI
@@ -34,8 +34,6 @@ public partial class MasterDraftUI
         public static readonly Color Bronze = Hex(0xc07a45ff);
         public static readonly Color Silver = Hex(0xc8cdd8ff);
         public static readonly Color Medal = Hex(0xe8b13cff);
-        public static readonly Color BurstA = Hex(0x2a1c48ff);
-        public static readonly Color BurstB = Hex(0x1b1430ff);
         public static readonly Color Dim = new Color(0f, 0f, 0f, 0.72f);
         public static readonly Color Milestone = Hex(0x221838ff);
         public static readonly Color PackFoil = Hex(0x5b3a92ff);
@@ -834,7 +832,7 @@ public partial class MasterDraftUI
     // ------------------------------------------------------------------ modal popups (Daily, Reward)
 
     // A dim layer over the whole screen and a centred window on it; the screen underneath was drawn first.
-    RectTransform Modal(Vector2 size, bool burst)
+    RectTransform Modal(Vector2 size)
     {
         _modalLayer = new GameObject("Modal", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
         _modalLayer.SetParent(_root, false);
@@ -848,16 +846,6 @@ public partial class MasterDraftUI
         centre.SetParent(_modalLayer, false);
         centre.anchorMin = centre.anchorMax = centre.pivot = new Vector2(0.5f, 0.5f);
         centre.sizeDelta = Vector2.zero;
-        if (burst)
-        {
-            var b = new GameObject("Burst", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            b.transform.SetParent(centre, false);
-            b.sprite = BurstSprite;
-            b.raycastTarget = false;
-            var brt = b.rectTransform;
-            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 0.5f);
-            brt.sizeDelta = new Vector2(360f, 360f);
-        }
         Plate(centre, "Shadow", CollectionStyle.Shadow, new Vector2(-size.x / 2f + 6f, size.y / 2f - 6f), size);
         var win = Plate(centre, "Window", PackStyle.Screen, new Vector2(-size.x / 2f, size.y / 2f), size);
         Frame(win, PackStyle.Gold, 3f, 3f);
@@ -879,7 +867,7 @@ public partial class MasterDraftUI
         if (!can) { _overlay = Overlay.None; BuildHub(); return; }
         _items.Clear();   // the hub underneath is a picture, not a menu
         _navOverride = null;
-        var win = Modal(new Vector2(380f, 168f), burst: false);
+        var win = Modal(new Vector2(380f, 168f));
         ModalTitle(win, "Daily Reward");
         int streak = DailyRewards.StreakToday(r, Today);
         var sub = Small(win, streak > 0 ? $"{streak} day streak - keep it going!" : "Log in every day for bigger rewards",
@@ -914,7 +902,7 @@ public partial class MasterDraftUI
         if (b.seasonXp > 0) lines.Add(("trophy", false, $"+{b.seasonXp} Season XP", HubStyle.Silver, false));
 
         float h = 84f + lines.Count * 24f;
-        var win = Modal(new Vector2(300f, h), burst: true);
+        var win = Modal(new Vector2(300f, h));
         ModalTitle(win, string.IsNullOrEmpty(show.title) ? "Reward" : show.title);
         float y = -36f;
         foreach (var l in lines)
@@ -944,35 +932,6 @@ public partial class MasterDraftUI
         string more = _rewards.Count > 1 ? $"Next ({_rewards.Count - 1} more)" : "Collect";
         DetailButton(win, "reward.ok", more, new Vector2(70f, -h + 34f), new Vector2(160f, 18f), HubStyle.Red, PackStyle.Cream,
                      CollectReward, true);
-    }
-
-    // Sixteen rays in two purples, three bands of light fading out - built once, pixel-filtered.
-    static Sprite _burst;
-    static Sprite BurstSprite
-    {
-        get
-        {
-            if (_burst != null) return _burst;
-            const int n = 96;
-            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[n * n];
-            for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-            {
-                float dx = x - n / 2f + 0.5f, dy = y - n / 2f + 0.5f;
-                float rad = Mathf.Sqrt(dx * dx + dy * dy) / (n / 2f);
-                float ang = (Mathf.Atan2(dy, dx) / (2f * Mathf.PI) + 1f) % 1f;
-                bool ray = ((int)(ang * 16f)) % 2 == 0;
-                float a = rad < 0.45f ? 1f : rad < 0.7f ? 0.66f : rad < 0.95f ? 0.33f : 0f;
-                var c = ray ? HubStyle.BurstA : HubStyle.BurstB;
-                c.a = a;
-                px[y * n + x] = c;
-            }
-            tex.SetPixels32(px);
-            tex.Apply();
-            _burst = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
-            return _burst;
-        }
     }
 
     // ------------------------------------------------------------------ Season track
