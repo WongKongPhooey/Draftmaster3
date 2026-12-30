@@ -1029,6 +1029,10 @@ public class PitStopController : MonoBehaviour
     public void ReleaseForHuman()
     {
         if (pullOutOnly) Destroy(this);
+        // The gate is not stepped while the human drives. Left as it was, a stop made (or only started) under one caution,
+        // or a restart the human drove through, kept the car out when they next pressed PIT: IN on the button, pit road
+        // open, and the car went by the entry.
+        _cautionGate.Forget();
         if (_raceOver || _parking || _state == State.Racing || _state == State.Parked) return;
         if (_state == State.Servicing && _crew != null) _crew.EndService();
         _crew = null;
@@ -1761,10 +1765,10 @@ public class PitStopController : MonoBehaviour
         if (!repairs && LastLapOfRace) return false;
 
         // Around a caution (CautionPitGate): under it, only with pit road open, on a pass of the entry made before it
-        // shuts, and once per caution; nobody from the green being signalled until over the restart line. A badly damaged
+        // shuts, and once per caution (bar a stop the driver has asked for); nobody from the green being signalled until over the restart line. A badly damaged
         // car comes in regardless while the caution lasts.
         if (!_cautionGate.MayPit(caution, FullCourseCaution.PitRoadOpen, ToPitEntry(), FullCourseCaution.PitRoadOpenMetresLeft,
-                                 damaged, FullCourseCaution.LeaderPickedUp))
+                                 damaged, FullCourseCaution.LeaderPickedUp, called: StopRequested))
             return false;
         // ...and decided on the run in to the entry - a car a lap away when pit road opens would otherwise still be
         // heading in after it has shut, on the green-flag lap.

@@ -6,7 +6,8 @@ namespace Draftmaster.Sim
     //   * When the caution comes out, a damaged car comes in at the next opportunity: its first pass of the pit entry
     //     with pit road open - and only a pass it will make before pit road shuts again (`openMetresLeft`), so it is
     //     never still on its way in once the field has been told the green is coming.
-    //   * A car that has made its stop under the caution does not come in again until after the restart.
+    //   * A car that has made its stop under the caution does not come in again until after the restart - unless its
+    //     driver calls for another (the player's PIT button): with pit road open that is theirs to make.
     //   * Once the field has been told it is going green at the restart line (pit road shut for the rest of the
     //     caution - "Green next time by" / "Green at the line"), nobody pits on that lap: a car makes no stop until it
     //     has next crossed the start/finish line - the restart line. That covers a car at the back of the train that
@@ -39,6 +40,9 @@ namespace Draftmaster.Sim
         public void Step(bool caution, bool greenSignalled, bool onTrack, float distance, float lap)
         {
             if (greenSignalled && !_wasSignalled) _restartHold = true;
+            // A caution with no green signalled is a new one, out before this car was over the last one's restart line:
+            // there is no restart coming to be held for.
+            else if (caution && !greenSignalled) _restartHold = false;
             _wasSignalled = greenSignalled;
 
             if (!onTrack || lap <= 0f) _prevDistance = -1f;
@@ -56,14 +60,15 @@ namespace Draftmaster.Sim
         // open under green). Under a caution, `toEntryM`: the road to the pit entry; `openMetresLeft`: how much further
         // the safety car runs before pit road shuts (FullCourseCaution.PitRoadOpenMetresLeft) - a car that would get
         // there after that leaves it for the restart. `damaged`: the car needs repairing before it takes the restart;
-        // `leaderPickedUp`: the safety car has the leader (FullCourseCaution.LeaderPickedUp).
+        // `leaderPickedUp`: the safety car has the leader (FullCourseCaution.LeaderPickedUp). `called`: the driver has asked
+        // for this stop (PitStopController.StopRequested), so one already made does not keep the car out.
         public bool MayPit(bool caution, bool pitRoadOpen, float toEntryM, float openMetresLeft,
-                           bool damaged = false, bool leaderPickedUp = false)
+                           bool damaged = false, bool leaderPickedUp = false, bool called = false)
         {
             if (damaged && caution && leaderPickedUp) return true;
             if (_restartHold) return false;
             if (!caution) return true;
-            if (!pitRoadOpen || _stopMade) return false;
+            if (!pitRoadOpen || (_stopMade && !called)) return false;
             return toEntryM <= openMetresLeft;
         }
 
@@ -76,6 +81,14 @@ namespace Draftmaster.Sim
         // The car called the stop off before it turned in at the pit entry (the player's PIT button): it has made no
         // stop, so under a caution it may still come in on a later pits-open pass.
         public void StopCalledOff() => _stopMade = false;
+
+        // A human has taken the car: nobody steps the gate until the AI has it again, which may be laps or cautions later.
+        // What it knew by then is out of date, so it starts afresh; a green still signalled holds the car again at once.
+        public void Forget()
+        {
+            _stopMade = _restartHold = _wasSignalled = false;
+            _prevDistance = -1f;
+        }
 
         // Whether a car `distance` metres round the lap comes to the pit entry before it comes to the start/finish line: it
         // can still pit before the restart.

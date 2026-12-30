@@ -132,6 +132,53 @@ public class CautionPitGateTests
         Assert.IsTrue(gate.MayPit(true, true, 300f, 1500f), "called off before pit road: it may still come in");
     }
 
+    // ---- The player's PIT button (2026-12-30: IN on the button, pit road open, and the car drove by) ----
+
+    [Test]
+    public void AStopTheDriverCallsFor_IsMadeWithPitRoadOpen_EvenAfterOneAlready()
+    {
+        var gate = new CautionPitGate();
+        Run(gate, 0f, 500f, caution: true, signalled: false);
+        gate.CommittedToStop(true);
+        Assert.IsFalse(gate.MayPit(true, true, 300f, 1500f), "nobody asked: one stop a caution");
+        Assert.IsTrue(gate.MayPit(true, true, 300f, 1500f, called: true));
+        Assert.IsFalse(gate.MayPit(true, false, 300f, 0f, called: true), "pit road shut: not even then");
+        Assert.IsFalse(gate.MayPit(true, true, 300f, 200f, called: true), "shuts before it gets there");
+        gate.Step(true, true, true, 510f, Lap);
+        Assert.IsFalse(gate.MayPit(true, true, 300f, Open, called: true), "green signalled: not even then");
+    }
+
+    [Test]
+    public void ANewCaution_LiftsTheHoldOfARestartThisCarNeverFinished()
+    {
+        var gate = new CautionPitGate();
+        Run(gate, 1000f, 2000f, caution: true, signalled: true);
+        Run(gate, 2010f, 2500f, caution: false, signalled: false);
+        Assert.IsTrue(gate.RestartLapHold, "green, and not over the line yet");
+        gate.Step(true, false, true, 2510f, Lap);
+        Assert.IsFalse(gate.RestartLapHold);
+        Assert.IsTrue(gate.MayPit(true, true, 300f, 1500f));
+    }
+
+    [Test]
+    public void AfterAHumanHasDriven_TheGateStartsAfresh_ButAGreenStillSignalledHolds()
+    {
+        var gate = new CautionPitGate();
+        Run(gate, 0f, 500f, caution: true, signalled: false);
+        gate.CommittedToStop(true);
+        Run(gate, 510f, 1000f, caution: true, signalled: true);
+
+        gate.Forget();
+        gate.Step(true, true, true, 1500f, Lap);
+        Assert.IsTrue(gate.RestartLapHold, "taken back on the same green-flag lap");
+
+        gate.Forget();   // the human drives the restart; Auto has the car again laps later
+        gate.Step(false, false, true, 1500f, Lap);
+        Assert.IsFalse(gate.RestartLapHold);
+        Assert.IsFalse(gate.StopMadeThisCaution);
+        Assert.IsTrue(gate.MayPit(false, true, 300f, Open));
+    }
+
     // ---- A damaged car never takes the restart ----
 
     [Test]

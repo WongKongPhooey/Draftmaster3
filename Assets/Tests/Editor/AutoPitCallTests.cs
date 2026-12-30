@@ -245,6 +245,30 @@ public class AutoPitCallTests
         finally { UnityEngine.Object.DestroyImmediate(go); }
     }
 
+    // Taking the wheel - on the run in, or once a stop is done and the car is back racing - leaves nothing of the caution
+    // rules behind to refuse the next press of PIT.
+    [TestCase("HeadingToPit")]
+    [TestCase("Racing")]
+    public void TakingTheCarBack_ForgetsTheStopCountedAgainstTheCaution(string state)
+    {
+        var pitType = Runtime("PitStopController");
+        var go = new GameObject("Car");
+        try
+        {
+            var spline = go.AddComponent(Runtime("SplineDriver"));
+            var pit = go.AddComponent(pitType);
+            pitType.GetField("_spline", Inst).SetValue(pit, spline);
+            var stateField = pitType.GetField("_state", Inst);
+            stateField.SetValue(pit, Enum.Parse(stateField.FieldType, state));
+            var gate = (Draftmaster.Sim.CautionPitGate)pitType.GetField("_cautionGate", Inst).GetValue(pit);
+            gate.CommittedToStop(true);
+            pitType.GetMethod("ReleaseForHuman").Invoke(pit, null);
+            Assert.IsFalse(gate.StopMadeThisCaution);
+            Assert.IsFalse((bool)pitType.GetProperty("IsPitting").GetValue(pit));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(go); }
+    }
+
     [Test]
     public void Auto_FitsThePlayerCalledPitBrain_AndHandsBackCleanly()
     {
