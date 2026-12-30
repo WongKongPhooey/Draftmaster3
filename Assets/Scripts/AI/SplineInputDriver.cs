@@ -658,6 +658,12 @@ public class SplineInputDriver : MonoBehaviour
         float brake = Mathf.Clamp01(tooFast * speedGain);
         if (ease > 0f)
             brake = Mathf.Lerp(brake, Mathf.Clamp01(Mathf.Max(tooFast * brakeEaseGain, (tooFast - brakeEaseMps) * speedGain)), ease);
+        // The player's Attack pick, close up behind a car (RoadCourseTactics.AttackBrake): the easing above would coast into it.
+        if (!TrackConditions.AiFlatOut && _spline.BumperCheckMps2 > 0f)
+        {
+            brake = Mathf.Max(brake, Mathf.Clamp01(_spline.BumperCheckMps2 / Mathf.Max(1f, _car.FullBrakeDecelMps2(speed))));
+            throttle = 0f;
+        }
         brake *= 1f - slideBrakeCut * slideCut01;
         if (TrackConditions.AiFlatOut && !PitRoad.IsDrivingDown(_spline) && !_recovering)
         {

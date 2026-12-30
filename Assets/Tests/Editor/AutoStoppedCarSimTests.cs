@@ -87,8 +87,13 @@ public class AutoStoppedCarSimTests
     [TestCase("Daytona", false, 120f)]
     [TestCase("FortWorth", false, StartBack)]
     [TestCase("FortWorth", false, 120f)]
-    public void AnAutoCarDrivesRoundOneStoppedCar(string trackId, bool asRestart, float startBack)
+    public void AnAutoCarDrivesRoundOneStoppedCar(string trackId, bool asRestart, float startBack) =>
+        Drive(trackId, asRestart, startBack, offLine: false, out _);
+
+    // `offLine`: the wreck well clear of the racing line instead, all round the lap (OffLineReport).
+    void Drive(string trackId, bool asRestart, float startBack, bool offLine, out List<OffLine> offLineRuns)
     {
+        offLineRuns = new List<OffLine>();
         UnityEngine.Random.InitState(5);
         Runtime("AIPaceCalibration").GetMethod("ApplyFor").Invoke(null, new object[] { trackId });
         var raceStart = Runtime("RaceStart");
@@ -158,6 +163,30 @@ public class AutoStoppedCarSimTests
         float lineStraight = (float)lateralAt.Invoke(probe, new object[] { straightD });
         float lineCorner = (float)lateralAt.Invoke(probe, new object[] { cornerD });
 
+        if (offLine)
+        {
+            int count = 0;
+            for (float d = 130f; d < lap; d += 260f, count++)
+            {
+                int wi = Index(d), away = Index(d + lap * 0.5f);
+                float half = sWidth[wi] * 0.5f, line = (float)lateralAt.Invoke(probe, new object[] { d });
+                RunScenario(trackId, track, vehicleInfo, lap, d, 0f, 0f, sPos[away], sTan[away], sWidth[away], greenTime, false,
+                            startBack, out _, out _, out _, out _, wreckAt: d + lap * 0.5f);
+                float clean = _slowest, cleanTime = _took;
+                foreach (float off in new[] { 3.6f, 5f, 8f })
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        float lat = line + side * off;
+                        if (Mathf.Abs(lat) > half - 0.8f) continue;   // on the circuit
+                        RunScenario(trackId, track, vehicleInfo, lap, d, lat, count % 2 == 0 ? 35f : 100f, sPos[wi], sTan[wi], sWidth[wi],
+                                    greenTime, false, startBack, out bool hit, out float hitMph, out bool passed, out string trace);
+                        offLineRuns.Add(new OffLine { d = d, line = line, lat = lat, clean = clean, slowest = _slowest, lost = _took - cleanTime,
+                                                      hit = hit, passed = passed, trace = trace });
+                    }
+            }
+            return;
+        }
+
         // The scenarios: where the wreck is, where across the road its body sits, how it is turned.
         var scenarios = new List<(string name, float d, float lat, float yaw)>
         {
@@ -185,9 +214,36 @@ public class AutoStoppedCarSimTests
         Assert.IsEmpty(failures, string.Join("; ", failures) + "\n" + report);
     }
 
+    class OffLine { public float d, line, lat, clean, slowest, lost; public bool hit, passed; public string trace; }
+    int _pick = int.MinValue;   // the player's lane pick (AIRacingBehaviour.playerLane)
+    float _slowest, _took;   // of the last RunScenario
+    static string Describe(OffLine r) =>
+        $"wreck at {r.d:0} m, lat {r.lat:0.0} (line {r.line:0.0}): slowest {r.slowest:0} mph, {r.clean:0} with no wreck, {r.lost:0.0} s lost" +
+        (r.hit ? ", HIT" : "") + (r.passed ? "" : ", NOT PAST");
+
+    // A crashed car on the circuit but off the racing line is no reason to stop (Josh, 2026-12-30): the player's car on
+    // Auto drives by it, lifting for the yellow, in each of the three picks. It used to brake to a stand beside it, for the
+    // line the crashed car's own brain was still planning.
+    [TestCase(-1), TestCase(0), TestCase(1)]
+    public void AWreckOffTheLine_DoesNotStopTheCar(int pick)
+    {
+        _pick = pick;
+        List<OffLine> runs;
+        try { Drive("WatkinsGlen", false, StartBack, true, out runs); }
+        finally { _pick = int.MinValue; }
+        var worst = new StringBuilder("[AutoOffLine] " + runs.Count + " runs");
+        foreach (var r in runs) worst.Append("\n[AutoOffLine] " + Describe(r));
+        runs.Sort((a, b) => (a.slowest - a.clean).CompareTo(b.slowest - b.clean));
+        for (int i = 0; i < 2 && i < runs.Count; i++) worst.Append("\n[AutoOffLineTrace] " + Describe(runs[i]) + runs[i].trace);
+        Debug.Log(worst.ToString());
+        Assert.Greater(runs.Count, 30, "Hardly any scenarios ran.");
+        var bad = runs.FindAll(r => r.hit || !r.passed || r.slowest < Mathf.Min(30f, r.clean * 0.45f));
+        Assert.IsEmpty(bad, string.Join("\n", bad.ConvertAll(Describe)));
+    }
+
     string RunScenario(string trackId, Component track, UnityEngine.Object vehicleInfo, float lap, float wreckD, float wreckLat,
                        float wreckYaw, Vector2 wPos, Vector2 wTan, float width, FieldInfo greenTime, bool asRestart, float startBack,
-                       out bool hit, out float hitMph, out bool passed, out string traceOut)
+                       out bool hit, out float hitMph, out bool passed, out string traceOut, float wreckAt = float.NaN)
     {
         Clear();
         var splineType = Runtime("SplineDriver");
@@ -216,7 +272,7 @@ public class AutoStoppedCarSimTests
         Call(wRacing, "Awake");
         Call(wPvc, "Start");
         Call(wSpline, "Start");
-        Set(wSpline, "startDistance", Mathf.Repeat(wreckD - 15f, lap));
+        Set(wSpline, "startDistance", Mathf.Repeat((float.IsNaN(wreckAt) ? wreckD : wreckAt) - 15f, lap));
         splineType.GetMethod("PlaceAtStartDistance").Invoke(wSpline, null);
         // Its brain has been driving its line up to here.
         for (int k = 0; k < 10; k++) Call(wSpline, "FixedUpdate");
@@ -263,6 +319,7 @@ public class AutoStoppedCarSimTests
         var racing = go.GetComponent(racingType);
         Call(racing, "Awake");
         Set(racing, "mistakeProbabilityPerSecond", 0f);
+        if (_pick != int.MinValue) Set(racing, "playerLane", _pick);
         if (asRestart) Set(racing, "_joinedRunning", false);
         var input = go.GetComponent(inputType);
         Call(input, "Awake");
@@ -324,6 +381,8 @@ public class AutoStoppedCarSimTests
             if (toGo <= 0f) { passed = true; break; }
         }
         traceOut = trace.ToString();
+        _slowest = minMph;
+        _took = t;
         float wMoved = Vector2.Distance(wGo.transform.position, world);
         return (passed ? $"past in {t:0.0} s" : $"NOT past, {toGo:0} m short") +
                $", slowest {minMph:0} mph, nearest {minGap:0.0} m centre to centre" +

@@ -204,7 +204,10 @@ public partial class SplineDriver
         // it - not an offset off the racing line. Aimed off the line up ahead, the aim slid in wherever the line crosses
         // the road and the dynamic car cut back into the wreck at speed (WreckEscapeGreenSimTests): the line here instead.
         float lineAt = avoidingStopped && !LaneFollowing ? _distance : d;
-        float lat = LateralAt(lineAt) + LaneShiftAt(d) + lateralOffset + TacticalLateral;
+        float line = LateralAt(lineAt);
+        // The same for the player's Attack and Defend picks: alongside a car, the aim slid across it wherever the line did.
+        if (placeHeld > 0f && !LaneFollowing) line = Mathf.Lerp(line, LateralAt(_distance), placeHeld);
+        float lat = line + LaneShiftAt(d) + lateralOffset + TacticalLateral;
         // A held run-in to pit road (pitApproachHoldMetres): the aim follows it as Place does.
         if (PitRunInAt(d, s.width, out float runIn, out float runInBlend)) lat = Mathf.Lerp(lat, runIn, runInBlend);
         if (_leftBoundProfile != null && _rightBoundProfile != null)
