@@ -22,6 +22,9 @@ using UnityEngine.InputSystem;
 // run (SafetyCar.ClosingUp reads true from pit road to the line on a lap added to the caution) doesn't stop it. If the race ends under that caution
 // there is no restart to stop at, so it stops as the player takes the chequered flag (RaceDirector.TookChequer).
 //
+// Not under a caution while broadcast mode is up (BroadcastController): that is the time the wreck is being replayed.
+// Switching to the broadcast mid-skip stops the skip, and it is on offer again on the way back.
+//
 // Press again to stop skipping. Switching Auto off stops it too - but while the AI drives on waiting for the pedal tap
 // that hands the car back (DriveModeController.HandBackPending), the skip is still on offer: that is how a player who was
 // driving comes back from the broadcast, or out of a stop the PIT button made for them. The tap itself ends it. Single player only: a co-op guest
@@ -59,14 +62,15 @@ public class FormationSkip : MonoBehaviour
     // restart is near. Either way only with the AI driving the player's car and the player sat in it rather than
     // out on foot, and never once the player has taken the chequered flag (a race that ends under caution). Not
     // while the player's car is on pit road under a caution: the stop is the player's to watch, so a skip running
-    // when the car turns in stops there, and is on offer again once it is back out on the track.
+    // when the car turns in stops there, and is on offer again once it is back out on the track. Nor under a caution
+    // while the player is watching it in broadcast mode.
     public static bool Offered(bool multiplayer, RaceStart.Phase phase, bool greenNear, bool auto, bool onFoot,
                                bool leaderCaught, bool playerCrossedLine, bool playerFinished = false,
-                               bool onPitRoad = false)
+                               bool onPitRoad = false, bool broadcasting = false)
     {
         if (multiplayer || greenNear || !auto || onFoot || playerFinished) return false;
         if (phase == RaceStart.Phase.Formation) return true;
-        return phase == RaceStart.Phase.Caution && leaderCaught && playerCrossedLine && !onPitRoad;
+        return phase == RaceStart.Phase.Caution && leaderCaught && playerCrossedLine && !onPitRoad && !broadcasting;
     }
 
     bool OfferedNow()
@@ -98,7 +102,7 @@ public class FormationSkip : MonoBehaviour
             finished = rt != null && RaceDirector.TookChequer(rt.PlayerTransform);
         }
         return Offered(GameSession.IsMultiplayer, phase, greenNear, auto, PadInput.OnFoot, leaderCaught, _line.Crossed,
-                       finished, onPitRoad);
+                       finished, onPitRoad, BroadcastController.IsBroadcasting);
     }
 
     // Notes every car's lap as a caution comes out, then watches the player's car for the line.

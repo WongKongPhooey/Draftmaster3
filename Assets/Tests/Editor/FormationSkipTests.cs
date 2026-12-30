@@ -15,10 +15,10 @@ public class FormationSkipTests
 
     static bool Offered(bool multiplayer = false, string phase = "Formation", bool greenNear = false, bool auto = true,
                         bool onFoot = false, bool leaderCaught = false, bool crossedLine = false,
-                        bool finished = false, bool onPitRoad = false) =>
+                        bool finished = false, bool onPitRoad = false, bool broadcasting = false) =>
         (bool)T("FormationSkip").GetMethod("Offered")
             .Invoke(null, new object[] { multiplayer, Phase(phase), greenNear, auto, onFoot, leaderCaught, crossedLine,
-                                         finished, onPitRoad });
+                                         finished, onPitRoad, broadcasting });
 
     [Test]
     public void OfferedOnThePaceLapWithTheCarOnAuto()
@@ -105,6 +105,16 @@ public class FormationSkipTests
         Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, onPitRoad: true),
                        "the caution skip ran on down pit road");
         Assert.IsTrue(Offered(onPitRoad: true), "the pace lap skip was held up in the pit lane");
+    }
+
+    // Broadcast mode replays the wreck under the caution, so the skip is put away. The pace lap's stays.
+    [Test]
+    public void TheCautionSkipIsNotOfferedInBroadcastMode()
+    {
+        Assert.IsTrue(Offered(phase: "Caution", leaderCaught: true, crossedLine: true));
+        Assert.IsFalse(Offered(phase: "Caution", leaderCaught: true, crossedLine: true, broadcasting: true),
+                       "the caution skip was on offer over the broadcast");
+        Assert.IsTrue(Offered(broadcasting: true), "the pace lap skip went with it");
     }
 
     // Back from the broadcast (or out of a stop PIT made for them) a player who had been driving has Auto off and the AI
