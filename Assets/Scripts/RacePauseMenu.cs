@@ -24,6 +24,14 @@ public class RacePauseMenu : MonoBehaviour
     float _pollTimer;
     float _prevTimeScale = 1f;
     GUIStyle _title, _toggle, _choice;
+    float _stylesScale;         // what EnsureStyles last built them for
+    bool _stylesHandheld;
+
+    // On a phone or tablet the rows open out towards this height (kit px) as far as the screen has room, so a thumb
+    // finds the one it wants (HandheldType.RowHeight).
+    const float ThumbRow = 28f;
+    const float ScreenMargin = 8f;    // clear above and below the panel when they do
+    const float CheckBox = 12f;       // the handheld tick box (DrawToggle)
 
     // The co-op row's memory of the attempt it is watching: whether the launcher was busy last frame, and
     // until when the row should be reporting that the last attempt failed.
@@ -244,6 +252,7 @@ public class RacePauseMenu : MonoBehaviour
     void OnGUI()
     {
         if (!IsPaused) return;
+        using var big = PixelGUI.MustRead();   // a size up on a phone or tablet, as every prompt is
         EnsureStyles();
 
         // The frozen race sits under the kit's scrim, not a flat black wash: still legible, clearly halted.
@@ -259,6 +268,9 @@ public class RacePauseMenu : MonoBehaviour
         // bigger dialogue face.
         float w = Mathf.Max(PixelGUI.Px(200f), PixelGUI.SnapUp(
             PixelGUI.TabStyle.CalcSize(PixelGUI.TempContent("Couldn't Open — Retry")).x + PixelGUI.Px(8f) + inset * 2f));
+        // The co-op and save rows' messages are in the data face on a phone (RowText), and this is the longest.
+        if (PixelGUI.Handheld)
+            w = Mathf.Max(w, PixelGUI.SnapUp(RowText.CalcSize(PixelGUI.TempContent(GuestText)).x + inset * 2f));
         float gap = PixelGUI.Px(4f);
         float headingH = PixelGUI.Heading.fontSize;
         float toggleH = Mathf.Max(PixelGUI.LineH,
@@ -272,12 +284,18 @@ public class RacePauseMenu : MonoBehaviour
         int toggles = (TouchDriveControls.TouchPlatform ? 5 : 4) + (lanesRow ? 1 : 0);
         int tabs = (EndSessionLabel != null ? 2 : 1)   // [end], co-op
                    + (SaveAnytime.CanSave ? 1 : 0);                        // [save]
-        float contentH = headingH + gap * 3f                                // title, rule
-                         + toggles * toggleH + gap * 2f                     // toggles, then a breather
-                         + tabs * (tabH + gap)
-                         + gap                                              // clear of the last tab's shadow
-                         + buttonH * 2f + gap;
-        float h = contentH + inset * 2f;
+        float PanelH() => headingH + gap * 3f                               // title, rule
+                          + toggles * toggleH + gap * 2f                    // toggles, then a breather
+                          + tabs * (tabH + gap)
+                          + gap                                             // clear of the last tab's shadow
+                          + buttonH * 2f + gap
+                          + inset * 2f;
+        // A phone's rows share out whatever height is left over, up to a thumb's worth each.
+        float spare = Screen.height - PixelGUI.Px(ScreenMargin * 2f) - PanelH();
+        int rows = toggles + tabs + 2;
+        toggleH = HandheldType.RowHeight(PixelGUI.Handheld, toggleH, PixelGUI.Px(ThumbRow), spare, rows);
+        tabH = buttonH = HandheldType.RowHeight(PixelGUI.Handheld, buttonH, PixelGUI.Px(ThumbRow), spare, rows);
+        float h = PanelH();
         float x = Mathf.Round((Screen.width - w) * 0.5f);
         float y = Mathf.Max(0f, Mathf.Round((Screen.height - h) * 0.5f));
 
@@ -294,7 +312,7 @@ public class RacePauseMenu : MonoBehaviour
 
         bool line = RacingLineDisplay.Visible;
         PadCursor(PadRow.RacingLine, new Rect(content.x, cy, content.width, toggleH));
-        bool newLine = TouchTaps.Toggle(new Rect(content.x, cy, content.width, toggleH), line, "  Racing line", _toggle);
+        bool newLine = DrawToggle(new Rect(content.x, cy, content.width, toggleH), line, "  Racing line");
         if (newLine != line) RacingLineDisplay.Visible = newLine;
         cy += toggleH;
 
@@ -302,14 +320,14 @@ public class RacePauseMenu : MonoBehaviour
         {
             bool lanes = OvalLaneOverlay.Visible;
             PadCursor(PadRow.OvalLanes, new Rect(content.x, cy, content.width, toggleH));
-            bool newLanes = TouchTaps.Toggle(new Rect(content.x, cy, content.width, toggleH), lanes, "  Oval lanes", _toggle);
+            bool newLanes = DrawToggle(new Rect(content.x, cy, content.width, toggleH), lanes, "  Oval lanes");
             if (newLanes != lanes) OvalLaneOverlay.Visible = newLanes;
             cy += toggleH;
         }
 
         bool map = TrackMiniMap.Visible;
         PadCursor(PadRow.MiniMap, new Rect(content.x, cy, content.width, toggleH));
-        bool newMap = TouchTaps.Toggle(new Rect(content.x, cy, content.width, toggleH), map, "  Mini-map", _toggle);
+        bool newMap = DrawToggle(new Rect(content.x, cy, content.width, toggleH), map, "  Mini-map");
         if (newMap != map) TrackMiniMap.Visible = newMap;
         cy += toggleH;
 
@@ -327,7 +345,7 @@ public class RacePauseMenu : MonoBehaviour
         // FPS, frame time and the 1% / 10% lows in a corner of the screen (DebugStatsOverlay).
         bool stats = DebugStatsOverlay.Visible;
         PadCursor(PadRow.DebugStats, new Rect(content.x, cy, content.width, toggleH));
-        bool newStats = TouchTaps.Toggle(new Rect(content.x, cy, content.width, toggleH), stats, "  Debug stats", _toggle);
+        bool newStats = DrawToggle(new Rect(content.x, cy, content.width, toggleH), stats, "  Debug stats");
         if (newStats != stats) DebugStatsOverlay.Visible = newStats;
         cy += toggleH;
 
@@ -336,7 +354,7 @@ public class RacePauseMenu : MonoBehaviour
         if (TouchDriveControls.TouchPlatform)
         {
             bool buttons = TouchDriveControls.SteerButtons;
-            bool newButtons = TouchTaps.Toggle(new Rect(content.x, cy, content.width, toggleH), buttons, "  Steer buttons", _toggle);
+            bool newButtons = DrawToggle(new Rect(content.x, cy, content.width, toggleH), buttons, "  Steer buttons");
             if (newButtons != buttons) TouchDriveControls.SteerButtons = newButtons;
             cy += toggleH;
         }
@@ -368,8 +386,8 @@ public class RacePauseMenu : MonoBehaviour
                 GUI.color = PixelGUI.Gold;
                 // Named only when it fits: a label too wide for its rect is dropped whole, not clipped.
                 string saved = string.IsNullOrEmpty(_savedWhat) ? "  Saved" : "  Saved · " + _savedWhat;
-                if (PixelGUI.Label.CalcSize(PixelGUI.TempContent(saved)).x > saveRect.width) saved = "  Saved";
-                GUI.Label(saveRect, saved, PixelGUI.Label);
+                if (RowText.CalcSize(PixelGUI.TempContent(saved)).x > saveRect.width) saved = "  Saved";
+                GUI.Label(saveRect, saved, RowText);
                 GUI.color = was;
             }
             else if (PixelGUI.Tab(saveRect, "Save Game", false)) SaveGame();
@@ -446,22 +464,22 @@ public class RacePauseMenu : MonoBehaviour
                 break;
 
             case CoopRow.Opening:
-                GUI.Label(r, "  Opening" + WorkingDots(), PixelGUI.Label);
+                GUI.Label(r, "  Opening" + WorkingDots(), RowText);
                 break;
 
             case CoopRow.Guest:
-                GUI.Label(r, "  In your friend's weekend", PixelGUI.LabelDim);
+                GUI.Label(r, GuestText, PixelGUI.Handheld ? PixelGUI.DataDim : PixelGUI.LabelDim);
                 break;
 
             case CoopRow.GuestConnected:
-                GUI.Label(r, "  Friend connected", PixelGUI.Label);
+                GUI.Label(r, "  Friend connected", RowText);
                 break;
 
             case CoopRow.Code:
                 // Gold, because this is the one thing on the panel the player has to read out loud.
                 var was = GUI.color;
                 GUI.color = PixelGUI.Gold;
-                GUI.Label(r, $"  Code  {code}", PixelGUI.Label);
+                GUI.Label(r, $"  Code  {code}", RowText);
                 GUI.color = was;
                 break;
         }
@@ -490,12 +508,49 @@ public class RacePauseMenu : MonoBehaviour
         _coopWasBusy = busy;
     }
 
+    const string GuestText = "  In your friend's weekend";
+
+    // A row that says something rather than offering a button. The small label face is too small to read in the hand,
+    // so a phone or tablet has it in the face the buttons are set in.
+    static GUIStyle RowText => PixelGUI.Handheld ? PixelGUI.Data : PixelGUI.Label;
+
+    // One setting. Unity's own check box is a fixed 13 screen pixels, a speck on a phone's glass, so a phone or
+    // tablet has one drawn at the menu's scale; the desktop keeps the skin's.
+    bool DrawToggle(Rect r, bool on, string label)
+    {
+        if (!PixelGUI.Handheld) return TouchTaps.Toggle(r, on, label, _toggle);
+        // IMGUI skips a style's `on` colours when it has no background, so the lit label is the choice row's style.
+        bool result = TouchTaps.Toggle(r, on, label, on ? _choice : _toggle);
+        float size = PixelGUI.Pt(CheckBox);
+        var box = new Rect(Mathf.Round(r.x), Mathf.Round(r.y + (r.height - size) * 0.5f), size, size);
+        PixelGUI.Fill(box, PixelGUI.PlateDeep);
+        PixelGUI.Frame(box, on ? PixelGUI.Gold : PixelGUI.TextDim);
+        if (on)
+        {
+            float inset = PixelGUI.Pt(3f);
+            PixelGUI.Fill(new Rect(box.x + inset, box.y + inset, size - inset * 2f, size - inset * 2f), PixelGUI.Gold);
+        }
+        return result;
+    }
+
     // Only the toggle needs building by hand: it is the one control here that draws Unity's own check box,
     // so it takes the kit's font and colours rather than a kit sprite.
     void EnsureStyles()
     {
-        if (_title != null) return;
+        // Again when the scale changes: a window resized, or the editor moved between Game view and Simulator.
+        if (_title != null && _stylesScale == PixelGUI.Scale && _stylesHandheld == PixelGUI.Handheld) return;
+        _stylesScale = PixelGUI.Scale;
+        _stylesHandheld = PixelGUI.Handheld;
         _title = new GUIStyle(PixelGUI.Heading) { alignment = TextAnchor.MiddleCenter };
+        if (PixelGUI.Handheld)
+        {
+            // The kit's row face with room kept for the box DrawToggle draws, and none of the skin's own.
+            _choice = new GUIStyle(PixelGUI.Data) { padding = new RectOffset(PixelGUI.Pt(CheckBox), 0, 0, 0) };
+            _toggle = new GUIStyle(_choice);
+            _toggle.normal.textColor = _toggle.hover.textColor = PixelGUI.TextDim;
+            _toggle.active.textColor = _toggle.focused.textColor = PixelGUI.TextDim;
+            return;
+        }
         _toggle = new GUIStyle(GUI.skin.toggle)
         {
             font = PixelGUI.Theme != null ? PixelGUI.Theme.imguiFont : null,

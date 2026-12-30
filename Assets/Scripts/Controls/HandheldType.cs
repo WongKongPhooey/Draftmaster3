@@ -40,6 +40,17 @@ namespace Draftmaster.Controls
             return fit > desktopPx ? fit : desktopPx;
         }
 
+        // How tall a row of a menu that is a stack of rows (the pause menu) is. A desktop's is what was laid out. On a
+        // handheld each row takes its share of the screen height left over (`sparePx` between `rows`), up to `thumbPx`,
+        // so rows a finger has to hit are as tall as the screen allows and the stack still fits. Never shorter than
+        // laid out, and whole pixels.
+        public static float RowHeight(bool handheld, float desktopPx, float thumbPx, float sparePx, int rows)
+        {
+            if (!handheld || sparePx <= 0f || rows <= 0 || desktopPx >= thumbPx) return desktopPx;
+            float grown = desktopPx + System.MathF.Floor(sparePx / rows);
+            return grown < thumbPx ? grown : thumbPx;
+        }
+
         // The kit scale a must-read plate (the TUTORIAL race's prompts and crew chief lines) is drawn at. On a
         // desktop it is the kit's own: a monitor's plates are big enough. On a handheld the kit scale gives the
         // same pixel size as a 1080p monitor on glass a few centimetres tall, so these go up about a third - one

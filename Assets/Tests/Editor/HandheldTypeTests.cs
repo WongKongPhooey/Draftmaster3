@@ -10,6 +10,16 @@ public class HandheldTypeTests
     const float BodyLinePx = 53f;
 
     [Test]
+    public void MenuRowsOpenOutOnAHandheldOnlyAsFarAsTheScreenHasRoom()
+    {
+        Assert.That(HandheldType.RowHeight(false, 63f, 84f, 500f, 10), Is.EqualTo(63f), "desktop: as laid out");
+        Assert.That(HandheldType.RowHeight(true, 63f, 84f, 105f, 10), Is.EqualTo(73f), "its share of what is spare");
+        Assert.That(HandheldType.RowHeight(true, 63f, 84f, 500f, 10), Is.EqualTo(84f), "no taller than a thumb needs");
+        Assert.That(HandheldType.RowHeight(true, 63f, 84f, -20f, 10), Is.EqualTo(63f), "no room: never squashed");
+        Assert.That(HandheldType.RowHeight(true, 90f, 84f, 500f, 10), Is.EqualTo(90f), "already tall enough");
+    }
+
+    [Test]
     public void MustReadPlatesKeepTheKitScaleOnADesktop()
     {
         Assert.That(HandheldType.MustReadScale(false, 2), Is.EqualTo(2));
