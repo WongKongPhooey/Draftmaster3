@@ -139,6 +139,28 @@ public class AIRetirementRuleTests
     }
 
     [Test]
+    public void ACarOverlapsSceneryOnlyWhereTheTwoOutlinesMeet()
+    {
+        var car = new[] { new Vector2(-2.5f, -1f), new Vector2(2.5f, -1f), new Vector2(2.5f, 1f), new Vector2(-2.5f, 1f) };
+        var rv = new[] { new Vector2(2f, 0f), new Vector2(12f, 0f), new Vector2(12f, 4f), new Vector2(2f, 4f) };
+        Assert.IsTrue(AIRetirementRule.Overlap(car, rv), "its nose is under the RV");
+        // Turned 45 degrees off the corner: their bounding boxes overlap, the shapes do not.
+        var turned = new[] { new Vector2(2.4f, 2.4f), new Vector2(4.4f, 0.4f), new Vector2(6.4f, 2.4f), new Vector2(4.4f, 4.4f) };
+        Assert.IsFalse(AIRetirementRule.Overlap(car, turned));
+        var inside = new[] { new Vector2(-0.2f, -0.2f), new Vector2(0.2f, -0.2f), new Vector2(0f, 0.2f) };
+        Assert.IsTrue(AIRetirementRule.Overlap(car, inside), "a spectator wholly under it");
+    }
+
+    [Test]
+    public void TheInfieldIsInsideTheLap()
+    {
+        var lap = new[] { new Vector2(0f, 0f), new Vector2(100f, 0f), new Vector2(100f, 50f), new Vector2(0f, 50f) };
+        Assert.IsTrue(AIRetirementRule.InsidePolygon(new Vector2(50f, 25f), lap));
+        Assert.IsFalse(AIRetirementRule.InsidePolygon(new Vector2(50f, 60f), lap));
+        Assert.IsFalse(AIRetirementRule.InsidePolygon(new Vector2(50f, 25f), null));
+    }
+
+    [Test]
     public void ACarTheCautionQueueDrivesIsStillCheckedForDamage()
     {
         // Daytona, 2026-11-21: the queue switches the car's model off, and "model off" read as "not in play", so cars

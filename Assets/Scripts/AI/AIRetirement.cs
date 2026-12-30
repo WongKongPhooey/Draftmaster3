@@ -9,8 +9,9 @@ using UnityEngine;
 // one of VehicleDamage's wheel hubs), the car stops working: the engine is gone, the throttle is cut and the
 // driver rolls it to a stop on the brakes, still steering along their line. And a car that
 // sits stopped on the circuit too long — broken down, beached, wedged against the wall, facing the wrong way — is
-// retired: lifted off the circuit and parked on the far side of the infield wall, with room checked for it there.
-// Where a stretch has no infield wall it is parked well out in the infield instead, clear of every part of the road.
+// retired: lifted off the circuit and parked on the infield grass behind the infield wall, clear of the scenery
+// (InfieldParking). Where the wall is open it goes behind the nearest solid stretch of it instead, however far round
+// that is; if there is no good spot anywhere it goes to its pit box.
 // A car that stops close to the pit lane (pitBoxNearMetres) or anywhere on the stretch between the pit entry and exit
 // (the front stretch, however far the tri-oval bows out from pit road) is put in its own pit box instead, and left
 // there as it is - out of the race, not repaired. A car still limping with the green signalled, and past its last pit
@@ -84,17 +85,18 @@ public class AIRetirement : MonoBehaviour
     [Header("Parking spot")]
     [Tooltip("How far (m) into the infield from the road's edge to look for the infield wall.")]
     public float barrierSearchMetres = 60f;
-    [Tooltip("Gap (m) between the infield wall and the parked car's centre.")]
+    [Tooltip("Gap (m) between the infield wall and the near side of the parked car.")]
     public float behindBarrierMetres = 4f;
-    [Tooltip("Where there is no infield wall: how far (m) into the infield from the road's edge to park.")]
-    public float noBarrierMetres = 35f;
     [Tooltip("Least clearance (m) between the parked car and the edge of any part of the road.")]
     public float roadClearanceMetres = 4f;
+    [Tooltip("Least clearance (m) between the parked car and pit road, its box strip included.")]
+    public float pitClearanceMetres = 8f;
+    [Tooltip("Clear grass (m) kept between the parked car and anything standing or drawn on the infield: motorhomes, people, buildings, paving.")]
+    public float sceneryClearanceMetres = 1f;
     [Tooltip("Least distance (m) between two retired cars.")]
     public float spacingMetres = 8f;
-    [Tooltip("Step (m) along the track between spots tried, and how far either way from where the car stopped.")]
+    [Tooltip("Step (m) along the track between spots tried, either way from where the car stopped.")]
     public float alongStepMetres = 12f;
-    public float alongMaxMetres = 240f;
 
     [Header("Retire to the pit box")]
     [Tooltip("A car retiring within this many metres of the pit lane (its centreline, entry and exit included), or " +
@@ -120,10 +122,6 @@ public class AIRetirement : MonoBehaviour
     static readonly HashSet<Transform> _retiring = new();
     static Camera[] _cameras;
     static readonly List<Vector2> _takenSpots = new();
-    static TrackBuilder _samplesFor;
-    static List<TrackBuilder.Sample> _samples;
-    static List<Vector2> _centres;
-    static List<float> _halfWidths;
     static TrackBuilder _pitSamplesFor;
     static List<TrackBuilder.Sample> _pitSamples;
 
@@ -150,7 +148,6 @@ public class AIRetirement : MonoBehaviour
     bool _waiting;
     Vector2 _waitSpot;
     float _waitHeading;
-    bool _waitBehindWall;
     float _waitBox = -1f;     // >= 0: going to its pit box, this far (m) down the pit lane, not over the wall
     float _waitingSince;
     bool _waitSinceCaution;   // retired under a caution as too damaged to restart: moved at the green at the latest
@@ -167,10 +164,6 @@ public class AIRetirement : MonoBehaviour
         _retiring.Clear();
         _takenSpots.Clear();
         _cameras = null;
-        _samplesFor = null;
-        _samples = null;
-        _centres = null;
-        _halfWidths = null;
         _pitSamplesFor = null;
         _pitSamples = null;
     }
@@ -396,45 +389,51 @@ public class AIRetirement : MonoBehaviour
         // Stopped by the pit lane: into its own box, a few metres away, rather than over a wall somewhere.
         if (PitBoxNearby(out float box))
         {
-            _retiring.Add(transform);
-            _waiting = true;
-            _waitBox = box;
-            _waitSpot = _spline.PitPointWorld(box);
-            _waitHeading = 0f;
-            _waitBehindWall = false;
-            _waitingSince = Time.fixedTime;
-            _waitSinceCaution = BrokenDown && _brokeUnderCaution;
-            TickWaiting();
-            if (_waiting)
-                Debug.Log($"[AIRetire] {name} retiring to its pit box ({(BrokenDown ? "broken down" : "stuck")}) — " +
-                          "in shot, moves once the camera looks away");
+            WaitForBox(box);
             return true;
         }
 
-        // Room checked first. Should nothing pass (a scene where something solid covers the whole infield), the
-        // spot only has to be clear of the road. And if not even that, the car stays where it is, still in the race
-        // and still raising its yellow: a retired car raises none, so it must never be left on the road.
-        if (!FindParkingSpot(true, out Vector2 spot, out float headingDeg, out bool behindWall)
-            && !FindParkingSpot(false, out spot, out headingDeg, out behindWall))
+        if (!FindParkingSpot(out Vector2 spot, out float headingDeg))
         {
+            // Nowhere behind the wall with room. Its box is a proper place to leave it too. And with no box either the
+            // car stays where it is, still in the race and still raising its yellow: a retired car raises none, so it
+            // must never be left on the road.
+            if (OwnBox(out box))
+            {
+                Debug.LogWarning($"[AIRetire] {name}: no room on the grass behind the infield wall; to its pit box");
+                WaitForBox(box);
+                return true;
+            }
             Debug.LogWarning($"[AIRetire] {name}: no spot off the road to retire to; left racing");
             return false;
         }
 
         _takenSpots.Add(spot);   // held while it waits, so no other car is parked on it
-        _retiring.Add(transform);
-        _waiting = true;
         _waitBox = -1f;
         _waitSpot = spot;
         _waitHeading = headingDeg;
-        _waitBehindWall = behindWall;
+        StartWaiting("");
+        return true;
+    }
+
+    void WaitForBox(float box)
+    {
+        _waitBox = box;
+        _waitSpot = _spline.PitPointWorld(box);
+        _waitHeading = 0f;
+        StartWaiting(" to its pit box");
+    }
+
+    void StartWaiting(string where)
+    {
+        _retiring.Add(transform);
+        _waiting = true;
         _waitingSince = Time.fixedTime;
         _waitSinceCaution = BrokenDown && _brokeUnderCaution;
         TickWaiting();
         if (_waiting)
-            Debug.Log($"[AIRetire] {name} retiring ({(BrokenDown ? "broken down" : "stuck")}) — in shot, " +
+            Debug.Log($"[AIRetire] {name} retiring{where} ({(BrokenDown ? "broken down" : "stuck")}) — in shot, " +
                       "moves once the camera looks away");
-        return true;
     }
 
     // Waiting to be moved: go the moment neither the car nor its spot is on screen.
@@ -466,7 +465,7 @@ public class AIRetirement : MonoBehaviour
         _waitSinceCaution = false;
         _retiring.Remove(transform);
         if (_waitBox >= 0f) RetireToBox(_waitBox, carSeen || spotSeen);
-        else Retire(_waitSpot, _waitHeading, _waitBehindWall, carSeen || spotSeen);
+        else Retire(_waitSpot, _waitHeading, carSeen || spotSeen);
         _waitBox = -1f;
     }
 
@@ -491,8 +490,14 @@ public class AIRetirement : MonoBehaviour
                                                          track.track.pitExitDistance, _spline.TrackLength);
         for (int i = 0; i < _pitSamples.Count && !near; i++)
             near = (_pitSamples[i].position - local).sqrMagnitude <= nearSq;
-        if (!near) return false;
+        return near && OwnBox(out box);
+    }
 
+    // Its own pit box, as a distance down the pit lane.
+    bool OwnBox(out float box)
+    {
+        box = -1f;
+        if (!PitLane.Configured || _spline.PitLength <= 0f) return false;
         var pits = GetComponent<PitStopController>();
         int index = pits != null ? pits.BoxIndex : _spline.qualifyingPosition;
         if (index < 0) return false;
@@ -515,7 +520,7 @@ public class AIRetirement : MonoBehaviour
         _spline.ClearPitApproach();
         _spline.LeaveTacticalOffset();
         _spline.SnapToPitBox(box, PitLane.ParkLateral);   // writes the box pose onto the transform
-        Retire(transform.position, _spline.CommandedHeadingDeg, false, forced, inBox: true);
+        Retire(transform.position, _spline.CommandedHeadingDeg, forced, inBox: true);
     }
 
     // ---- Practice and qualifying: the tow ----
@@ -654,7 +659,7 @@ public class AIRetirement : MonoBehaviour
     }
 
     // Out of the race: off the circuit, over the infield wall, switched off and pinned there.
-    void Retire(Vector2 spot, float headingDeg, bool behindWall, bool forced, bool inBox = false)
+    void Retire(Vector2 spot, float headingDeg, bool forced, bool inBox = false)
     {
         Retired = true;
         _retired.Add(transform);
@@ -693,112 +698,22 @@ public class AIRetirement : MonoBehaviour
         if (LapTimingManager.Instance != null) LapTimingManager.Instance.AbandonLap(transform);
 
         Debug.Log($"[AIRetire] {name} retired ({(BrokenDown ? "broken down" : "stuck")}) — " +
-                  (inBox ? "parked in its pit box" : behindWall ? "parked behind the infield wall" : "parked in the infield, no wall") +
+                  (inBox ? "parked in its pit box" : $"parked behind the infield wall at ({spot.x:0}, {spot.y:0})") +
                   (forced ? $" (still in shot after {forceMoveAfterSeconds:0} s; moved anyway)" : ""));
     }
 
-    // A spot on the infield side of the track near where the car stopped: just over the infield wall if there is
-    // one within barrierSearchMetres, else noBarrierMetres into the infield. Room is checked — clear of every part
-    // of the road and the pit lane, of anything solid, and of other retired cars — trying spots further along the
-    // track either way until one fits.
-    // `strict` off skips the solid-object and other-car checks, keeping only the road and pit-lane clearance.
-    bool FindParkingSpot(bool strict, out Vector2 spot, out float headingDeg, out bool behindWall)
-    {
-        spot = default;
-        headingDeg = 0f;
-        behindWall = false;
-        var track = _spline.track;
-        if (track == null || track.track == null || !EnsureSamples(track)) return false;
-
-        var tf = track.transform;
-        Vector2 local = tf.InverseTransformPoint(transform.position);
-        int near = AIRetirementRule.NearestIndex(local, _centres);
-        if (near < 0) return false;
-        float here = _samples[near].distance;
-        float lapLength = _samples[_samples.Count - 1].distance;
-        if (lapLength <= 0f) return false;
-        bool turnsLeft = track.track.LapTurnsLeft();
-
-        var size = CarSize();
-        foreach (float along in AIRetirementRule.AlongOffsets(alongStepMetres, alongMaxMetres))
+    // On the infield grass behind the infield wall, as near as there is room (InfieldParking).
+    bool FindParkingSpot(out Vector2 spot, out float headingDeg) =>
+        InfieldParking.TryFind(_spline.track, transform.position, CarSize(), _takenSpots, new InfieldParking.Rules
         {
-            var s = track.SampleAt(Mathf.Repeat(here + along, lapLength), _samples);
-            Vector2 inLocal = turnsLeft ? -s.normal : s.normal;   // sample normal is the right of travel
-            Vector2 inWorld = ((Vector2)tf.TransformDirection(new Vector3(inLocal.x, inLocal.y, 0f))).normalized;
-            Vector2 tangentWorld = ((Vector2)tf.TransformDirection(new Vector3(s.tangent.x, s.tangent.y, 0f))).normalized;
-            Vector2 edgeWorld = tf.TransformPoint(new Vector3(s.position.x + inLocal.x * s.width * 0.5f,
-                                                              s.position.y + inLocal.y * s.width * 0.5f, 0f));
-            float heading = Mathf.Atan2(tangentWorld.y, tangentWorld.x) * Mathf.Rad2Deg;
-
-            bool wall = FindInfieldWall(edgeWorld, inWorld, out Vector2 wallPoint);
-            Vector2 from = wall ? wallPoint : edgeWorld;
-            float first = wall ? behindBarrierMetres + size.y * 0.5f : noBarrierMetres;
-            for (int k = 0; k < 4; k++)
-            {
-                Vector2 p = from + inWorld * (first + k * 5f);
-                if (!HasRoom(track, p, heading, size, strict)) continue;
-                spot = p;
-                headingDeg = heading;
-                behindWall = wall;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // The nearest barrier straight into the infield from the road's edge.
-    bool FindInfieldWall(Vector2 edgeWorld, Vector2 inWorld, out Vector2 point)
-    {
-        point = default;
-        var hits = Physics2D.RaycastAll(edgeWorld - inWorld, inWorld, barrierSearchMetres + 1f);
-        for (int i = 0; i < hits.Length; i++)   // sorted nearest first
-        {
-            var c = hits[i].collider;
-            if (c == null || c.isTrigger || !IsBarrier(c.transform)) continue;
-            point = hits[i].point;
-            return true;
-        }
-        return false;
-    }
-
-    // Track walls are TrackEnvironmentBuilder's "Barrier_*" pieces under its "Barriers" root.
-    static bool IsBarrier(Transform t)
-    {
-        for (int depth = 0; t != null && depth < 3; depth++, t = t.parent)
-            if (t.name.StartsWith("Barrier")) return true;
-        return false;
-    }
-
-    bool HasRoom(TrackBuilder track, Vector2 p, float headingDeg, Vector2 size, bool strict)
-    {
-        if (strict && !AIRetirementRule.ClearOfOthers(p, _takenSpots, spacingMetres)) return false;
-
-        // Every corner clear of the road (all of it — a road course's infield has more circuit in it) and the pits.
-        var tf = track.transform;
-        float rad = headingDeg * Mathf.Deg2Rad;
-        Vector2 fwd = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
-        Vector2 side = new Vector2(-fwd.y, fwd.x);
-        for (int cx = -1; cx <= 1; cx += 2)
-        for (int cy = -1; cy <= 1; cy += 2)
-        {
-            Vector2 corner = p + fwd * (cx * size.x * 0.5f) + side * (cy * size.y * 0.5f);
-            Vector2 cornerLocal = tf.InverseTransformPoint(corner);
-            if (!AIRetirementRule.ClearOfRoad(cornerLocal, _centres, _halfWidths, roadClearanceMetres)) return false;
-            if (PitRoad.IsUnder(track, new Vector3(corner.x, corner.y, transform.position.z))) return false;
-        }
-
-        if (!strict) return true;
-
-        // Nothing solid there: walls, buildings, a car already parked.
-        var overlaps = Physics2D.OverlapBoxAll(p, size + Vector2.one * 2f, headingDeg);
-        for (int i = 0; i < overlaps.Length; i++)
-        {
-            var c = overlaps[i];
-            if (c == null || c.isTrigger || c.transform.IsChildOf(transform)) continue;
-            return false;
-        }
-        return true;
-    }
+            wallSearchMetres = barrierSearchMetres,
+            behindWallMetres = behindBarrierMetres,
+            roadClearanceMetres = roadClearanceMetres,
+            pitClearanceMetres = pitClearanceMetres,
+            sceneryClearanceMetres = sceneryClearanceMetres,
+            spacingMetres = spacingMetres,
+            alongStepMetres = alongStepMetres,
+        }, out spot, out headingDeg);
 
     // Length (x) by width (y), metres.
     Vector2 CarSize()
@@ -806,21 +721,5 @@ public class AIRetirement : MonoBehaviour
         var col = GetComponent<VehicleCollision>();
         Vector2 half = col != null ? col.halfExtents : new Vector2(1.25f, 2.5f);
         return new Vector2(half.y * 2f, half.x * 2f);
-    }
-
-    static bool EnsureSamples(TrackBuilder track)
-    {
-        if (_samplesFor == track && _samples != null && _samples.Count >= 2) return true;
-        _samples = track.SampleCenterline();
-        _samplesFor = track;
-        if (_samples == null || _samples.Count < 2) return false;
-        _centres = new List<Vector2>(_samples.Count);
-        _halfWidths = new List<float>(_samples.Count);
-        for (int i = 0; i < _samples.Count; i++)
-        {
-            _centres.Add(_samples[i].position);
-            _halfWidths.Add(_samples[i].width * 0.5f);
-        }
-        return true;
     }
 }

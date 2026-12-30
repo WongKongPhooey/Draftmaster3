@@ -169,6 +169,50 @@ namespace Draftmaster.Sim
         public static bool TowInPractice(bool outOnRun, float stoppedFor, bool wrecked, float wreckedWait, float stuckWait) =>
             outOnRun && Retire(stoppedFor, wrecked, wreckedWait, stuckWait);
 
+        // Whether `point` is inside the closed outline (even-odd). The lap's centreline is one: inside it is the infield.
+        public static bool InsidePolygon(Vector2 point, IReadOnlyList<Vector2> outline)
+        {
+            bool inside = false;
+            if (outline == null) return false;
+            for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
+            {
+                Vector2 a = outline[i], b = outline[j];
+                if ((a.y > point.y) != (b.y > point.y) && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x)
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        // Whether two convex outlines overlap (either winding; just touching is not overlapping): a car's rectangle
+        // against a piece of scenery, neither of them square to the world.
+        public static bool Overlap(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b) => !Separated(a, b) && !Separated(b, a);
+
+        static bool Separated(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b)
+        {
+            for (int i = 0, j = a.Count - 1; i < a.Count; j = i++)
+            {
+                Vector2 side = a[i] - a[j];
+                Vector2 axis = new Vector2(-side.y, side.x);
+                if (axis.sqrMagnitude < 1e-12f) continue;
+                Span(a, axis, out float aMin, out float aMax);
+                Span(b, axis, out float bMin, out float bMax);
+                if (aMax <= bMin || bMax <= aMin) return true;
+            }
+            return false;
+        }
+
+        static void Span(IReadOnlyList<Vector2> points, Vector2 axis, out float min, out float max)
+        {
+            min = float.MaxValue;
+            max = float.MinValue;
+            for (int i = 0; i < points.Count; i++)
+            {
+                float d = Vector2.Dot(points[i], axis);
+                min = Mathf.Min(min, d);
+                max = Mathf.Max(max, d);
+            }
+        }
+
         // Index of the centreline sample nearest `point`; -1 for an empty list.
         public static int NearestIndex(Vector2 point, IReadOnlyList<Vector2> centres)
         {
