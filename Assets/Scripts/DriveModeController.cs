@@ -905,6 +905,8 @@ public class DriveModeController : MonoBehaviour
     {
         _handBack.Cancel();   // set outright: nothing left to wait for
         if (driving == _driving) return;
+        // Towed in and still with the crew: nobody drives it, Auto included, until they are done (PitCrewRepair).
+        if (!driving && PitCrewRepair.HasCar(_pvc)) return;
         _driving = driving;
         if (_driving) ResumeDriving();
         else EnterAuto();
@@ -945,18 +947,24 @@ public class DriveModeController : MonoBehaviour
     // (RaceEndPitIn brings the car home), and not without a reserved box to stop in.
     void EnsureAutoPitBrain()
     {
-        if (playerCar == null) return;
-        var pit = playerCar.GetComponent<PitStopController>();
-        if (pit == null)
-        {
-            if (RaceWeekend.IsPracticeLike || RaceDirector.TookChequer(playerCar.transform)) return;
-            if (!PitLane.Configured || PitLane.PlayerBox < 0) return;
-            pit = playerCar.AddComponent<PitStopController>();
-            pit.boxOverride = PitLane.PlayerBox;
-            pit.forcedPit = false;
-            pit.tyreStops = false;
-        }
-        pit.driverCallsStops = true;
+        var pit = FitPitBrain(playerCar);
+        if (pit != null) pit.driverCallsStops = true;
+    }
+
+    // The pit brain of a car the AI is taking over: its own, or for the player's car one fitted in the player's box. Null
+    // where there is none to be had (above).
+    public static PitStopController FitPitBrain(GameObject car)
+    {
+        if (car == null) return null;
+        var pit = car.GetComponent<PitStopController>();
+        if (pit != null) return pit;
+        if (RaceWeekend.IsPracticeLike || RaceDirector.TookChequer(car.transform)) return null;
+        if (!PitLane.Configured || PitLane.PlayerBox < 0) return null;
+        pit = car.AddComponent<PitStopController>();
+        pit.boxOverride = PitLane.PlayerBox;
+        pit.forcedPit = false;
+        pit.tyreStops = false;
+        return pit;
     }
 
     // Auto taking the car where it stands in its box (practice and qualifying start there; in a race, after a stop
@@ -974,6 +982,12 @@ public class DriveModeController : MonoBehaviour
         if (!PitRoad.IsDrivingDown(_spline) || Mathf.Abs(_pvc.SpeedMph) > InBoxMaxMph) return;
         var pit = playerCar.GetComponent<PitStopController>();
         if (pit != null && pit.IsPitting) return;   // the AI is already partway through a stop of its own
+        // The crew are on it: Auto stays for the rest of the stop.
+        if (pit != null && PlayerPitService.HandOverStop(_pvc, out bool tyresOn))
+        {
+            pit.TakeOverOnPitRoad(crewOnIt: true, tyresOn);
+            return;
+        }
         if (pit == null)
         {
             pit = playerCar.AddComponent<PitStopController>();

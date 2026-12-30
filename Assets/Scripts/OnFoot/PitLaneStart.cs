@@ -1186,7 +1186,12 @@ public class PitLaneStart : MonoBehaviour
     //
     // Returns false when there is nothing to tow: not driving, or the scene never worked out where the
     // car's box is.
-    public bool TowToPits()
+    public bool TowToPits() => Tow(driverLeaves: false);
+
+    // The same tow for a wreck the player is leaving for a team-mate's car (TeamSwitchController): nobody gets out of it.
+    public bool TowWithNobodyIn() => Tow(driverLeaves: true);
+
+    bool Tow(bool driverLeaves)
     {
         if (!IsDriving || car == null || !_boxKnown) return false;
         // A single race has no body to stand beside the car, but the tow itself still has to work: the car
@@ -1249,7 +1254,7 @@ public class PitLaneStart : MonoBehaviour
         // stands down for that): the car is back in its box, the crew go to work on it, and the driver never
         // gets out. Controls stay off while the crew work and come back on the far side of
         // the repair (PitCrewRepair hands the car back), the same as the car they would have climbed into.
-        if (_player == null || !GameSession.OnFootAllowed)
+        if (_player == null || !GameSession.OnFootAllowed || driverLeaves)
         {
             PitCrewRepair.Begin(car, handBackWhenDone: true);
             return true;

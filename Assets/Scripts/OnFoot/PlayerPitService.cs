@@ -48,6 +48,30 @@ public class PlayerPitService : MonoBehaviour
     PitStopController _autoStop;   // the stop Auto is making in the player's car, or null
     VehicleDamage _autoBody;
 
+    static PlayerPitService _current;
+    void OnEnable() => _current = this;
+    void OnDisable() { if (_current == this) _current = null; }
+
+    // The crew are on this car, for a stop the player is making themselves.
+    public static bool WorkingOn(PlayerVehicleController car) =>
+        _current != null && car != null && _current.playerCar == car && _current._crewWorking;
+
+    // The AI is taking this car over with the crew part-way through its stop: they are stood down here, and its own pit
+    // brain carries the stop on (PitStopController.TakeOverOnPitRoad). `tyresOn`: this stop's tyres and fuel are already
+    // in. False when there is no stop under way on it.
+    public static bool HandOverStop(PlayerVehicleController car, out bool tyresOn)
+    {
+        tyresOn = false;
+        if (!WorkingOn(car)) return false;
+        var s = _current;
+        tyresOn = s._tyresOn;
+        s._repair.Stop();
+        s.EndCrew(car.transform.position);
+        s._timer = 0f;
+        s._tyresOn = false;
+        return true;
+    }
+
     void Start()
     {
         if (track == null) track = FindFirstObjectByType<TrackBuilder>();

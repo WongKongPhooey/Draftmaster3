@@ -203,8 +203,7 @@ public class TeamSwitchController : MonoBehaviour
         bool leavingOnAI = AIDriving(_current);
         if (dm != null && !dm.IsDriving && !leavingOnAI) dm.SetDriving(true);
 
-        if (!leavingOnAI && !HandToAI(_current)) return;
-        EnsureCautionBrain(_current);
+        if (!LeaveWithTowCrew(_current) && !LeaveToAI(_current, leavingOnAI)) return;
         // The player arrives in the teammate's car on Auto: its AI keeps driving, and V / AUTO takes it over.
         // Without a drive-mode switch to take it back with, they get the wheel straight away.
         if (dm == null) TakeControl(target);
@@ -231,6 +230,51 @@ public class TeamSwitchController : MonoBehaviour
         _hudLayoutDirty = true;   // the car just left gets a button, the one just taken loses its
     }
 
+    // The car being left is going nowhere yet: towed in and still held or being repaired, or a wreck that only the tow
+    // can move, which is called for it as the player goes. The crew keep it until they are done, then the AI has it.
+    // Handed to the AI at once it drove straight out of its box, repairs, hold and all skipped.
+    bool LeaveWithTowCrew(GameObject car)
+    {
+        var pvc = car.GetComponent<PlayerVehicleController>();
+        if (pvc == null) return false;
+        if (!PitCrewRepair.HasCar(pvc))
+        {
+            if (!OnlyTheTowCanMove(pvc)) return false;
+            var pits = FindAnyObjectByType<PitLaneStart>();
+            if (pits == null || pits.car != pvc || !pits.TowWithNobodyIn()) return false;
+        }
+        PitCrewRepair.LeaveWithCrew(pvc, TakeFromTowCrew);
+        return true;
+    }
+
+    // Too damaged to drive, the engine gone, or stopped with a dry tank - unless the crew have it in its box already.
+    static bool OnlyTheTowCanMove(PlayerVehicleController car)
+    {
+        var stop = car.GetComponent<PitStopController>();
+        if ((stop != null && stop.InServiceStop) || PlayerPitService.WorkingOn(car)) return false;
+        return car.TooDamagedToDrive || car.EngineBlown || (car.FuelDry && car.SpeedMph < 3f);
+    }
+
+    // The tow crew have finished with a car the player left: the AI races it from here.
+    void TakeFromTowCrew(GameObject car)
+    {
+        if (car == null || !RaceStart.IsRunning || RaceDirector.InResults) return;   // race over: it stays in its box
+        LeaveToAI(car, onAI: false);
+    }
+
+    // The AI keeps the car being left (`onAI`), or takes it from the player - and, on pit road, makes the stop it was
+    // there for.
+    bool LeaveToAI(GameObject car, bool onAI)
+    {
+        if (!onAI && !HandToAI(car)) return false;
+        EnsureCautionBrain(car);
+        if (onAI) return true;
+        var pit = DriveModeController.FitPitBrain(car);
+        bool crewOnIt = PlayerPitService.HandOverStop(car.GetComponent<PlayerVehicleController>(), out bool tyresOn);
+        if (pit != null) pit.TakeOverOnPitRoad(crewOnIt, tyresOn);
+        return true;
+    }
+
     // A car left to the AI mid-race has to fall in behind the safety car at the next caution like the rest of the
     // field. A field car has its own FormationController from GridSpawner; the player's own car only gets one when
     // Auto takes it (and Auto's is switched off again when the player takes the wheel back), so without this the
@@ -248,13 +292,13 @@ public class TeamSwitchController : MonoBehaviour
 
     // A team car the player can take over now: racing, under green or a caution (before the green the formation owns
     // every car), not partway down pit road, and not caught up in a crash - still spinning or sliding, stopped on the
-    // road, or under a caution not yet back up to speed to rejoin the queue.
+    // road, or under a caution not yet back up to speed to rejoin the queue - nor towed in and still with the crew.
     static bool CanSwitchInto(GameObject car)
     {
         if (car == null || !RaceStart.IsRunning) return false;
         var spline = car.GetComponent<SplineDriver>();
         if (spline != null && spline.enabled && PitRoad.IsDrivingDown(spline)) return false;
-        return !Recovering(car);
+        return !Recovering(car) && !PitCrewRepair.HasCar(car.GetComponent<PlayerVehicleController>());
     }
 
     static bool Recovering(GameObject car)

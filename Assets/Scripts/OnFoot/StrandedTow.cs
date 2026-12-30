@@ -108,6 +108,10 @@ public class StrandedTow : MonoBehaviour
         // A race winner's lap of the empty circuit offers its own way back on this key (WinnerVictoryLap).
         if (!_pits.IsDriving || RacePauseMenu.IsPaused || WinnerVictoryLap.Active) return false;
 
+        // The player is in a team-mate's car: this one is the AI's.
+        var drive = DriveModeController.Current;
+        if (drive != null && drive.PlayerCar != null && drive.PlayerCar != _car.gameObject) { _stoppedSince = -1f; return false; }
+
         // Moving: nothing below matters, and where the car is standing takes some finding.
         if (_car.SpeedMph > stoppedBelowMph) { _stoppedSince = -1f; return false; }
 

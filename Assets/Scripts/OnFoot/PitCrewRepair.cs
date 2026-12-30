@@ -59,6 +59,10 @@ public class PitCrewRepair : MonoBehaviour
     // while the crew work, and handed back to the driver the moment they are done.
     bool _handBackWhenDone;
 
+    // Set when the player has gone to a team-mate's car (LeaveWithCrew): the car serves the rest of its hold and repair
+    // all the same, and goes to whoever this gives it to - the AI - instead of back to the driver.
+    System.Action<GameObject> _leftTo;
+
     // How bad it was when they started, so the readout can say how far through they are rather than just
     // how bad it still is.
     float _startedAt;
@@ -121,6 +125,7 @@ public class PitCrewRepair : MonoBehaviour
         repair._startedAt = repair.DamageLeft;
         repair._jobSeconds = RepairSeconds(repair._startedAt, repair.minRepairSeconds, repair.maxRepairSeconds);
         repair._handBackWhenDone = handBackWhenDone;
+        repair._leftTo = null;
         repair._towedAt = Time.time;
         // Practice and qualifying: the hold comes off the session clock rather than being waited out in the box,
         // said for a few seconds in the strip the hold's countdown uses.
@@ -140,6 +145,16 @@ public class PitCrewRepair : MonoBehaviour
         if (repair._crew != null && !repair._crew.BeginRepair(car.transform)) repair._crew = null;
         Active = repair;
         return repair;
+    }
+
+    // The player is leaving this car, towed in and still with the crew, for a team-mate's (TeamSwitchController). It stays
+    // where it is until they are done with it, then `whenDone` takes it. Handed to the AI there and then, it was driven
+    // straight out of its box, with the hold not served and the damage not repaired.
+    public static void LeaveWithCrew(PlayerVehicleController car, System.Action<GameObject> whenDone)
+    {
+        if (!HasCar(car)) return;
+        Active._leftTo = whenDone;
+        ParkedCarPin.Hold(car);
     }
 
     // How long the crew take over a car this badly damaged (DamageLevel, 0-1): minSeconds for the lightest
@@ -186,6 +201,7 @@ public class PitCrewRepair : MonoBehaviour
     {
         if (Event.current.type != EventType.Repaint) return;
         if (Active != this || RacePauseMenu.IsPaused || PhoneUI.IsOpen) return;
+        if (_leftTo != null) return;          // the player is in another car: this one's wait is not theirs
         if (TowClockNotice.Showing) return;   // the session-clock notice has the strip for its few seconds
 
         bool damaged = _startedAt > doneBelow;
@@ -252,13 +268,16 @@ public class PitCrewRepair : MonoBehaviour
         enabled = false;
         // The driver who never got out gets the controls back (which also lifts the box pin), on fresh tyres and a full
         // tank: on Auto the car leaves at once, with no time for a stop of its own. A driver who did get out leaves the
-        // car in its box, and the ordinary stop sees to those.
-        if (_handBackWhenDone && _car != null)
+        // car in its box, and the ordinary stop sees to those. A car the player has left goes to the AI the same way.
+        var leftTo = _leftTo;
+        _leftTo = null;
+        if ((_handBackWhenDone || leftTo != null) && _car != null)
         {
             _car.PitResetTyres();
             var fuel = _car.GetComponent<FuelTank>();
             if (fuel != null) fuel.FillFull();
-            _car.enabled = true;
+            if (leftTo != null) leftTo(_car.gameObject);
+            else _car.enabled = true;
         }
         _handBackWhenDone = false;
     }

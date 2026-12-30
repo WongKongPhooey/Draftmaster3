@@ -347,16 +347,55 @@ public class PitStopController : MonoBehaviour
     public void PullOutOfBox()
     {
         if (_spline == null || !PitRoad.IsDrivingDown(_spline) || IsPitting) return;
+        TakeOnPitRoad();
+        _spline.HoldOnPitRoad();                  // held until the lane behind is clear (State.Leaving)
+        _state = State.Leaving;
+    }
+
+    // The AI has just been handed a car the player was driving on pit road, by a switch to a team-mate's or by Auto. The
+    // stop it was there for is still made: carried on where the crew had got to (`crewOnIt`, `tyresOn`:
+    // PlayerPitService.HandOverStop), or gone in and made if it had not reached its box yet. Left to the racing brain it
+    // was driven straight out again, with the damage still on it. Stopped with nothing left to do, it leaves its box.
+    public void TakeOverOnPitRoad(bool crewOnIt, bool tyresOn)
+    {
+        if (_spline == null || !PitRoad.IsDrivingDown(_spline) || IsPitting) return;
+        bool toCome = !crewOnIt && PitLane.Configured
+                      && _spline.CentreDistanceOnPit < PitLane.BoxDistance(BoxIndex, _spline.PitLength) - ShortOfBoxM;
+        if (!crewOnIt && !toCome)
+        {
+            if (_spline.CurrentMph < StoppedInBoxMph) PullOutOfBox();
+            return;
+        }
+
+        TakeOnPitRoad();
+        StopRequested = false;
+        _forcedDone = true;
+        _parking = false;
+        _cautionGate.CommittedToStop(RaceStart.IsCaution);
+        if (toCome)
+        {
+            _state = State.HeadingToPit;
+            return;
+        }
+        _spline.HoldOnPitRoad();
+        StartService();
+        _tyresOn = tyresOn;
+    }
+    const float ShortOfBoxM = 4f;       // nearer than this to its box, a car is in it
+    const float StoppedInBoxMph = 3f;
+
+    // The car is this controller's from where it stands on pit road, with nothing of its own begun.
+    void TakeOnPitRoad()
+    {
         AcquireRefs();
         if (_ai != null) _ai.enabled = false;     // don't race down the lane; the exit hands the car back to it
         _spline.HandTacticalOffsetToPitRoad(AISystem.Pit);
         _spline.AbsorbPitMergeIntoLateral();
         _spline.ClearPitLateralPath();
         _spline.pitParkDistance = -1f;
-        _spline.HoldOnPitRoad();                  // held until the lane behind is clear (State.Leaving)
-        _cutting = _pullingOut = _pulledOut = _laneMoving = false;
+        _cutting = _pullingOut = _pulledOut = _laneMoving = _noShallowCut = _stoppedWide = false;
+        _crossWait = 0f;
         _lane = -1;
-        _state = State.Leaving;
     }
 
     // This controller's speed limit (mph): set on pit road, and cleared as the car is back on the track.
@@ -817,13 +856,18 @@ public class PitStopController : MonoBehaviour
             _state = State.Parked;
             return;
         }
+        StartService();
+        RecordPit();
+    }
+
+    void StartService()
+    {
         _serviceElapsed = 0f;
         _tyresOn = false;
         _repair.Stop();
         _playerFuelled = false;
         _crew = PitCrewRegistry.ForBox(BoxIndex);
         if (_crew != null) _crew.BeginService(transform);
-        RecordPit();
         _state = State.Servicing;
     }
 

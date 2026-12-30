@@ -76,6 +76,9 @@ in its place in the train; the car you leave goes into the train the same way Au
 - **Identity**: driver **names swap with the human** (you are always "You" in standings/results);
   car number + livery stay with the chassis. `RacePositionTracker.SetLocalPlayer` moves the player
   flag; `DriveModeController.AdoptOnAuto` keeps the V / AUTO toggle pointed at the right car; `PlayerTelemetryHUD` retargets.
+- **No skipping the pits**: a car left while the tow crew have it stays in its box until the hold and the repair are done,
+  then the AI races it; its button is greyed out till then. A wreck left out on the track is towed in as you go. A pit
+  stop you were making is finished by the AI before it leaves (`PitStopController.TakeOverOnPitRoad`).
 - Each switch increments the `teamswitches` stat (quest-able).
 
 ### Known gaps / polish backlog
