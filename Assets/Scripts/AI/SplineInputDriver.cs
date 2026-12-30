@@ -315,7 +315,7 @@ public class SplineInputDriver : MonoBehaviour
     // Nobody can drive this one off: it is stopped because it is finished, not stuck.
     bool CannotDrive()
     {
-        if (_car.FuelDry || _car.EngineBlown || _car.WheelOff) return true;
+        if (_car.CannotMove || _car.EngineBlown || _car.WheelOff) return true;
         if (_retirement == null) _retirement = GetComponent<AIRetirement>();
         return _retirement != null && _retirement.BrokenDown;
     }

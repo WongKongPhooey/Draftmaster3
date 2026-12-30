@@ -447,10 +447,10 @@ public class FormationController : MonoBehaviour
         _turnRoundFor = _blockedTurningFor = 0f;
         if (crashing) return;
 
-        // Out of fuel and already on its own model: it stays there to coast down, or sit where it has stopped.
-        if (phase == RaceStart.Phase.Caution && _pvc != null && _pvc.enabled && _pvc.FuelDry && !HeldInBox)
+        // Out of fuel (or the player's, wrecked past driving) and already on its own model: it stays there to coast down, or sit where it has stopped.
+        if (phase == RaceStart.Phase.Caution && _pvc != null && _pvc.enabled && _pvc.CannotMove && !HeldInBox)
         {
-            _ranDry = true;
+            _coasting = true;
             return;
         }
 
@@ -597,7 +597,7 @@ public class FormationController : MonoBehaviour
     {
         if (!isActiveAndEnabled || !RaceStart.IsCaution || kinematic || _pvc == null || _pvc.enabled || _input == null
             || _spline == null || _spline.track == null || _spline.TrackLength <= 0f || _pvc == PlayerVehicleController.Local
-            || HeldInBox || PitRoad.HasTurnedIn(_spline) || _pvc.FuelDry || Time.time - _knockedAt < KnockAgainSeconds) return false;
+            || HeldInBox || PitRoad.HasTurnedIn(_spline) || _pvc.CannotMove || Time.time - _knockedAt < KnockAgainSeconds) return false;
         _knockedAt = Time.time;
         _knockedMph = _spline.CurrentMph;
         _knocked = true;
@@ -620,7 +620,7 @@ public class FormationController : MonoBehaviour
 
     bool StillTurningRound() =>
         _pvc != null && _pvc.enabled && _input != null && _input.enabled && _spline != null && _spline.TrackLength > 0f
-        && !PitRoad.IsDrivingDown(_spline) && !_pvc.FuelDry && !_pvc.EngineBlown && !_input.IsStuck
+        && !PitRoad.IsDrivingDown(_spline) && !_pvc.CannotMove && !_pvc.EngineBlown && !_input.IsStuck
         && _turnRoundFor < turnRoundMaxSeconds && _blockedTurningFor < TurnRoundBlockedSeconds
         && Mathf.Abs(Mathf.DeltaAngle(_spline.MainTangentWorldDeg(_spline.CentreDistanceOnTrack), _pvc.HeadingDeg)) > QueueFacingDeg;
 
@@ -707,8 +707,8 @@ public class FormationController : MonoBehaviour
         if (!step.caution || PitRoad.HasTurnedIn(_spline)) { ClearWreckEscape(); _spline.allowGrass = false; _spline.allowRacingLanes = false; }
         FindRestartPlace(ref step);
         LookForSafetyCarToPass(in step);
-        bool dry = CoastOutOfFuel(in step);
-        if (LeaveToPitBrain(in step) || dry) return;
+        bool coasting = CoastToAStop(in step);
+        if (LeaveToPitBrain(in step) || coasting) return;
 
         // Pit road.
         SetSpacing(ref step);
@@ -816,22 +816,24 @@ public class FormationController : MonoBehaviour
     // stop: the restart order drops it (CautionLineup), the player is offered the tow (StrandedTow), an AI car
     // breaks down and is retired (AIRetirement). On pit road the same: it rolls as far as it rolls. Only a car stood in
     // its box is left as it is, for the crew to fill - and with fuel in it again, it goes back in the queue.
-    bool _ranDry;
+    // The player's car wrecked past driving (PlayerVehicleController.TooDamagedToDrive) is the same: put on Auto under
+    // the caution its own crash brought out, it was carried round at the train's pace and into the pits.
+    bool _coasting;
     bool HeldInBox => _spline != null && (_spline.IsHeldStill || _spline.HeldOnPitRoad);
-    bool CoastOutOfFuel(in Step step)
+    bool CoastToAStop(in Step step)
     {
-        if (!step.caution || _pvc == null) { _ranDry = false; return false; }
-        if (!_pvc.FuelDry)
+        if (!step.caution || _pvc == null) { _coasting = false; return false; }
+        if (!_pvc.CannotMove)
         {
-            if (_ranDry && !HeldInBox)
+            if (_coasting && !HeldInBox)
             {
-                _ranDry = false;
+                _coasting = false;
                 OnPhaseChanged(RaceStart.Current);
             }
             return false;
         }
         if (HeldInBox) return false;
-        _ranDry = true;
+        _coasting = true;
         if (!_pvc.enabled)
         {
             Vector3 seed = _spline.track != null
@@ -841,7 +843,7 @@ public class FormationController : MonoBehaviour
             _pvc.enabled = true;
             if (_input != null) _input.enabled = true;
             else _spline.HandToModel();
-            Debug.Log($"[Fuel] {name} ran dry under the caution at {_spline.DistanceOnTrack:0} m - coasting to a stop");
+            Debug.Log($"[Caution] {name} {(_pvc.FuelDry ? "ran dry" : "is too damaged to drive")} under the caution at {_spline.DistanceOnTrack:0} m - coasting to a stop");
         }
         HasPlan = false;
         return true;

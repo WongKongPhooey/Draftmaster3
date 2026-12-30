@@ -159,6 +159,34 @@ public class VehicleDamageWheelTests
         Assert.IsTrue(WheelOff(0), "the side is folded in past the hub and the wheel is still on");
     }
 
+    // The player's car (a controller with no AI driver on it) wearing this bodywork: can it be driven?
+    bool PlayersCarIsWrecked()
+    {
+        var pvcType = Runtime("PlayerVehicleController");
+        var car = _go.GetComponent(pvcType);
+        if (car == null) car = _go.AddComponent(pvcType);
+        pvcType.GetField("_bodywork", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(car, _body);
+        bool wrecked = (bool)pvcType.GetProperty("TooDamagedToDrive").GetValue(car);
+        Assert.AreEqual(wrecked, (bool)pvcType.GetProperty("CannotMove").GetValue(car));
+        return wrecked;
+    }
+
+    string Figures() => $"damage {_type.GetProperty("DamageLevel").GetValue(_body):0.00}, " +
+                        $"dents {_type.GetProperty("DentAmount").GetValue(_body):0.000}, {WheelsOff} wheels off";
+
+    [Test]
+    public void ThePlayersCarDrivesOnFromOneHeadOn_ButNotFromAWreck_UntilItIsRepaired()
+    {
+        Assert.IsFalse(PlayersCarIsWrecked());
+        WallOnNose(1f);
+        Assert.IsFalse(PlayersCarIsWrecked(), "one head-on: " + Figures());
+        WallOnNose(1f);
+        WallOnSide(1f);
+        Assert.IsTrue(PlayersCarIsWrecked(), "a wreck: " + Figures());
+        _type.GetMethod("RepairFull").Invoke(_body, null);
+        Assert.IsFalse(PlayersCarIsWrecked(), "repaired: " + Figures());
+    }
+
     [Test]
     public void AFullRepairPutsTheWheelsBackOn()
     {

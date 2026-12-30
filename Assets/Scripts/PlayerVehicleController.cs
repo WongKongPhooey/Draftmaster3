@@ -349,6 +349,25 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // The car has no drive left — it rolls to a stop, an AI car breaks down (AIRetirement) and the player is offered
     // the tow (StrandedTow).
     public bool WheelOff => _bodywork != null && _bodywork.WheelsOff > 0;
+    // The player's own car, wrecked past driving (Draftmaster.Sim.WreckedCarRule): no engine for the player or for Auto,
+    // it rolls to a stop and only the tow gets it home (StrandedTow). Never an AI car - AIRetirement breaks those down -
+    // nor the player's in an AI-only race being watched from the editor, where nobody is there to call the tow.
+    public bool TooDamagedToDrive =>
+        _bodywork != null
+        && Draftmaster.Sim.WreckedCarRule.TooDamagedToDrive(_bodywork.DamageLevel, _bodywork.DentAmount, _bodywork.WheelsOff)
+        && IsPlayersCar && !DriveModeController.WatchingAIOnlyRace;
+    // The player's car whoever is driving it, from the seat or not (Local answers only from the seat).
+    bool IsPlayersCar
+    {
+        get
+        {
+            var drive = DriveModeController.Current;
+            return (drive != null && drive.PlayerCar == gameObject) || IsHuman(this);
+        }
+    }
+    // Going nowhere under its own power until somebody sees to it: out of fuel, or too damaged to drive. Nothing may
+    // drive it round kinematically either (FormationController).
+    public bool CannotMove => FuelDry || TooDamagedToDrive;
     // Angle (deg, 0..180) between the nose and the direction of travel, and the angle past which a hit car breaks
     // away at the current speed - telemetry for tuning the Spin Slide knobs.
     public float TravelAngleDeg => Draftmaster.Sim.SpinSlide.TravelAngleDeg(_vx, _vy);
@@ -755,6 +774,10 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // A wheel off: nothing left to drive it (VehicleDamage.WheelsOff).
         if (WheelOff) throttleIn = 0f;
 
+        // Wrecked past driving: it rolls to a stop and stays there.
+        bool wrecked = TooDamagedToDrive;
+        Draftmaster.Sim.WreckedCarRule.Pedals(wrecked, SpeedMph, ref throttleIn, ref brakeIn);
+
         // Steering → front-wheel angle, rate-limited and speed-scaled.
         float speedFraction = Mathf.Clamp01(SpeedMph / Mathf.Max(steerDecaySpeedMph, 1f));
         float speedAuthority = Mathf.Lerp(1f, highSpeedSteerScale, speedFraction);
@@ -922,7 +945,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // asked to stop (a stopped queue, a wreck ahead) braked at its last creep, this put it in reverse, the
         // backward speed read as more speed to brake off, and it ran itself backwards to reverseMaxSpeed - steering
         // with a forward heading loop that winds the wrong way in reverse, so it swung round on the spot.
-        bool reversing = !externalInput && Draftmaster.Sim.OutOfFuelRule.MayReverse(dry) && brakeIn > 0.05f && throttleIn < 0.05f && _vx < reverseEngageSpeed && _vx > -reverseMaxSpeed;
+        bool reversing = !externalInput && Draftmaster.Sim.OutOfFuelRule.MayReverse(dry || wrecked) && brakeIn > 0.05f && throttleIn < 0.05f && _vx < reverseEngageSpeed && _vx > -reverseMaxSpeed;
 
         // Brakes stretch with the same envelope so a pace-boosted car can still shed its extra straight
         // speed inside the profile's baked braking distances (they assume symmetric scaling).

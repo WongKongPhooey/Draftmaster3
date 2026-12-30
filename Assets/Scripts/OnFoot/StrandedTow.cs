@@ -101,7 +101,7 @@ public class StrandedTow : MonoBehaviour
 
     // Stopped, on the circuit, with the player actually driving it. The pit lane is excluded outright: a
     // car sat in its own box is not stranded, it is parked, and offering a tow there would be nonsense. Except a car
-    // with a dead engine short of its box (StrandedTowRule.MayTowFrom).
+    // with a dead engine, or too damaged to drive, short of its box (StrandedTowRule.MayTowFrom).
     // Whether the car also has to be damaged depends on the session — see StrandedTowRule.
     bool Stranded()
     {
@@ -114,7 +114,7 @@ public class StrandedTow : MonoBehaviour
         // A blown engine is only changed by the tow's crew, so in the box does not count for that one.
         if (!Draftmaster.Sim.StrandedTowRule.MayTowFrom(PitRoad.IsUnder(_pits.track, _car.transform.position),
                                                         !_car.EngineBlown && InOwnBox(),
-                                                        _car.EngineBlown || _car.FuelDry, PitCrewRepair.Active != null))
+                                                        _car.EngineBlown || _car.CannotMove, PitCrewRepair.Active != null))
         {
             _stoppedSince = -1f;
             return false;
@@ -124,8 +124,8 @@ public class StrandedTow : MonoBehaviour
         float damage = _bodywork != null ? _bodywork.DamageLevel : 0f;
         // A car with a wheel off is wrecked whatever its damage figure says (VehicleDamage.WheelsOff).
         if (_bodywork != null && _bodywork.WheelsOff > 0) damage = Mathf.Max(damage, 1f);
-        // So is a car out of fuel: it is not going anywhere under its own power either.
-        if (_car.FuelDry) damage = Mathf.Max(damage, 1f);
+        // So is a car out of fuel, or too damaged to drive: it is not going anywhere under its own power either.
+        if (_car.CannotMove) damage = Mathf.Max(damage, 1f);
         // And a car whose engine has blown.
         if (_car.EngineBlown) damage = Mathf.Max(damage, 1f);
         return Draftmaster.Sim.StrandedTowRule.Offer(Time.time - _stoppedSince, damage, RaceWeekend.IsPracticeLike,

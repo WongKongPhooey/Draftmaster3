@@ -631,7 +631,7 @@ public class CrewChiefConsole : MonoBehaviour
             Pair("Engine", _car.EngineBlown ? "Blown" : _car.EngineOverheating ? "Overheating" : "OK",
                  _car.EngineBlown ? PixelGUI.Danger : _car.EngineOverheating ? PixelGUI.Gold : PixelGUI.Confirm);
 
-        if (wheelOff || (_car != null && _car.EngineBlown))
+        if (wheelOff || (_car != null && (_car.EngineBlown || _car.TooDamagedToDrive)))
         {
             Note("Can't drive back: needs a tow", PixelGUI.Danger);
             return;

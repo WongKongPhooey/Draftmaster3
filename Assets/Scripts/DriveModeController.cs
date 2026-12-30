@@ -211,9 +211,9 @@ public class DriveModeController : MonoBehaviour
     // race being watched, where the car is the AI's to race as it likes.
     // AIOnlyRaceWatch is editor-only (it compiles out of a build), so a build never watches one.
 #if UNITY_EDITOR
-    static bool WatchingAIOnlyRace => AIOnlyRaceWatch.Active;
+    public static bool WatchingAIOnlyRace => AIOnlyRaceWatch.Active;
 #else
-    static bool WatchingAIOnlyRace => false;
+    public static bool WatchingAIOnlyRace => false;
 #endif
     void UpdateLanes()
     {
@@ -620,11 +620,13 @@ public class DriveModeController : MonoBehaviour
     // Whether the PIT button is up: a race under way (green or caution, not practice or qualifying, the player's car
     // not past the chequer), the player in the seat, and the car off pit road - there the slot is LIMIT's, and a car
     // already turned in at the pit entry has nothing left to book or call off. Not where the player's car can have no pit brain (no reserved box).
+    // Nor for a car too damaged to drive in: the tow is its only way back (PlayerVehicleController.TooDamagedToDrive).
     public bool PitButtonShown
     {
         get
         {
             if (playerCar == null || !InSeat) return false;
+            if (_pvc != null && _pvc.TooDamagedToDrive) return false;
             if (!RaceStart.IsRunning || RaceWeekend.IsPracticeLike || RaceDirector.TookChequer(playerCar.transform)) return false;
             var pit = playerCar.GetComponent<PitStopController>();
             if (pit == null && (!PitLane.Configured || PitLane.PlayerBox < 0)) return false;
