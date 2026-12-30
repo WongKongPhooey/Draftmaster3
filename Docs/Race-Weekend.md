@@ -694,9 +694,12 @@ Rules in `Draftmaster.Sim.StageRules`, run by `RaceDirector` (`RaceDirector.Stag
   Stage 1", with the player's place and points for its first 9 s. A wreck caution already out does for both. Broadcast
   mode has no wreck to replay under it and stays with the field.
 - **Stops**: any AI car that can't reach the finish on its fuel comes in under it. The player's stop is their own call, as ever.
-- **Fuel**: a full tank is the longest stage - the run from the last stage end to the flag - plus 2% and a lap
-  (`FuelPlan.StintLaps`, `RaceDirector.FuelStageLaps`), so one filled under the last stage caution lasts to the flag;
-  the field gets to the end of stage 1 on about half a tank. No tank goes further than 112.5 miles, 45 laps of
+- **Fuel**: a full tank is half the longest stage - the run from the last stage end to the flag - plus up to two laps
+  (7% of the stage at most; `FuelPlan.StintLaps`, `RaceDirector.FuelStageLaps`). So one filled under the last stage
+  caution does not last to the flag: there is a stop to make in that run too, under green unless another caution comes
+  along. The earlier stages are half as long, so a full tank reaches the end of each. A 40-lap Daytona race: stage 1 is
+  13 laps, the run to the flag 27, the tank 15.4 flat out. Tyres are planned on the same stint. Road courses go by the
+  same rule, with no caution to fill up under. No tank goes further than 112.5 miles, 45 laps of
   Daytona, stages or not, so the longest races have green-flag stops as well. The driver's FuelManagement moves that
   by 10 miles either way, 20/20 to 0/20 with 10/20 in the middle; on a tank scaled down to a short stage the miles
   scale with it (`FuelPlan.DriverRange`, about 9%). An AI car, or the crew chief, that can reach the caution on its

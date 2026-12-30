@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Fuel load for a car. In a race it burns for the distance driven, scaled by throttle, at a rate planned at the green
-// so a full tank lasts the race plus a couple of laps flat out (Draftmaster.Sim.FuelPlan, TrackConditions.FuelRequiredStops
+// so a full tank lasts one stint of the race, or of its longest stage (Draftmaster.Sim.FuelPlan, TrackConditions.FuelRequiredStops
 // / FuelSpareLaps). Dry, the engine cuts (PlayerVehicleController.FuelDry). Refilled in the pits. The AI driver lifts to
 // save fuel when it would not make the finish (SplineInputDriver).
 public class FuelTank : MonoBehaviour

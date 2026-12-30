@@ -69,10 +69,10 @@ public class RaceLengthRulesTests
         else Assert.GreaterOrEqual(tank * FuelPlan.DriverRange(0, 20), laps, "the worst fuel saver makes it too");
     }
 
-    // A full tank is a little more than a stage (Josh, 2026-12-27: more than half a tank left at the end of an 18-lap one),
-    // and never more than 45 laps of Daytona.
+    // The longest stage, the run from the last stage end to the flag, takes a stop to get through (Josh, 2026-12-30), and
+    // no tank goes further than 45 laps of Daytona.
     [Test]
-    public void WithStagesATankIsAStageAndABit()
+    public void WithStagesTheRunToTheFlagNeedsAStop()
     {
         foreach (var dim in TrackDimensions.All)
             foreach (int p in RaceLengthRules.Percents)
@@ -83,21 +83,67 @@ public class RaceLengthRulesTests
                 float tank = FuelPlan.StintLaps(laps, 1, 2f, stage, most);
                 string at = $"{dim.id} at {p}%: {laps} laps, stage {stage}, tank {tank:0.0}";
                 Assert.LessOrEqual(tank, most + 1e-3f, at);
-                Assert.Less(tank * FuelPlan.DriverRange(20, 20), laps, at + ": the best still stops");
+                Assert.Less(tank * FuelPlan.DriverRange(20, 20) / FuelPlan.BurnShare(0f), stage,
+                            at + ": the best fuel saver goes from the last stage end to the flag on one tank");
                 if (tank >= most - 1e-3f) continue;
-                Assert.Less(tank - stage, 0.02f * stage + 1.01f, at + ": more than a bit over");
-                // In a pack a green lap burns about 0.84 of a flat-out one.
-                Assert.GreaterOrEqual(tank * FuelPlan.DriverRange(0, 20), stage * 0.86f + FuelPlan.StageCautionLaps, at + ": the worst runs dry before the stage ends");
+                // A green lap burns about 0.84 of a flat-out one in a pack, 0.9 out of it. One stop does for the worst.
+                Assert.GreaterOrEqual(2f * tank * FuelPlan.DriverRange(0, 20), stage * 0.9f, at + ": the worst needs two");
+                // The stages before it: everybody gets to the caution at the end of one on a full tank. A road course has none.
+                if (dim.kind == TrackKind.RoadCourse) continue;
+                int first = StageRules.EndLap(laps, 1, RaceLengthRules.StageEnds(p));
+                Assert.GreaterOrEqual(tank * FuelPlan.DriverRange(0, 20), first * 0.9f + FuelPlan.StageCautionLaps,
+                                      at + ": the worst runs dry before stage 1 ends");
             }
     }
 
-    [TestCase(20, 27)] [TestCase(25, 33)] [TestCase(33, 44)]
-    public void TheRunToTheFlagAtDaytonaLeavesATankCloseToEmpty(int percent, int stage)
+    [TestCase(20, 27, 15.39f)] [TestCase(25, 33, 18.5f)] [TestCase(33, 44, 24f)] [TestCase(50, 50, 27f)] [TestCase(100, 100, 45f)]
+    public void ATankAtDaytonaIsHalfTheRunToTheFlagAndABit(int percent, int stage, float tank)
     {
         int laps = RaceLengthRules.Laps(200, percent);
         Assert.AreEqual(stage, StageRules.LongestStage(laps, RaceLengthRules.StageEnds(percent)));
-        float tank = FuelPlan.StintLaps(laps, 1, 2f, stage, 45f);
-        Assert.Less((tank - stage) / tank, 0.2f, "share of the tank left, flat out");
+        Assert.AreEqual(tank, FuelPlan.StintLaps(laps, 1, 2f, stage, 45f), 1e-2f);
+    }
+
+    // A whole staged race on the AI's own calls: full at the green, topped up under each stage caution, then once more on
+    // the way to the flag. A road course has no stage cautions, so its stops are all under green. Nobody runs dry, good or
+    // poor at saving fuel.
+    [Test]
+    public void EverybodyStopsBetweenTheLastStageEndAndTheFlag()
+    {
+        const float capacity = 76f, step = 0.05f;
+        foreach (var dim in TrackDimensions.All)
+            foreach (int p in new[] { 20, 25, 33, 50 })
+                foreach (int rating in new[] { 0, 10, 20 })
+                {
+                    int laps = RaceLengthRules.Laps(dim.cupLaps, p), ends = RaceLengthRules.StageEnds(p);
+                    float tank = FuelPlan.StintLaps(laps, 1, 2f, StageRules.LongestStage(laps, ends), FuelPlan.MaxTankLaps(dim.LapMetres));
+                    float perLap = capacity / tank * FuelPlan.DriverBurnScale(rating, 20), fuel = capacity;
+                    int stage = 1, stops = 0, early = 0;
+                    bool cautions = dim.kind != TrackKind.RoadCourse;
+                    string at = $"{dim.id} at {p}%, driver {rating}/20: {laps} laps, tank {tank:0.0}";
+                    for (int i = 1; i <= laps / step; i++)
+                    {
+                        float run = i * step, left = laps - run;
+                        fuel -= perLap * 0.86f * step;
+                        Assert.Greater(fuel, 0f, $"{at}: dry after {run:0.0}");
+                        int end = StageRules.EndLap(laps, stage, ends);
+                        if (!cautions && end > 0 && run >= end) { stage++; end = StageRules.EndLap(laps, stage, ends); }
+                        // Pit road opens most of a lap after the stage ends; the field fills up.
+                        if (cautions && end > 0 && run >= end + FuelPlan.StageCautionLaps) { stage++; fuel = capacity; continue; }
+                        if (i % 20 != 19 || left <= 1f) continue;   // the pit entry, once a lap
+                        float toCaution = cautions && end > 0 ? UnityEngine.Mathf.Max(0f, end - run) : -1f;
+                        if (!FuelPlan.ChiefCallsStop(fuel, perLap, left, FuelPlan.AiCallLaps(left, capacity, perLap, 2.5f),
+                                                     lapsToStageCaution: toCaution)) continue;
+                        fuel = capacity;
+                        if (end > 0) early++; else stops++;
+                    }
+                    Assert.GreaterOrEqual(stops, 1, at + ": no stop after the last stage end");
+                    if (cautions && tank < FuelPlan.MaxTankLaps(dim.LapMetres) - 1e-3f)
+                    {
+                        Assert.AreEqual(1, stops, at + ": stops on the run to the flag");
+                        Assert.AreEqual(0, early, at + ": stopped under green before a stage end");
+                    }
+                }
     }
 
     [Test]

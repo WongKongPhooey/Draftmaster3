@@ -24,8 +24,8 @@ namespace Draftmaster.Sim
 
         public static int EndLap(int raceLaps, int stage) => EndLap(raceLaps, stage, StageEnds(raceLaps));
 
-        // The most laps between one stage end (or the green) and the next (or the flag): what a tank of fuel is sized to
-        // (FuelPlan.StintLaps). 0 = no stages.
+        // The most laps between one stage end (or the green) and the next (or the flag): the run a tank of fuel is sized to
+        // need a stop in (FuelPlan.StintLaps). 0 = no stages.
         public static int LongestStage(int raceLaps) => LongestStage(raceLaps, StageEnds(raceLaps));
 
         public static int LongestStage(int raceLaps, int ends)

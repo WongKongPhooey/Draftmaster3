@@ -8,9 +8,11 @@ namespace Draftmaster.Sim
     // stop but not with much to play with. With requiredStops = 1 a tank covers half the race plus spare, so it takes
     // a stop to make the distance.
     //
-    // With stages (StageRules) the tank is sized to the longest of them instead, the run from the last stage end to the flag:
-    // a full one goes a lap or so further, so one filled under the last stage caution makes the finish. Either way no tank goes
-    // further than MaxTankMetres, 45 laps of Daytona, which is what a Cup car does (Josh, 2026-12-27).
+    // With stages (StageRules) it is the longest of them that is split up instead of the race, the run from the last stage
+    // end to the flag: a tank filled under the last stage caution covers half of it plus spare, so there is a stop to make
+    // between there and the finish as well (Josh, 2026-12-30; until then it lasted to the flag). The stages before it are
+    // half as long, so a full tank reaches the end of each. Either way no tank goes further than MaxTankMiles, 45 laps of
+    // Daytona, which is what a Cup car does (Josh, 2026-12-27).
     //
     // Burn goes with distance and throttle: flat out burns the planned rate, a lift or a tow burns less (a car never
     // burns less than IdleShare of it - the engine is still turning). That is what makes saving fuel a thing a driver
@@ -23,7 +25,8 @@ namespace Draftmaster.Sim
         // (DriverRange) off the throttle all race makes a one-stop race on one tank.
         public const float IdleShare = 0.7f;
 
-        // With a stop required, the spare is at most this share of the race: two laps is a lot of a 9-lap road race.
+        // With a stop required, the spare is at most this share of the race, or of its longest stage: two laps is a lot of a
+        // 9-lap road race.
         public const float MaxSpareShare = 0.07f;
 
         // The furthest a full tank goes flat out in an average driver's hands: 45 laps of Daytona, 112.5 miles.
@@ -32,27 +35,17 @@ namespace Draftmaster.Sim
         public static float MaxTankLaps(float lapLengthM) =>
             lapLengthM > 0f ? MaxTankMiles * MetresPerMile / lapLengthM : float.PositiveInfinity;
 
-        // Over the stage itself: the lap behind the safety car before pit road opens, and very little else. An average driver
-        // flat out all the way just makes it. A car in a pack is off the gas often enough to burn only about 0.84 of that
-        // (Daytona, 2026-12-27), so the field has a fifth of a tank left and the worst fuel saver gets there too; one flat
-        // out on their own has to lift.
-        public const float StageSpareShare = 0.02f, StageSpareLaps = 1f;
-        // A race with one stage end has a last stage two thirds of the race long. Its tank stops short of this much of the
-        // race, so that the best fuel saver still has to stop.
-        public const float MaxStageStintShare = 0.8f;
-
-        // Laps one tank has to cover at full throttle. longestStage: RaceDirector.FuelStageLaps (0 = no stages).
+        // Laps one tank has to cover at full throttle. longestStage: RaceDirector.FuelStageLaps (0 = no stages), the run that
+        // takes requiredStops to get through; without stages that is the whole race.
         // maxLaps: MaxTankLaps. A race with no stop in it is exempt from that: its tank has to go the distance.
         public static float StintLaps(int raceLaps, int requiredStops, float spareLaps, int longestStage = 0,
                                       float maxLaps = float.PositiveInfinity)
         {
             float spare = Mathf.Max(0f, spareLaps);
-            if (requiredStops > 0 && longestStage > 0)
-                return Mathf.Min(maxLaps, Mathf.Min(longestStage * (1f + StageSpareShare) + StageSpareLaps,
-                                                    raceLaps * MaxStageStintShare));
-            if (requiredStops > 0) spare = Mathf.Min(spare, MaxSpareShare * raceLaps);
-            float plan = Mathf.Max(1f, raceLaps / (float)(Mathf.Max(0, requiredStops) + 1) + spare);
-            return requiredStops > 0 ? Mathf.Min(plan, maxLaps) : plan;
+            if (requiredStops <= 0) return Mathf.Max(1f, raceLaps + spare);
+            int run = longestStage > 0 ? longestStage : raceLaps;
+            float plan = run / (requiredStops + 1f) + Mathf.Min(spare, MaxSpareShare * run);
+            return Mathf.Min(Mathf.Max(1f, plan), maxLaps);
         }
 
         // Litres per metre at full throttle that makes a full tank last StintLaps.

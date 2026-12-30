@@ -1852,7 +1852,7 @@ public class PitStopController : MonoBehaviour
         }
 
         // A stage caution: anybody who cannot make the finish on what is in the tank stops now, while it costs no track
-        // position to speak of. The same under any other caution in a race with stages for a car that cannot reach the next
+        // position to speak of. After the last one that is everybody, and a full tank still takes a stop more (FuelPlan). The same under any other caution in a race with stages for a car that cannot reach the next
         // stage end (or the finish): a wreck late in the stage does for the stage's own caution, and the field that stayed
         // out under it came in one by one under green and lost the pack (Daytona, 2026-12-27). Not one that has just filled
         // up, for a stage longer than any tank.

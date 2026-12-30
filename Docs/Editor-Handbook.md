@@ -53,7 +53,7 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   The last screen is **RACE SETTINGS**: race length (3, 5, 10, 20, 25, 33, 50 or 100% of the Cup race's laps at that track; 10%
   to start with, Daytona 20 laps), stages on or off (greyed out and off under 20%; one stage end up to 33%, two over it) and the AI difficulty. From 10% up a
   tank doesn't last the race, so there is a stop to make, under green if no caution comes along; at 3% and 5% there is
-  none. Rules in `Draftmaster.Sim.RaceLengthRules`, kept by `RaceLength`. The career, the tutorial and Master Draft
+  none. With stages on there is one to make between the last stage end and the flag, on top of any under the stage caution. Rules in `Draftmaster.Sim.RaceLengthRules`, kept by `RaceLength`. The career, the tutorial and Master Draft
   keep their own distances.
 * **OPTIONS** opens `Assets/Scenes/Options.unity` (`OptionsUI`), which is where the player sets their
   first and last name. Both halves are saved, and so is the joined name in `career.drivername` — the one

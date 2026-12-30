@@ -43,16 +43,15 @@ public partial class RaceDirector
     // The lap the stage now being run ends on; 0 in the race's last stage, or a race without any.
     public int StageEndLap => StageRules.EndLap(StageLaps, _stagesDone + 1, StageEnds);
 
-    // The stage a full tank is sized to (FuelPlan.StintLaps), 0 for none. A road course's stages end without a caution to
-    // fill up under, so with a single stage end there the tank goes by the race.
-    public int FuelStageLaps =>
-        StageCautions || StageEnds > 1 ? StageRules.LongestStage(StageLaps, StageEnds) : 0;
+    // The stage a full tank is sized to (FuelPlan.StintLaps), 0 for none: the longest, which takes a stop to get through.
+    // The same on a road course, whose stages end without a caution to fill up under.
+    public int FuelStageLaps => StageRules.LongestStage(StageLaps, StageEnds);
 
     // Laps the leader has to go to the next stage caution; -1 with none to come.
     public float LapsToStageCaution =>
         StageCautions && StageEndLap > 0 && Progress01 >= 0f ? Mathf.Max(0f, StageEndLap - StageLaps * Progress01) : -1f;
 
-    // The lap the last stage caution comes out on, 0 for a race with none: a tank filled there has to last to the finish.
+    // The lap the last stage caution comes out on, 0 for a race with none.
     public int FinalStageFrom => StageCautions ? LastStageEndLap : 0;
 
     public IReadOnlyList<StagePlace> StagePlaces => _stagePlaces;
