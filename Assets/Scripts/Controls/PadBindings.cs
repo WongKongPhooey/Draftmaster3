@@ -33,7 +33,8 @@ namespace Draftmaster.Controls
         public const PadButton PitLimiter = PadButton.North;         // L
         public const PadButton Tow = PadButton.North;                // P, stranded on track
         public const PadButton Pit = PadButton.North;                // P, book a stop: in a race, off pit road, not stranded
-        public const PadButton DriveBroadcast = PadButton.East;      // V
+        public const PadButton DriveBroadcast = PadButton.South;     // Tab (Auto)
+        public const PadButton Broadcast = PadButton.East;           // B, in a race
         public const PadButton TeamBox = PadButton.LeftShoulder;     // F3
         public const PadButton Leaderboard = PadButton.DpadUp;       // F2
         public const PadButton LapTiming = PadButton.DpadDown;       // F1
@@ -104,7 +105,9 @@ namespace Draftmaster.Controls
             // Books (or calls off) a stop - the PIT button. Never on pit road, where the button is the limiter's, and
             // stands down while a tow is on offer.
             new Shortcut("Pit", "P", Pit, Context.Driving, "Pit limiter", "Tow"),
+            // Stands down while something on screen is waiting for A as Confirm (DriveModeController.PadPressed).
             new Shortcut("Drive / auto", "TAB", DriveBroadcast, Context.Driving),
+            new Shortcut("Broadcast", "B", Broadcast, Context.Driving),
             new Shortcut("Team box", "F3", TeamBox, Context.Driving),
             new Shortcut("Leaderboard", "F2", Leaderboard, Context.Driving),
             new Shortcut("Lap timing", "F1", LapTiming, Context.Driving),

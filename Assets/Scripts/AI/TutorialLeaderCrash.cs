@@ -13,7 +13,7 @@ using UnityEngine;
 // is no wreck. Turn 2 on lap 2 is a lap after the tutorial's lane pick and draft lines came up there, so they are read
 // before the wreck.
 //
-// Crashed is the cue for the tutorial's prompt (RaceTutorialDirector): the moment the leader hits the wall.
+// Crashed is the cue for the tutorial's replay prompt (RaceTutorialDirector): the moment the leader hits the wall.
 // Added by RaceTutorialDirector beside itself, so it lives and dies with the tutorial race.
 [DefaultExecutionOrder(-35)]   // after SplineInputDriver (-50) and AIRetirement (-40) set the car's inputs, before the car (0) reads them
 public class TutorialLeaderCrash : MonoBehaviour

@@ -134,9 +134,9 @@ public class DriveModeController : MonoBehaviour
             _keyPrev = held;
         }
 
-        // On a pad it is a face button that means "back" everywhere else, so only from the seat and only
+        // On a pad it is a face button that means "confirm" everywhere else, so only from the seat and only
         // with nothing open over the race.
-        if (PadInput.PressedDriving(PadBindings.DriveBroadcast)) Toggle();
+        if (PadPressed) Toggle();
         UpdatePitKey();
 
         UpdateAutoAfterTow();
@@ -200,6 +200,11 @@ public class DriveModeController : MonoBehaviour
     // ---- Draftmaster 2 lane controls ----
 
     // In the seat and the car theirs: not on foot, not running the race from the pit wall, not being brought home.
+    // The pad's button (A). It is also Confirm, so it is left alone while the setup sheet, the results or a line of the
+    // tutorial is waiting for one.
+    static bool PadPressed => PadInput.PressedDriving(PadBindings.DriveBroadcast) && !CarSetupPanelUI.IsOpen
+                              && !RaceDirector.ResultsOnScreen && !RaceTutorialDirector.WantsConfirm;
+
     bool InSeat => playerCar != null && !PadInput.OnFoot && !CrewChiefController.IsCrewChief &&
                    !PracticeDirector.BringingPlayerIn && !RaceEndPitIn.HandedOverAtLine;
 
@@ -493,6 +498,7 @@ public class DriveModeController : MonoBehaviour
         var button = face.GetComponent<Button>();
         button.targetGraphic = faceImg;
         button.onClick.AddListener(Toggle);
+        button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };   // never left selected by a click: the pad's A would press it again
 
         var auto = IronOvalUI.Label(frt, "Label", "AUTO", IronOvalUI.Role.HeaderSmall, DriveScoutStyle.Text);
         auto.characterSpacing = SilkscreenTrack2Px;
@@ -603,6 +609,7 @@ public class DriveModeController : MonoBehaviour
         var button = face.GetComponent<Button>();
         button.targetGraphic = faceImg;
         button.onClick.AddListener(PressPit);
+        button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };   // never left selected by a click: the pad's A would press it again
 
         _pitLabel = IronOvalUI.Label(frt, "Label", "PIT", IronOvalUI.Role.HeaderSmall, DriveScoutStyle.Text);
         _pitLabel.characterSpacing = SilkscreenTrack2Px;

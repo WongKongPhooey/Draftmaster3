@@ -739,6 +739,7 @@ public class CrewChiefController : MonoBehaviour
         var shadow = (RectTransform)button.transform.parent;   // IconButton returns the face; its root is the shadow
         Corner(shadow, buttonCorner);
         button.onClick.AddListener(Toggle);
+        button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };   // never left selected by a click: the pad's A would press it again
         _buttonRoot = shadow.gameObject;
         _buttonRoot.SetActive(Available);
         _face = button.GetComponent<Image>();

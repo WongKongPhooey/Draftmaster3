@@ -76,6 +76,8 @@ public class PaceLapAssist : MonoBehaviour
     string _promptText;
     Color _promptColor;
     bool _showPrompt;
+    // On the formation lap, off pit road and close behind the car this one lines up behind: the "stay behind" prompt.
+    public bool InPlace { get; private set; }
     bool _outOfPosition;        // the prompt is the out-of-position warning: drawn as the design's flashing red box
     string _outOfPositionWho;   // "car #21" / "the safety car", for the box's "Drop in behind ..." line
 
@@ -84,10 +86,12 @@ public class PaceLapAssist : MonoBehaviour
         // Don't leave the car governed if this component is torn down mid-formation.
         if (pvc != null && !RaceStart.IsGreen) pvc.speedGovernorMps = Mathf.Infinity;
         _showPrompt = false;
+        InPlace = false;
     }
 
     void Update()
     {
+        InPlace = false;
         if (pvc == null) return;
 
         if (!RaceStart.UnderSafetyCar)
@@ -325,6 +329,7 @@ public class PaceLapAssist : MonoBehaviour
         _showPrompt = true;
         _outOfPosition = gap < -2f;
         _outOfPositionWho = who;
+        InPlace = gap >= -2f && gap <= catchUpGap && !leaderOnPit;
         if (gap < -2f) { _promptTitle = "Out of position"; _promptText = $"Drop in behind {who}"; _promptColor = new Color(1f, 0.3f, 0.2f); }
         else if (gap > catchUpGap) { _promptTitle = $"Pace lap, close up behind {who}"; _promptText = null; _promptColor = new Color(1f, 0.85f, 0.2f); }
         else { _promptTitle = $"Pace lap, stay behind {who}"; _promptText = null; _promptColor = new Color(0.55f, 1f, 0.55f); }

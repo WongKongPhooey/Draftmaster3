@@ -18,7 +18,7 @@ namespace Draftmaster.Controls
     {
         HoldThrottle,   // throttle held for `amount` seconds
         Steer,          // steering held off-centre for `amount` seconds
-        Brake,          // brake held for `amount` seconds
+        Brake,          // brake held for `amount` seconds; 0 = a tap of it
         LeavePitRoad,   // off pit road (immediately, if the car never was on it), after `amount` seconds of reading
         Green,          // the green flag is out (immediately, if it already is)
         Seconds,        // read for `amount` seconds, nothing to do
@@ -28,6 +28,7 @@ namespace Draftmaster.Controls
         Confirm,        // the player read it and pressed on (Enter / A / a tap), no sooner than `amount` seconds in
         Choose,         // the player picked one of the step's `choices`, no sooner than `amount` seconds in
         LanePick,       // on Auto, the player pushed left or right to pick a lane (held `amount` seconds)
+        BroadcastOn,    // the player is in the broadcast view (the TV button / key), or the caution is over
         PitBooked,      // a pit stop is booked for the player's car (the PIT button / key), or the car is already pitting
     }
 
@@ -63,6 +64,9 @@ namespace Draftmaster.Controls
         public bool untilCloseUp;        // a pace-lap lesson: done once the field starts closing up for the start,
                                          // whether or not the player got to it - the start does not wait for it
         public bool atCloseUp;           // not shown until the field starts closing up for the start
+        public bool atPlace;             // not shown until the player is back in place on the pace lap, behind the car they line
+                                         // up behind - or the field starts closing up, which does not wait for them
+        public bool untilPlace;          // done once they are, after PlaceReadSeconds of reading it
         public float timeout;            // > 0: moves on after this many seconds whether or not it was done
         public bool silent;              // nothing on screen: the script just waits here until the step is done
         public bool pauses;              // the race stands still while it is up, until the player starts doing it:
@@ -85,8 +89,10 @@ namespace Draftmaster.Controls
         public int chosen;          // ...and this is its index
         public bool touch;          // playing on a touch screen
         public bool inTurnTwo;      // the player's car is in turn 2 (TurnTwoWindow); the director reads it from the green
+        public bool broadcasting;   // the broadcast view is up (BroadcastController)
         public bool pitBooked;      // a stop is booked for the player's car, or it is on its way in / in its box
         public bool eventsOver;     // the staged wreck and the caution's pit stop are behind the player (or never coming)
+        public bool inPlace;        // on the pace lap, off pit road, close behind the car the player lines up behind (PaceLapAssist.InPlace)
         public bool closingUp;      // the pace lap's field is closing up for the start, or about to (TutorialCloseUp)
     }
 
@@ -98,12 +104,17 @@ namespace Draftmaster.Controls
         // Fraction of full travel that counts as "using" a pedal or the wheel.
         public const float PedalOn = 0.5f;
         public const float SteerOn = 0.3f;
+        // A step that only wants a tap of the pedal: any press of it.
+        public const float TapOn = 0.1f;
+        // The least an `untilPlace` line is up for.
+        public const float PlaceReadSeconds = 2f;
         // A lane pick is a deliberate push, not a twitch of the stick.
         public const float LanePush = 0.5f;
 
         readonly List<TutorialStep> _steps;
         float _held;        // seconds the current step's control has been held
         float _onStep;      // seconds the current step has been up
+        bool _placed;       // the player has been in place since the current step came round (atPlace)
         float _gap;         // seconds left of the pause before the next step
 
         // Steps put in by something that happened in the race (the tutorial's wreck), shown in turn ahead of the
@@ -153,7 +164,8 @@ namespace Draftmaster.Controls
         }
 
         bool Waiting(TutorialStep step) =>
-            (step.afterTurnTwo && !ReachedTurnTwo) || (step.afterRaceEvents && !EventsOver) || (step.atCloseUp && !ClosingUp);
+            (step.afterTurnTwo && !ReachedTurnTwo) || (step.afterRaceEvents && !EventsOver) || (step.atCloseUp && !ClosingUp)
+            || (step.atPlace && !_placed && !ClosingUp);
 
         // The race should stand still: a pausing step is on screen and the player has not started on it yet. The
         // director freezes the clock on this, so the step's timers stand still with it (dt arrives as 0).
@@ -177,7 +189,7 @@ namespace Draftmaster.Controls
                 // Not gated on having the wheel, as the hold is: a car still being handed over when the race stopped
                 // must not leave the player pressing a pedal at a race that never starts again.
                 case TutorialCheck.HoldThrottle: return input.throttle >= PedalOn;
-                case TutorialCheck.Brake:        return input.brake >= PedalOn;
+                case TutorialCheck.Brake:        return input.brake >= BrakeOn(step);
                 case TutorialCheck.Steer:        return System.Math.Abs(input.steer) >= SteerOn;
                 case TutorialCheck.LanePick:     return System.Math.Abs(input.steerRaw) >= LanePush;
                 default:                         return false;
@@ -235,6 +247,7 @@ namespace Draftmaster.Controls
 
             var step = _steps[Index];
             if (input.touch && step.skipOnTouch) { Next(withGap: false); return false; }
+            if (input.inPlace) _placed = true;
             if (Waiting(step)) return false;   // off screen until the car gets there; nothing done meanwhile counts
 
             _onStep += input.dt;
@@ -250,7 +263,7 @@ namespace Draftmaster.Controls
             Index++;
             _held = 0f;
             _onStep = 0f;
-            _engaged = false;
+            _engaged = _placed = false;
             SkipOtherBranches();
             _gap = withGap && Index < _steps.Count ? Gap : 0f;
         }
@@ -265,11 +278,12 @@ namespace Draftmaster.Controls
         {
             if (step.doneIfAuto && input.auto) return true;
             if (step.untilCloseUp && ClosingUp) return true;
+            if (step.untilPlace && input.inPlace && onStep >= PlaceReadSeconds) return true;
             if (step.timeout > 0f && onStep >= step.timeout) return true;
             switch (step.check)
             {
                 case TutorialCheck.HoldThrottle: return Hold(ref held, input.driving && input.throttle >= PedalOn, input.dt, step.amount);
-                case TutorialCheck.Brake:        return Hold(ref held, input.driving && input.brake >= PedalOn, input.dt, step.amount);
+                case TutorialCheck.Brake:        return Hold(ref held, input.driving && input.brake >= BrakeOn(step), input.dt, step.amount);
                 case TutorialCheck.Steer:        return Hold(ref held, input.driving && System.Math.Abs(input.steer) >= SteerOn, input.dt, step.amount);
                 case TutorialCheck.LeavePitRoad: return !input.onPitRoad && onStep >= step.amount;
                 case TutorialCheck.Green:        return input.green;
@@ -279,6 +293,7 @@ namespace Draftmaster.Controls
                 case TutorialCheck.AutoOff:      return input.driving && !input.auto;
                 case TutorialCheck.Confirm:      return input.confirmed && onStep >= step.amount;
                 case TutorialCheck.LanePick:     return Hold(ref held, input.auto && System.Math.Abs(input.steerRaw) >= LanePush, input.dt, step.amount);
+                case TutorialCheck.BroadcastOn:  return input.broadcasting || input.green;
                 case TutorialCheck.PitBooked:    return input.pitBooked;
                 case TutorialCheck.Choose:
                     if (onStep < step.amount || step.choices == null) return false;
@@ -289,12 +304,14 @@ namespace Draftmaster.Controls
             }
         }
 
-        // Held long enough in total. Letting go keeps what was banked: a learner feathering the throttle out of
+        static float BrakeOn(TutorialStep step) => step.amount > 0f ? PedalOn : TapOn;
+
+        // Held long enough in total; 0 seconds is a tap, done as it is pressed. Letting go keeps what was banked: a learner feathering the throttle out of
         // the box is still learning the throttle.
         static bool Hold(ref float held, bool on, float dt, float seconds)
         {
             if (on) held += dt;
-            return held >= seconds;
+            return seconds > 0f ? held >= seconds : on;
         }
     }
 
@@ -307,7 +324,6 @@ namespace Draftmaster.Controls
         static string Pad(PadButton b) => PadGlyphs.Name(b, PadFamily.Xbox);
 
         // The keyboard is taught on the arrow keys (WASD drives too). Spelled out: the keycap font has no arrows.
-        public const string ArrowUp = "UP";
         public const string ArrowDown = "DOWN";
         public const string ArrowsLeftRight = "LEFT / RIGHT";
 
@@ -315,8 +331,8 @@ namespace Draftmaster.Controls
         // player sits in the car in the box (no setup sheet in the tutorial). The car is handed over with Auto off, and
         // the first task is switching it on - Auto is the lanes - so it
         // drives itself out of the box. On pit road the
-        // player takes the wheel, steers out onto the track and learns the pedals behind the pace car, where nothing
-        // is racing them; as the field starts closing up for the start they hand it back to Auto, and the race
+        // player takes the wheel, tries the steering and the brake, and drives out onto the track behind the pace car,
+        // where nothing is racing them; once back in their place in the pack they hand it back to Auto, and the race
         // teaches the lanes, the draft and the rest. Auto and the wheel can be swapped any time in a race, so there is
         // no question up front about which to use.
         public static List<TutorialStep> Default() => new()
@@ -333,8 +349,7 @@ namespace Draftmaster.Controls
             new TutorialStep
             {
                 id = "autoon", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "The classic way to play Draftmaster is letting the game control the speed and steering. Switch it on and the car will start driving for you.",
-                touchText = "The classic way to play Draftmaster is letting the game control the speed and steering. Tap AUTO to switch it on and the car will start driving for you.",
+                text = "The classic way to play Draftmaster is letting the game control the speed and steering. Tap AUTO and the car will start driving itself.",
                 check = TutorialCheck.AutoOn, pauses = true,
             },
 
@@ -357,46 +372,31 @@ namespace Draftmaster.Controls
             },
             new TutorialStep
             {
-                id = "throttle", keyLabel = ArrowUp, padLabel = Pad(PadBindings.Throttle),
-                text = "Hold the throttle to get going",
-                touchText = "Hold the right pedal to get going",
-                check = TutorialCheck.HoldThrottle, amount = 1.5f, pauses = true, untilCloseUp = true,
-            },
-            new TutorialStep
-            {
                 id = "steer", keyLabel = ArrowsLeftRight, padLabel = "LEFT STICK",
-                text = "Steer down pit road and out onto the track", touchText = "Steer with the left side of the screen",
+                text = "Try steering left and right",
                 check = TutorialCheck.Steer, amount = 1f, pauses = true, untilCloseUp = true,
             },
-            new TutorialStep
-            {
-                id = "limiter", keyLabel = "L", padLabel = Pad(PadBindings.PitLimiter),
-                text = "The pit limiter holds you to pit speed - it lets go at the end of pit road",
-                check = TutorialCheck.LeavePitRoad, amount = 4f, untilCloseUp = true,
-            },
-
-            // Out on the pace lap.
+            // A tap is enough: it is there to be found, not held.
             new TutorialStep
             {
                 id = "brake", keyLabel = ArrowDown, padLabel = Pad(PadBindings.Brake),
-                text = "Brake to keep your place behind the car in front",
-                touchText = "Hold the left pedal to brake",
-                check = TutorialCheck.Brake, amount = 0.5f, pauses = true, untilCloseUp = true,
+                text = "Tap the Brake pedal to slow down",
+                check = TutorialCheck.Brake, amount = 0f, pauses = true, untilCloseUp = true,
             },
             new TutorialStep
             {
                 id = "follow",
                 text = "Follow the car in front round to the start",
-                check = TutorialCheck.Seconds, amount = 6f, untilCloseUp = true,
+                check = TutorialCheck.Seconds, amount = 6f, untilCloseUp = true, untilPlace = true,
             },
 
-            // The field starts closing up for the start: back to Auto for it. Done at once for a car already on Auto.
+            // Caught back up to their place in the pack: back to Auto, and the race waits for it. The field closing up for
+            // the start brings it on too, for a player who never got there. Done at once for a car already on Auto.
             new TutorialStep
             {
                 id = "handback", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "The field is bunching up for the start - press it to hand the car back to Auto",
-                touchText = "The field is bunching up for the start - tap AUTO to hand the car back",
-                check = TutorialCheck.AutoOn, atCloseUp = true, pauses = true,
+                text = "Okay, you can switch back to Auto for the rest of the tutorial now.",
+                check = TutorialCheck.AutoOn, atPlace = true, pauses = true,
             },
 
             // The rest of the pace lap: nothing to say, but the green-flag prompts wait for the green.
@@ -443,32 +443,16 @@ namespace Draftmaster.Controls
         };
 
         // On lap 2 the leader puts it in the outside wall at the start of turn 2 (TutorialLeaderCrash), a lap after the
-        // lane pick and the draft have come up there, and for a car
-        // on Auto these come up over whatever the script is showing (RaceTutorialSequence.Interject); a player driving it
-        // themselves is steering already, with nothing to take over, and the director leaves them out. The first stops
-        // the race until the player has taken the wheel; the hand-back line does not, it comes up while they are
-        // steering round. The second line comes up only for a player who did take the wheel, to hand it back - left on
-        // Auto it is done before it is shown.
-        public static TutorialStep[] Wreck() => new[]
-        {
-            new TutorialStep
-            {
-                id = "wreck", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Wreck ahead! Press it, then tap the gas, to take the wheel and steer round it",
-                touchText = "Wreck ahead! Tap AUTO, then a pedal, to take the wheel",
-                check = TutorialCheck.AutoOff, timeout = WreckPromptSeconds, pauses = true,
-            },
-            new TutorialStep
-            {
-                id = "wreckhandback", keyLabel = "TAB", padLabel = Pad(PadBindings.DriveBroadcast),
-                text = "Clear of it? Press it to hand the car back to the lanes",
-                touchText = "Clear of it? Tap AUTO to hand the car back to the lanes",
-                check = TutorialCheck.AutoOn, timeout = 15f,
-            },
-        };
+        // lane pick and the draft have come up there. Nothing is asked of the player: Auto drives round it.
 
-        // How long the wreck prompt stays up for a player who leaves the car on Auto (it steers round on its own).
-        public const float WreckPromptSeconds = 10f;
+        // Past the wreck, with the caution out and its replay ready (TutorialReplayCall): the broadcast view loops the
+        // wreck until the green.
+        public static TutorialStep Replay() => new TutorialStep
+        {
+            id = "replay", keyLabel = "B", padLabel = Pad(PadBindings.Broadcast),
+            text = "Hit the Broadcast button to see replays of what caused that wreck",
+            check = TutorialCheck.BroadcastOn, pauses = true,
+        };
 
         // Under the first caution, on the pass with pit road open, as the player's car runs up to the pit entry
         // (TutorialPitCall): the director has put the car on Auto, and this asks for the stop. It goes the moment a
@@ -522,6 +506,27 @@ namespace Draftmaster.Controls
         // Close enough that the car is about to decide on its stop, and not so close it can no longer make the entry.
         public static bool MustBook(float toEntryM, float decideWithinM, float entryWindowM) =>
             toEntryM > entryWindowM && toEntryM <= decideWithinM + BookMarginM;
+    }
+
+    // When the wreck's replay is offered: the player is by the wreck and the caution it brought out is flying.
+    public static class TutorialReplayCall
+    {
+        // Road (m) past where the leader hit the wall that counts as clear of it.
+        public const float ClearM = 60f;
+
+        // How far (m) the car is past the wreck, the short way round the lap: < 0 with it still to come.
+        public static float PastWreck(float carM, float wreckM, float lapM)
+        {
+            if (lapM <= 0f) return 0f;
+            float past = (carM - wreckM) % lapM;
+            if (past < 0f) past += lapM;
+            return past > lapM * 0.5f ? past - lapM : past;
+        }
+
+        // `replayReady`: the recorder has cut the wreck, a few seconds after the flag; before it the broadcast view
+        // has only the live race to show.
+        public static bool ShouldPrompt(bool clearOfWreck, bool caution, bool replayReady) =>
+            clearOfWreck && caution && replayReady;
     }
 
     // The tutorial's staged wreck: when the leader goes for the wall. On lap 2 of the race (the leader's second

@@ -19,17 +19,16 @@ using UnityEngine.SceneManagement;
 // tutorial skips the setup sheet; control prompts would stand down behind one if anything opened it.
 //
 // Auto is the lane controls (DriveModeController). The car starts in its box with Auto off, and the first prompt has
-// the player switch Auto on to get out of the box; the race stands still until they do. They then learn to drive it on the pace lap, and hand it back to Auto as the field closes up for the
-// start (RaceTutorialInput.closingUp, TutorialCloseUp).
+// the player switch Auto on to get out of the box; the race stands still until they do. They then learn to drive it on the pace lap, and hand it back to Auto once they are back in place in the
+// pack (RaceTutorialInput.inPlace), or as the field closes up for the start (TutorialCloseUp) at the latest.
 //
-// It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and if the car is on Auto the moment it hits
-// the wall the wreck's prompts (RaceTutorialScript.Wreck - take the wheel) go up over whatever step is showing.
+// It also brings TutorialLeaderCrash along: the leader wrecks on lap 2, and Auto drives the player round it. Once
+// past it with the caution out, a prompt points at the broadcast view's replay of it (UpdateReplayCall).
 // Under the caution that follows, as the car runs up to the pit entry with pit road open, it goes on Auto and the
 // pit-stop prompt goes up (UpdatePitCall).
 //
 // A prompt that asks for an action (TutorialStep.pauses) stops the race while it is up - the clock at 0, the sound
-// paused, as the pause menu does - until the player starts doing it, so there is time to read it: the wreck ahead
-// waits for the player to take the wheel. The car reads its pedals in FixedUpdate, which a stopped clock never runs,
+// paused, as the pause menu does - until the player starts doing it, so there is time to read it. The car reads its pedals in FixedUpdate, which a stopped clock never runs,
 // so while frozen the keys, pad and touch pedals are read here instead.
 public class RaceTutorialDirector : MonoBehaviour
 {
@@ -46,7 +45,10 @@ public class RaceTutorialDirector : MonoBehaviour
     TurnTwoWindow _turnTwo;
     bool _hasTurnTwo;
     TutorialLeaderCrash _wreck;
-    bool _wreckSeen;       // the wreck's prompts have been offered (put up, or left out for a player driving)
+    bool _clearOfWreck;    // the player's car has been past where the leader hit the wall (latched)
+    bool _replayOffered;   // the wreck's replay prompt has been up, or the player found the broadcast view first
+    float _wreckAtM;       // where on the lap the leader hit the wall
+    bool _wreckSeen;       // the leader has hit the wall
 
     // The pit stop under the first caution (UpdatePitCall).
     enum PitCall { Waiting, Called, Done }
@@ -62,6 +64,10 @@ public class RaceTutorialDirector : MonoBehaviour
 
     public static RaceTutorialDirector Current { get; private set; }
     public RaceTutorialSequence Sequence => _sequence;
+
+    // A crew chief line is up, waiting to be pressed on (Enter / A).
+    public static bool WantsConfirm =>
+        Current != null && Current.enabled && Current._sequence.Current?.speaker != null;
 
     // PitLaneStart waits on this before it hands the car over: the tutorial's step on screen has to be read first.
     public static bool HoldingStart
@@ -104,22 +110,22 @@ public class RaceTutorialDirector : MonoBehaviour
     void OnDestroy()
     {
         ApplyFreeze(false, force: true);
-        DriveModeController.HighlightAuto = false;
+        DriveModeController.HighlightAuto = BroadcastController.HighlightButton = false;
         if (Current == this) Current = null;
         if (_shown != null) ControlHints.Hide(HintPrefix + _shown.id);
     }
 
     void Update()
     {
-        if (!TutorialRace.Active) { Show(null); DriveModeController.HighlightAuto = false; enabled = false; return; }
+        if (!TutorialRace.Active) { Show(null); DriveModeController.HighlightAuto = BroadcastController.HighlightButton = false; enabled = false; return; }
 
         if (!_wreckSeen && _wreck != null && _wreck.Crashed)
         {
             _wreckSeen = true;
-            // Only for a car on Auto: a player driving it themselves is steering already, with nothing to take over.
-            var drive = DriveModeController.Current;
-            if (drive != null && drive.AutoCar != null) _sequence.Interject(RaceTutorialScript.Wreck());
+            var road = TrackPackage.ActiveTrack;
+            if (road != null && _wreck.Leader != null) _wreckAtM = road.NearestCenterlineDistance(_wreck.Leader.position);
         }
+        UpdateReplayCall();
         UpdatePitCall();
 
         var before = _sequence.Current;
@@ -138,11 +144,12 @@ public class RaceTutorialDirector : MonoBehaviour
         ApplyFreeze(prompt && _sequence.Frozen);
         // A step asking for Auto on lights the AUTO button up: its border pulses until the car is on Auto.
         DriveModeController.HighlightAuto = prompt && step.check == TutorialCheck.AutoOn;
+        BroadcastController.HighlightButton = prompt && step.check == TutorialCheck.BroadcastOn;
         // Through the script, but the wreck - and the caution's pit stop - may still be to come: stay up for them.
         if (_sequence.Finished && (_wreckSeen || _wreck == null || _wreck.Over) && _pitCall == PitCall.Done)
         {
             Show(null);
-            DriveModeController.HighlightAuto = false;
+            DriveModeController.HighlightAuto = BroadcastController.HighlightButton = false;
             enabled = false;
         }
     }
@@ -172,6 +179,33 @@ public class RaceTutorialDirector : MonoBehaviour
         if (RacePauseMenu.IsPaused && !force) return;   // Resume puts back what the menu found
         Time.timeScale = _resumeScale;
         AudioListener.pause = false;
+    }
+
+    // ------------------------------------------------------------------ the wreck's replay
+
+    // Clear of the wreck with its caution out: point the player at the broadcast view, which loops the wreck until the
+    // green (RaceTutorialScript.Replay). Waits for the replay to be cut, and for the
+    // pit stop if that is under way. Only while the TV button is there to press - the race stands still for it. Once.
+    void UpdateReplayCall()
+    {
+        if (_replayOffered || !_wreckSeen) return;
+        if (!_clearOfWreck)
+        {
+            var road = TrackPackage.ActiveTrack;
+            var car = DriveModeController.Current != null ? DriveModeController.Current.PlayerCar : null;
+            if (road == null || road.track == null || car == null) return;
+            _clearOfWreck = TutorialReplayCall.PastWreck(road.NearestCenterlineDistance(car.transform.position), _wreckAtM,
+                                                         LapLength(road)) >= TutorialReplayCall.ClearM;
+        }
+        if (BroadcastController.IsBroadcasting && RaceStart.IsCaution) { _replayOffered = true; return; }
+
+        var recorder = WreckReplayRecorder.Instance;
+        bool ready = recorder != null && recorder.Clip != null && !RaceDirector.StageCaution;
+        if (!TutorialReplayCall.ShouldPrompt(_clearOfWreck, RaceStart.IsCaution, ready)) return;
+        if (_pitCall == PitCall.Called) return;
+        var tv = BroadcastController.Current;
+        if (tv == null || !tv.ButtonShown) return;
+        _replayOffered = _sequence.Interject(RaceTutorialScript.Replay());
     }
 
     // ------------------------------------------------------------------ the caution's pit stop
@@ -240,11 +274,17 @@ public class RaceTutorialDirector : MonoBehaviour
     // Road (m) from `pos` to the pit entry, round the lap.
     static float MetresToPitEntry(TrackBuilder road, Vector3 pos)
     {
+        float lap = LapLength(road);
+        if (lap <= 0f) return float.MaxValue;
+        return Mathf.Repeat(road.track.PitEntryDistanceOnLap - road.NearestCenterlineDistance(pos), lap);
+    }
+
+    static float LapLength(TrackBuilder road)
+    {
         var segs = road.track.segments;
         float lap = 0f;
         if (segs != null) foreach (var s in segs) lap += Mathf.Max(0f, s.length);
-        if (lap <= 0f) return float.MaxValue;
-        return Mathf.Repeat(road.track.PitEntryDistanceOnLap - road.NearestCenterlineDistance(pos), lap);
+        return lap;
     }
 
     void OnGUI()
@@ -336,8 +376,10 @@ public class RaceTutorialDirector : MonoBehaviour
             chosen = _clicked >= 0 ? _clicked : _selected,
             touch = InputGlyphs.UsingTouch,
             inTurnTwo = RaceStart.IsGreen && !_sequence.ReachedTurnTwo && InTurnTwo(mine),
+            broadcasting = BroadcastController.IsBroadcasting,
             pitBooked = drive != null && drive.PitBooked,
             eventsOver = EventsOver(),
+            inPlace = mine != null && RaceStart.IsFormation && mine.TryGetComponent(out PaceLapAssist pace) && pace.InPlace,
             closingUp = ClosingUp(),
         };
     }
@@ -426,7 +468,9 @@ public class RaceTutorialDirector : MonoBehaviour
                            || kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)) return true;
         var pad = Gamepad.current;
         var control = pad != null ? PadInput.Control(pad, PadBindings.Confirm) : null;
-        return control != null && control.wasPressedThisFrame;
+        if (control == null || !control.wasPressedThisFrame) return false;
+        PadInput.Consume();   // the line's own press: not the Auto button's as well
+        return true;
     }
 
     static bool Pressed(TutorialStep step)

@@ -165,7 +165,7 @@ public class CarSetupPanelUI : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) Confirm();
         var gp = Gamepad.current;
-        if (gp != null && gp.buttonSouth.wasPressedThisFrame) Confirm();
+        if (gp != null && gp.buttonSouth.wasPressedThisFrame) { PadInput.Consume(); Confirm(); }
     }
 
     const float TapeSteps = 20f;

@@ -509,6 +509,7 @@ public class TeamSwitchController : MonoBehaviour
 
         var toggle = IronOvalUI.IconButton(_hudCanvas.transform, "TeammatesButton", HeadGlyph(), HudIconSize());
         toggle.onClick.AddListener(() => { _teammatesOpen = !_teammatesOpen; _hudLayoutDirty = true; });
+        toggle.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };   // never left selected by a click: the pad's A would press it again
         _teamToggleRoot = toggle.transform.parent.gameObject;   // IconButton returns the face; the root is the shadow
         _teamToggleFace = toggle.GetComponent<Image>();
         var glyph = toggle.transform.Find("Icon");
@@ -565,6 +566,7 @@ public class TeamSwitchController : MonoBehaviour
                 label = btn.GetComponentInChildren<TMP_Text>(true);
             }
             btn.onClick.AddListener(() => { CloseTeammates(); SwitchTo(carRef); });
+            btn.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };   // never left selected by a click: the pad's A would press it again
             var root = btn.transform.parent.gameObject;   // TabButton/IconButton return the face; the root is the shadow
             _hudRoots.Add(root);
             _hudButtons.Add(btn);

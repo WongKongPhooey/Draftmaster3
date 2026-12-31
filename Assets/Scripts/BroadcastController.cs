@@ -91,6 +91,9 @@ public class BroadcastController : MonoBehaviour
 
     public static bool IsBroadcasting { get; private set; }
     public static BroadcastController Current { get; private set; }
+    // The tutorial asking for the button: its glyph pulses green while this is set (as DriveModeController.HighlightAuto).
+    public static bool HighlightButton { get; set; }
+    bool _pulsing;
 
     bool _active;
     bool _keyPrev;
@@ -163,6 +166,12 @@ public class BroadcastController : MonoBehaviour
         bool available = Available;
         if (_buttonRoot != null && _buttonRoot.activeSelf != available) _buttonRoot.SetActive(available);
         KeepClearOfTouchPedals();
+        if (HighlightButton || _pulsing)
+        {
+            _pulsing = HighlightButton;
+            UpdateButton();
+            if (_pulsing && _icon != null) _icon.color = DriveModeController.AutoPulse(PixelGUI.Confirm);
+        }
         if (!available)
         {
             if (_active) Exit(giveCarBack: true);
@@ -176,6 +185,7 @@ public class BroadcastController : MonoBehaviour
             if (held && !_keyPrev && !PadInput.ModalOpen) Toggle();
             _keyPrev = held;
         }
+        if (PadPressed) Toggle();
 
         if (!_active) return;
 
@@ -202,6 +212,10 @@ public class BroadcastController : MonoBehaviour
         _tickerOffset = BroadcastShots.Scroll(_tickerOffset, tickerSpeed, Time.deltaTime, _stripWidthUi);
         _tickerItemsAge += Time.unscaledDeltaTime;
     }
+
+    // The pad's button (B), from the seat only: on foot and on the pit wall it is theirs.
+    static bool PadPressed => PadInput.PressedDriving(PadBindings.Broadcast) && !CrewChiefController.IsCrewChief
+                              && !CarSetupPanelUI.IsOpen && !RaceDirector.ResultsOnScreen;
 
     public void Toggle() { if (_active) Exit(giveCarBack: true); else Enter(); }
 
@@ -728,6 +742,8 @@ public class BroadcastController : MonoBehaviour
         var shadow = (RectTransform)button.transform.parent;   // IconButton returns the face; its root is the shadow
         Corner(shadow, buttonCorner);
         button.onClick.AddListener(Toggle);
+        // Never left selected by a click: the UI would press it again on the pad's A.
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
         _buttonRoot = shadow.gameObject;
         _buttonRoot.SetActive(Available);
         _face = button.GetComponent<Image>();
