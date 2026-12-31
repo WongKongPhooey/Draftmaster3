@@ -879,6 +879,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // knob never reaches the straights.
         // On a plated superspeedway this is 1 and the AI runs the player's exact envelope (TrackConditions.AiParity).
         float aiPower = externalInput ? TrackConditions.AiPowerScale : 1f;
+        float driverPower = externalInput && _brainSpline != null ? _brainSpline.driverPower : 1f;
         float aiStretch = Mathf.Max(1f, aiPower);
         // This track's package (TrackConditions.PackageSpeedScale): every car's engine pull and top speed, together.
         float pkgSpeed = Mathf.Max(0.1f, TrackConditions.PackageSpeedScale);
@@ -926,7 +927,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         float tapeSpeed = Draftmaster.Sim.GrilleTape.TopSpeedFactor(grilleTape);
         topMps *= tapeSpeed;
         _lastTopMps = topMps;
-        float accel = SampleAccel(_vx / (aiStretch * Mathf.Max(1f, tapeSpeed))) * TrackConditions.EffectivePower * aiPower * pkgSpeed * cardPowerScale * enginePower * throttleIn;
+        float accel = SampleAccel(_vx / (aiStretch * Mathf.Max(1f, tapeSpeed))) * TrackConditions.EffectivePower * aiPower * pkgSpeed * cardPowerScale * driverPower * enginePower * throttleIn;
         // Tow = less drag to push against: extra accel under throttle (the accel curve alone dies at vmax,
         // so without this additive term the raised ceiling would never be reached).
         if (tow > 0f) accel += towAccel * towWorth * cardDraftScale * throttleIn;

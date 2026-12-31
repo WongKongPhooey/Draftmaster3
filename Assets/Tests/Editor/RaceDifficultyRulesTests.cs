@@ -12,6 +12,8 @@ public class RaceDifficultyRulesTests
         Assert.AreEqual(1f, RaceDifficultyRules.PaceScale(100), 1e-6f);
         Assert.AreEqual(1f, RaceDifficultyRules.AggressionScale(100), 1e-6f);
         Assert.AreEqual(1f, RaceDifficultyRules.MistakeScale(100), 1e-6f);
+        Assert.AreEqual(1f, RaceDifficultyRules.PowerScale(100), 1e-6f);
+        Assert.AreEqual(0f, RaceDifficultyRules.YieldToPlayer(100), 1e-6f);
         Assert.AreEqual(1f, RaceDifficultyRules.Fill(100), 1e-6f);
     }
 
@@ -33,6 +35,8 @@ public class RaceDifficultyRulesTests
         {
             int q = p + RaceDifficultyRules.Step;
             Assert.Less(RaceDifficultyRules.PaceScale(p), RaceDifficultyRules.PaceScale(q), $"pace {p} vs {q}");
+            Assert.Less(RaceDifficultyRules.PowerScale(p), RaceDifficultyRules.PowerScale(q), $"engine {p} vs {q}");
+            Assert.GreaterOrEqual(RaceDifficultyRules.YieldToPlayer(p), RaceDifficultyRules.YieldToPlayer(q), $"giving way {p} vs {q}");
             Assert.Less(RaceDifficultyRules.AggressionScale(p), RaceDifficultyRules.AggressionScale(q), $"aggression {p} vs {q}");
             Assert.Greater(RaceDifficultyRules.MistakeScale(p), RaceDifficultyRules.MistakeScale(q), $"mistakes {p} vs {q}");
         }

@@ -224,6 +224,8 @@ namespace Draftmaster.Sim
         public const float AttackDiveGapSeconds = 0.2f;   // ...from this close behind (s, bumper to bumper)
         public const float AttackLosingSeconds = 1.2f;    // dropping back this long out of line: over, back in the tow
         public const float AttackRetrySeconds = 1.5f;     // and not out again for this long
+        public const float AttackDiveCross = 1.5f;        // m more across the road the roomier side is worth into a braking zone
+        public const float AttackLeftBehind = 2.3f;       // cars' widths across from the one it is on, still behind it: that move is over
         public const float AttackDaylight = 0.5f;         // m between the two cars' sides, alongside
         public const float AttackSwapSaves = 1.5f;        // m of road the other side has to save to be swapped to on the way up
 
@@ -240,10 +242,10 @@ namespace Draftmaster.Sim
         }
 
         public const float AttackGainingMps = 0.4f;       // out there and closing on it slower than this: getting nowhere, out of the tow
-        public const float AttackCornerOverlap = 0.5f;    // cars' lengths behind it, at the most, to be alongside at turn-in
+        public const float AttackCornerOverlap = 0.7f;    // cars' lengths behind it, at the most, to be alongside at turn-in
         public const float AttackTurnInMetres = 40f;      // before the corner starts the line leaves for it
-        public const float AttackTurnInSeconds = 0.6f;    // ...and this long before that, whose corner it is is settled
-        public const float AttackTouchAir = 0.6f;         // m off the bumper ahead the brake has the run gone by
+        public const float AttackTurnInSeconds = 0.25f;    // ...and this long before that, whose corner it is is settled
+        public const float AttackTouchAir = 0.9f;         // m off the bumper ahead the brake has the run gone by
 
         // The braking (m/s²) that takes the run onto a bumper `airM` ahead out before it gets there; 0 while a lift will do it.
         public static float AttackBrake(float closingMps, float airM)
@@ -263,6 +265,7 @@ namespace Draftmaster.Sim
             public float Across;           // m we are to the right of it (- left)
             public bool HeldUp;            // well off the throttle behind it for a while: there is speed in hand
             public float LeftRoom, RightRoom;   // m of clear road beside it, from its flank to the edge or the next car
+            public float LeftNow, RightNow;     // ...where it is this moment, before it goes anywhere
             public float LeftMove, RightMove;   // m across the road we would have to go to be alongside it on that side
             public int Inside;             // of the next corner: takes a tie
             public float SpeedMps;
@@ -294,6 +297,8 @@ namespace Draftmaster.Sim
             if (m.Side != 0)
             {
                 if (v.Gap < -(v.CarLength + AttackPassClear)) return Back(m, 0f);
+                // It has gone off across the road from us, the way the line goes, and we are not up beside it: after it, on the line.
+                if (v.Gap > v.CarLength * AttackCornerOverlap && across > v.CarWidth * AttackLeftBehind) return Back(m, 0.5f);
                 if (v.Gap < v.CarLength * AttackCornerOverlap) { m.Losing = 0f; return m; }   // well alongside, or by and not yet clear
                 // Still behind it and it is off across the road: by on the side it leaves, not across the road ahead of it
                 // (Josh, 2026-12-30: "swung completely over to the other side of the track losing a lot of the momentum").
@@ -320,20 +325,25 @@ namespace Draftmaster.Sim
                        || v.ClosingMps >= AttackRunMps && air < AttackAirM + v.ClosingMps * AttackMoveSeconds);
             dive &= air < v.SpeedMps * AttackDiveGapSeconds;
             // Half out from behind it close up: that side or none, not across its bumper to the other.
-            if (run || dive)
+            // Out from behind it already, with a car's width there: that side, whatever is on the other (at Watkins Glen's Turn 1 it
+            // crossed 5 m of road behind the car to the roomier side, and was on the brakes before it got there).
+            if ((run || dive) && across > v.CarWidth * 0.75f && (on < 0 ? v.LeftNow : v.RightNow) >= needs) m.Side = on;
+            else if (run || dive)
                 m.Side = across > v.CarWidth * 0.5f && air < AttackAirCorner ? ((on < 0 ? v.LeftRoom : v.RightRoom) >= needs ? on : 0)
-                       : run ? NearerSide(in v, needs) : RoomierSide(v.LeftRoom, v.RightRoom, needs, v.Inside);
+                       : NearerSide(in v, needs, run ? 0.5f : AttackDiveCross);
             m.Losing = 0f;
             return m;
         }
 
         static AttackMove Back(AttackMove m, float wait) => new AttackMove { Side = 0, Losing = 0f, Wait = Mathf.Max(m.Wait, wait) };
 
-        // Down a straight: the side that takes the least steering, if a car fits there. Within half a metre, the roomier one.
-        static int NearerSide(in AttackView v, float needs)
+        // The side that takes the least steering, if a car fits there; the roomier one when there is no more than `tie` m in it.
+        // Into a braking zone too: across behind the car to the roomier side, the brakes were on before it was out from behind it
+        // (Josh, 2026-12-31: "It just needed to deviate just enough to get alongside").
+        static int NearerSide(in AttackView v, float needs, float tie)
         {
             bool left = v.LeftRoom >= needs, right = v.RightRoom >= needs;
-            if (!left || !right || Mathf.Abs(v.LeftMove - v.RightMove) <= 0.5f) return RoomierSide(v.LeftRoom, v.RightRoom, needs, v.Inside);
+            if (!left || !right || Mathf.Abs(v.LeftMove - v.RightMove) <= tie) return RoomierSide(v.LeftRoom, v.RightRoom, needs, v.Inside);
             return v.LeftMove < v.RightMove ? -1 : 1;
         }
 

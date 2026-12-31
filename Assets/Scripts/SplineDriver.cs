@@ -260,6 +260,8 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     [Range(0.5f, 1f)] public float cornerCommitment = 1f;
     [Tooltip("The driver's own grip out of the car (AIRatings.DriverGrip): scales the corner speeds planned here, the grip governor and the car's physics alike.")]
     public float driverGrip = 1f;
+    // This AI driver's engine against the field's (RaceDifficultyRules.PowerScale, road courses): 1 = the same car as the player's.
+    [System.NonSerialized] public float driverPower = 1f;
     [Tooltip("When > 0, GUARANTEES at least this braking rate (mph/sec) regardless of the (possibly weak) decel curve. Set per-frame by the formation/avoidance AI so an emergency slow can actually land. 0 = use the curve.")]
     [HideInInspector] public float aiMinDecelMphPerSec = 0f;
     [Tooltip("Default deceleration used when the vehicle's decel curve is unauthored, in m/s².")]
@@ -284,6 +286,11 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     public bool holdPlaceCornerSpeed = true;
     [Tooltip("...times this: it still opens out a little.")]
     public float holdPlaceCornerScale = 1.1f;
+    // How much harder than the plan the car brakes for a corner, and so how much later (LaterBraking): 1 = the plan. Set each step
+    // by AIRacingBehaviour on a road course.
+    [System.NonSerialized] public float brakeLater = 1f;
+    // The off-line corner speed counts only as far inside the line as there is road (Attack, committed to a pass).
+    [System.NonSerialized] public bool offLineWithinRoad;
     [Tooltip("How far ahead (m) the off-line corner speed looks for a bend.")]
     public float offLineScanMetres = 220f;
 
@@ -625,7 +632,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
                 // The live pace ratio and a draft boost both scale on top of the baked profile, so both are
                 // capped at the grip ceiling here too, or a pace change between rebuilds (or a tow into a
                 // corner) would put the car back over it.
-                targetMph = Mathf.Min(ProfileAt(_distance) * ratio + aiSpeedBoostMph, GripLimitAt(_distance));
+                targetMph = LaterBraking(Mathf.Min(ProfileAt(_distance) * ratio + aiSpeedBoostMph, GripLimitAt(_distance)), _distance, ratio);
                 float capMph = ApronFlatCapMph();
                 if (offLineCornerSpeed) capMph = Mathf.Min(capMph, OffLineCornerCapMph(ratio));
                 if (holdPlaceCornerSpeed) capMph = Mathf.Min(capMph, HeldCornerCapMph());

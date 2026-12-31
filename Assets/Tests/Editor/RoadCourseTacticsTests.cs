@@ -46,8 +46,15 @@ public class RoadCourseTacticsTests
         Assert.AreEqual(-1, Side(v));
         v.LeftRoom = 2f;                              // no car's width there: the other one after all
         Assert.AreEqual(1, Side(v));
-        v.LeftRoom = 4f; v.ClosingMps = 0.5f; v.Gap = 12f; v.ToBrakes = 100f;   // into the brakes, no run on it: the roomier side
+        // Into the brakes, no run on it: the same, unless the roomier side is hardly any further (Josh, 2026-12-31: "deviate just
+        // enough to get alongside").
+        v.LeftRoom = 4f; v.ClosingMps = 0.5f; v.Gap = 12f; v.ToBrakes = 100f;
+        Assert.AreEqual(-1, Side(v));
+        v.RightMove = 2f;
         Assert.AreEqual(1, Side(v));
+        // Clear of it to one side already, with room there: never across behind it to the other.
+        v.Across = -2.8f; v.LeftNow = 4f;
+        Assert.AreEqual(-1, Side(v));
     }
 
     [Test]
@@ -229,9 +236,12 @@ public class RoadCourseTacticsTests
         var early = Behind(8f, 1f);
         early.TurnedIn = true;
         Assert.AreEqual(0, Go(early, 0.1f).Side, "not alongside by turn-in: in behind");
-        var nose = Behind(4f, 1f);
+        var nose = Behind(4.8f, 1f);
         nose.TurnedIn = true;
         Assert.AreEqual(0, Go(nose, 0.1f).Side, "a nose alongside at turn-in: their corner");
+        var gone = Behind(6f, 1f);
+        gone.Across = 6.5f;
+        Assert.AreEqual(0, Go(gone, 0.1f).Side, "it has gone off across the road: after it");
         Assert.AreEqual(1, Go(Behind(6f, -2f), 1.5f).Side, "not out from behind it yet: keep going");
         var out_ = Behind(8f, -2f);
         out_.Across = 3.2f;

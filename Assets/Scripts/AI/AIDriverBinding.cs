@@ -83,6 +83,8 @@ public class AIDriverBinding : MonoBehaviour
             ratings.aggression01 = Mathf.Clamp01(ratings.aggression01 * RaceDifficultyRules.AggressionScale(difficulty));
             racing.mistakeScale = RaceDifficultyRules.MistakeScale(difficulty);
             racing.difficultyPace = difficultyPace;
+            racing.yieldToPlayer01 = Draftmaster.Tracks.TrackDimensions.IsRoadCourse(trackId) ? RaceDifficultyRules.YieldToPlayer(difficulty) : 0f;
+            _spline.driverPower = Draftmaster.Tracks.TrackDimensions.IsRoadCourse(trackId) ? RaceDifficultyRules.PowerScale(difficulty) : 1f;
             _spline.lineFactor = AIRatings.LineFactor(ratings.aggression01);
             racing.aggression01 = ratings.aggression01;
             _spline.trainStyleSeed = TrainStyle.SeedOf(driver.Id);   // their own gap and place in an oval lane

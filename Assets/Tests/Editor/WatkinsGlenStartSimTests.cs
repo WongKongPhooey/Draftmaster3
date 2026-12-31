@@ -12,6 +12,7 @@ public class WatkinsGlenStartSimTests
 {
     const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     const float BrakesFrom = 480f;      // m round the lap: short of the brakes for Turn 1
+    const float TurnOneOver = 800f;     // m round the lap: out of Turn 1 and on the way to the esses
     const float LumpMph = 30f, LumpSeconds = 0.6f;
 
     class Result
@@ -19,10 +20,11 @@ public class WatkinsGlenStartSimTests
         public int straight, corner;    // pairs of cars touching, before the brakes and from there on
         public int lumps;               // cars that lost LumpMph in LumpSeconds before the brakes
         public int cars;                // cars that touched another at any time
+        public int turnOne;             // ...by the end of Turn 1
         public int crawling;            // cars under 25 mph at any time
         public float lastD, leadD, launchSpread;
         public string log = "";
-        public override string ToString() => $"{cars} cars in it: {straight} touching down the straight, {corner} from the brakes on, {lumps} slowed in a lump on the straight, " +
+        public override string ToString() => $"{cars} cars in it, {turnOne} of them by the end of Turn 1: {straight} touching down the straight, {corner} from the brakes on, {lumps} slowed in a lump on the straight, " +
                                              $"{crawling} crawling, middle of the field on the throttle after {launchSpread:0.0} s, leader at {leadD:0} m, last {lastD:0} m{log}";
     }
 
@@ -83,6 +85,7 @@ public class WatkinsGlenStartSimTests
                 progress[i] = Mathf.Repeat(last[i] + sim.lap * 0.5f, sim.lap) - sim.lap * 0.5f;
             }
             var touching = new HashSet<int>();
+            var inTurnOne = new HashSet<int>();
             var log = new StringBuilder();
             var braked = new HashSet<int>();
             for (int s = 0; s < steps; s++)
@@ -126,6 +129,7 @@ public class WatkinsGlenStartSimTests
                     Vector2 apart = b.position - a.position, nose = a.right;
                     if (Mathf.Abs(Vector2.Dot(apart, nose)) >= 4.8f || Mathf.Abs(apart.x * nose.y - apart.y * nose.x) >= 2f) continue;
                     if (!touching.Add(i * 100 + j)) continue;
+                    if (Mathf.Min(progress[i], progress[j]) < TurnOneOver) { inTurnOne.Add(i); inTurnOne.Add(j); }
                     bool straight = Mathf.Max(progress[i], progress[j]) < BrakesFrom;
                     if (straight) r.straight++; else r.corner++;
                     if (touching.Count <= 14)
@@ -135,8 +139,16 @@ public class WatkinsGlenStartSimTests
             var hit = new HashSet<int>();
             foreach (int p in touching) { hit.Add(p / 100); hit.Add(p % 100); }
             r.cars = hit.Count;
+            r.turnOne = inTurnOne.Count;
             r.leadD = Mathf.Max(progress); r.lastD = Mathf.Min(progress);
             r.launchSpread = went[n / 2];
+            int middle = 0;
+            for (int i = 0; i < n; i++) if ((bool)Field(sim.cars[i].racing, "_inStartMiddle").GetValue(sim.cars[i].racing)) middle++;
+            int moved = 0;
+            var order = new List<int>(); for (int i = 0; i < n; i++) order.Add(i);
+            order.Sort((a, b) => progress[b].CompareTo(progress[a]));
+            for (int k = 0; k < n; k++) if (Mathf.Abs(order[k] - k) >= 3) moved++;
+            log.Append($"\n    {middle} went up the middle, {moved} cars 3 or more places from where they started");
             r.log = log.ToString();
         }
         finally { h.Despawn(); seedField.SetValue(null, seedWas); UnityEngine.Random.state = random; }
@@ -157,10 +169,16 @@ public class WatkinsGlenStartSimTests
     {
         var r = Start(seed, true, true, slot: slot, pick: pick);
         // Josh, 2026-12-31: some touching in Turn 1 is normal, "but at most maybe 8" cars.
-        Assert.LessOrEqual(r.cars, 8, r.ToString());
+        Assert.LessOrEqual(r.turnOne, 8, r.ToString());
+        // And the odd brush in the esses after it, racing.
+        Assert.LessOrEqual(r.cars, 14, r.ToString());
         Assert.LessOrEqual(r.crawling, 3, r.ToString());
         Assert.Greater(r.launchSpread, 0.5f, "the whole field floored it at once");
     }
+
+    [Test, Explicit("Diagnostic: how many go up the middle.")]
+    public void Middle([Values(11, 23)] int seed, [Values(0, 40, 70)] int percent) =>
+        Start(seed, true, true, slot: 12, tweak: (s, r) => Field(r, "startMiddleChance").SetValue(r, percent / 100f));
 
     [Test, Explicit("Diagnostic: the start with each half of the fix on and off.")]
     public void Measure([Values(11, 23, 47)] int seed, [Values(false, true)] bool wave, [Values(false, true)] bool holdsRoad) => Start(seed, wave, holdsRoad);

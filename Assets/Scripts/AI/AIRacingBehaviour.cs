@@ -220,6 +220,14 @@ public class AIRacingBehaviour : MonoBehaviour
     public float startSideHoldMaxSeconds = 30f;
     [Tooltip("Hold sides all the way through the first corner (true) or only to its braking zone (false), where the field files in.")]
     public bool startSideHoldThroughCorner = true;
+    [Tooltip("Road courses: chance a car leaves its start column for the middle of the road on the run to the first corner (more for an aggressive driver)...")]
+    [Range(0f, 1f)] public float startMiddleChance = 0.4f;
+    [Tooltip("...how long after the green (s)...")]
+    public Vector2 startMiddleSeconds = new Vector2(1f, 5f);
+    [Tooltip("...how far across (m): half way between the columns...")]
+    public float startMiddleStep = 3.2f;
+    [Tooltip("...and the clear road (m) it wants to the next car there, ahead and behind.")]
+    public float startMiddleRoom = 9f;
     [Tooltip("Holding its side off the green, a car held up by the one ahead of it steps out into clear road beside its column and holds that line instead - a third lane, or a fourth, wherever the road is empty. Without it the field ran down to Watkins Glen's Turn 1 neatly two-wide in the left half of the road and the player drove past ten cars in the empty right half.")]
     public bool startSideStepOut = true;
     [Tooltip("Round a stopped car (a wreck, a pile-up), go wherever there is a gap a car fits through - past the other stopped cars on that side, onto the paved run-off where the track records one (SplineDriver.runOffEscapeMetres) - instead of only the side of the road away from the first car, stopping behind it when another car was there.")]
@@ -705,10 +713,99 @@ public class AIRacingBehaviour : MonoBehaviour
         SetPace(in step, grip);
         ApplyFinalSpeedCaps(ref step);
 
+        StepBrakingPoint(in step);
         _spline.SetTacticalOffset(AISystem.Racing, _smoothedTactical);
         _spline.SetSpeedLimit(AISystem.Racing, step.speedCap);
         _spline.aiSpeedBoostMph = step.speedBoost;
     }
+
+    // How late this car brakes on a road course. Everybody braking at the same board, nobody got by anybody into a corner
+    // (Josh, 2026-12-31: "a mix of braking distances").
+    void StepBrakingPoint(in Step step)
+    {
+        _spline.offLineWithinRoad = false;
+        if (!RoadCourseTacticsOn || UnderYellow || RoundAWreck(in step) || PitRoad.IsDrivingDown(_spline)) { _spline.brakeLater = 1f; return; }
+        if (HasPlayerLane)
+        {
+            bool after = playerLane > 0 && _attackCar != null;
+            _spline.offLineWithinRoad = after && _attack.Side != 0;
+            _spline.brakeLater = after ? attackBrakeLater : 1f;
+            return;
+        }
+        bool braking = _spline.PlannedDecelMps2() > 2f;
+        if (_brakeLaterDealt <= 0f || _wasBrakingForCorner && !braking)
+            _brakeLaterDealt = Mathf.Lerp(Mathf.Lerp(aiBrakeLater.x, aiBrakeLaterEasy.x, yieldToPlayer01), Mathf.Lerp(aiBrakeLater.y, aiBrakeLaterEasy.y, yieldToPlayer01), Mathf.Clamp01(Mathf.Lerp(Random.value, _phaseAggression, 0.35f)));
+        _wasBrakingForCorner = braking;
+        // Up behind another car, no later than it: brakes later only with the road to itself or out alongside.
+        _spline.brakeLater = Mathf.Lerp(Mathf.Min(1f, _brakeLaterDealt), _brakeLaterDealt, Mathf.InverseLerp(8f, 22f, _inLineGap));
+    }
+    float _brakeLaterDealt;
+    bool _wasBrakingForCorner;
+    float _inLineGap = float.MaxValue;   // m to the nearest car ahead in our own line this step (road courses)
+
+    // Alongside the player's car into a corner, and the one behind of the two: a lift, and in behind it, rather than both
+    // arriving at the one apex. An easier field does it sooner (yieldToPlayer01) - level with the player, at the lowest setting.
+    void GiveUpTheCorner(ref Step step)
+    {
+        if (!roomForAll || !RoadCourseTacticsOn || HasPlayerLane || UnderYellow || step.holdingStartSide || PitRoad.IsDrivingDown(_spline)) return;
+        var ph = _spline.CurrentPhase;
+        if (_spline.PlannedDecelMps2() < 2f && ph != SplineDriver.CornerPhase.Entry && ph != SplineDriver.CornerPhase.Apex) return;
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var other = drivers[i];
+            if (other == null || other == _spline || PitRoad.IsDrivingDown(other)) continue;
+            if (System.Math.Abs(other.TrackLength - _spline.TrackLength) > 0.5f) continue;
+            float g = LongitudinalGap(_spline, other), across = Mathf.Abs(other.CarLateral - _spline.CarLateral);
+            if (g > CarLength + 1f || across < CarWidth * 0.5f || across > CarWidth * 2f || other.CurrentMph < yellowPassBelowMph) continue;
+            bool player = _byDriver.TryGetValue(other, out var them) && them != null && them.HasPlayerLane;
+            if (!player || g < CarLength * Mathf.Lerp(yieldBehindShare, -0.6f, yieldToPlayer01)) continue;
+            step.speedCap = Mathf.Min(step.speedCap, Mathf.Max(20f, other.CurrentMph - yieldMph));
+        }
+    }
+    [Header("Road courses: room")]
+    [Tooltip("Cars give each other room: followed before they are in front of us (convergeSeconds), and a corner given up to the player's car alongside.")]
+    public bool roomForAll = true;
+    [Tooltip("A car ahead and to one side that the two cars' own movement across the road will have in front of us within this long (s) is followed from now: back to the line out of a chicane, both along the one curve but a moment apart. 0 = off.")]
+    public float convergeSeconds = 1.2f;
+    [Tooltip("...by getting no more than this (mph) under its speed.")]
+    public float convergeEaseMph = 4f;
+    [Tooltip("...and the air (m) it wants to that car's bumper before it drops in behind.")]
+    public float convergeAirM = 2.5f;
+    [Tooltip("...with less than this (m) between their sides.")]
+    public float convergeMargin = 1.3f;
+    [Tooltip("...and one already in front of us, once the start has sorted itself out.")]
+    public bool convergeInLine = true;
+    float _bodyLatWas = float.NaN, _bodyLatMps;   // how fast the car itself is moving across the road, + right
+
+    // The clear road (m) there will be between us across the road, at the least, over convergeSeconds.
+    float ConvergingSeparation(SplineDriver other)
+    {
+        float now = other.CarLateral - _spline.CarLateral;
+        if (!_byDriver.TryGetValue(other, out var them) || them == null) return Mathf.Abs(now);
+        float then = now + (them._bodyLatMps - _bodyLatMps) * convergeSeconds;
+        return then * now <= 0f ? 0f : Mathf.Min(Mathf.Abs(now), Mathf.Abs(then));
+    }
+
+    // Something stopped on the road, or us going round it or getting going again: that has rules of its own.
+    bool RoundAWreck(in Step step) => step.incidentAhead || _passAroundStopped || _recoveryTimer > 0f || _spline.allowGrass || _spline.CurrentMph < 40f;
+
+    static float ClosingDecel(float closingMps, float air) => closingMps <= 0f ? 0f : closingMps * closingMps / (2f * Mathf.Max(0.5f, air));
+
+    void TrackBodyAcross(float dt)
+    {
+        float lat = _spline.CarLateral;
+        if (!float.IsNaN(_bodyLatWas) && Mathf.Abs(lat - _bodyLatWas) < 0.5f && dt > 0f)
+            _bodyLatMps = Mathf.Lerp(_bodyLatMps, (lat - _bodyLatWas) / dt, Mathf.Clamp01(dt / 0.12f));
+        _bodyLatWas = lat;
+    }
+    [Tooltip("The player's car alongside into a corner gets it once this one is this share of a car length behind (at full difficulty).")]
+    public float yieldBehindShare = 0.3f;
+    [Tooltip("...by getting this much (mph) under the other's speed.")]
+    public float yieldMph = 4f;
+    // How readily this driver gives a corner up to the player and leaves the inside alone: the single race's difficulty
+    // (RaceDifficultyRules.YieldToPlayer), set by AIDriverBinding. 0 = races them like anybody else.
+    [System.NonSerialized] public float yieldToPlayer01;
 
     // Racing tactics stay off until the green flag. During PreGrid/Formation, FormationController
     // owns the AI's speed cap and line so the field forms up behind the safety car.
@@ -741,6 +838,8 @@ public class AIRacingBehaviour : MonoBehaviour
             _diagStartTarget = float.NaN; _diagNext = 0f;
             _startOver = _joinedRunning;
             _startShare = Random.Range(roadStartShare.x, roadStartShare.y);
+            _inStartMiddle = false;
+            _startMiddleAt = RoadCourseTacticsOn && Random.value < startMiddleChance * Mathf.Lerp(0.6f, 1.4f, aggression01) ? Random.Range(startMiddleSeconds.x, startMiddleSeconds.y) : -1f;
             _startAlone = _startLetGo = 0f;
             _startSideStage = 0;
             _startSidePrevPhase = SplineDriver.CornerPhase.Approach;
@@ -950,6 +1049,7 @@ public class AIRacingBehaviour : MonoBehaviour
     void FollowCarsAhead(ref Step step)
     {
         _spline.BumperCheckMps2 = 0f;
+        TrackBodyAcross(step.dt);
         float fieldCapMph = float.MaxValue;
         step.fieldOn = UseField && !UnderYellow && !PitRoad.IsDrivingDown(_spline) && FieldSolve(out step.fieldLat, out fieldCapMph);
         if (step.fieldOn)
@@ -1008,6 +1108,7 @@ public class AIRacingBehaviour : MonoBehaviour
         {
             var field = RaceField.Drivers;
             float myLat = _spline.LateralOnTrack;
+            _inLineGap = float.MaxValue;
             bool attacking = AttackPicked && !UnderYellow;
             for (int i = 0; i < field.Count; i++)
             {
@@ -1028,6 +1129,12 @@ public class AIRacingBehaviour : MonoBehaviour
                 // Attack closes right up on a car near its own speed; one far slower is braked for as ever.
                 if (attacking && other.CurrentMph > _spline.CurrentMph * followCurveBelowShare)
                 {
+                    // A way up the road and only slowing for the corner, as we will when we get there: not a car to brake for. It had
+                    // Attack off the throttle alongside a car at 180 mph for the ones 80 m ahead already braking (Josh, 2026-12-31:
+                    // "always seemed to brake earlier").
+                    if (lg > CarLength + attackBrakesForMetres
+                        && other.CurrentMph > _spline.RacePaceMphAt(_spline.DistanceOnTrack + lg, 1f) - attackCornerSlackMph
+                        && ClosingDecel(step.myMpsNow - other.CurrentMph * MphToMps, lg - CarLength) < 6f) continue;
                     // In its place on the road by the time we get there is behind it already.
                     if (_attack.Side == 0)
                         for (float t = 0f; t < 0.9f; t += 0.4f)
@@ -1036,14 +1143,34 @@ public class AIRacingBehaviour : MonoBehaviour
                     if (_turningIn && lg > CarLength * RoadCourseTactics.AttackCornerOverlap)
                         for (float t = 0f; t < 0.9f; t += 0.4f)
                             sep = Mathf.Min(sep, Mathf.Abs(myLat - _spline.RacingLineLateralAt(_spline.DistanceOnTrack + lg + step.myMpsNow * t)));
-                    step.speedCap = Mathf.Min(step.speedCap, AttackCap(other.CurrentMph, lg, sep, step.launchCapBlend));
+                    // Beside the one it is on: where the two cars are, not where the other plans to be.
+                    if (other == _attackCar && _attack.Side != 0 && lg < CarLength + 1f && !_turningIn) sep = Mathf.Abs(other.CarLateral - _spline.CarLateral);
+                    float attackCap = AttackCap(other.CurrentMph, lg, sep, step.launchCapBlend);
+                    if (attackCap < step.speedCap) { step.speedCap = attackCap; _attackCapCar = other; }
                     if (lg > CarLength * 0.7f && Mathf.Abs(other.CarLateral - _spline.CarLateral) < CarWidth + 0.2f)
                         _spline.BumperCheckMps2 = Mathf.Max(_spline.BumperCheckMps2,
                             RoadCourseTactics.AttackBrake(step.myMpsNow - other.CurrentMph * MphToMps, lg - CarLength));
                     continue;
                 }
+                if (roomForAll && convergeSeconds > 0f && RoadCourseTacticsOn && !RoundAWreck(in step) && _greenSeconds > 2f && lg > CarLength * 0.4f && lg < CarLength * 4.5f && other.CurrentMph > yellowPassBelowMph
+                    && (Mathf.Abs(other.CarLateral - _spline.CarLateral) > CarWidth * 0.7f || convergeInLine && _greenSeconds > 12f))   // in line already: the following distance's, below
+                {
+                    float soon = Mathf.InverseLerp(CarWidth + convergeMargin, CarWidth, ConvergingSeparation(other));
+                    if (soon > 0f)
+                    {
+                        // Its own speed by the time there is only a bumper between us, and under it only overlapping it: under it from
+                        // further back, each car of a queue went that much slower again than the last, and the tail stopped.
+                        // The full air only once the start is over: the rows are closer than that at the green.
+                        float air = _greenSeconds > 12f ? convergeAirM : 0.5f;
+                        float ease = lg > CarLength + air ? RoadCourseTactics.AttackFollowMph(other.CurrentMph, lg, CarLength, air)
+                            : lg > CarLength + 0.5f ? other.CurrentMph : other.CurrentMph - convergeEaseMph;
+                        step.speedCap = Mathf.Min(step.speedCap, Mathf.Lerp(_spline.DesiredMph, Mathf.Min(_spline.DesiredMph, ease), soon));
+                        _inLineGap = Mathf.Min(_inLineGap, lg);
+                    }
+                }
                 float ov = CorridorOverlap01(sep);
                 if (ov <= 0f) continue;
+                _inLineGap = Mathf.Min(_inLineGap, lg);
                 step.speedCap = Mathf.Min(step.speedCap, FollowCap(other.CurrentMph, lg, ov, step.headway * ChaseHeadwayShare(other),
                                                          step.followMargin, step.launchCapBlend, UnderYellow));
             }
@@ -1411,6 +1538,19 @@ public class AIRacingBehaviour : MonoBehaviour
             else
             {
                 float holdLat = Mathf.Lerp(hLo, hHi, _startSideShare);
+                // Some go up the middle, between the columns, each in its own time: the run down to Turn 1 was two rigid lines
+                // (Josh, 2026-12-31). Only into room, and only short of the corner's braking.
+                if (_startMiddleAt >= 0f && _greenSeconds >= _startMiddleAt && !_inStartMiddle && RoadCourseTacticsOn && !HasPlayerLane)
+                {
+                    float middle = holdLat < (hLo + hHi) * 0.5f ? holdLat + startMiddleStep : holdLat - startMiddleStep;
+                    if (_startSideStage == 2 || _spline.PlannedDecelMps2() > 2f) _startMiddleAt = -1f;   // too late now
+                    else if (middle > hLo + 1f && middle < hHi - 1f && StartMiddleClear(middle))
+                    {
+                        _inStartMiddle = true;
+                        _startSideShare = Mathf.InverseLerp(hLo, hHi, middle);
+                        holdLat = middle;
+                    }
+                }
                 // Held up by the car ahead: out into clear road beside the column, and that is the side held from
                 // here. Only across empty road - never across the other column - and only a real step, not a nudge.
                 if (startSideStepOut && step.wantOvertake && !_passAroundStopped && _roadPassCar != null && step.overtakeDir != 0f)
@@ -1445,6 +1585,8 @@ public class AIRacingBehaviour : MonoBehaviour
                     {
                         float insideDir = -turnSign; // inside of turn = opposite of outside
                         float strength = Mathf.Clamp01((defendDetectRange - behindGap) / defendDetectRange);
+                        if (yieldToPlayer01 > 0f && _byDriver.TryGetValue(pursuer, out var chasing) && chasing != null && chasing.HasPlayerLane)
+                            strength *= 1f - yieldToPlayer01;
                         float block = insideDir * defendLineOffset * strength;
                         // In lanes, only a block into a lane that's free - never across a car alongside.
                         if (!Lanes || LaneClear(_spline.LateralOnTrack + block)) step.desiredTactical += block;
@@ -1730,7 +1872,8 @@ public class AIRacingBehaviour : MonoBehaviour
         // Alongside the car it is attacking, or shutting the inside: a place on the road too. And an AI car on a road
         // course held off the player's, beside it on Auto: aimed along the line, it left the room and then turned in across
         // the player anyway (the bus stop at Watkins Glen, 2026-12-30). Not between AI cars: a whole field doing it ran wide
-        // of Turn 1 (GrandstandRaceSimTests).
+        // of Turn 1 (GrandstandRaceSimTests), and kept side by side through the chicanes they touched more, not less. They give
+        // each other room by the one behind seeing it coming (ConvergingSeparation).
         _pinnedShare = Mathf.MoveTowards(_pinnedShare, _alongsidePinned && _playerAlongside && RoadCourseTacticsOn ? 1f : 0f, step.dt / 0.2f);
         float held = Mathf.Max(_placedShare, _pinnedShare);
         // Holding its side off the green: a place on the road, all the way round the first corner. Held as an offset off
@@ -1900,6 +2043,7 @@ public class AIRacingBehaviour : MonoBehaviour
     // The speed caps with the last word.
     void ApplyFinalSpeedCaps(ref Step step)
     {
+        GiveUpTheCorner(ref step);
         _attackCapMph = step.speedCap;
         // Yellow zone: a clear lift off the pace we'd carry here, applied last so nothing above (a recovery, a
         // payback lunge, a tow) can race through the scene. DesiredMph is the profile speed before any cap, so
@@ -2064,6 +2208,8 @@ public class AIRacingBehaviour : MonoBehaviour
     // Still sorting itself out off the green: see alongsideHoldsRoad.
     bool KeepsPlaceOffTheStart => alongsideHoldsRoad && !_startOver && !Pack && !_spline.LaneFollowing;
     bool _startOver = true;
+    float _startMiddleAt = -1f;       // s after the green this car goes for the middle of the road; under 0 = it doesn't
+    bool _inStartMiddle;
     float _startShare = 1f;           // this green's share of the full following distance (roadStartShare)
     float _startAlone, _startLetGo;   // seconds since the side-hold ended: with nobody alongside, and in all
 
@@ -2825,6 +2971,24 @@ public class AIRacingBehaviour : MonoBehaviour
         return pick;
     }
 
+    // Room between the two columns for this car: nobody in the middle, or on their way there, near enough to matter. The columns
+    // themselves are either side of it with a car's width and a bit to spare.
+    bool StartMiddleClear(float middle)
+    {
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var o = drivers[i];
+            if (o == null || o == _spline || PitRoad.IsDrivingDown(o)) continue;
+            if (System.Math.Abs(o.TrackLength - _spline.TrackLength) > 0.5f) continue;
+            float g = LongitudinalGap(_spline, o);
+            if (g < -(CarLength + startMiddleRoom) || g > CarLength + startMiddleRoom) continue;
+            if (_byDriver.TryGetValue(o, out var them) && them != null && (them._inStartMiddle || them.HasPlayerLane && Mathf.Abs(g) < CarLength + 3f)) return false;
+            if (Mathf.Abs(o.CarLateral - middle) < CarWidth + 0.7f) return false;
+        }
+        return true;
+    }
+
     // Nothing in the road between our column (from) and where a start step-out would put us (to), from a few lengths
     // behind to a few ahead: the AI cars, and the human.
     bool StartLaneClear(float from, float to)
@@ -3057,6 +3221,17 @@ public class AIRacingBehaviour : MonoBehaviour
     [Range(0f, 1f)] public float tacticBrakingLateralShare = 0.5f;
     [Tooltip("Road courses, the player's Attack pick: the most (m) extra room it leaves a car alongside that is planning to move its way.")]
     public float attackPlanLead = 0.4f;
+    [Tooltip("...and the most (m) it is placed off where that car is going, rather than where it is.")]
+    public float attackLeadMetres = 0.6f;
+    [Tooltip("Road courses, how much harder than the plan a car brakes, and so how late (SplineDriver.brakeLater): the player's Attack pick going by or up behind a car...")]
+    public float attackBrakeLater = 1.35f;
+    [Tooltip("...and beyond this much air (m) a car ahead is not braked for while it does no less than this much (mph) under the corner's own speed there.")]
+    public float attackBrakesForMetres = 9f;
+    public float attackCornerSlackMph = 12f;
+    [Tooltip("...and an AI driver, dealt again for every corner between these: the bold ones nearer the top.")]
+    public Vector2 aiBrakeLater = new Vector2(1f, 1.2f);
+    [Tooltip("...and in an easy race (yieldToPlayer01 = 1): under 1 is early.")]
+    public Vector2 aiBrakeLaterEasy = new Vector2(0.85f, 1.05f);
     [Tooltip("Road courses, Attack in clear air: share of the brakes the driver finds when they go into a corner too deep (RoadCourseTactics.DeepChance), and for how long (s).")]
     [Range(0f, 1f)] public float deepBrakeScale = 0.15f;
     [Tooltip("...and how often: times RoadCourseTactics.DeepChance.")]
@@ -3069,6 +3244,7 @@ public class AIRacingBehaviour : MonoBehaviour
     RoadCourseTactics.AttackMove _attack;   // the move Attack is on
     SplineDriver _attackCar;    // the car it is on, or after
     float _attackAir = RoadCourseTactics.AttackAirCorner;   // m of air it is keeping to the bumper ahead
+    SplineDriver _attackCapCar;   // whose speed that was
     float _attackCapMph = float.MaxValue;   // the speed the cars ahead allowed last step
     float _attackLift;          // 0-1: how far off the throttle it has been lately for the car ahead, down a straight
     float _defendWeight;        // 0-1: how far over to the inside Defend is here
@@ -3153,7 +3329,9 @@ public class AIRacingBehaviour : MonoBehaviour
         if (pick != RoadCourseTactics.Attack || _attack.Side == 0 || _attackCar == null) return line;
         // Alongside: a car's width and a little daylight off the car itself, and a touch more if it is planning our way.
         // Off its plan it was up to 2 m more than that, all of it across the road.
-        float theirs = _attackTheirs;
+        // Off where it IS, led by no more than attackLeadMetres: placed off where the racing line was going to take it, the car
+        // went to the far edge of the road beside a car that had not moved yet (Josh's test race, 2026-12-31).
+        float theirs = _attackCar.CarLateral + Mathf.Clamp(_attackTheirs - _attackCar.CarLateral, -attackLeadMetres, attackLeadMetres);
         float ourWay = Mathf.Clamp((_attackCar.LateralOnTrack - theirs) * _attack.Side, 0f, attackPlanLead);
         return Mathf.Clamp(theirs + _attack.Side * (CarWidth + RoadCourseTactics.AttackDaylight + ourWay), lo, hi);
     }
@@ -3279,6 +3457,8 @@ public class AIRacingBehaviour : MonoBehaviour
                 }
             view.LeftRoom = theirLeft - lo;
             view.RightRoom = hi - theirRight;
+            view.LeftNow = theirs - lo;
+            view.RightNow = hi - theirs;
             float beside = CarWidth + RoadCourseTactics.AttackDaylight;
             view.LeftMove = Mathf.Abs(_attackTheirs - beside - _spline.CarLateral);
             view.RightMove = Mathf.Abs(_attackTheirs + beside - _spline.CarLateral);
@@ -3292,8 +3472,8 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (g < -(CarLength + 1f + closing) || g > Mathf.Max(view.Gap, 0f) + CarLength + 0.15f * myMps) continue;
                 float across = other.CarLateral - theirs;
                 if (Mathf.Abs(across) < CarWidth * 0.6f) continue;   // in line with it: beside neither flank
-                if (across >= 0f) view.RightRoom = Mathf.Min(view.RightRoom, across - CarWidth);
-                else view.LeftRoom = Mathf.Min(view.LeftRoom, -across - CarWidth);
+                if (across >= 0f) { view.RightRoom = Mathf.Min(view.RightRoom, across - CarWidth); view.RightNow = Mathf.Min(view.RightNow, across - CarWidth); }
+                else { view.LeftRoom = Mathf.Min(view.LeftRoom, -across - CarWidth); view.LeftNow = Mathf.Min(view.LeftNow, -across - CarWidth); }
             }
         }
         _attack = RoadCourseTactics.AttackStep(_attack, in view, step.dt);

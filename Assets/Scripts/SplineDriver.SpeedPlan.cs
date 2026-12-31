@@ -269,6 +269,14 @@ public partial class SplineDriver
             for (int i = n - 2; i >= 0; i--) ApplyCornerBraking(i, i + 1);
             if (loop) ApplyCornerBraking(n - 1, 0);
         }
+
+        _cornerMinAhead = (float[])_speedProfile.Clone();
+        for (int p = 0; p < passes; p++)
+            for (int i = n - 1; i >= 0; i--)
+            {
+                int next = i + 1 < n ? i + 1 : loop ? 0 : i;
+                _cornerMinAhead[i] = _speedProfile[next] < _speedProfile[i] - 0.01f ? _cornerMinAhead[next] : _speedProfile[i];
+            }
     }
 
     // The braking for the corners ahead, as ApplyBrakeLimit plans it.
@@ -292,8 +300,19 @@ public partial class SplineDriver
     float CornerCapMphAt(float distance, float paceRatio)
     {
         float corner = SampleAlongLine(_cornerProfile, distance, 0f);
-        return corner >= float.MaxValue ? corner : Mathf.Min(corner * paceRatio + aiSpeedBoostMph, GripLimitAt(distance));
+        return corner >= float.MaxValue ? corner
+            : LaterBraking(Mathf.Min(corner * paceRatio + aiSpeedBoostMph, GripLimitAt(distance)), distance, paceRatio);
     }
+
+    // A planned speed (mph) with the braking for the corner ahead left later: the same corner speed, `brakeLater` times the
+    // braking to get down to it. The plan brakes at about three quarters of what the brakes have, so there is some to find.
+    float LaterBraking(float mph, float distance, float paceRatio)
+    {
+        if (brakeLater == 1f || _cornerMinAhead == null || mph >= float.MaxValue) return mph;
+        float corner = SampleAlongLine(_cornerMinAhead, distance, float.MaxValue) * paceRatio;
+        return mph <= corner ? mph : Mathf.Sqrt(corner * corner + brakeLater * (mph * mph - corner * corner));
+    }
+    float[] _cornerMinAhead;   // the slowest speed the plan is braking down to, per main sample; its own where it isn't braking
 
     // The braking (m/s²) the corners ask of a car doing this speed (m/s) over the next second.
     public float CornerBrakingMps2(float speedMps)
@@ -430,7 +449,7 @@ public partial class SplineDriver
         if (n != _curvatureProfile.Length || n != _mainSamples.Count) return float.MaxValue;
         float off = LateralOnTrack - UntacticalLateral;   // + = right of the line
         if (Mathf.Abs(off) < 0.4f) return float.MaxValue;
-        float decel = SampleDecel(_currentMph / ProfileStretch) * ProfileStretch * 0.85f;
+        float decel = SampleDecel(_currentMph / ProfileStretch) * ProfileStretch * 0.85f * Mathf.Max(1f, brakeLater);
         if (decel <= 0.1f) return float.MaxValue;
         int i = SampleIndexAtOrBefore(_distance, n);
         float here = _mainSamples[i].distance;
@@ -444,6 +463,9 @@ public partial class SplineDriver
             float kappa = _curvatureProfile[j];
             if (kappa < 0.002f) continue;   // r > 500 m: no bend to speak of
             float inward = off * _insideSideProfile[j];
+            // No further inside the line there than the road goes: where the line is on the apex kerb there is nothing tighter.
+            if (offLineWithinRoad && _lateralProfile != null && _lateralProfile.Length == n)
+                inward = Mathf.Min(inward, _mainSamples[j].width * 0.5f - 1.4f - _lateralProfile[j] * _insideSideProfile[j]);
             if (inward <= 0.2f) continue;
             float r = 1f / kappa;
             float rIn = Mathf.Max(r - inward, r * 0.5f);

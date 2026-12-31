@@ -622,7 +622,7 @@ public class SplineInputDriver : MonoBehaviour
             float aLatMax = LiveLateralAccelLimitMps2();
             // On a banked turn the car holds more than its flat-ground grip (BankedGrip, as the physics applies it).
             float bankNow = _car != null ? _car.CurrentBankDeg : 0f;
-            float gripRadius = _spline.CurvatureRadiusAhead(Mathf.Max(8f, speed * gripScanTime));
+            float gripRadius = _spline.CurvatureRadiusAhead(Mathf.Max(8f, speed * gripScanTime * Mathf.Clamp(1f - 1.5f * (_spline.brakeLater - 1f), 0.4f, 1f)));
             if (aLatMax > 0.1f && gripRadius < float.MaxValue)
             {
                 // What the car can hold on that radius, not what the tyre peaks at (AIGrip). On a bank the usable share
