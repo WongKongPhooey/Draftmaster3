@@ -58,7 +58,7 @@ public class PitRepairTests
     [Test]
     public void Clock()
     {
-        Assert.AreEqual("8.2 s", PitRepair.Clock(8.2f));
+        Assert.AreEqual("8.2s", PitRepair.Clock(8.2f));
         Assert.AreEqual("1:00", PitRepair.Clock(59.97f));
         Assert.AreEqual("1:32", PitRepair.Clock(91.3f));
         Assert.AreEqual("1:30", PitRepair.Clock(90f));

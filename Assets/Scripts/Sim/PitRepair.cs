@@ -39,10 +39,10 @@ namespace Draftmaster.Sim
         public static int DamagePercent(float damage01) =>
             damage01 <= 0f ? 0 : Mathf.Clamp(Mathf.RoundToInt(damage01 * 100f), 1, 100);
 
-        // "8.2 s", "1:32".
+        // "8.2s", "1:32".
         public static string Clock(float seconds)
         {
-            if (seconds < 59.95f) return $"{Mathf.Max(0f, seconds):0.0} s";
+            if (seconds < 59.95f) return $"{Mathf.Max(0f, seconds):0.0}s";
             int whole = Mathf.CeilToInt(seconds - 0.001f);
             return $"{whole / 60}:{whole % 60:00}";
         }

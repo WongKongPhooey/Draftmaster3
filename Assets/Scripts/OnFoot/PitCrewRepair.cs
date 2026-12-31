@@ -227,7 +227,7 @@ public class PitCrewRepair : MonoBehaviour
         if (left > 0f)
         {
             int s = Mathf.CeilToInt(left);
-            string text = $"Towed in - car held for {s / 60}:{s % 60:00}";
+            string text = $"Towed back to pit - {s / 60}:{s % 60:00}";
             if (damaged) RepairReadout.ToCome(RepairReadout.Y, text, DamageLeft, SecondsLeft);
             else DrawStrip(text);
         }
