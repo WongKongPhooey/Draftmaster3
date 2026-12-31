@@ -208,6 +208,7 @@ public partial class SplineDriver
         // The same for the player's Attack and Defend picks: alongside a car, the aim slid across it wherever the line did.
         if (placeHeld > 0f && !LaneFollowing) line = Mathf.Lerp(line, LateralAt(_distance), placeHeld);
         float lat = line + LaneShiftAt(d) + lateralOffset + TacticalLateral;
+        if (!LaneFollowing) lat = Mathf.Clamp(lat, roadWallLo, roadWallHi);
         // A held run-in to pit road (pitApproachHoldMetres): the aim follows it as Place does.
         if (PitRunInAt(d, s.width, out float runIn, out float runInBlend)) lat = Mathf.Lerp(lat, runIn, runInBlend);
         if (_leftBoundProfile != null && _rightBoundProfile != null)

@@ -9,6 +9,12 @@ public partial class SplineDriver
     // 0-1: how far the brain is holding a place across the road rather than an offset off its line (the player's Attack and
     // Defend picks on a road course). PathPointAhead aims at that place.
     [System.NonSerialized] public float placeHeld;
+    // Where on the road (lateral, m) a car alongside starts, each way: the aim point stays inside them as the plan does
+    // (AIRacingBehaviour.alongsideHoldsRoad). Infinite with nobody there.
+    [System.NonSerialized] public float roadWallLo = float.NegativeInfinity, roadWallHi = float.PositiveInfinity;
+    // Holding one place across the road whatever the line does (the start side, through the first corner).
+    [System.NonSerialized] public bool holdsPlace;
+    public void ClearRoadWalls() { roadWallLo = float.NegativeInfinity; roadWallHi = float.PositiveInfinity; }
 
     // This step's train (see trainFollowing): whether there is a car ahead in the lane, the most the gap to it
     // allows (m/s), whether closing on it is an emergency, and the gap itself and the gap wanted (m, centre to centre).
@@ -62,6 +68,7 @@ public partial class SplineDriver
     public float SecondsSinceLaunch { get; private set; } = -1f;
     float _launchHeldSeconds;
     float _launchHoldMps;
+    float _launchReact;        // this green's reaction (s)
     // Whether this car is still in its flat-out launch after the green (flatOutLaunch).
     public bool TrainLaunching => _trainLaunching;
 
@@ -148,9 +155,13 @@ public partial class SplineDriver
         {
             _trainLaunching = flatOutLaunch;
             _trainHeadwayLimit = float.MaxValue;
-            // Lane AI only (OvalLaneDirector).
-            _launchHold = flatOutLaunch && staggeredLaunch && OvalLaneDirector.Applies && OvalLaneDirector.Enabled && !_onPit;
+            // Not in a pack, which gets away together. On a road course too: without it all 44 cars floored it in the same
+            // step 1.5 m apart, the rows never opened, and the first lift near the front stacked the field up on Watkins
+            // Glen's front straight (2026-12-30).
+            _launchHold = flatOutLaunch && staggeredLaunch && !TrackConditions.AiPackRacing && !_onPit
+                          && (OvalLaneDirector.Applies || roadCourseStaggeredLaunch && !TrackConditions.AiLanes);
             _launchHoldMps = OvalTrain.SpeedOf(this);
+            _launchReact = TrackConditions.AiLanes ? launchReactSeconds : Random.Range(roadLaunchReactSeconds.x, roadLaunchReactSeconds.y);
             _firstMoveIn = firstMoveSpreadSeconds > 0f ? Random.value * firstMoveSpreadSeconds : 0f;
             SecondsSinceLaunch = _launchHold ? -1f : 0f;
             _launchHeldSeconds = 0f;
@@ -175,7 +186,7 @@ public partial class SplineDriver
             bool aheadGone = !firstStep && (!found || holdGap > launchWaitGapM
                              || (_trainAhead != null
                                  ? !_trainAhead.LaunchHolding && (_trainAhead.SecondsSinceLaunch < 0f
-                                                                 || _trainAhead.SecondsSinceLaunch >= launchReactSeconds)
+                                                                 || _trainAhead.SecondsSinceLaunch >= _launchReact)
                                  : holdAhead > _launchHoldMps + launchReactMph * MphToMps));
             if (!_trainLaunching || !green || !trainFollowing || _onPit || aheadGone
                 || _launchHeldSeconds > launchMaxHoldSeconds)

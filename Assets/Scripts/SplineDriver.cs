@@ -191,8 +191,12 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     public float launchMaxSeconds = 30f;
     [Tooltip("Flat-out launch: a car holds the speed it had at the green until the car directly ahead of it (in its lane, or in its path) is pulling away, then goes - the accordion of a real restart. The leader, with nobody ahead, goes on the green, and each row follows a beat after the one in front, so the rows (6-7 m apart at the green) open out as the speed builds. Off = the whole field floors it at the same instant: the rows never open, and when the front row eases off at the trioval everyone behind has to lift (Texas 2026-11-06: 55% of the field off the throttle 5 s after the green, 0.02 m nose to tail).")]
     public bool staggeredLaunch = true;
+    [Tooltip("The staggered launch on road courses as well as on the ovals raced in lanes.")]
+    public bool roadCourseStaggeredLaunch = true;
     [Tooltip("Staggered launch: seconds after the car ahead goes before this one does - a driver's reaction, and the time gap each row opens on the one behind it (6.4 m at ~50 mph pace grows by ~15 m by racing speed).")]
     public float launchReactSeconds = 0.1f;
+    [Tooltip("Staggered launch, road courses: the same, dealt to each car between these at every green. One reaction for everybody opened every row by the same amount at once.")]
+    public Vector2 roadLaunchReactSeconds = new Vector2(0.06f, 0.14f);
     [Tooltip("Staggered launch, behind a free-driven human car: it counts as gone once it is this much (mph) quicker than the speed this car is holding.")]
     public float launchReactMph = 2f;
     [Tooltip("Staggered launch: a car ahead further than this (m, centre to centre) is not waited for.")]
@@ -276,6 +280,10 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
 
     [Tooltip("A car off its racing line toward the inside of a bend coming up (two wide, or on the inside of a pass) takes the tighter radius at the speed it allows, and brakes for it in time. The profile is the line's - without this the inside car arrived at line speed on a smaller radius, ran wide and into the car beside it.")]
     public bool offLineCornerSpeed = true;
+    [Tooltip("Road courses: a car with another alongside on the outside of a bend cannot open out onto the racing line, so it plans the speed of the bend it is really driving - the road's own, at its place across it - instead of the line's.")]
+    public bool holdPlaceCornerSpeed = true;
+    [Tooltip("...times this: it still opens out a little.")]
+    public float holdPlaceCornerScale = 1.1f;
     [Tooltip("How far ahead (m) the off-line corner speed looks for a bend.")]
     public float offLineScanMetres = 220f;
 
@@ -620,6 +628,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
                 targetMph = Mathf.Min(ProfileAt(_distance) * ratio + aiSpeedBoostMph, GripLimitAt(_distance));
                 float capMph = ApronFlatCapMph();
                 if (offLineCornerSpeed) capMph = Mathf.Min(capMph, OffLineCornerCapMph(ratio));
+                if (holdPlaceCornerSpeed) capMph = Mathf.Min(capMph, HeldCornerCapMph());
                 targetMph = Mathf.Min(targetMph, capMph);
                 DesiredMph = targetMph;
                 capMph = Mathf.Min(capMph, Mathf.Min(SpeedLimitMph, _pitApproachCapMph));

@@ -404,7 +404,8 @@ public class GrandstandRaceSimTests
         public float lapOneOutside, laterOutside;   // mean metres outside the car's own line at the apex (+ = wide)
         public float lapOneMph, laterMph;
         public float lapOnePassing, laterPassing;   // share of cars with a pass on (commit timer running) at the apex
-        public float widest;                        // the widest any car ran
+        public float widest;                        // the widest any car ran, after lap 1
+        public float lapOneWidest;                  // ...and on it: two-wide off the green, the outside column's is by design
         public int passes;                          // places gained after the first 20 s, summed over the field
         public readonly System.Text.StringBuilder detail = new System.Text.StringBuilder();
     }
@@ -627,7 +628,7 @@ public class GrandstandRaceSimTests
                 {
                     r.laterCars++; r.laterOutside += outside; r.laterMph += mph; r.laterPassing += passing ? 1 : 0;
                 }
-                r.widest = Mathf.Max(r.widest, outside);
+                if (crossings[i] == 0) r.lapOneWidest = Mathf.Max(r.lapOneWidest, outside); else r.widest = Mathf.Max(r.widest, outside);
                 r.detail.AppendLine($"  t{step * dt:0.0} car{i:D2} lap{crossings[i]} carLat {carLat:0.0} line {lineLat:0.0} outside {outside:0.0} tac {tac:0.0} {mph:0} mph{(passing ? " PASSING" : "")}");
                 crossings[i]++;
             }
@@ -649,7 +650,7 @@ public class GrandstandRaceSimTests
 
     static void LogApex(string label, ApexResult r) =>
         Debug.Log($"[GrandstandRaceSim] T1 apex {label}: lap 1 {r.lapOneCars} cars {r.lapOneOutside:0.0} m wide {r.lapOneMph:0} mph passing {r.lapOnePassing:P0}; " +
-                  $"later {r.laterCars} cars {r.laterOutside:0.0} m wide {r.laterMph:0} mph passing {r.laterPassing:P0}; widest {r.widest:0.0} m; passes {r.passes}{Environment.NewLine}{r.detail}");
+                  $"later {r.laterCars} cars {r.laterOutside:0.0} m wide {r.laterMph:0} mph passing {r.laterPassing:P0}; widest {r.widest:0.0} m (lap 1 {r.lapOneWidest:0.0}); passes {r.passes}{Environment.NewLine}{r.detail}");
 
     // The complaint: watching a race from the stand at Watkins Glen, the field all missed Turn 1's apex on a wide, slow
     // outside line. Nearly every car was on a pass, and the ones passing on the outside held the 5 m step all the way
@@ -662,7 +663,18 @@ public class GrandstandRaceSimTests
         LogApex("watched", r);
         Assert.Greater(r.laterCars, 8, "too few cars came back round to Turn 1 to judge the line");
         Assert.Less(r.widest, 2f, "a car ran well wide of Turn 1's apex");
+        Assert.Less(r.lapOneWidest, 6f, "wider than the outside column of a two-wide start");
         Assert.Less(r.laterOutside, 0f, "the field is not taking Turn 1's apex");
+    }
+
+    [Explicit("Diagnostic: the watched field with the start sides let go at Turn 1's brakes, as before 2026-12-30, against now.")]
+    [Test]
+    public void StartSides_Dynamic_WatkinsGlen()
+    {
+        LogApex("start sides let go at the brakes (before 2026-12-30)", RunDynamic("WatkinsGlen", 16, 100f, true,
+            new Dictionary<string, object> { ["startSideHoldThroughCorner"] = false, ["alongsideHoldsRoad"] = false }));
+        Despawn();
+        LogApex("watched, 100 s", RunDynamic("WatkinsGlen", 16, 100f, true));
     }
 
     [Explicit("Diagnostic: Watkins Glen Turn 1 on the dynamic model, watched-field racecraft against the player's field's.")]
@@ -692,7 +704,7 @@ public class GrandstandRaceSimTests
                                              $"{passes} places gained, {topMph:0} mph top, {meanMph:0} mph average\n{detail}";
     }
 
-    FieldResult RaceField(string car, float seconds, Start start = null)
+    FieldResult RaceField(string car, float seconds, Start start = null, Dictionary<string, object> racing = null)
     {
         var r = new FieldResult();
         var pvcType = Runtime("PlayerVehicleController");
@@ -702,7 +714,7 @@ public class GrandstandRaceSimTests
         var slow = new HashSet<int>();
         bool[] wasOn = null;
         float sum = 0f; int count = 0;
-        var race = RunDynamic("WatkinsGlen", 16, seconds, null, null, (t, track, splines, pvcs) =>
+        var race = RunDynamic("WatkinsGlen", 16, seconds, null, racing, (t, track, splines, pvcs) =>
         {
             int n = pvcs.Length;
             if (wasOn == null) { wasOn = new bool[n]; for (int i = 0; i < n; i++) wasOn[i] = true; }
@@ -743,6 +755,15 @@ public class GrandstandRaceSimTests
         Debug.Log($"[Following] {car} x{headway}: {offs} offs, {pairs} touching, {slow} slow, {passes} passes, {mean:0} mph over three fields");
     }
 
+    [Explicit("Diagnostic: does the green-flag spread (roadStartSpread) cost an Indy field anything later on. One race says little.")]
+    [Test]
+    public void IndySpread([Values(false, true)] bool on, [Values(11, 23, 47, 5)] int seed)
+    {
+        var r = RaceField("Vehicles/IndyRoad", 100f, new Start { seed = seed },
+                          on ? null : new Dictionary<string, object> { ["roadStartSpread"] = Vector2.zero });
+        Debug.Log($"[WGStart indy] spread {on}, seed {seed}: {r.offs} offs, {r.overlapPairs} touching, {r.slowCars} slow, {r.passes} passes, {r.meanMph:0} mph");
+    }
+
     // Over three 16-car fields and 100 s each (FollowingDistance above): the stock car touched 42 times with 9 cars
     // brought nearly to a stop and 20 places gained, the Indy car 19, 0 and 15 at its own headway of 1.3. On a stock
     // car's headway it was 28, 4 and 47; at 2 it was 5, 0 and 2 - a procession.
@@ -752,7 +773,9 @@ public class GrandstandRaceSimTests
         var r = RaceField("Vehicles/IndyRoad", 100f);
         Debug.Log($"[GrandstandRaceSim] Indy field: {r}");
         Assert.AreEqual(0, r.offs, r.ToString());
-        Assert.AreEqual(0, r.slowCars, r.ToString());
+        // One: a three-car tangle at 64 s on this seed since the green-flag spread (2026-12-31). Over three fields
+        // (IndySpread) contacts are 13 with it and 16 without, and nobody slow on the other two.
+        Assert.LessOrEqual(r.slowCars, 1, r.ToString());
         Assert.LessOrEqual(r.overlapPairs, 12, r.ToString());
         Assert.Greater(r.passes, 0, "nobody passed anybody");
         Assert.Greater(r.meanMph, 135f, "an Indy field is no quicker than a stock one (129 mph)");

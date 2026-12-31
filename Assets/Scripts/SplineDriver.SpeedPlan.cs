@@ -237,6 +237,8 @@ public partial class SplineDriver
             }
         }
 
+        BuildHeldCorners(n);
+
         // Two wrap-aware passes per direction so values settle across the loop seam.
         int passes = loop ? 2 : 1;
         for (int p = 0; p < passes; p++)
@@ -448,6 +450,70 @@ public partial class SplineDriver
             float vMps = _speedProfile[j] * paceRatio * Mathf.Sqrt(rIn / r) * MphToMps;
             float allowed = Mathf.Sqrt(vMps * vMps + 2f * decel * d) * MpsToMph;
             if (allowed < best) best = allowed;
+        }
+        return best;
+    }
+
+    // Two wide through a road-course corner the inside car, with a car on its outside, cannot open out onto the line: it
+    // goes round on the edge of the road it is on, a far tighter bend than the line's. At the line's speed it slid across
+    // the road into the car outside it (Watkins Glen Turn 1 off the green, 2026-12-30: 5.9 m right of centre at turn-in
+    // to the middle of the road at the exit, planned at 75 mph). The corner speed (mph) of a car holding one place across
+    // the road, at each sample: its left edge, middle and right edge; and which way the road turns there (+1 right).
+    float[][] _heldCorner;
+    float[] _heldTurn;
+
+    void BuildHeldCorners(int n)
+    {
+        _heldCorner = null;
+        if (!holdPlaceCornerSpeed || TrackConditions.AiLanes || n < 8) return;
+        _heldCorner = new[] { new float[n], new float[n], new float[n] };
+        _heldTurn = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            // Turning over a car length or so each way: the authored arcs join with a step.
+            int a = i, b = i;
+            for (int k = 0; k < 8 && Along(a, i) < 6f; k++) a = (a - 1 + n) % n;
+            for (int k = 0; k < 8 && Along(i, b) < 6f; k++) b = (b + 1) % n;
+            float turn = Vector2.SignedAngle(_mainSamples[a].tangent, _mainSamples[b].tangent) * Mathf.Deg2Rad;
+            float kappa = -turn / Mathf.Max(1f, Along(a, b));   // + = right
+            _heldTurn[i] = Mathf.Sign(kappa);
+            int seg = SegmentIndexAt(_mainSamples[i].distance);
+            for (int e = 0; e < 3; e++)
+            {
+                float lat = (e - 1) * _mainSamples[i].width * 0.5f;
+                float path = Mathf.Abs(kappa) / Mathf.Max(0.3f, 1f - lat * kappa);
+                _heldCorner[e][i] = path < 0.002f ? float.MaxValue
+                    : Mathf.Min(ComputeTargetSpeedForCurvature(path, seg) * _profilePace,
+                                ComputeTargetSpeedForCurvature(path, seg, atLimit: true) * Mathf.Clamp(cornerCommitment, 0.5f, 1f));
+            }
+        }
+        float Along(int from, int to) => Mathf.Repeat(_mainSamples[to].distance - _mainSamples[from].distance, Mathf.Max(1f, _mainLength));
+    }
+
+    // The speed (mph) allowed here by the bends ahead for a car held on its place on the road by one alongside on the
+    // outside of them (roadWallLo / roadWallHi), braking included. MaxValue with nobody there.
+    float HeldCornerCapMph()
+    {
+        if (_heldCorner == null || _mainSamples == null || _heldTurn.Length != _mainSamples.Count) return float.MaxValue;
+        bool left = !float.IsInfinity(roadWallLo), right = !float.IsInfinity(roadWallHi);
+        if (holdsPlace) left = right = true;
+        if (!left && !right) return float.MaxValue;
+        float decel = SampleDecel(_currentMph / ProfileStretch) * ProfileStretch * 0.85f;
+        if (decel <= 0.1f) return float.MaxValue;
+        int n = _heldTurn.Length, i = SampleIndexAtOrBefore(_distance, n);
+        float here = _mainSamples[i].distance, best = float.MaxValue, lat = LateralOnTrack;
+        for (int k = 0; k < n; k++)
+        {
+            int j = (i + k) % n;
+            float d = _mainSamples[j].distance - here;
+            if (d < 0f) d += _mainLength;
+            if (d > offLineScanMetres) break;
+            if (!(_heldTurn[j] > 0f ? left : right)) continue;
+            float across = Mathf.Clamp(lat / Mathf.Max(1f, _mainSamples[j].width * 0.5f), -1f, 1f);
+            float edge = _heldCorner[across < 0f ? 0 : 2][j], middle = _heldCorner[1][j];
+            if (middle == float.MaxValue || edge == float.MaxValue) continue;
+            float vMps = Mathf.Lerp(middle, edge, Mathf.Abs(across)) * holdPlaceCornerScale * MphToMps;
+            best = Mathf.Min(best, Mathf.Sqrt(vMps * vMps + 2f * decel * d) * MpsToMph);
         }
         return best;
     }

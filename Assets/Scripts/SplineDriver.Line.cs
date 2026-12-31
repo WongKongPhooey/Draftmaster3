@@ -740,6 +740,20 @@ public partial class SplineDriver
     // This car's racing line (m lateral, + right of travel) at `distance` along the lap: no tactical offset, no smoothing.
     public float RacingLineLateralAt(float distance) => LateralAt(distance);
 
+    // Where across the road this car would be at `distance`, as things stand: its line there, as far off it as it is now,
+    // on the road and clear of the cars alongside.
+    public float PlannedLateralAt(float distance)
+    {
+        if (_mainLength > 0f) distance = Mathf.Repeat(distance, _mainLength);
+        float lat = LateralAt(distance) + lateralOffset + TacticalLateral;
+        if (_leftBoundProfile != null && _rightBoundProfile != null)
+        {
+            BoundsAt(distance, out float lo, out float hi);
+            lat = Mathf.Clamp(lat, lo, hi);
+        }
+        return Mathf.Clamp(lat, roadWallLo, roadWallHi);
+    }
+
     float LateralAt(float distance)
     {
         if (_lateralProfile == null || _lateralProfile.Length == 0 || _mainSamples == null) return 0f;

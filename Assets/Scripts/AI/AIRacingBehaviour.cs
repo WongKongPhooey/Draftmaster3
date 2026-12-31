@@ -94,6 +94,10 @@ public class AIRacingBehaviour : MonoBehaviour
     public float corridorClearWidthNoLanes = 3.4f;
     [Tooltip("Off the lanes (road courses), a car ahead is in our corridor by whichever is closer - where the two brains plan to be, or where the two cars actually are. Out of Watkins Glen's Turn 1 the outside car runs out to the edge behind its plan and the inside car's brain saw 3.6 m between them while the cars were touching; without the narrow authored bounds that used to file them in, the inside car drove into the back of it.")]
     public bool roadFollowUsesCarPosition = true;
+    [Tooltip("Road courses: a car ahead and to one side whose line runs into ours over this long (s) is followed from now. Two columns squeeze onto one apex, and the car behind saw nobody in front of it until it had turned in behind a slower one, 20 mph too quick (Watkins Glen Turn 1 off the green, 2026-12-30). 0 = off.")]
+    public float roadMergeLookSeconds = 0f;
+    [Tooltip("Stepping out of the start column, centre to centre (m) to a car on the far side of the new line. At alongsideWallGap a car stepped into the slot between the two columns and went into Turn 1 three wide with 0.3 m each side.")]
+    public float startStepOutGap = 3.4f;
 
     [Header("Local Yellows")]
     [Tooltip("Lift through the yellow zone before a car stopped on the road (CautionWatch), and don't pass anyone there but the stopped car.")]
@@ -131,6 +135,14 @@ public class AIRacingBehaviour : MonoBehaviour
     [Header("Rolling Start")]
     [Tooltip("Seconds after the green flag during which the follow-distance speed cap is eased in, so the whole field launches together (a rolling start) instead of accordioning out from the leader. The hard nose-to-tail cap still applies, so cars can't pile in. 0 = off (cars hold full racing gaps from the instant of green).")]
     public float launchWindowSeconds = 3f;
+    [Tooltip("Road courses, off a start or restart: seconds after the green the room to the car ahead grows from roadStartAir to the full following distance over. The field comes to the green nose to tail; the full distance asked for as the launch window ran out had every row brake from 100 mph, one after the other, to open it (Watkins Glen, 2026-12-30). 0 = off.")]
+    public Vector2 roadStartSpread = new Vector2(0f, 5f);
+    [Tooltip("...the air (m, bumper to bumper) it starts from,")]
+    public float roadStartAir = 1.3f;
+    [Tooltip("...the most (mph) a car runs under the speed of the one ahead to open it: a lift, not the brakes,")]
+    public float roadStartOpenMph = 2.5f;
+    [Tooltip("...and how much each driver's own share of the full distance varies until then, dealt at every green: rows that are not all alike.")]
+    public Vector2 roadStartShare = new Vector2(0.85f, 1.25f);
 
     [Header("Lanes")]
     [Tooltip("Race in lanes: the road between the AI's bounds is split into lanes at least laneSpacing apart, a pass moves into the lane beside the car being passed (only when it is clear), a car alongside holds its lane, and a car only drops back to the ideal line when that lane is clear. NR2003's minrace/maxrace. Off = the old fixed overtakeLineOffset step.")]
@@ -207,7 +219,7 @@ public class AIRacingBehaviour : MonoBehaviour
     [Tooltip("The side-hold ends this long (s) after the green even if no corner has been completed.")]
     public float startSideHoldMaxSeconds = 30f;
     [Tooltip("Hold sides all the way through the first corner (true) or only to its braking zone (false), where the field files in.")]
-    public bool startSideHoldThroughCorner = false;
+    public bool startSideHoldThroughCorner = true;
     [Tooltip("Holding its side off the green, a car held up by the one ahead of it steps out into clear road beside its column and holds that line instead - a third lane, or a fourth, wherever the road is empty. Without it the field ran down to Watkins Glen's Turn 1 neatly two-wide in the left half of the road and the player drove past ten cars in the empty right half.")]
     public bool startSideStepOut = true;
     [Tooltip("Round a stopped car (a wreck, a pile-up), go wherever there is a gap a car fits through - past the other stopped cars on that side, onto the paved run-off where the track records one (SplineDriver.runOffEscapeMetres) - instead of only the side of the road away from the first car, stopping behind it when another car was there.")]
@@ -224,6 +236,12 @@ public class AIRacingBehaviour : MonoBehaviour
     public float grassEscapeEnterMph = 120f;
     [Tooltip("A car alongside is a wall: whatever the brain wants (a pass, a defence, back to the line, out of a lapper's way), it never aims closer to a car beside it than alongsideWallGap - and a car already closer holds where it is. Without it a car turned across into the one beside it whenever its plan said to.")]
     public bool alongsideIsWall = true;
+    [Tooltip("Off the ovals, a car kept off one alongside keeps its place on the road: the line may carry it up to the wall alongsideIsWall sets and no further. Only the target was held before, and the way across is slewed (slower still under braking), so where the racing line swung to an apex it carried the car across with it: at Watkins Glen's green the left column turned in across the right column at Turn 1 (2026-12-30). From the green until the car is through the first corner and has had nobody alongside for startClearSeconds: kept up all race, cars passing round the outside ran 6.7 m wide of Turn 1's apex (GrandstandRaceSimTests).")]
+    public bool alongsideHoldsRoad = true;
+    [Tooltip("The start is over for a car once its side-hold has ended and nobody has been alongside it for this long (s).")]
+    public float startClearSeconds = 1f;
+    [Tooltip("...or this long (s) after its side-hold ended, whoever is there: in a tight train somebody always is.")]
+    public float startClearMaxSeconds = 6f;
     [Tooltip("Centre-to-centre lateral (m) a car keeps from one alongside. In a pack, a little under the lane spacing. " +
              "Cars are 2 m wide, but a few degrees of yaw puts the corners of two 4.8 m boxes in touch at 2.3-2.4 m: at 2.6 " +
              "Martinsville's hard contacts were all a car on the inside edge and one 2.4 m outside it braking for the turn. " +
@@ -521,6 +539,8 @@ public class AIRacingBehaviour : MonoBehaviour
         _spline.laneAvoidLateral = 0f;
         _spline.avoidingStopped = false;
         _spline.placeHeld = _placedShare = 0f;
+        _spline.ClearRoadWalls();
+        _spline.holdsPlace = false;
         _spline.forcedOvalLane = Draftmaster.Tracks.OvalLanes.Lane.None;
     }
 
@@ -696,6 +716,8 @@ public class AIRacingBehaviour : MonoBehaviour
     {
         _spline.LetGo(AISystem.Racing);
         _wasGreen = false; _joinedRunning = false; _spline.allowRunOff = false; _runOffHold = 0f; _spline.avoidingStopped = false; _spline.placeHeld = _placedShare = 0f;
+        _spline.ClearRoadWalls();
+        _spline.holdsPlace = false;
         // Under a caution FormationController drives the car, and its own way round a wreck on the grass with it.
         if (!RaceStart.IsCaution) _spline.allowGrass = false;
         _grassHold = 0f; _escapeGrass = false; _recoveryAroundStopped = false; _prevUntactical = float.NaN;
@@ -717,6 +739,9 @@ public class AIRacingBehaviour : MonoBehaviour
             _pickedSinceGreen = false;
             _startSideShare = float.NaN;
             _diagStartTarget = float.NaN; _diagNext = 0f;
+            _startOver = _joinedRunning;
+            _startShare = Random.Range(roadStartShare.x, roadStartShare.y);
+            _startAlone = _startLetGo = 0f;
             _startSideStage = 0;
             _startSidePrevPhase = SplineDriver.CornerPhase.Approach;
             if (holdStartSides && !_joinedRunning && !Pack && !PitRoad.IsDrivingDown(_spline) && _spline.GetLateralBounds(out float sLo, out float sHi) && sHi - sLo > 1f)
@@ -993,6 +1018,12 @@ public class AIRacingBehaviour : MonoBehaviour
                 if (lg <= 0f || lg > step.scanDist) continue;
                 float sep = Mathf.Abs(other.LateralOnTrack - myLat);
                 if (roadFollowUsesCarPosition && !Lanes) sep = Mathf.Min(sep, Mathf.Abs(other.CarLateral - _spline.CarLateral));
+                if (roadMergeLookSeconds > 0f && !Lanes && lg > CarLength && !_passAroundStopped)
+                    for (int k = 1; k <= 3; k++)
+                    {
+                        float at = _spline.DistanceOnTrack + lg + step.myMpsNow * roadMergeLookSeconds * k / 3f;
+                        sep = Mathf.Min(sep, Mathf.Abs(other.PlannedLateralAt(at) - _spline.PlannedLateralAt(at)));
+                    }
                 sep = StoppedBodySeparation(other, sep);
                 // Attack closes right up on a car near its own speed; one far slower is braked for as ever.
                 if (attacking && other.CurrentMph > _spline.CurrentMph * followCurveBelowShare)
@@ -1475,6 +1506,8 @@ public class AIRacingBehaviour : MonoBehaviour
         }
         if (HasPlayerLane && !PitRoad.IsDrivingDown(_spline) && !(step.wantOvertake && _passAroundStopped)
             && (_pickedSinceGreen || !(Pack && !UnderYellow && RestartSettling(_greenSeconds)))
+            // On a road course the Ideal it came to the green on is its column, two-wide round the first corner with the rest.
+            && !(step.holdingStartSide && startSideHoldThroughCorner && !_pickedSinceGreen && playerLane == 0 && RoadCourseTacticsOn)
             && TryPlayerLaneLateral(playerLane, out float playerLaneLat))
         {
             step.desiredTactical = playerLaneLat - _spline.UntacticalLateral;
@@ -1491,6 +1524,7 @@ public class AIRacingBehaviour : MonoBehaviour
     {
         _alongsidePinned = _playerAlongside = false;
         _playerLaneBlockedToward = 0;
+        _spline.ClearRoadWalls();
         if (alongsideIsWall && !PaybackActive && !PitRoad.IsDrivingDown(_spline))
         {
             float wanted = step.desiredTactical;
@@ -1699,6 +1733,11 @@ public class AIRacingBehaviour : MonoBehaviour
         // of Turn 1 (GrandstandRaceSimTests).
         _pinnedShare = Mathf.MoveTowards(_pinnedShare, _alongsidePinned && _playerAlongside && RoadCourseTacticsOn ? 1f : 0f, step.dt / 0.2f);
         float held = Mathf.Max(_placedShare, _pinnedShare);
+        // Holding its side off the green: a place on the road, all the way round the first corner. Held as an offset off
+        // the line, slewed after it, both columns were carried onto the apex together.
+        bool holdsPlace = step.holdingStartSide && startSideHoldThroughCorner && !_playerLaneMove;
+        if (holdsPlace) held = 1f;
+        _spline.holdsPlace = holdsPlace;
         if (!holdRoadLateral && held > 0f && !float.IsNaN(_prevUntactical))
         {
             float lineMoved = untactical - _prevUntactical;
@@ -1749,7 +1788,17 @@ public class AIRacingBehaviour : MonoBehaviour
             _tacticalVelocity = 0f;
         }
         _smoothedTactical += move;
+        // The line moved us too, and it does not know about the car alongside.
+        float at = untactical + _smoothedTactical;
+        float keptAt = Mathf.Clamp(at, _spline.roadWallLo, _spline.roadWallHi);
+        if (keptAt != at)
+        {
+            _smoothedTactical = keptAt - untactical;
+            _tacticalVelocity = 0f;
+        }
+        _keptLateral = keptAt;
     }
+    float _keptLateral = float.NaN;   // the place across the road MoveAcross left us at
 
     // A car holding an oval lane ignores the tactical offset - the lane owns its line - so the way round a stopped
     // car goes to SplineDriver as its own offset on top of the lane, out at the avoidance rate and back onto the
@@ -1905,6 +1954,17 @@ public class AIRacingBehaviour : MonoBehaviour
         float brakeDist = (closingMps * closingMps) / (2f * Mathf.Max(followDecelMps2, 1f));
         float reqGap = (minFollowDistance + mySpeedMps * headway + brakeDist)
                        * Mathf.Lerp(1.15f, 0.85f, _phaseAggression) * followMargin;
+        if (!Pack && !Lanes && !underYellow && _greenSeconds < roadStartSpread.y && blockerMph > 0.7f * _spline.CurrentMph)
+        {
+            // Still opening out off the green: onto the gap there is to be by now, not the brakes for the whole of it.
+            float grown = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(roadStartSpread.x, roadStartSpread.y, _greenSeconds));
+            float air = Mathf.Lerp(roadStartAir, Mathf.Max(roadStartAir, (reqGap - CarLength) * Mathf.Lerp(_startShare, 1f, grown * grown)), grown);
+            float opening = RoadCourseTactics.AttackFollowMph(blockerMph, blockGap, CarLength, air);
+            // Off the throttle for it, not on the brakes, while there is still air to the bumper ahead and it is not slowing.
+            if (blockGap > CarLength + 0.6f * roadStartAir && blockerMph > _spline.CurrentMph - 6f)
+                opening = Mathf.Max(opening, blockerMph - roadStartOpenMph);
+            return Mathf.Lerp(_spline.DesiredMph, Mathf.Min(_spline.DesiredMph, opening), overlap01);
+        }
         if (Pack) launchCapBlend = RaceCraft.LaunchFollowShare(launchCapBlend, _spline.CurrentMph, blockerMph, packLaunchSlowMph);
         bool packFollow = Pack && !underYellow && blockerMph > _spline.CurrentMph * 0.75f;
         if (packFollow)
@@ -1948,6 +2008,10 @@ public class AIRacingBehaviour : MonoBehaviour
     {
         float here = _spline.LateralOnTrack;
         float baseLat = _spline.UntacticalLateral;
+        // Where we put ourselves last step, not where the line has carried that since: a wall that lets a car stay where
+        // it is let it stay a line's step further over every step, all the way across (2 m in 0.4 s off Turn 1).
+        bool keepPlace = KeepsPlaceOffTheStart;
+        if (keepPlace && Mathf.Abs(_keptLateral - here) < 0.5f) here = _keptLateral;
         float target = baseLat + desiredTactical;
         float gap = (TrackConditions.AiAlongsideGap > 0f ? TrackConditions.AiAlongsideGap : alongsideWallGap) + ExtraWidth;
         // In a pack the car beside us in the next lane is a wall a lane away: we hold our lane until it has gone. Kept at
@@ -1977,6 +2041,18 @@ public class AIRacingBehaviour : MonoBehaviour
             WallFrom(SignedGapTo(p.TrackDistance), p.TrackLateral, p.SpeedMph * MphToMps - myMps, here, gapNeeded, ref lo, ref hi);
         }
         _alongsidePinned = false;
+        if (!float.IsNaN(_startSideShare)) _startAlone = _startLetGo = 0f;
+        else
+        {
+            _startLetGo += Time.fixedDeltaTime;
+            _startAlone = lo == float.NegativeInfinity && hi == float.PositiveInfinity ? _startAlone + Time.fixedDeltaTime : 0f;
+            if (_startAlone >= startClearSeconds || _startLetGo >= startClearMaxSeconds) _startOver = true;
+        }
+        if (keepPlace)
+        {
+            _spline.roadWallLo = lo > hi ? here : lo;
+            _spline.roadWallHi = lo > hi ? here : hi;
+        }
         // Squeezed both sides: hold where we are - or in a pack, the middle of the two, since "where we are" is where the
         // car has drifted to and holding it walked the car into one of them.
         if (lo > hi) return (Pack ? (lo + hi) * 0.5f : here) - baseLat;
@@ -1984,6 +2060,12 @@ public class AIRacingBehaviour : MonoBehaviour
         if (clamped != target) { _alongsidePinned = true; _alongsidePinnedToward = Mathf.Sign(target - clamped); }
         return clamped - baseLat;
     }
+
+    // Still sorting itself out off the green: see alongsideHoldsRoad.
+    bool KeepsPlaceOffTheStart => alongsideHoldsRoad && !_startOver && !Pack && !_spline.LaneFollowing;
+    bool _startOver = true;
+    float _startShare = 1f;           // this green's share of the full following distance (roadStartShare)
+    float _startAlone, _startLetGo;   // seconds since the side-hold ended: with nobody alongside, and in all
 
     void WallFrom(float gap, float otherLat, float closingFromBehindMps, float here, float gapNeeded, ref float lo, ref float hi)
     {
@@ -1993,6 +2075,8 @@ public class AIRacingBehaviour : MonoBehaviour
         // playerLaneDaylight of either bumper. A car-sized hole is enough (Josh, 2026-11-21: "always make the move if
         // there is sufficient space, even if there's barely any gap").
         if (_playerLaneMove) ahead = behind = CarLength + playerLaneDaylight;
+        // Attack runs closer alongside than the AI's own gap.
+        if (_playerLaneMove && _attack.Side != 0 && RoadCourseTacticsOn) gapNeeded = Mathf.Min(gapNeeded, CarWidth + RoadCourseTactics.AttackDaylight - 0.1f);
         if (gap > ahead || gap < -behind) return;
         float side = otherLat - here;
         if (Mathf.Abs(side) > gapNeeded * 2.5f) return;   // well clear: a lane or more between us
@@ -2746,7 +2830,7 @@ public class AIRacingBehaviour : MonoBehaviour
     bool StartLaneClear(float from, float to)
     {
         float dir = Mathf.Sign(to - from);
-        float a = from + dir * 1.2f, b = to + dir * (alongsideWallGap + ExtraWidth);
+        float a = from + dir * 1.2f, b = to + dir * (Mathf.Max(alongsideWallGap, startStepOutGap) + ExtraWidth);
         float lo = Mathf.Min(a, b), hi = Mathf.Max(a, b);
         float behind = -(alongsideLength + 8f), ahead = overtakeClosingRange;
         var drivers = RaceField.Drivers;
@@ -2971,8 +3055,8 @@ public class AIRacingBehaviour : MonoBehaviour
     public float tacticLateralAccel = 7f;
     [Tooltip("The share of that it keeps under heavy braking (brakingLateralShare, for these moves).")]
     [Range(0f, 1f)] public float tacticBrakingLateralShare = 0.5f;
-    [Tooltip("Road courses, the player's Attack pick: centre to centre (m) it runs from the car it is going by.")]
-    public float attackSideOffset = 3.4f;
+    [Tooltip("Road courses, the player's Attack pick: the most (m) extra room it leaves a car alongside that is planning to move its way.")]
+    public float attackPlanLead = 0.4f;
     [Tooltip("Road courses, Attack in clear air: share of the brakes the driver finds when they go into a corner too deep (RoadCourseTactics.DeepChance), and for how long (s).")]
     [Range(0f, 1f)] public float deepBrakeScale = 0.15f;
     [Tooltip("...and how often: times RoadCourseTactics.DeepChance.")]
@@ -3067,11 +3151,27 @@ public class AIRacingBehaviour : MonoBehaviour
             return Mathf.Lerp(line, shut, _defendWeight);
         }
         if (pick != RoadCourseTactics.Attack || _attack.Side == 0 || _attackCar == null) return line;
-        // Alongside: a car's width and some daylight off whichever of its plan and its body is nearer.
-        float theirs = _attack.Side > 0 ? Mathf.Max(_attackCar.LateralOnTrack, _attackCar.CarLateral)
-                                        : Mathf.Min(_attackCar.LateralOnTrack, _attackCar.CarLateral);
-        return Mathf.Clamp(theirs + _attack.Side * attackSideOffset, lo, hi);
+        // Alongside: a car's width and a little daylight off the car itself, and a touch more if it is planning our way.
+        // Off its plan it was up to 2 m more than that, all of it across the road.
+        float theirs = _attackTheirs;
+        float ourWay = Mathf.Clamp((_attackCar.LateralOnTrack - theirs) * _attack.Side, 0f, attackPlanLead);
+        return Mathf.Clamp(theirs + _attack.Side * (CarWidth + RoadCourseTactics.AttackDaylight + ourWay), lo, hi);
     }
+
+    // How long (s) until we are up with the car being attacked; 0 once overlapping it.
+    float AttackArriveSeconds(float gap, float closingMps)
+    {
+        float air = gap - CarLength;
+        return air <= 0f ? 0f : Mathf.Min(air / Mathf.Max(2.5f, closingMps), 1.5f);
+    }
+
+    // Where across the road that car will be by then: as far off the racing line as it is now.
+    float AttackCarLateralIn(float seconds)
+    {
+        float d = _attackCar.DistanceOnTrack, mps = _attackCar.CurrentMph * MphToMps;
+        return _attackCar.CarLateral + _spline.RacingLineLateralAt(d + mps * seconds) - _spline.RacingLineLateralAt(d);
+    }
+    float _attackTheirs;   // where the car being attacked is across the road, or will be when we get there
 
     void EndAttack()
     {
@@ -3163,18 +3263,25 @@ public class AIRacingBehaviour : MonoBehaviour
                 hi = Mathf.Min(hi, aHi);
             }
             float theirs = _attackCar.CarLateral;
-            // Picking a side: the room there will be, with the car ahead on its way across the road along the line - up to the
-            // corner, where everybody turns in.
-            float theirLeft = theirs, theirRight = theirs;
-            if (_attack.Side == 0)
+            // The room there will be, with the car ahead on its way across the road along the line - up to the corner, where
+            // everybody turns in. Behind it on a straight, from when we get there: where it is now it will have left.
+            float arrive = AttackArriveSeconds(view.Gap, view.ClosingMps);
+            bool comingUp = view.Straight && !turnedIn && arrive > 0f;
+            _attackTheirs = comingUp ? AttackCarLateralIn(arrive) : theirs;
+            float theirLeft = _attackTheirs, theirRight = _attackTheirs;
+            if (_attack.Side == 0 || comingUp)
                 for (float t = 0.8f; t < 2.5f && myMps * t < toBrakes + 20f; t += 0.8f)
                 {
+                    if (comingUp && (t < arrive || t > arrive + 1f)) continue;
                     float there = _spline.RacingLineLateralAt(at + view.Gap + myMps * t);
                     theirLeft = Mathf.Min(theirLeft, there);
                     theirRight = Mathf.Max(theirRight, there);
                 }
             view.LeftRoom = theirLeft - lo;
             view.RightRoom = hi - theirRight;
+            float beside = CarWidth + RoadCourseTactics.AttackDaylight;
+            view.LeftMove = Mathf.Abs(_attackTheirs - beside - _spline.CarLateral);
+            view.RightMove = Mathf.Abs(_attackTheirs + beside - _spline.CarLateral);
             for (int i = 0; i < drivers.Count; i++)
             {
                 var other = drivers[i];

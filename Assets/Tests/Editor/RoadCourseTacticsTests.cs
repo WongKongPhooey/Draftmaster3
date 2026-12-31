@@ -39,6 +39,31 @@ public class RoadCourseTacticsTests
     static int Side(RoadCourseTactics.AttackView v) => RoadCourseTactics.AttackStep(default, v, 0.02f).Side;
 
     [Test]
+    public void DownAStraightAttackTakesTheSideWithTheLeastSteering_NotTheRoomiest()
+    {
+        var v = Behind(8f, 3f);                       // 4 m of room on the left, 7 m on the right
+        v.LeftMove = 1f; v.RightMove = 5f;
+        Assert.AreEqual(-1, Side(v));
+        v.LeftRoom = 2f;                              // no car's width there: the other one after all
+        Assert.AreEqual(1, Side(v));
+        v.LeftRoom = 4f; v.ClosingMps = 0.5f; v.Gap = 12f; v.ToBrakes = 100f;   // into the brakes, no run on it: the roomier side
+        Assert.AreEqual(1, Side(v));
+    }
+
+    [Test]
+    public void ACarCrossingTheRoadAheadIsPassedOnTheSideItLeaves()
+    {
+        var going = new RoadCourseTactics.AttackMove { Side = -1 };
+        var v = Behind(9f, 4f);
+        v.Across = -3f; v.LeftMove = 6f; v.RightMove = 0.5f;
+        Assert.AreEqual(1, RoadCourseTactics.AttackStep(going, v, 0.02f).Side);
+        v.LeftMove = 1.5f;                            // little in it: no dithering
+        Assert.AreEqual(-1, RoadCourseTactics.AttackStep(going, v, 0.02f).Side);
+        v.LeftMove = 6f; v.Gap = 4f;                  // overlapping: far too late
+        Assert.AreEqual(-1, RoadCourseTactics.AttackStep(going, v, 0.02f).Side);
+    }
+
+    [Test]
     public void CornersRunTurnToTurn_AndAKinkIsStraight()
     {
         var c = Corners();

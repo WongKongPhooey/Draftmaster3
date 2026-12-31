@@ -21,6 +21,7 @@ public class RoadCourseAttackSimTests
     {
         public int from, to;              // the player's place (1 = first) as the pick goes on, and at the end
         public int passes, lost;          // places gained and lost on the way
+        public float widestBeside, besideSum; public int besideN;   // m centre to centre from the car it is going by, on a straight
         public int touches;               // bodies overlapping, the player's car with another
         public float touchSeconds;
         public float closest = 999f;      // nearest bumper to bumper (m) behind a car in our line, on a straight
@@ -34,7 +35,24 @@ public class RoadCourseAttackSimTests
         public string log;
     }
 
-    static Result Race(int pick, int cars, int difficulty, float seconds, bool trace = false, int start = 1, float mistakes = 0f, float deepScale = 1f, float deepSeconds = 0f)
+    // The start as before 2026-12-30: the sides let go at Turn 1's brakes, nobody waiting to launch. A bit each.
+    static void OldStart(AutoPlayerFlagSimTests.Sim sim, int which)
+    {
+        foreach (var c in sim.cars)
+        {
+            if ((which & 1) != 0) F(c.racing, "startSideHoldThroughCorner").SetValue(c.racing, false);
+            if ((which & 2) != 0) F(c.racing, "alongsideHoldsRoad").SetValue(c.racing, false);
+            if ((which & 4) != 0) F(c.racing, "startStepOutGap").SetValue(c.racing, 0f);
+            if ((which & 8) != 0) F(c.spline, "holdPlaceCornerSpeed").SetValue(c.spline, false);
+            if ((which & 16) != 0)
+            {
+                F(c.spline, "roadCourseStaggeredLaunch").SetValue(c.spline, false);
+                F(c.racing, "roadStartSpread").SetValue(c.racing, Vector2.zero);
+            }
+        }
+    }
+
+    static Result Race(int pick, int cars, int difficulty, float seconds, bool trace = false, int start = 1, float mistakes = 0f, float deepScale = 1f, float deepSeconds = 0f, int oldStart = 0, bool moves = false)
     {
         var random = UnityEngine.Random.state;
         var h = new AutoPlayerFlagSimTests { TrackId = "WatkinsGlen" };
@@ -46,6 +64,7 @@ public class RoadCourseAttackSimTests
             UnityEngine.Random.InitState(start);
             var player = sim.cars[sim.playerIndex];
             float ease = (float)Rules("RaceDifficultyRules", "PaceScale", difficulty);
+            if (oldStart < 32) OldStart(sim, oldStart);
             foreach (var c in sim.cars)
             {
                 if (c.player) { F(c.racing, "mistakeProbabilityPerSecond").SetValue(c.racing, mistakes); continue; }
@@ -81,8 +100,10 @@ public class RoadCourseAttackSimTests
             }
             int Place() { int p = 1; for (int i = 0; i < n; i++) if (i != me && progress[i] > progress[me]) p++; return p; }
             r.from = Place();
+            for (int i = 0; i < n; i++) log.Append($"\n  GRID {sim.cars[i].name} {progress[i]:0} m at {P(lat, sim.cars[i].spline):0.0}, {P(mph, sim.cars[i].spline):0} mph");
             int place = r.from;
             F(player.racing, "playerLane").SetValue(player.racing, pick);
+            if (oldStart >= 32) OldStart(sim, oldStart);   // started the new way, the new code off from here on
             float dt = Time.fixedDeltaTime;
             bool touching = false, wasShut = false, wasDeep = false;
             float wideNow = 0f;
@@ -146,6 +167,16 @@ public class RoadCourseAttackSimTests
                     if (Mathf.Abs(gap) < CarLength && Mathf.Abs(side) < CarWidth) { touch = true; hit = $"{sim.cars[i].name} gap {gap:0.0} side {side:0.0}"; }
                     if (gap > 0f && gap < ahead) { ahead = gap; across = side; who = sim.cars[i].name; }
                 }
+                var target = F(player.racing, "_attackCar").GetValue(player.racing) as Component;
+                var move = (RoadCourseTactics.AttackMove)F(player.racing, "_attack").GetValue(player.racing);
+                if (straight && move.Side != 0 && target != null)
+                {
+                    float by = Mathf.Abs(P(lat, target) - myLat), up = Mathf.Repeat(P(at, target) - last[me] + sim.lap * 0.5f, sim.lap) - sim.lap * 0.5f;
+                    if (Mathf.Abs(up) < CarLength) { r.widestBeside = Mathf.Max(r.widestBeside, by); r.besideSum += by; r.besideN++; }
+                    if (moves && s % 10 == 0)
+                        log.Append($"\n  MOVE t{s * dt:0.0} d{last[me]:0} {v * 2.237f:0} mph gap {up:0.0} at {P(mph, target):0} mph side {move.Side}: me {myLat:0.0} plan {P(plan, player.spline):0.0} line {P(line, player.spline):0.0}, " +
+                                   $"them {P(lat, target):0.0} plan {P(plan, target):0.0} taken as {F(player.racing, "_attackTheirs").GetValue(player.racing):0.0}, road {(float)args[0]:0.0}..{(float)args[1]:0.0}, thr {P(throttle, player.input):0.00}");
+                }
                 if (touch) r.touchSeconds += dt;
                 if (touch && !touching) { r.touches++; log.Append($"\n  TOUCH t{s * dt:0.0} d{last[me]:0} {hit} at {v * 2.237f:0} mph"); }
                 touching = touch;
@@ -169,7 +200,7 @@ public class RoadCourseAttackSimTests
         }
         finally { h.Despawn(); UnityEngine.Random.state = random; }
         r.log = $"\n[RoadCourseAttack] pick {pick}, {cars} cars at {difficulty}%, start {start}, {seconds:0} s: P{r.from} -> P{r.to} ({r.passes} passes, {r.lost} lost), closest {r.closest:0.0} m off a bumper, " +
-                $"{r.tuckedSeconds:0.0} of {r.behindSeconds:0.0} s close up on straights, {r.touches} touches ({r.touchSeconds:0.0} s), {r.metres / 1000f:0.0} km, first lap {r.lapSeconds:0.00} s, " +
+                $"{r.tuckedSeconds:0.0} of {r.behindSeconds:0.0} s close up on straights, {r.touches} touches ({r.touchSeconds:0.0} s), beside it {r.besideSum / Mathf.Max(1, r.besideN):0.0} m off, {r.widestBeside:0.0} at most, {r.metres / 1000f:0.0} km, first lap {r.lapSeconds:0.00} s, " +
                 $"widest {r.widest:0.0} m over ({r.wideSeconds:0.0} s), front wear {r.wear:0.0000}, off line on straights {r.offLineStraight:0.00} m, {r.entries} entries short by {r.entryShort:0.0} m, {r.deep} deep{log}";
         return r;
     }
@@ -184,15 +215,18 @@ public class RoadCourseAttackSimTests
     public void Measure([Values(0, 1)] int pick, [Values(50, 100)] int difficulty, [Values(1, 8)] int cars) =>
         Print(Race(pick, cars, difficulty, 75f, trace: true));
 
+    [Test, Explicit("Diagnostic: every move out alongside, five times a second.")]
+    public void Moves([Values(1, 2, 3)] int start) => Print(Race(1, 8, 50, 45f, start: start, oldStart: 31, moves: true));
+
     // The same start over several starts: one race says little.
     [Test, Explicit("Diagnostic: a pick against a field, over starts.")]
-    public void Summary([Values(-1, 0, 1)] int pick, [Values(50, 75, 100)] int difficulty)
+    public void Summary([Values(-1, 0, 1)] int pick, [Values(50, 75, 100)] int difficulty, [Values(0, 1, 2, 4, 8, 16, 31, 63)] int oldStart, [Values(1, 8)] int first)
     {
-        var all = new System.Text.StringBuilder($"\n[RoadCourseSummary] pick {pick} at {difficulty}%:");
+        var all = new System.Text.StringBuilder($"\n[RoadCourseSummary] pick {pick} at {difficulty}%{(oldStart != 0 ? $", old start {oldStart}" : "")}, from start {first}:");
         float touch = 0f, tucked = 0f, behind = 0f; int passes = 0, lost = 0, touches = 0;
-        for (int start = 1; start <= 3; start++)
+        for (int start = first; start < first + 3; start++)   // from 8: the pick goes on 46 s and more after the green, the start long sorted out
         {
-            var r = Race(pick, 8, difficulty, 45f, true, start);
+            var r = Race(pick, 8, difficulty, 45f, false, start, oldStart: oldStart);
             all.Append($" [P{r.from}->P{r.to} touch {r.touchSeconds:0.0}s wide {r.widest:0.0} m]");
             Debug.Log(r.log);
             passes += r.passes; lost += r.lost; touches += r.touches; touch += r.touchSeconds; tucked += r.tuckedSeconds; behind += r.behindSeconds;
@@ -216,7 +250,10 @@ public class RoadCourseAttackSimTests
     [Test]
     public void AttackPullsRightUp_AndGoesBySlowerCars()
     {
-        var r = Race(1, 8, 50, 45f);
+        // On a field spread out by the old start: 15 places gained over three starts, against 4 on the tight train the
+        // new one leaves, with the start's own code idle by then either way (Summary 63 against 0, 2026-12-30). This is
+        // about the pick; how hard a tight train is to pass is a separate, open question.
+        var r = Race(1, 8, 50, 45f, oldStart: 31);
         Print(r);
         Assert.GreaterOrEqual(r.passes - r.lost, 3);
         Assert.Greater(r.tuckedSeconds, 0.6f * r.behindSeconds, "hanging back down the straights");

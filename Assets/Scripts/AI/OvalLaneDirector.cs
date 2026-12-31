@@ -29,7 +29,7 @@ public class OvalLaneDirector : MonoBehaviour
     public static bool Enabled => true;
 
     // Whether lanes can be raced on the track the field is on right now (the pause menu offers the toggle then).
-    public static bool Applies => Instance != null && Instance._lanesFor != null && !TrackConditions.AiPackRacing;
+    public static bool Applies => Instance != null && Instance._lanesFor != null && Instance._lapLength > 1f && !TrackConditions.AiPackRacing;
 
     [Tooltip("Cars alongside each other (m along the track, centre to centre) are split across the two lanes rather than both given the nearer one.")]
     public float alongsideMetres = 6f;
