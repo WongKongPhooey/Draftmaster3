@@ -32,7 +32,15 @@ public static class PlayerCarLivery
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (!GameSession.IsOneOffRace) return;
+        Paint(scene);
 
+        // The engine goes with the paint: an irl24 car sounds like an Indy car.
+        var car = CarIdentity.FindPlayerCar();
+        if (car != null && car.scene == scene) SeriesEngineSound.GiveToPlayer(car);
+    }
+
+    static void Paint(Scene scene)
+    {
         // A Master Draft championship round names the whole livery: its car can come from any carset.
         if (GameSession.IsMasterDraft && !string.IsNullOrEmpty(MasterDraftLivery))
         {

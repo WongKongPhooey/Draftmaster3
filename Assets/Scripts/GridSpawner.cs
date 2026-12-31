@@ -638,20 +638,7 @@ public class GridSpawner : MonoBehaviour
 
             if (dynamicAI) DriveWithDynamicModel(go, splineDriver, sr, SeriesCatalog.PlayerSeries);
 
-            if (aiEngineSound != null)
-            {
-                // Gearbox derives RPM/gear from the car's speed; EngineAudio voices it positionally (3D).
-                if (go.GetComponent<EngineGearbox>() == null) go.AddComponent<EngineGearbox>();
-                var ea = go.GetComponent<EngineAudio>();
-                if (ea == null) ea = go.AddComponent<EngineAudio>();
-                ea.soundSet = aiEngineSound;
-                ea.spatialBlend = 1f;
-                ea.masterVolume = aiEngineVolume;
-                ea.minDistance = aiEngineMinDistance;
-                ea.maxDistance = aiEngineMaxDistance;
-                ea.dopplerLevel = aiEngineDoppler;
-                ea.Rebuild();   // Awake already ran inside AddComponent, before any of the above was set
-            }
+            VoiceEngine(go, carsetPrefix);
 
             if (addCollision)
             {
@@ -1066,19 +1053,7 @@ public class GridSpawner : MonoBehaviour
 
             if (dynamicRace) DriveWithDynamicModel(go, splineDriver, sr, live.series);
 
-            if (aiEngineSound != null)
-            {
-                if (go.GetComponent<EngineGearbox>() == null) go.AddComponent<EngineGearbox>();
-                var ea = go.GetComponent<EngineAudio>();
-                if (ea == null) ea = go.AddComponent<EngineAudio>();
-                ea.soundSet = aiEngineSound;
-                ea.spatialBlend = 1f;
-                ea.masterVolume = aiEngineVolume;
-                ea.minDistance = aiEngineMinDistance;
-                ea.maxDistance = aiEngineMaxDistance;
-                ea.dopplerLevel = aiEngineDoppler;
-                ea.Rebuild();   // Awake already ran inside AddComponent, before any of the above was set
-            }
+            VoiceEngine(go, carset);
 
             if (addCollision)
             {
@@ -1193,6 +1168,25 @@ public class GridSpawner : MonoBehaviour
     // from the start-finish anchor has to come back round rather than run off the end of the spline.
     static float Wrap(float distance, float lapLength) =>
         lapLength > 0f ? ((distance % lapLength) + lapLength) % lapLength : Mathf.Max(0f, distance);
+
+    // The gearbox derives RPM and gear from the car's speed; EngineAudio voices it positionally (3D).
+    void VoiceEngine(GameObject go, string carset)
+    {
+        if (aiEngineSound == null) return;
+        if (go.GetComponent<EngineGearbox>() == null) go.AddComponent<EngineGearbox>();
+        var ea = go.GetComponent<EngineAudio>();
+        if (ea == null) ea = go.AddComponent<EngineAudio>();
+        ea.spatialBlend = 1f;
+        ea.masterVolume = aiEngineVolume;
+        ea.minDistance = aiEngineMinDistance;
+        ea.maxDistance = aiEngineMaxDistance;
+        ea.dopplerLevel = aiEngineDoppler;
+
+        var own = SeriesEngineSound.Trackside(carset);
+        if (own != null) { ea.Use(own); return; }
+        ea.soundSet = aiEngineSound;
+        ea.Rebuild();   // Awake already ran inside AddComponent, before any of the above was set
+    }
 
     // Hand a car's motion to the player's dynamic model; SplineDriver stays the path/speed brain. Every field
     // that races goes through here: the player's own, and another championship's race watched from the stand —

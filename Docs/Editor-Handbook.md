@@ -95,6 +95,10 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   how quickly the player's car turns in, `followHeadwayScale` how much more room the AI leave. All neutral on Cup24.
   Tune the asset, then run `AILapSimTests.AnIndyCarLaps...` and `GrandstandRaceSimTests.AnIndyField_...`. On ovals
   Indy still drives the stock car, and its bodywork folds like a Cup car's everywhere.
+* **The irl24 cars have their own engine sound**: `Resources/Audio/IndyEngine_Onboard` (the car being driven) and
+  `IndyEngine_Trackside` (every other car), built from `Assets/Audio/IndyCarV6_Sound` and picked by the car's paint
+  (`SeriesEngineSound`), so ovals and Master Draft have it too. On a layer, `centerRpm` is where the loop is loudest and
+  `recordedRpm` the revs its pitch is worked out from; the set's `volume` matches it to the Cup engine.
 * **The title menu is one column**: CAREER, SINGLE RACE, MASTER DRAFT, MULTIPLAYER, OPTIONS, **TUTORIAL**.
   TUTORIAL (took RESTART DEMO's place 2026-12-01) is a single race with the picks made — Daytona, Cup,
   the #89 — via `TutorialRace` / `SingleRaceUI.Launch`; the career is parked and restored like any single

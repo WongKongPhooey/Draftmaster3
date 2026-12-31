@@ -17,8 +17,12 @@ public class EngineAudio : MonoBehaviour
     public struct EngineLayer
     {
         public AudioClip clip;
-        [Tooltip("Engine RPM this loop was recorded at. Layers crossfade by how close current RPM is to this.")]
+        [Tooltip("Engine RPM this loop is loudest at. Layers crossfade by how close current RPM is to this.")]
         public float centerRpm;
+        [Tooltip("Engine RPM this loop was recorded at, which its pitch is worked out from. 0 = the same as Center Rpm.")]
+        public float recordedRpm;
+
+        public float PitchRpm => recordedRpm > 1f ? recordedRpm : centerRpm;
     }
 
     [Tooltip("Optional shared clip set. If assigned, its layers/shift/start clips populate this component at startup (inline fields below act as overrides / fallback).")]
@@ -120,8 +124,8 @@ public class EngineAudio : MonoBehaviour
                 var s = _src[i];
                 if (s == null) continue;
                 s.volume = _vol[i];
-                float center = _layers[_order[i]].centerRpm;
-                float pitch = center > 1f ? rpm / center : 1f;
+                float recorded = _layers[_order[i]].PitchRpm;
+                float pitch = recorded > 1f ? rpm / recorded : 1f;
                 s.pitch = host.basePitch * Mathf.Clamp(pitch, host.minPitch, host.maxPitch);
             }
         }
@@ -186,6 +190,18 @@ public class EngineAudio : MonoBehaviour
     {
         _rolloffCurve = null;
         Build();
+    }
+
+    // Voice this car with `set` and nothing else. Setting `soundSet` and rebuilding is not enough on a car that has
+    // already woken: its layers were filled in from the set it had, and those win over a new one.
+    public void Use(EngineSoundSet set)
+    {
+        soundSet = set;
+        layers = null;
+        offLayers = null;
+        shiftClips = null;
+        startClip = null;
+        Rebuild();
     }
 
     // Change how the engine is heard without restarting it: Rebuild would stop the loops and crank the engine
@@ -290,9 +306,9 @@ public class EngineAudio : MonoBehaviour
         StepIgnition(dt);
         if (_gate <= 0.0001f) return;   // engine off: the loops are stopped, there is nothing to mix
 
-        float rpm = _gearbox.Rpm;
+        float rpm = SetRpm(_gearbox.Rpm);
         float load = _gearbox.Load01;                       // 1 = on power, 0 = coasting
-        float master = masterVolume * Mathf.Lerp(coastVolume, 1f, load) * _gate * SoundVolumes.Engines;  // OPTIONS > SOUND
+        float master = masterVolume * Mathf.Lerp(coastVolume, 1f, load) * _gate * SetVolume * SoundVolumes.Engines;  // OPTIONS > SOUND
 
         // If there's no off bank, the on bank carries the whole signal regardless of load.
         float onMix = _offBank.Valid ? load : 1f;
@@ -302,6 +318,16 @@ public class EngineAudio : MonoBehaviour
         _offBank.Apply(this, rpm, offMix * master, dt);
 
         if (_gearbox.ShiftEvent != 0) PlayShift();
+    }
+
+    float SetVolume => soundSet != null ? soundSet.volume : 1f;
+
+    // The car's revs as the engine in the sound set would turn them (EngineSoundSet.redlineRpm).
+    float SetRpm(float rpm)
+    {
+        var car = _gearbox.vehicleInfo;
+        if (soundSet == null || soundSet.redlineRpm <= 0f || car == null || car.maxRpm <= 0f) return rpm;
+        return rpm * soundSet.redlineRpm / car.maxRpm;
     }
 
     // Engine off / engine on. An engine is only making noise while something is driving the car, so a pit
@@ -318,7 +344,7 @@ public class EngineAudio : MonoBehaviour
                 _onBank.SetPlaying(true);
                 _offBank.SetPlaying(true);
                 // The crank belongs to the moment the key is turned, not to the moment the component woke up.
-                if (startClip != null && _oneShot != null) _oneShot.PlayOneShot(startClip, startVolume * SoundVolumes.Engines);
+                if (startClip != null && _oneShot != null) _oneShot.PlayOneShot(startClip, startVolume * SetVolume * SoundVolumes.Engines);
             }
         }
 
@@ -337,6 +363,6 @@ public class EngineAudio : MonoBehaviour
     {
         if (shiftClips == null || shiftClips.Length == 0 || _oneShot == null) return;
         var clip = shiftClips[UnityEngine.Random.Range(0, shiftClips.Length)];
-        if (clip != null) _oneShot.PlayOneShot(clip, shiftVolume * SoundVolumes.Engines);
+        if (clip != null) _oneShot.PlayOneShot(clip, shiftVolume * SetVolume * SoundVolumes.Engines);
     }
 }
