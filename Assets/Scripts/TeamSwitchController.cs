@@ -212,6 +212,10 @@ public class TeamSwitchController : MonoBehaviour
 
         _current = target;
         if (dm != null) dm.AdoptOnAuto(target);
+        // The box marked for them, the crew who serve them and the tow are this car's from now on.
+        PitLane.PlayerSwitchedTo(target);
+        var pits = FindAnyObjectByType<PitLaneStart>();
+        if (pits != null) pits.AdoptCar(target.GetComponent<PlayerVehicleController>());
         if (cameraFollow != null) cameraFollow.target = target.transform;
         if (RacePositionTracker.Instance != null) RacePositionTracker.Instance.SetLocalPlayer(target.transform);
         var hud = FindObjectOfType<PlayerTelemetryHUD>();

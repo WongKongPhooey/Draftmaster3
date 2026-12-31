@@ -88,6 +88,8 @@ public class TrackInfoV2 : ScriptableObject
     public float pitEntryLineDistance = 0f;
     [Tooltip("How far (m) before the pit entry node a car coming in is fully on the pit side's inside line, eased onto it over the 100 m before that and slowed for the tighter path it then drives (SplineDriver.ApproachPitEntry). Set it to reach back to the turn-in of a corner just before the entry, so the car takes that corner on the inside instead of running out wide off it. 0 = ease across over the last stretch to the node only. Watkins Glen: 150, from the last corner's turn-in; before, every car came out of that corner by the left edge and cut back across the grass to pit road (2026-12-10).")]
     public float pitApproachHoldMetres = 0f;
+    [Tooltip("How far round the lap (m) a car leaving the pits keeps to pit road's side of the track before it joins the racing line, where the line next comes over to it (SplineDriver.PitExitHold). For a pit road that comes back on just past a corner, with cars running out wide of it. 0 = join the line at once. Watkins Glen: 925, the start of Turn 2.")]
+    public float pitExitHoldUntil = 0f;
 
     void OnValidate()
     {

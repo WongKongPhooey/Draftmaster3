@@ -193,7 +193,7 @@ public partial class SplineDriver
             // full look-ahead on the track the step it left pit road.
             Vector2 beyond = sp.tangent * Mathf.Max(0f, want - _pitLength);
             // On the same merge curve as Place lays the car (pit entry: carried in from the track).
-            return sp.position + beyond + rp * (PitLateralAt(want) + tacticalLateralOffset + MergeBiasAt(dp));
+            return sp.position + beyond + rp * (PitLateralAt(want) + PitExitEaseAt(dp) + tacticalLateralOffset + MergeBiasAt(dp));
         }
 
         float d = _distance + aheadMeters;
@@ -227,6 +227,7 @@ public partial class SplineDriver
             float b = _apronExitBlend * _apronExitBlend * (3f - 2f * _apronExitBlend);
             lat = Mathf.Lerp(lat, ApronLaneAt(d), b);
         }
+        else if (_pitExitHold > 0f) lat = WithPitExitHold(lat, s.width);
         // The pit-road merge, read off the same curve Place lays the car on at the aim point's distance: the aim
         // carries on from where the car came off pit road instead of jumping straight up onto the racing line.
         lat += MergeBiasAt(_distance + aheadMeters);
@@ -335,6 +336,8 @@ public partial class SplineDriver
             float b = _apronExitBlend * _apronExitBlend * (3f - 2f * _apronExitBlend);
             baseLateral = Mathf.Lerp(baseLateral, ApronLaneAt(placeDistance), b);
         }
+        else if (!_onPit && _pitExitHold > 0f) baseLateral = WithPitExitHold(baseLateral, sample.width);
+        else if (_onPit) baseLateral += PitExitEaseAt(placeDistance);
         // The pit-merge bias carries the car from its REAL pit-exit position onto the racing line. It must NOT be
         // bounds-clamped, or the car snaps (warps) onto the track edge the instant it leaves the pit lane — the
         // pit lane sits laterally outside the track, so clamping deletes the offset. Added after the clamp and

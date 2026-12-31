@@ -86,6 +86,13 @@ public class StrandedTow : MonoBehaviour
     // then rather than caching once — the same shape TrackMiniMap uses for its TrackBuilder.
     bool Rebind()
     {
+        // The player has switched to a team-mate's car (PitLaneStart.AdoptCar).
+        if (_pits != null && _pits.car != null && _pits.car != _car)
+        {
+            _car = _pits.car;
+            _bodywork = _car.GetComponentInChildren<VehicleDamage>();
+            _stoppedSince = -1f;
+        }
         if (_pits == null || _car == null)
         {
             _searchTimer -= Time.unscaledDeltaTime;
@@ -118,7 +125,7 @@ public class StrandedTow : MonoBehaviour
         // A blown engine is only changed by the tow's crew, so in the box does not count for that one.
         if (!Draftmaster.Sim.StrandedTowRule.MayTowFrom(PitRoad.IsUnder(_pits.track, _car.transform.position),
                                                         !_car.EngineBlown && InOwnBox(),
-                                                        _car.EngineBlown || _car.CannotMove, PitCrewRepair.Active != null))
+                                                        _car.EngineBlown || _car.CannotMove, PitCrewRepair.OnJob(_car)))
         {
             _stoppedSince = -1f;
             return false;

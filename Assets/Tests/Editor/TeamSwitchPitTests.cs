@@ -121,6 +121,101 @@ public class TeamSwitchPitTests
         }
     }
 
+    [Test]
+    public void TheCrewsCanHaveTwoTowedCarsAtOnce()
+    {
+        var cars = new[] { new GameObject("PlayerCar"), new GameObject("TeamCar") };
+        try
+        {
+            var pvcs = new Component[2];
+            var jobs = new Component[2];
+            for (int i = 0; i < 2; i++)
+            {
+                cars[i].AddComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Kinematic;
+                pvcs[i] = cars[i].AddComponent(T("PlayerVehicleController"));
+                ((Behaviour)pvcs[i]).enabled = false;
+                jobs[i] = (Component)Static("PitCrewRepair", "Begin", pvcs[i], true);
+                Set(jobs[i], "_towedAt", Time.time);
+                if (i == 0) Static("PitCrewRepair", "LeaveWithCrew", pvcs[0], (Action<GameObject>)(_ => { }));
+            }
+            Assert.IsTrue((bool)Static("PitCrewRepair", "HasCar", pvcs[0]), "the first was let go when the second came in");
+            Assert.IsTrue((bool)Static("PitCrewRepair", "HasCar", pvcs[1]));
+            Set(jobs[0], "_towedAt", Time.time - 1000f);
+            Call(jobs[0], "Update");
+            Assert.IsFalse((bool)Static("PitCrewRepair", "HasCar", pvcs[0]), "done with");
+            Assert.IsTrue((bool)Static("PitCrewRepair", "Impounds", pvcs[1]), "and the other still held");
+        }
+        finally
+        {
+            foreach (var c in cars) UnityEngine.Object.DestroyImmediate(c);
+            T("PitCrewRepair").GetProperty("Active", Any).SetValue(null, null);
+        }
+    }
+
+    // ---- the team-mate's car ----
+
+    [Test]
+    public void StopsMadeByHandFollowTheSwitch()
+    {
+        var own = new GameObject("PlayerCar");
+        var team = new GameObject("TeamCar");
+        var drive = new GameObject("Drive").AddComponent(T("DriveModeController"));
+        var service = new GameObject("PitService").AddComponent(T("PlayerPitService"));
+        try
+        {
+            foreach (var c in new[] { own, team }) { c.AddComponent<Rigidbody2D>(); c.AddComponent(T("PlayerVehicleController")); }
+            Call(drive, "OnEnable");
+            Set(drive, "playerCar", own);
+            Set(service, "playerCar", own.GetComponent(T("PlayerVehicleController")));
+            Set(service, "_serviced", true);
+            Call(service, "FollowTheSwitch");
+            Assert.IsTrue((bool)Get(service, "_serviced"), "same car: nothing to do");
+            Call(drive, "RetargetPlayerCar", team);
+            Call(service, "FollowTheSwitch");
+            Assert.AreSame(team.GetComponent(T("PlayerVehicleController")), Get(service, "playerCar"), "the crew are still waiting for the other car");
+            Assert.IsFalse((bool)Get(service, "_serviced"), "that was the other car's stop");
+        }
+        finally
+        {
+            Call(drive, "OnDisable");
+            foreach (var go in new[] { own, team, drive.gameObject, service.gameObject }) UnityEngine.Object.DestroyImmediate(go);
+        }
+    }
+
+    // Josh, 2026-12-31: switched to a team-mate's car, turned Auto off, and the phone went to landscape with no pedals.
+    // Those ask PlayerVehicleController.Human, which did not know a team car's own input driver was switched off.
+    [Test]
+    public void ATeamMatesCarTakenOffAuto_IsThePlayersToDrive()
+    {
+        var car = new GameObject("TeamCar");
+        var drive = new GameObject("Drive").AddComponent(T("DriveModeController"));
+        try
+        {
+            car.AddComponent<Rigidbody2D>();
+            var pvc = (Behaviour)car.AddComponent(T("PlayerVehicleController"));
+            var spline = (Behaviour)car.AddComponent(T("SplineDriver"));
+            var input = (Behaviour)car.AddComponent(T("SplineInputDriver"));
+            Set(pvc, "externalInput", true);
+            Call(drive, "AdoptOnAuto", car);
+            Assert.IsFalse((bool)Static("PlayerVehicleController", "IsHuman", pvc), "on Auto: the AI's");
+
+            input.enabled = false;   // behind the safety car the spline places it, its input driver resting
+            Assert.IsFalse((bool)Static("PlayerVehicleController", "IsHuman", pvc), "still the AI's under a caution");
+            input.enabled = true;
+
+            Call(drive, "SetDriving", true);
+            Assert.IsTrue((bool)Get(drive, "IsDriving"));
+            Assert.IsNotNull(car.GetComponent(T("SplineInputDriver")), "a team car keeps its own input driver");
+            Assert.IsFalse(spline.enabled);
+            Assert.IsTrue((bool)Static("PlayerVehicleController", "IsHuman", pvc), "off Auto, and nobody was driving it");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(car);
+            UnityEngine.Object.DestroyImmediate(drive.gameObject);
+        }
+    }
+
     // ---- the pit stop ----
 
     // `shortBy`: how far (m) short of its box the player leaves the car; 0 = stopped in it, with the crew on it.

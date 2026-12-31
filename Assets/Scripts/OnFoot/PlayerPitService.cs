@@ -82,6 +82,7 @@ public class PlayerPitService : MonoBehaviour
     {
         FindAutoStop();
         if (playerCar == null) playerCar = FindPlayer();
+        else FollowTheSwitch();
         if (playerCar == null || track == null) return;
         if (_tires == null) _tires = playerCar.GetComponent<TireModel>();
         if (_bodywork == null) _bodywork = playerCar.GetComponentInChildren<VehicleDamage>();
@@ -188,6 +189,25 @@ public class PlayerPitService : MonoBehaviour
         if (stop == _autoStop) return;
         _autoStop = stop;
         _autoBody = stop != null ? stop.GetComponentInChildren<VehicleDamage>() : null;
+    }
+
+    // Into a team-mate's car (TeamSwitchController): the stops made by hand are that car's now, in its box. A stop under
+    // way on the one left has been handed on already (HandOverStop). Left on the player's own car, a team car driven
+    // into its box by hand got nothing (Josh, 2026-12-31).
+    void FollowTheSwitch()
+    {
+        var drive = DriveModeController.Current;
+        if (drive == null || drive.PlayerCar == null || drive.PlayerCar == playerCar.gameObject) return;
+        var car = drive.PlayerCar.GetComponent<PlayerVehicleController>();
+        if (car == null) return;
+        _repair.Stop();
+        if (_crewWorking) EndCrew(playerCar.transform.position);
+        playerCar = car;
+        _tires = null;
+        _bodywork = null;
+        _fuel = null;
+        _timer = _msgTimer = 0f;
+        _serviced = _tyresOn = _beenInBox = false;
     }
 
     void EndCrew(Vector3 worldPos)

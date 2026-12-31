@@ -120,6 +120,7 @@ public partial class SplineDriver
         _onPit = onPit;
         _apronEntryActive = false;
         _apronExitBlend = 0f;
+        ClearPitExitHold();
 
         // The way the car really points. This component is kinematic again by now, so RejoinSplineContinuous would
         // otherwise take the facing from CommandedHeadingDeg - stale, from wherever this spline last placed the car.
@@ -281,7 +282,7 @@ public partial class SplineDriver
     float MergeBaseLateralAt(float distance)
     {
         float baseLat = lateralOffset + TacticalLateral + _collisionLateral;
-        if (_onPit) return baseLat;
+        if (_onPit) return baseLat + PitExitEaseAt(distance);
         if (_mainLength > 0f) distance = Mathf.Repeat(distance, _mainLength);
         float line = LateralAt(distance) + LaneShiftAt(distance);
         baseLat += line;
@@ -297,6 +298,8 @@ public partial class SplineDriver
             float b = _apronExitBlend * _apronExitBlend * (3f - 2f * _apronExitBlend);
             baseLat = Mathf.Lerp(baseLat, ApronLaneAt(distance), b);
         }
+        // The same for a car keeping to the pit side of a road course.
+        else if (_pitExitHold > 0f) baseLat = WithPitExitHold(baseLat, track.SampleAt(distance, _mainSamples).width);
         return baseLat;
     }
 

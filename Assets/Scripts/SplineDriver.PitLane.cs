@@ -44,7 +44,7 @@ public partial class SplineDriver
         float dp = Mathf.Clamp(pitDistance, 0f, _pitLength);
         var sp = track.SamplePitAt(dp, _pitSamples);
         Vector2 rp = new Vector2(sp.tangent.y, -sp.tangent.x);
-        return sp.position + rp * (PitLateralAt(pitDistance) + tacticalLateralOffset + MergeBiasAt(dp));
+        return sp.position + rp * (PitLateralAt(pitDistance) + PitExitEaseAt(dp) + tacticalLateralOffset + MergeBiasAt(dp));
     }
     float PitLateralAt(float pitDistance) => _pitLatPath
         ? Draftmaster.Sim.PitBoxPath.Lateral(_pitLatFrom, _pitLatTo, pitDistance - _pitLatStart, _pitLatLength)
@@ -439,6 +439,7 @@ public partial class SplineDriver
         _pitRunInHold = 0f;
         _apronEntryActive = false;
         _apronExitBlend = 0f;
+        ClearPitExitHold();
         _hasPrevLateral = false;
         // The racing-line low-pass still holds the line's lateral from wherever the car was on the track; Place()
         // would add it on top of the box lateral (it only decays on pit road, a step at a time). A car retired into

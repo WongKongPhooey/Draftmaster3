@@ -23,7 +23,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     // choppiness was made of. Registering here turns all of it into a list read.
     public static readonly List<PlayerVehicleController> All = new();
 
-    // The human's car: an enabled controller with no AI input driver bolted on. Null while the player is
+    // The human's car: an enabled controller with no AI driving it (IsHuman). Null while the player is
     // on foot, in a menu, or watching in broadcast mode (which hands the car to an AI brain).
     //
     // The last answer is held and re-checked rather than re-derived, so the common case is one Unity
@@ -66,9 +66,22 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     }
 
     // A live, human-driven car: alive (Unity null, not C# null — a car destroyed this frame is still in
-    // the list until its OnDisable runs), enabled, and with no AI input driver on it.
+    // the list until its OnDisable runs), enabled, and with no AI at the wheel.
+    // A team-mate's car the player has taken over keeps the AI input driver it was built with, switched off
+    // (AIHandover.ToHuman). Told by the component being there at all, nobody was driving it: off Auto a phone lost its
+    // pedals and turned back to landscape (Josh, 2026-12-31). An AI car whose input driver is only resting - placed by
+    // its spline behind the safety car - still has externalInput set and its spline running.
     public static bool IsHuman(PlayerVehicleController pvc) =>
-        pvc != null && pvc.isActiveAndEnabled && pvc.GetComponent<SplineInputDriver>() == null;
+        pvc != null && pvc.isActiveAndEnabled && !AIAtTheWheel(pvc);
+
+    static bool AIAtTheWheel(PlayerVehicleController pvc)
+    {
+        var input = pvc.GetComponent<SplineInputDriver>();
+        if (input == null) return false;
+        if (input.enabled || pvc.externalInput) return true;
+        var spline = pvc.GetComponent<SplineDriver>();
+        return spline != null && spline.enabled;
+    }
 
     [Header("Collision Response")]
     [Tooltip("Bounce-back along the wall normal on a hard hit. 0 = no bounce (slide), 0.3 = lively armco kick.")]

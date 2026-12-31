@@ -1931,6 +1931,17 @@ public class AIRacingBehaviour : MonoBehaviour
             _tacticalVelocity = 0f;
         }
         _smoothedTactical += move;
+        // Out of the pits and keeping to their side (SplineDriver.PitExitHold): that is where we are, whatever we would
+        // rather do, so the joining is done from there. Bar going round a stopped car.
+        if (_spline.HoldingPitExit)
+        {
+            if (_passAroundStopped || _recoveryAroundStopped && _recoveryTimer > 0f) _spline.EndPitExitHold();
+            else
+            {
+                _smoothedTactical = _spline.PitExitHoldLateral - untactical;
+                _tacticalVelocity = 0f;
+            }
+        }
         // The line moved us too, and it does not know about the car alongside.
         float at = untactical + _smoothedTactical;
         float keptAt = Mathf.Clamp(at, _spline.roadWallLo, _spline.roadWallHi);

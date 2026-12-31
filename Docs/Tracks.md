@@ -371,6 +371,13 @@ the corners. What they do not get right is the exact position of each apex. To i
 correct the angles and arc lengths in place, and rebuild - the solver re-closes the lap for you, so a
 partial correction is always safe to commit.
 
+## Watkins Glen: into and out of the pits
+
+`TrackInfoV2.pitApproachHoldMetres` (150) takes a car called in round the last corner on the pit side.
+`TrackInfoV2.pitExitHoldUntil` (925, the start of Turn 2) keeps a car leaving on the right, clear of the cars running
+out wide of Turn 1, until the racing line comes across to it in Turn 2 (`SplineDriver.PitExitHold.cs`). It applies to
+the AI and to Auto, under green and cautions, not on the formation lap. Both are 0, off, everywhere else.
+
 ## Daytona: the tri-oval pit road, the catch fence and a Watkins Glen paddock
 
 Daytona is the second track authored rather than only generated, with Watkins Glen as the blueprint.

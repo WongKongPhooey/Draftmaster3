@@ -134,6 +134,44 @@ public class TowToPitsTests
         pitLane.GetMethod("SetPlayerBox").Invoke(null, new object[] { PlayerBox });
     }
 
+    // Josh, 2026-12-31: in a team-mate's car (#6) the box was still the player's own (#17), and wrecked by hand there was
+    // no tow to call. Everything the pits do for the player is that car's once they have switched to it.
+    [Test]
+    public void ATeamMatesCarIsTowedToItsOwnBox_AndThePlayersIsLeftAlone()
+    {
+        const int teamBox = 9;
+        ConfigurePitBoxes();
+        var team = new GameObject("TeamCar");
+        using (var rig = new Rig())
+        {
+            try
+            {
+                team.AddComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Kinematic;
+                var teamCar = team.AddComponent(Runtime("PlayerVehicleController"));
+                team.AddComponent(Runtime("SplineDriver"));
+                team.AddComponent(Runtime("SplineInputDriver"));
+                SetField(team.AddComponent(Runtime("PitStopController")), "boxOverride", teamBox);
+                team.transform.position = new Vector3(-300f, 90f, 0f);
+                Type pitLane = Runtime("PitLane");
+                pitLane.GetMethod("PlayerSwitchedTo").Invoke(null, new object[] { team });
+                Assert.AreEqual(teamBox, pitLane.GetProperty("PlayerBox").GetValue(null), "the box marked for the player");
+                Assert.AreEqual(PlayerBox, pitLane.GetProperty("ReservedBox").GetValue(null), "their own car keeps its own");
+                rig.Start.GetType().GetMethod("AdoptCar").Invoke(rig.Start, new object[] { teamCar });
+
+                Vector3 ownAt = rig.CarGo.transform.position;
+                Assert.IsTrue(rig.Tow());
+                var expected = new Vector2(PitLength - ExitGap - teamBox * Spacing, -ParkLateral);
+                Assert.Less(Vector2.Distance(team.transform.position, expected), 0.01f, "towed to the wrong box");
+                Assert.AreEqual(ownAt, rig.CarGo.transform.position, "the car they left was moved");
+
+                // Back to their own car, and its own box with it.
+                pitLane.GetMethod("PlayerSwitchedTo").Invoke(null, new object[] { rig.CarGo });
+                Assert.AreEqual(PlayerBox, pitLane.GetProperty("PlayerBox").GetValue(null));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(team); }
+        }
+    }
+
     [TearDown]
     public void ForgetTheBoxes() => Runtime("PitLane").GetMethod("Clear").Invoke(null, null);
 

@@ -1191,6 +1191,19 @@ public class PitLaneStart : MonoBehaviour
     // The same tow for a wreck the player is leaving for a team-mate's car (TeamSwitchController): nobody gets out of it.
     public bool TowWithNobodyIn() => Tow(driverLeaves: true);
 
+    // The player has switched to a team-mate's car from the seat of this one (TeamSwitchController): the tow, climbing
+    // out, the end of the race are all about that car now. Left on the player's own, a team car wrecked by hand had no
+    // tow to call (Josh, 2026-12-31).
+    public void AdoptCar(PlayerVehicleController taken)
+    {
+        if (taken == null || taken == car || !IsDriving) return;
+        ControlHints.Hide(ExitHintId);
+        _offeringExit = false;
+        _stoppedInBoxSince = -1f;
+        car = taken;
+        if (fitPitLimiter) EnsurePitLimiter();
+    }
+
     bool Tow(bool driverLeaves)
     {
         if (!IsDriving || car == null || !_boxKnown) return false;
@@ -1579,7 +1592,7 @@ public class PitLaneStart : MonoBehaviour
         // The crew are on it — a pit stop in progress, or a repair the driver is sat through.
         var stop = car.GetComponent<PitStopController>();
         if (stop != null && stop.IsPitting) return Idle();
-        if (PitCrewRepair.Active != null) return Idle();
+        if (PitCrewRepair.OnJob(car)) return Idle();
 
         // A race winner with the circuit to themselves can get out wherever they stop (WinnerVictoryLap).
         CurrentBoxPose(out Vector3 boxPos, out _);
@@ -1769,14 +1782,15 @@ public class PitLaneStart : MonoBehaviour
         headingDeg = _boxHeadingDeg;
 
         if (track == null || !_usedPit || _pitSamples == null || _pitSamples.Count < 2) return;
-        if (!PitLane.Configured || PitLane.PlayerBox < 0) return;
+        int box = PitLane.Configured ? PitLane.BoxOf(car != null ? car.gameObject : null) : -1;
+        if (box < 0) return;
 
         float pitLength = _pitSamples[_pitSamples.Count - 1].distance;
         if (pitLength <= 0f) return;
 
         // Single file on the pit centerline at the box lane's offset, nose down the lane — the same three
         // lines GridSpawner parks the car with, and the same ones the AI park their own boxes on.
-        var s = track.SamplePitAt(PitLane.BoxDistance(PitLane.PlayerBox, pitLength), _pitSamples);
+        var s = track.SamplePitAt(PitLane.BoxDistance(box, pitLength), _pitSamples);
         Vector2 parked = s.position + s.normal * PitLane.ParkLateral;
         Vector3 world = track.transform.TransformPoint(new Vector3(parked.x, parked.y, 0f));
         Vector3 tangent = track.transform.TransformDirection(new Vector3(s.tangent.x, s.tangent.y, 0f));

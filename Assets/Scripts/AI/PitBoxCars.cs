@@ -42,20 +42,20 @@ public static class PitBoxCars
         _scannedAt = Time.time;
         _byBox.Clear();
 
+        // The player's own car's box is the reserved one, whoever is driving it. Its spline's grid slot is not its own.
+        // The car being driven, unless that is a team-mate's (it keeps the AI input driver it was built with).
+        var human = PlayerVehicleController.Human;
+        var own = human != null && human.GetComponent<SplineInputDriver>() == null ? human.gameObject : CarIdentity.FindPlayerCar();
+
         foreach (var driver in Object.FindObjectsByType<SplineDriver>(FindObjectsSortMode.None))
         {
-            if (driver == null || driver.qualifyingPosition < 0) continue;
+            if (driver == null || driver.qualifyingPosition < 0 || driver.gameObject == own) continue;
             if (driver.GetComponent<DriverLabel>() != null) _byBox[driver.qualifyingPosition] = driver.gameObject;
         }
 
         // Not "the first PlayerVehicleController in the scene": the dynamic AI drive one too, so that handed
         // the player's box to whichever AI car Unity happened to list first, and its crew wore that car.
-        if (PitLane.PlayerBox >= 0)
-        {
-            var human = PlayerVehicleController.Human;
-            var own = human != null ? human.gameObject : CarIdentity.FindPlayerCar();
-            if (own != null) _byBox[PitLane.PlayerBox] = own;
-        }
+        if (PitLane.ReservedBox >= 0 && own != null) _byBox[PitLane.ReservedBox] = own;
     }
 
     // Statics outlive a play session; Time.time does not. Without this the first scan of the second run

@@ -449,6 +449,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
         _pitSide = 0f;
         _apronApplies = -1;
         _apronGeometryReady = false;
+        _pitExitEase = null;
         _mainSamples = track.SampleCenterline();
         _mainLength = _mainSamples.Count > 0 ? _mainSamples[_mainSamples.Count - 1].distance : 0f;
         _pitSamples = track.SamplePitCenterline();
@@ -590,6 +591,7 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
             ClearPitApproach();
             _pitLatPath = false;
             _apronExitBlend = 0f;
+            ClearPitExitHold();
             // Land on the new lane at the point nearest the car's current position (no teleport to lane start),
             // carrying its current lateral as a bias that eases out — same continuous merge as the pit exit.
             RejoinSplineContinuous(transform.position);
@@ -708,11 +710,14 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
             length = _mainLength;
             // Set before the rejoin so the merge bias is measured against the apron lane, not the racing line.
             _apronExitBlend = apronExit ? 1f : 0f;
+            BeginPitExitHold(track.NearestCenterlineDistance(transform.position));
             RejoinSplineContinuous(transform.position);
             if (apronExit) BeginApronExit();
         }
         else if (!_onPit && _apronExitBlend > 0f)
             StepApronExit(advanceSpeed * Time.fixedDeltaTime);
+        else if (!_onPit)
+            StepPitExitHold(advanceSpeed * Time.fixedDeltaTime);
 
         if (loop && !_onPit)
         {

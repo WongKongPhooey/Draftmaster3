@@ -966,9 +966,10 @@ public class DriveModeController : MonoBehaviour
         var pit = car.GetComponent<PitStopController>();
         if (pit != null) return pit;
         if (RaceWeekend.IsPracticeLike || RaceDirector.TookChequer(car.transform)) return null;
-        if (!PitLane.Configured || PitLane.PlayerBox < 0) return null;
+        // Its own box, not the one of whichever car the player is in by now (a tow left for a team-mate's car).
+        if (!PitLane.Configured || PitLane.ReservedBox < 0) return null;
         pit = car.AddComponent<PitStopController>();
-        pit.boxOverride = PitLane.PlayerBox;
+        pit.boxOverride = PitLane.ReservedBox;
         pit.forcedPit = false;
         pit.tyreStops = false;
         return pit;
@@ -999,7 +1000,7 @@ public class DriveModeController : MonoBehaviour
         {
             pit = playerCar.AddComponent<PitStopController>();
             pit.pullOutOnly = true;
-            pit.boxOverride = PitLane.PlayerBox;
+            pit.boxOverride = PitLane.ReservedBox;
             pit.forcedPit = false;
             pit.tyreStops = false;
             pit.greenRepairDamage = 0f;
@@ -1019,8 +1020,8 @@ public class DriveModeController : MonoBehaviour
             var pit = playerCar.GetComponent<PitStopController>();
             if (pit != null) pit.ReleaseForHuman();
             AIHandover.ToHuman(playerCar);
-            // A car with an AI input driver on it is not the human's, enabled or not (PlayerVehicleController.IsHuman),
-            // so the one Auto added comes off again. A team car keeps the one it was built with.
+            // The input driver Auto added comes off again. A team car keeps the one it was built with, switched off
+            // (PlayerVehicleController.IsHuman tells the two apart from an AI car).
             if (_inputAddedTo == playerCar)
             {
                 var input = playerCar.GetComponent<SplineInputDriver>();

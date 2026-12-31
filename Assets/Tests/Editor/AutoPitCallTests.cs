@@ -277,7 +277,7 @@ public class AutoPitCallTests
         StringAssert.Contains("pit.driverCallsStops = true;", drive, "Auto must not choose the player's stops.");
         StringAssert.Contains("pit.tyreStops = false;", drive, "No tyre strategy on the player's car.");
         StringAssert.Contains("pit.forcedPit = false;", drive, "No demo stop for the player's car.");
-        StringAssert.Contains("pit.boxOverride = PitLane.PlayerBox;", drive, "The player's car stops in the player's box.");
+        StringAssert.Contains("pit.boxOverride = PitLane.ReservedBox;", drive, "The player's car stops in the player's box.");
         StringAssert.Contains("pit.ReleaseForHuman();", drive, "Taking the car back mid-stop must drop the stop.");
         StringAssert.Contains("RunningServiceStop", Source("Scripts/OnFoot/PlayerPitService.cs"),
             "PlayerPitService must not service the car a second time while Auto runs the stop.");

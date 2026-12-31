@@ -49,6 +49,7 @@ public class PitExitContinuityTests
         public float worstAimJump;      // m: most the steering aim point moved in one step beyond the car's own travel
         public float worstCarJump;      // m: most the car moved in one step beyond its speed
         public float worstSideways;     // m/s: fastest the car moved across its own heading
+        public float leftmostToHold;    // m, + right: furthest left the car's centre got between the exit and `holdUntil`
         public string log;
     }
 
@@ -59,13 +60,13 @@ public class PitExitContinuityTests
     // the step it is off pit road.
     const float ExitWindowSec = 20f;
 
-    static Measure Drive(string trackId, bool dynamic, int box, bool lanes)
+    static Measure Drive(string trackId, bool dynamic, int box, bool lanes, float holdUntil = 0f)
     {
         Runtime("RaceStart").GetMethod("ResetToDefault").Invoke(null, null);   // green, as in a race
         var pkg = SpawnPackage(trackId);
         var go = new GameObject("PitOutCar");
         GameObject laneDirGo = null;
-        var m = new Measure { worstAimJump = 0f };
+        var m = new Measure { worstAimJump = 0f, leftmostToHold = float.PositiveInfinity };
         try
         {
             var trackType = Runtime("TrackBuilder");
@@ -213,6 +214,11 @@ public class PitExitContinuityTests
                 }
                 if (sinceExit >= 0f)
                 {
+                    if (holdUntil > 0f)
+                    {
+                        float across = LateralOf(car, out float at);
+                        if (at < holdUntil) m.leftmostToHold = Mathf.Min(m.leftmostToHold, across);
+                    }
                     if (step % 25 == 0)
                     {
                         float lat = LateralOf(car, out float along);
@@ -253,5 +259,22 @@ public class PitExitContinuityTests
         Assert.Less(m.worstCarJump, 0.1f, "The car jumped leaving pit road.\n" + m.log);
         Assert.Less(m.worstAimJump, 1.5f, "The steering aim point jumped across leaving pit road.\n" + m.log);
         Assert.Less(m.worstSideways, 4f, "The car slid sideways off pit road faster than any steer.\n" + m.log);
+    }
+
+    // Josh, 2026-12-31: cars out of Watkins Glen's pits drove across the track and into the ones coming out of Turn 1.
+    // They keep to the right, where pit road comes back on, as far as Turn 2 (TrackInfoV2.pitExitHoldUntil).
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AtWatkinsGlen_ACarOutOfThePits_KeepsRightToTurnTwo(bool dynamic)
+    {
+        const float turnTwo = 925f;
+        var info = Resources.Load("Tracks/WatkinsGlen");
+        Assert.AreEqual(turnTwo, (float)info.GetType().GetField("pitExitHoldUntil").GetValue(info), 1f, "Turn 2's start is not set on the track.");
+        var m = Drive("WatkinsGlen", dynamic, 10, false, turnTwo);
+        Assert.IsTrue(m.exited, "The car never left pit road.\n" + m.log);
+        // The road is 10 m wide there: a car this far right leaves the left half, and more, to the ones out of Turn 1.
+        Assert.Greater(m.leftmostToHold, 2.5f, "It came across the track before Turn 2.\n" + m.log);
+        Assert.Less(m.worstCarJump, 0.1f, "The car jumped leaving pit road.\n" + m.log);
+        Assert.Less(m.worstAimJump, 1.5f, "The steering aim point jumped across leaving pit road.\n" + m.log);
     }
 }

@@ -79,12 +79,14 @@ in its place in the train; the car you leave goes into the train the same way Au
 - **No skipping the pits**: a car left while the tow crew have it stays in its box until the hold and the repair are done,
   then the AI races it; its button is greyed out till then. A wreck left out on the track is towed in as you go. A pit
   stop you were making is finished by the AI before it leaves (`PitStopController.TakeOverOnPitRoad`).
+- **The pits follow the switch**: the marked box, the crew's stops, the fuel man, the tow and END RACE are all about the
+  car you are in (`PitLane.PlayerBox`, `PitLaneStart.AdoptCar`, `PlayerPitService.FollowTheSwitch`). Your own car keeps
+  its box (`PitLane.ReservedBox`) whoever drives it.
 - Each switch increments the `teamswitches` stat (quest-able).
 
 ### Known gaps / polish backlog
 
 - Engine audio doesn't swap profiles between cars (the old car keeps the louder player mix).
-- `PlayerPitService` / pit-box markers still track the original player car's reserved box.
 - Player gets no draft speed bonus (PVC has no drafting model), so player draft-bonding only
   accrues when an AI is the one tucked in behind the player.
 - Relationships are name-keyed: AI names reshuffle between races, so a feud persists with the NAME,

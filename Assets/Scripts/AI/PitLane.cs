@@ -18,8 +18,12 @@ public static class PitLane
     // moving car never shares a line with a parked one.
     public static float ParkLateral { get; private set; }
 
-    // The human player's reserved box index. -1 = the player has no pit box this session.
+    // The box of the car the player has now: their own car's, or a team-mate's once they have switched into it
+    // (TeamSwitchController). -1 = the player has no pit box this session.
     public static int PlayerBox { get; private set; } = -1;
+
+    // The box kept for the player's own car, whoever is driving it. -1 = none this session.
+    public static int ReservedBox { get; private set; } = -1;
 
     // Raised whenever the ladder changes shape — a field arriving, a field leaving. The pit crews are built
     // from it, and a weekend changes hands several times in one scene: the Trucks practise, then everybody
@@ -32,7 +36,7 @@ public static class PitLane
         Spacing = spacing;
         BoxCount = Mathf.Max(1, boxCount);
         ParkLateral = parkLateral;
-        PlayerBox = -1;   // GridSpawner re-publishes it after reserving the box
+        PlayerBox = ReservedBox = -1;   // GridSpawner re-publishes it after reserving the box
         Configured = true;
         Changed?.Invoke();
     }
@@ -44,11 +48,25 @@ public static class PitLane
         if (!Configured) return;
         Configured = false;
         BoxCount = 1;
-        PlayerBox = -1;
+        PlayerBox = ReservedBox = -1;
         Changed?.Invoke();
     }
 
-    public static void SetPlayerBox(int idx) => PlayerBox = idx;
+    public static void SetPlayerBox(int idx) => PlayerBox = ReservedBox = idx;
+
+    // The player has switched to this car: its box is the one marked, serviced and towed to.
+    public static void PlayerSwitchedTo(GameObject car)
+    {
+        if (Configured && ReservedBox >= 0) PlayerBox = BoxOf(car);
+    }
+
+    // Which box a car stops in. The field's cars are told by their pit brain; the player's own has none until Auto fits
+    // one, and stops in the box reserved for it.
+    public static int BoxOf(GameObject car)
+    {
+        var stop = car != null ? car.GetComponent<PitStopController>() : null;
+        return stop != null ? stop.BoxIndex : ReservedBox;
+    }
 
     // Distance along the pit lane (m) for a box. Box 0 = nearest the exit; higher index = nearer the entrance.
     public static float BoxDistance(int idx, float pitLength) => Mathf.Max(0f, pitLength - ExitGap - idx * Spacing);

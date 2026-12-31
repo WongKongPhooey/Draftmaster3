@@ -71,7 +71,20 @@ public class PitCrewRepair : MonoBehaviour
     // happening rather than a number going down. Null while they are on the wall.
     PitCrewBox _crew;
 
+    // The last car towed in. There can be two on the go: one the player left with the crew, and the team-mate's car
+    // they then wrecked as well.
     public static PitCrewRepair Active { get; private set; }
+
+    bool _onJob;   // from the tow until Finish
+
+    static PitCrewRepair JobOn(PlayerVehicleController car)
+    {
+        var job = car != null ? car.GetComponent<PitCrewRepair>() : null;
+        return job != null && job._onJob ? job : null;
+    }
+
+    // Towed in and not finished with, whether or not the driver has got back in it.
+    public static bool OnJob(PlayerVehicleController car) => JobOn(car) != null;
 
     // Fraction of the job done, 0 to 1. -1 when no crew are working on anything.
     public static float Progress01
@@ -90,15 +103,20 @@ public class PitCrewRepair : MonoBehaviour
     float ImpoundRemaining => Draftmaster.Sim.StrandedTowRule.ImpoundLeft(_towedAt, Time.time, impoundSeconds);
 
     // True while this car is held after a tow, or has no engine in it: the driver may not get back in it yet.
-    public static bool Impounds(PlayerVehicleController car) =>
-        car != null && Active != null && Active._car == car && (Active.ImpoundRemaining > 0f || Active._engine > 0f);
+    public static bool Impounds(PlayerVehicleController car)
+    {
+        var job = JobOn(car);
+        return job != null && (job.ImpoundRemaining > 0f || job._engine > 0f);
+    }
 
     // The tow crew have this car, held or being repaired: an ordinary pit stop keeps off it (PlayerPitService). It is
     // stopped in its own box with the race running, which is all a stop looks for, and the car was straightened with
     // new tyres while the hold was still counting down.
-    public static bool HasCar(PlayerVehicleController car) =>
-        car != null && Active != null &&
-        Draftmaster.Sim.StrandedTowRule.CrewHaveCar(Active._car == car, Active.ImpoundRemaining, car.enabled);
+    public static bool HasCar(PlayerVehicleController car)
+    {
+        var job = JobOn(car);
+        return job != null && Draftmaster.Sim.StrandedTowRule.CrewHaveCar(true, job.ImpoundRemaining, car.enabled);
+    }
 
     // Put a crew on this car. Calling it again on a car already being worked on restarts the estimate
     // against whatever the damage is now, which is what a second trip into the wall should do.
@@ -140,7 +158,7 @@ public class PitCrewRepair : MonoBehaviour
             }
         }
         if (handBackWhenDone) ParkedCarPin.Hold(car);
-        repair.enabled = true;
+        repair.enabled = repair._onJob = true;
         // Already out round it from an earlier tow: re-measure, because the car may have landed elsewhere.
         if (repair._crew != null && !repair._crew.BeginRepair(car.transform)) repair._crew = null;
         Active = repair;
@@ -153,7 +171,7 @@ public class PitCrewRepair : MonoBehaviour
     public static void LeaveWithCrew(PlayerVehicleController car, System.Action<GameObject> whenDone)
     {
         if (!HasCar(car)) return;
-        Active._leftTo = whenDone;
+        JobOn(car)._leftTo = whenDone;
         ParkedCarPin.Hold(car);
     }
 
@@ -264,6 +282,7 @@ public class PitCrewRepair : MonoBehaviour
         _engine = 0f;
         _towedAt = -1f;
         if (Active == this) Active = null;
+        _onJob = false;
         StandCrewDown();
         enabled = false;
         // The driver who never got out gets the controls back (which also lifts the box pin), on fresh tyres and a full
@@ -282,12 +301,13 @@ public class PitCrewRepair : MonoBehaviour
         _handBackWhenDone = false;
     }
 
-    // The car's own box crew — the player's reserved box, or whichever is nearest when the session has none.
+    // The car's own box crew, or whichever is nearest when the session has none.
     void CallCrewOut()
     {
         if (_crew != null && _crew.IsRepairing) return;
         if (_car == null) return;
-        var crew = PitLane.Configured && PitLane.PlayerBox >= 0 ? PitCrewRegistry.ForBox(PitLane.PlayerBox) : null;
+        int box = PitLane.Configured ? PitLane.BoxOf(_car.gameObject) : -1;
+        var crew = box >= 0 ? PitCrewRegistry.ForBox(box) : null;
         if (crew == null) crew = PitCrewRegistry.Nearest(_car.transform.position);
         // A box mid-stop says no; ask again next frame rather than pull its men off somebody else's car.
         if (crew != null && crew.BeginRepair(_car.transform)) _crew = crew;
