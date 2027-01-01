@@ -692,7 +692,7 @@ Rules in `Draftmaster.Sim.StageRules`, run by `RaceDirector` (`RaceDirector.Stag
 - **The caution** comes out once the main group is over the line: at the first 150 m hole behind a car that has finished
   the stage (once eight have), or 12 s after the winner. `FullCourseCaution` runs it like any other, prompt "End of
   Stage 1", with the player's place and points for its first 9 s. A wreck caution already out does for both. Broadcast
-  mode has no wreck to replay under it and stays with the field.
+  mode has no wreck to replay under it and stays with the field (unless a team-mate has just gone out).
 - **Stops**: any AI car that can't reach the finish on its fuel comes in under it. The player's stop is their own call, as ever.
 - **Fuel**: a full tank is half the longest stage - the run from the last stage end to the flag - plus up to two laps
   (7% of the stage at most; `FuelPlan.StintLaps`, `RaceDirector.FuelStageLaps`). So one filled under the last stage

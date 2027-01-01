@@ -134,6 +134,12 @@ public class AIRetirement : MonoBehaviour
     // way it will not finish. A waiting car is still on the road, so CautionWatch reads IsRetired, not this.
     public static bool IsOutOfRace(Transform car) => car != null && (_retired.Contains(car) || _retiring.Contains(car));
 
+    // A car's race is over, and when that happened (Time.time): the moment it broke down, or for one that was only stuck,
+    // when it came to a stop. Raised before it is moved anywhere.
+    public static event System.Action<Transform, float> OutOfRace;
+    // This car's race is over, whether or not it has been moved off the circuit yet.
+    public bool IsOut => BrokenDown || Retired || _waiting;
+
     public bool BrokenDown { get; private set; }
     public bool Limping { get; private set; }
     public bool Retired { get; private set; }
@@ -166,6 +172,7 @@ public class AIRetirement : MonoBehaviour
         _cameras = null;
         _pitSamplesFor = null;
         _pitSamples = null;
+        OutOfRace = null;
     }
 
     void Awake()
@@ -358,6 +365,7 @@ public class AIRetirement : MonoBehaviour
         if (breakdownFrontCrush > 0f && crush >= breakdownFrontCrush) why += $"nose in {crush:0.00} m, ";
         Debug.Log($"[AIRetire] {name} broke down ({why}damage {_bodywork.DamageLevel:0.00}) at {_spline.DistanceOnTrack:0} m" +
                   (RaceStart.IsCaution ? " under the caution" : ""));
+        OutOfRace?.Invoke(transform, Time.time);
     }
 
     // A car that broke down while the caution's queue was driving it (model off, kinematic): BreakDown has switched
@@ -430,6 +438,7 @@ public class AIRetirement : MonoBehaviour
         _waiting = true;
         _waitingSince = Time.fixedTime;
         _waitSinceCaution = BrokenDown && _brokeUnderCaution;
+        if (!BrokenDown) OutOfRace?.Invoke(transform, _stoppedSince);   // a broken-down car was called when it broke
         TickWaiting();
         if (_waiting)
             Debug.Log($"[AIRetire] {name} retiring{where} ({(BrokenDown ? "broken down" : "stuck")}) — in shot, " +

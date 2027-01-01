@@ -3,7 +3,7 @@ using Draftmaster.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Plays a caution's wreck back (WreckReplayRecorder.Clip) for BroadcastController: on a loop, once at full speed and
+// Plays a caution's wreck, or a team-mate's retirement, back (WreckReplayRecorder.Clip, RetireClip) for BroadcastController: on a loop, once at full speed and
 // once in slow motion, until it is told to stop. Each pass follows the next car of the clip's cast - the car that
 // started the wreck, then up to three of the worst hit - and then the first again.
 //
@@ -50,11 +50,12 @@ public class WreckReplayPlayer : MonoBehaviour
         {
             if (_clip == null) return -1;
             if (_clip.cast.Count == 0) return _clip.focus;
-            int pass = ReplayLoop.Pass(_elapsed, _clip.Length, slowSpeed, holdSeconds);
-            int i = _clip.cast[pass % _clip.cast.Count];
+            int i = _clip.cast[Pass % _clip.cast.Count];
             return i >= 0 && i < _clip.cars.Count ? i : _clip.focus;
         }
     }
+    // How many passes have started before this one (ReplayLoop.Pass).
+    public int Pass => _clip != null ? ReplayLoop.Pass(_elapsed, _clip.Length, slowSpeed, holdSeconds) : 0;
     public bool SlowMotion { get; private set; }
     // A hit in the clip has just happened on screen.
     public bool HitOnScreen { get; private set; }

@@ -34,6 +34,10 @@ using Draftmaster.Sim;
 // motion (WreckReplayPlayer), with REPLAY under the ticker and the car that started it named, until the race goes
 // green again. Live hits don't cut away from it.
 //
+// A team-mate going out of the race is replayed the same way for about a minute (WreckReplayRecorder.RetireClip), caution or
+// not; the caution's wreck comes first when there are both (Draftmaster.Sim.ReplayOnAir). While either is there to be seen -
+// on air or waiting for the player to switch over - the TV button wears the prompts' gold frame, gently pulsing.
+//
 // Only during the player's own race (RaceWeekend.SessionLive, race session): practice and qualifying have no running
 // order to broadcast. Broadcast and the pit wall are both a camera away from the car, so one at a time: each hands
 // over to the other without giving the car back in between.
@@ -172,6 +176,7 @@ public class BroadcastController : MonoBehaviour
             UpdateButton();
             if (_pulsing && _icon != null) _icon.color = DriveModeController.AutoPulse(PixelGUI.Confirm);
         }
+        UpdateReplayFrame();
         if (!available)
         {
             if (_active) Exit(giveCarBack: true);
@@ -333,20 +338,43 @@ public class BroadcastController : MonoBehaviour
         return true;
     }
 
-    // ---- The caution replay ----
+    // ---- The replays: a caution's wreck, a team-mate's retirement ----
 
     WreckReplayClip _replayFailed;   // a clip that would not play, so it is not retried every frame
 
+    int _replayPass;                 // the pass a retirement's replay was on when it was last on offer
+
     bool Replaying => WreckReplayPlayer.Instance != null && WreckReplayPlayer.Instance.Playing;
 
-    // Under a caution with its wreck recorded (a stage caution has none): keep the replay looping (starting it if need be) and answer true, so the
-    // director leaves the camera alone. Otherwise end any replay - the green is out - and answer false.
+    // What there is to show instead of the usual round of the cars: under a caution, the wreck that brought it out once
+    // that is recorded (a stage caution has none); otherwise a team-mate just out of the race. Null for neither.
+    WreckReplayClip ReplayOnOffer()
+    {
+        var recorder = WreckReplayRecorder.Instance;
+        if (recorder == null || WreckReplayPlayer.Instance == null || !RaceStart.IsRunning || RaceDirector.InResults) return null;
+        var wreck = recorder.Clip != _replayFailed ? recorder.Clip : null;
+        var retired = recorder.RetireClip != _replayFailed ? recorder.RetireClip : null;
+        return ReplayOnAir.Pick(RaceStart.IsCaution && !RaceDirector.StageCaution, wreck != null, retired != null) switch
+        {
+            ReplayOnAir.Kind.Caution => wreck,
+            ReplayOnAir.Kind.Retirement => retired,
+            _ => null,
+        };
+    }
+
+    // With something to replay: keep it looping (starting it if need be) and answer true, so the director leaves the
+    // camera alone. Otherwise end any replay - the green is out, or a retirement has had its minute and finished the
+    // pass it was on - and answer false.
     bool UpdateReplay()
     {
         var player = WreckReplayPlayer.Instance;
-        var recorder = WreckReplayRecorder.Instance;
-        var clip = player != null && recorder != null && RaceStart.IsCaution && !RaceDirector.StageCaution ? recorder.Clip : null;
-        if (clip == null || clip == _replayFailed)
+        var clip = ReplayOnOffer();
+        if (Replaying && player.Clip.retirement && RaceStart.IsRunning && !RaceDirector.InResults)
+        {
+            if (clip == null && ReplayOnAir.KeepPlaying(false, player.Pass, _replayPass)) clip = player.Clip;
+            _replayPass = player.Pass;
+        }
+        if (clip == null)
         {
             if (Replaying) { StopReplay(); NextShot(); }
             return false;
@@ -356,6 +384,7 @@ public class BroadcastController : MonoBehaviour
             DropTracksideSpot();
             _trackside = false;
             if (!player.Play(clip, cameraFollow)) { _replayFailed = clip; return false; }
+            _replayPass = 0;
         }
         _watching = player.FocusSource;   // the ticker and caption name the car the replay follows
         _showingHit = player.HitOnScreen;
@@ -592,7 +621,7 @@ public class BroadcastController : MonoBehaviour
         PixelGUI.Fill(plate, new Color(PixelGUI.PlateDeep.r, PixelGUI.PlateDeep.g, PixelGUI.PlateDeep.b, 0.92f));
         DrawText(new Rect(plate.x + pad, y, w, h), who, PixelGUI.Text, _sLabel);
 
-        // On the caution replay: a steady REPLAY plate after the name.
+        // On a replay: a steady REPLAY plate after the name.
         if (Replaying)
         {
             string replay = WreckReplayPlayer.Instance.SlowMotion ? "REPLAY  SLOW MOTION" : "REPLAY";
@@ -719,6 +748,8 @@ public class BroadcastController : MonoBehaviour
     Image _face, _icon;
     Vector2 _iconSize;
     float _lift = -1f;
+    Image _replayFrame;            // the prompts' gold frame round the plate, while there is a replay to see
+    const float ReplayFrameHz = 0.8f;
     bool _headsetOffered = true;   // the crew chief's headset is on this race's HUD, so its place in the row is kept
     bool _onTopRow;                // out of the corner: in the upright rows, or beside a landscape phone's rev counter
     Rect _topSlot;
@@ -750,6 +781,36 @@ public class BroadcastController : MonoBehaviour
         var glyph = button.transform.Find("Icon");
         _icon = glyph != null ? glyph.GetComponent<Image>() : null;
         if (_icon != null) _iconSize = _icon.rectTransform.sizeDelta;
+        _replayFrame = GoldFrame(button.transform);
+    }
+
+    // The focused panel's frame (PixelGUI.Panel, IronOvalUI.Window) laid over the plate. Off until there is a replay.
+    static Image GoldFrame(Transform face)
+    {
+        var go = new GameObject("ReplayFrame", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(face, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        var img = go.GetComponent<Image>();
+        img.sprite = IronOvalUI.Theme != null ? IronOvalUI.Theme.frameGold : null;
+        img.type = Image.Type.Sliced;
+        img.fillCenter = false;
+        img.raycastTarget = false;
+        img.enabled = false;
+        return img;
+    }
+
+    // Lit whether or not the player is on the broadcast: it says what is on, not only that there is something to miss.
+    void UpdateReplayFrame()
+    {
+        if (_replayFrame == null) return;
+        bool on = _replayFrame.sprite != null && (Replaying || ReplayOnOffer() != null);
+        if (_replayFrame.enabled != on) _replayFrame.enabled = on;
+        if (!on) return;
+        float t = 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f * ReplayFrameHz);
+        _replayFrame.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.5f, 1f, t));
     }
 
     // Like the headset: on air the plate goes alarm red; off air it is the panel colour with the glyph dimmed.
@@ -819,6 +880,7 @@ public class BroadcastController : MonoBehaviour
             face.offsetMin = face.offsetMax = new Vector2(-3f * k, 3f * k);
         }
         if (_icon != null) _icon.rectTransform.sizeDelta = _iconSize * k;
+        if (_replayFrame != null && k > 0f) _replayFrame.pixelsPerUnitMultiplier = 1f / k;   // as thick for the button's size
     }
 
     // margin.x is stepped past the HUD's speed dial (IronOvalRaceHUD.DialCornerClearance).

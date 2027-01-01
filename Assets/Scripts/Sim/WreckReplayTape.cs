@@ -289,6 +289,31 @@ namespace Draftmaster.Sim
         }
     }
 
+    // What a broadcast shows in place of its usual round of the cars: the wreck that brought a caution out, or a team-mate's
+    // retirement (Josh, 2027-01-01). The caution's wreck always comes first; a retirement is for when there is none, which
+    // on a road course is most of the time.
+    public static class ReplayOnAir
+    {
+        public enum Kind { None, Caution, Retirement }
+
+        public static Kind Pick(bool underCaution, bool cautionClip, bool retirementClip)
+            => underCaution && cautionClip ? Kind.Caution : retirementClip ? Kind.Retirement : Kind.None;
+
+        // A retirement's time on air is up (`offered` false): the pass on screen when it ran out is still seen to its end.
+        public static bool KeepPlaying(bool offered, int pass, int passWhenLastOffered)
+            => offered || pass == passWhenLastOffered;
+
+        // The hits that involve any of `cars`, whichever side of the contact they were on: `hits` holds the car that ran into
+        // something, `taken` the car that was run into.
+        public static List<ReplayHit> Involving(IReadOnlyList<ReplayHit> hits, IReadOnlyList<ReplayHit> taken, ICollection<int> cars)
+        {
+            var mine = new List<ReplayHit>();
+            for (int i = 0; hits != null && i < hits.Count; i++) if (cars.Contains(hits[i].car)) mine.Add(hits[i]);
+            for (int i = 0; taken != null && i < taken.Count; i++) if (cars.Contains(taken[i].car)) mine.Add(taken[i]);
+            return mine;
+        }
+    }
+
     // Who a caution replay follows, pass by pass: the car that started the wreck, then up to `others` more of the cars in
     // it, the worst hit first, then round to the start again (Josh, 2026-12-21).
     public static class ReplayCast

@@ -16,6 +16,10 @@ using UnityEngine;
 // It also names who the passes follow (Draftmaster.Sim.ReplayCast): the car that started it, then up to three more of
 // the cars in it, by the damage they took over the clip and their hardest hit.
 //
+// A team-mate out of the race (AIRetirement.OutOfRace) gets a clip too, RetireClip: what put them out - the hits they were
+// in, or the last seconds before they stopped when there were none - following only them. It is on offer for
+// retireReplaySeconds. Two team-mates out within a few seconds of each other share one clip and take a pass each.
+//
 // The effects go on a tape of their own (ReplayFxTape): every particle the car effects emit and the tyre marks on the
 // grass, cut with the clip so the replay shows the smoke and sparks again.
 //
@@ -39,11 +43,17 @@ public class WreckReplayRecorder : MonoBehaviour
     [Tooltip("Cars the replay moves on to after the one that started the wreck, one a pass, worst hit first.")]
     public int castOthers = 3;
 
+    [Tooltip("Seconds a team-mate's retirement is on offer to the broadcast as a replay. One being watched when it runs out finishes the pass it is on.")]
+    public float retireReplaySeconds = 60f;
+
     public static WreckReplayRecorder Instance { get; private set; }
 
     // The wreck that brought the current caution out, ready to play. Null under green, and for the first
     // aftermathSeconds of a caution while it is still being recorded.
     public WreckReplayClip Clip { get; private set; }
+
+    // A team-mate's retirement, ready to play, while it is still on offer. Kept whatever the flag does.
+    public WreckReplayClip RetireClip { get; private set; }
 
     // Every car on the tape - what a replay hides while its stand-ins are on screen.
     public IEnumerable<Transform> Cars
@@ -67,9 +77,12 @@ public class WreckReplayRecorder : MonoBehaviour
     readonly List<Car> _cars = new();
     readonly Dictionary<Transform, int> _index = new();
     readonly List<ReplayHit> _hits = new();
+    readonly List<ReplayHit> _taken = new();      // the same contacts, by the car that was run into
     readonly ReplayFxTape _fx = new();
     float _nextSample, _nextScan;
     float _flagAt = -1f, _cutAt = -1f;
+    readonly List<Transform> _out = new();        // team-mates just out, waiting for their clip to be cut
+    float _outAt, _retireUntil;
     SafetyCar _safetyCar;
 
     void Awake()
@@ -83,6 +96,7 @@ public class WreckReplayRecorder : MonoBehaviour
         VehicleCollision.AnyBarrierHit += OnBarrierHit;
         VehicleCollision.AnyCarHit += OnCarHit;
         RaceStart.PhaseChanged += OnPhaseChanged;
+        AIRetirement.OutOfRace += OnOutOfRace;
         ReplayFx.Sink = _fx;
     }
 
@@ -91,6 +105,7 @@ public class WreckReplayRecorder : MonoBehaviour
         VehicleCollision.AnyBarrierHit -= OnBarrierHit;
         VehicleCollision.AnyCarHit -= OnCarHit;
         RaceStart.PhaseChanged -= OnPhaseChanged;
+        AIRetirement.OutOfRace -= OnOutOfRace;
         if (ReplayFx.Sink == _fx) ReplayFx.Sink = null;
         _fx.Recording = false;
         foreach (var c in _cars)
@@ -99,23 +114,36 @@ public class WreckReplayRecorder : MonoBehaviour
 
     void OnDestroy() { if (Instance == this) Instance = null; }
 
+    void OnOutOfRace(Transform car, float when)
+    {
+        var label = car != null ? car.GetComponent<DriverLabel>() : null;
+        if (label == null || label.teamId != 0) return;   // team 0 is the player's (TeamSwitchController)
+        if (_out.Count == 0) _outAt = when;
+        if (!_out.Contains(car)) _out.Add(car);
+    }
+
     void OnPhaseChanged(RaceStart.Phase phase)
     {
         Clip = null;
         _cutAt = -1f;
+        if (!RaceStart.IsRunning) { RetireClip = null; _out.Clear(); }
         if (phase != RaceStart.Phase.Caution) return;
         _flagAt = Time.time;
         _cutAt = _flagAt + aftermathSeconds;
     }
 
     void OnBarrierHit(Transform car, float closingMps) => MarkHit(car, closingMps);
-    void OnCarHit(Transform car, Transform other, float closingMps) => MarkHit(car, closingMps);
+    void OnCarHit(Transform car, Transform other, float closingMps)
+    {
+        MarkHit(car, closingMps);
+        MarkHit(other, closingMps, _taken);
+    }
 
-    void MarkHit(Transform car, float closingMps)
+    void MarkHit(Transform car, float closingMps, List<ReplayHit> on = null)
     {
         if (closingMps < hitMps || car == null || !RaceStart.IsRunning) return;
         if (!_index.TryGetValue(car, out int i)) return;
-        _hits.Add(new ReplayHit(Time.time, i, closingMps));
+        (on ?? _hits).Add(new ReplayHit(Time.time, i, closingMps));
     }
 
     void LateUpdate()
@@ -124,6 +152,15 @@ public class WreckReplayRecorder : MonoBehaviour
         if (!RaceStart.IsRunning) return;
         float now = Time.time;
         if (now >= _nextScan) { _nextScan = now + 2f; Scan(); }
+
+        // Before the sample: a car already moved off the circuit is not to be seen jumping there at the end of its clip.
+        if (_out.Count > 0 && (now >= _outAt + aftermathSeconds || AnyMoved()))
+        {
+            var clip = Cut(_outAt, _out);
+            _out.Clear();
+            if (clip != null) { RetireClip = clip; _retireUntil = now + retireReplaySeconds; }
+        }
+        if (RetireClip != null && (now >= _retireUntil || BackInTheRace(RetireClip))) RetireClip = null;
 
         if (now >= _nextSample)
         {
@@ -136,6 +173,19 @@ public class WreckReplayRecorder : MonoBehaviour
             _cutAt = -1f;
             Clip = Cut(_flagAt);
         }
+    }
+
+    bool AnyMoved()
+    {
+        foreach (var car in _out) if (AIRetirement.IsRetired(car)) return true;
+        return false;
+    }
+
+    // A car that was only stuck, and got going again before it was moved.
+    static bool BackInTheRace(WreckReplayClip clip)
+    {
+        var car = clip.cars[clip.focus].source;
+        return car == null || !car.TryGetComponent(out AIRetirement r) || !r.IsOut;
     }
 
     // Pick up cars that have joined (the field is spawned after this starts; the safety car comes and goes).
@@ -200,13 +250,29 @@ public class WreckReplayRecorder : MonoBehaviour
             c.damage.PruneBefore(keepFrom);
         }
         _fx.PruneBefore(keepFrom);
-        int drop = 0;
-        while (drop < _hits.Count && _hits[drop].time < keepFrom) drop++;
-        if (drop > 0) _hits.RemoveRange(0, drop);
+        Prune(_hits, keepFrom);
+        Prune(_taken, keepFrom);
     }
 
-    WreckReplayClip Cut(float flagTime)
+    static void Prune(List<ReplayHit> hits, float keepFrom)
     {
+        int drop = 0;
+        while (drop < hits.Count && hits[drop].time < keepFrom) drop++;
+        if (drop > 0) hits.RemoveRange(0, drop);
+    }
+
+    // The clip for a caution flown at `flagTime` or, given the cars `about`, of what put them out of the race then.
+    WreckReplayClip Cut(float flagTime, List<Transform> about = null)
+    {
+        var hits = _hits;
+        if (about != null)
+        {
+            var ids = new HashSet<int>();
+            foreach (var tf in about) if (tf != null && _index.TryGetValue(tf, out int id)) ids.Add(id);
+            if (ids.Count == 0) return null;
+            hits = ReplayOnAir.Involving(_hits, _taken, ids);
+        }
+
         float tapeStart = float.PositiveInfinity, tapeEnd = float.NegativeInfinity;
         foreach (var c in _cars)
         {
@@ -220,15 +286,16 @@ public class WreckReplayRecorder : MonoBehaviour
         s.leadInSeconds = leadInSeconds;
         s.aftermathSeconds = aftermathSeconds;
         s.maxSeconds = maxClipSeconds;
-        if (!ReplayWindow.Choose(flagTime, _hits, tapeStart, tapeEnd, s, out float start, out float end, out int focus))
+        if (!ReplayWindow.Choose(flagTime, hits, tapeStart, tapeEnd, s, out float start, out float end, out int focus))
         {
-            Debug.Log("[WreckReplay] caution, but too little on the tape to show");
+            Debug.Log($"[WreckReplay] {(about != null ? "team-mate out" : "caution")}, but too little on the tape to show");
             return null;
         }
 
-        var clip = new WreckReplayClip { start = start, end = end };
+        var clip = new WreckReplayClip { start = start, end = end, retirement = about != null };
         Transform focusTf = focus >= 0 && focus < _cars.Count ? _cars[focus].tf : null;
-        if (focusTf == null) focusTf = StoppedCar();
+        if (about != null) focusTf = about[0];
+        else if (focusTf == null) focusTf = StoppedCar();
 
         foreach (var c in _cars)
         {
@@ -239,18 +306,20 @@ public class WreckReplayRecorder : MonoBehaviour
             if (!seen) continue;
             var car = new WreckReplayClip.Car { source = c.tf, poses = poses, shapes = c.shapes.Slice(start, end), z = c.z };
             if (c.tf == focusTf) clip.focus = clip.cars.Count;
+            if (about != null && about.Contains(c.tf)) clip.cast.Add(clip.cars.Count);
             clip.cars.Add(car);
         }
-        foreach (var h in _hits)
+        foreach (var h in hits)
             if (h.time >= start && h.time <= end) clip.hitTimes.Add(h.time);
         if (clip.cars.Count == 0) return null;
+        if (clip.focus < 0 && about != null) return null;
         if (clip.focus < 0) clip.focus = 0;
-        CastFor(clip, start, end);
+        if (about == null) CastFor(clip, start, end);
         clip.fx = _fx.Cut(start, end);
 
         var names = new System.Text.StringBuilder();
         foreach (int i in clip.cast) names.Append(names.Length > 0 ? ", " : "").Append(clip.cars[i].source.name);
-        Debug.Log($"[WreckReplay] clip cut: {clip.Length:0.0} s, {clip.cars.Count} cars, following " +
+        Debug.Log($"[WreckReplay] {(about != null ? "team-mate out, " : "")}clip cut: {clip.Length:0.0} s, {clip.cars.Count} cars, following " +
                   $"{names}, {clip.hitTimes.Count} hits, {clip.fx.particles.Count} particles, {clip.fx.marks.Count} tyre-mark runs");
         return clip;
     }
@@ -288,7 +357,7 @@ public class WreckReplayRecorder : MonoBehaviour
     }
 }
 
-// The stretch of tape a caution replay plays: every car that was on screen in it, from `start` to `end` (Time.time).
+// The stretch of tape a replay plays: every car that was on screen in it, from `start` to `end` (Time.time).
 public class WreckReplayClip
 {
     public class Car
@@ -300,6 +369,7 @@ public class WreckReplayClip
     }
 
     public float start, end;
+    public bool retirement;                   // a team-mate going out of the race, not the wreck behind a caution
     public readonly List<Car> cars = new();
     public int focus = -1;                    // index into cars: the car that started it
     public readonly List<int> cast = new();   // indices into cars: who each pass follows in turn, focus first

@@ -264,6 +264,40 @@ public class WreckReplayTests
         Assert.AreEqual(3, ReplayLoop.Pass(43.5f, clip, slow, hold));
     }
 
+    // ---- A team-mate's retirement ----
+
+    [Test]
+    public void OnAir_TheCautionsWreckComesBeforeATeamMatesRetirement()
+    {
+        Assert.AreEqual(ReplayOnAir.Kind.Caution, ReplayOnAir.Pick(true, true, true));
+        Assert.AreEqual(ReplayOnAir.Kind.Retirement, ReplayOnAir.Pick(false, false, true), "no caution: a road course");
+        Assert.AreEqual(ReplayOnAir.Kind.Retirement, ReplayOnAir.Pick(true, false, true), "caution's own clip not cut yet");
+        Assert.AreEqual(ReplayOnAir.Kind.None, ReplayOnAir.Pick(false, true, false), "green: the wreck is old news");
+        Assert.AreEqual(ReplayOnAir.Kind.None, ReplayOnAir.Pick(true, false, false));
+    }
+
+    [Test]
+    public void OnAir_ARetirementOutOfTimeFinishesItsPass()
+    {
+        Assert.IsTrue(ReplayOnAir.KeepPlaying(true, 3, 2));
+        Assert.IsTrue(ReplayOnAir.KeepPlaying(false, 2, 2));
+        Assert.IsFalse(ReplayOnAir.KeepPlaying(false, 3, 2));
+    }
+
+    [Test]
+    public void Retirement_IsCutRoundTheTeamMatesOwnHits_WhicheverSideTheyWereOn()
+    {
+        // Car 7 is run into by car 2 at 50 s and breaks down at 51; cars 4 and 5 touch elsewhere at 49.
+        var hits = new List<ReplayHit> { new ReplayHit(49f, 4, 12f), new ReplayHit(50f, 2, 20f) };
+        var taken = new List<ReplayHit> { new ReplayHit(49f, 5, 12f), new ReplayHit(50f, 7, 20f) };
+        var mine = ReplayOnAir.Involving(hits, taken, new HashSet<int> { 7 });
+        Assert.AreEqual(1, mine.Count);
+        Assert.IsTrue(ReplayWindow.Choose(51f, mine, 30f, 56f, ReplayWindow.Settings.Default, out float start, out float end, out int focus));
+        Assert.AreEqual(7, focus);
+        Assert.AreEqual(47f, start, 1e-3f);
+        Assert.AreEqual(56f, end, 1e-3f);
+    }
+
     [Test]
     public void Cast_StartsWithWhoStartedIt_ThenTheWorstHitThree()
     {
