@@ -49,6 +49,18 @@ public class PitStopController : MonoBehaviour
     public float pullOutPavingMargin = 0.4f;
     [Tooltip("Leaving the box, be across past the car parked ahead (boxPathClearance) this far (m) before the nose reaches its tail - a margin for a car that lags its path, and for a car stopped short of its box.")]
     public float exitClearAheadM = 1f;
+    [Tooltip("Dynamic car leaving its box with a car stopped close in front of it: light up the rear tyres and slide the tail round until the car points out past it, then drive out at that angle (Draftmaster.Sim.PitSpinOut). Off = it turns out on grip alone, and waits behind a car it cannot get round.")]
+    public bool exitWheelspin = true;
+    [Tooltip("...turned at least this far (deg from pit road), and only as much further as getting past the car in front takes...")]
+    public float exitSpinMinDeg = 30f;
+    [Tooltip("...up to this.")]
+    public float exitSpinMaxDeg = 60f;
+    [Tooltip("...at up to this rate (deg/s).")]
+    public float exitSpinYawDeg = 130f;
+    [Tooltip("...leaving this much room (m) to the car in front.")]
+    public float exitSpinClearanceM = 0.4f;
+    [Tooltip("...at no more than this speed (mph) out of the box, until it is in its lane.")]
+    public float exitSpinMph = 14f;
     [Tooltip("Braking rate (m/s^2) used to size the approach to the box. The car is capped at the speed it can still stop from, so it arrives AT its own box instead of sailing through it into the next car's.")]
     public float boxApproachDecel = 5f;
     [Tooltip("Speed (mph) the car keeps creeping at over the last few metres into the box.")]
@@ -387,6 +399,7 @@ public class PitStopController : MonoBehaviour
     // The car is this controller's from where it stands on pit road, with nothing of its own begun.
     void TakeOnPitRoad()
     {
+        EndSpinOut();
         AcquireRefs();
         if (_ai != null) _ai.enabled = false;     // don't race down the lane; the exit hands the car back to it
         _spline.HandTacticalOffsetToPitRoad(AISystem.Pit);
@@ -409,6 +422,7 @@ public class PitStopController : MonoBehaviour
 
     void OnDisable()
     {
+        EndSpinOut();
         if (_spline != null) _spline.LetGo(AISystem.Pit);
     }
 
@@ -938,6 +952,7 @@ public class PitStopController : MonoBehaviour
     // car goes, and kept to the exit.
     void WaitForGap()
     {
+        EndSpinOut();
         _pullingOut = false;
         _pulledOut = false;
         _stoodInExit = 0f;
@@ -975,7 +990,12 @@ public class PitStopController : MonoBehaviour
         if (_lane < 0) _lane = TwoLanes ? PitLanes.FarSide : PitLanes.BoxSide;
         float outLat = LaneLat(_lane);
         if (!_pullingOut && !_pulledOut && Mathf.Abs(_spline.lateralOffset - outLat) > 0.01f) LayDownPullOut(myD, outLat);
-        if (_pullingOut)
+        // Stood part-way out behind a car it has not turned far enough to get round: on the throttle, and round it.
+        if (!_tailOut && (_pullingOut || _pulledOut) && _stoodInExit > SpinOutAfterStoodS
+            && _spline.CurrentMph < PitLanes.MovingMph && Mathf.Abs(_bodyLat - outLat) > 1f)
+            StartSpinOut(outLat, 2f * HalfExtents.y + SpinOutStoodGapM);
+        if (_spinningOut) SpinOut(outLat);
+        else if (_pullingOut)
         {
             _spline.lateralOffset = PitBoxPath.Lateral(_pathFrom, outLat, myD - _pathStartD, _pathLength);
             if (myD - _pathStartD >= _pathLength) { _pullingOut = false; _pulledOut = true; _spline.ClearPitLateralPath(); }
@@ -984,7 +1004,8 @@ public class PitStopController : MonoBehaviour
         PitLaneFollowCap();
         FallInForTheExit();
         // ...and slowly enough to make the turn out, not at full throttle from the box.
-        if (_pullingOut && _spline.MovedByModel)
+        if (_spinningOut) SpeedLimitMph = Mathf.Min(SpeedLimitMph, _tailOut ? SpinSpeedMph : exitSpinMph);
+        else if (_pullingOut && _spline.MovedByModel)
             SpeedLimitMph = Mathf.Min(SpeedLimitMph,
                                       Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
     }
@@ -1045,10 +1066,98 @@ public class PitStopController : MonoBehaviour
         _pullOutLag = CarLagOnPit();
         if (_spline.MovedByModel)
             _spline.SetPitLateralPath(_pathFrom, outLat, _pathStartD - SplineDriver.PathPointAheadOfCentre - _pullOutLag, _pathLength);
+        // Shorter than it can steer: the tail has to come round.
+        if (_pathLength < DynamicBoxPathLength(outLat - _pathFrom)) StartSpinOut(outLat);
+    }
+
+    // ---- Out of the box on the throttle (Draftmaster.Sim.PitSpinOut) ------------------------------------------
+    // A car steered out of its box on grip turns about its rear axle, and with a car stopped close in front its nose was
+    // at that car's tail before it was across: it stood there until the other one left, with the lane filling up behind.
+
+    bool _spinningOut;      // leaving this way
+    bool _tailOut;          // ...and still turning, rears lit
+    float _spinDeg;         // how far from pit road it turns
+    const float SpinOutAfterStoodS = 0.5f;
+    const float SpinOutStoodGapM = 3f;    // m nose to tail: stood behind a car this close it is that car holding it, not the queue
+    const float SpinSpeedMph = 8f;        // the car's speed while it turns: nearly all of it sideways
+    const float SpinDecelDeg = 300f;      // deg/s²: how quickly the tail stops coming round
+    const float SpinRollM = 0.4f;         // m it rolls on down the road as it turns
+    const float SpinAimM = 6f;            // m ahead it steers for, onto its lane
+    const float SpinWheelspin = 0.8f;
+
+    PitSpinOut.Body SpinBody => new PitSpinOut.Body(HalfExtents.x, HalfExtents.y, _car.FrontAxleM);
+
+    // How far this car points from pit road, towards `outLat` (deg).
+    float AngleOut(float outLat)
+    {
+        if (!_spline.ProjectOntoPit(transform.position, out _, out float lat, out Vector2 tangent)) return 0f;
+        float h = _car.HeadingDeg * Mathf.Deg2Rad;
+        Vector2 fwd = _spline.track.transform.InverseTransformDirection(new Vector3(Mathf.Cos(h), Mathf.Sin(h), 0f));
+        Vector2 across = new Vector2(tangent.y, -tangent.x) * Mathf.Sign(outLat - lat);
+        return Mathf.Atan2(Vector2.Dot(fwd, across), Vector2.Dot(fwd, tangent)) * Mathf.Rad2Deg;
+    }
+
+    // Turn out on the throttle, as far round as the cars stopped ahead make it. No-op when there is nobody there to get
+    // round, or no getting round them: then it is the curve laid down for it, and the wait behind them.
+    // `within`: only for a car nearer than this (m, centre to centre).
+    void StartSpinOut(float outLat, float within = ExitFitAheadM)
+    {
+        if (!exitWheelspin || !_spline.MovedByModel || _car == null || !_hasBody || _spline.track == null) return;
+        float dir = Mathf.Sign(outLat - _bodyLat), room = Mathf.Abs(outLat - _bodyLat);
+        float from = AngleOut(outLat), deg = -1f, nearest = float.MaxValue;
+        var body = SpinBody;
+        var cars = BoxCars();
+        for (int i = 0; i < cars.Count; i++)
+        {
+            float gap = cars[i].distance - _bodyD, across = (cars[i].lateral - _bodyLat) * dir;
+            if (gap <= 0.5f || gap > ExitFitAheadM || across > room) continue;   // behind me, or out in the lane
+            float a = PitSpinOut.AngleToClear(gap, across, cars[i].halfAcross, body, from, SpinRollM,
+                                              exitSpinClearanceM, Mathf.Max(exitSpinMinDeg, from), exitSpinMaxDeg);
+            if (a < 0f) return;
+            deg = Mathf.Max(deg, a);
+            nearest = Mathf.Min(nearest, gap);
+        }
+        if (deg < 0f || nearest > within) return;
+        _spinningOut = _tailOut = _pullingOut = true;
+        _pulledOut = false;
+        _spinDeg = deg;
+        _spline.SetPitSpinOut(_bodyLat, outLat, deg, SpinAimM);
+    }
+
+    void SpinOut(float outLat)
+    {
+        float angle = AngleOut(outLat), left = _spinDeg - angle;
+        if (_tailOut && left < 2f) _tailOut = false;
+        _car.pitSpin = _tailOut ? SpinWheelspin : 0f;
+        // Right of travel is + across pit road, and left is + for a heading.
+        _car.pitSpinYawDeg = _tailOut ? -Mathf.Sign(outLat - _bodyLat) * PitSpinOut.YawRateDeg(left, exitSpinYawDeg, SpinDecelDeg) : 0f;
+        // The brain goes where the car goes, and is handed the lane once the car is in it.
+        _spline.lateralOffset = _bodyLat;
+        if (_tailOut || Mathf.Abs(_bodyLat - outLat) > 0.3f || Mathf.Abs(angle) > 6f) return;
+        EndSpinOut();
+        _spline.lateralOffset = outLat;
+        _pullingOut = false;
+        _pulledOut = true;
+        _spline.ClearPitLateralPath();
+    }
+
+    void EndSpinOut()
+    {
+        _spinningOut = _tailOut = false;
+        if (_car != null) _car.pitSpin = _car.pitSpinYawDeg = 0f;
+    }
+
+    // Does a car stopped `gap` m ahead at `lat` stay clear of the way out I am turning on to, from how I stand now?
+    bool SpinOutClears(float gap, float lat, float halfAcross)
+    {
+        float outLat = LaneLat(_lane), dir = Mathf.Sign(outLat - _bodyLat), angle = AngleOut(outLat);
+        return PitSpinOut.Clearance(gap, (lat - _bodyLat) * dir, halfAcross, SpinBody, angle, _tailOut ? _spinDeg : angle,
+                                    _tailOut ? SpinRollM : 0f) > FollowSideClearance * 0.5f;
     }
 
     void RejoinTrack()
     {
+        EndSpinOut();
         _spline.pitParkDistance = -1f;   // never carry a stop line back onto the track
         _spline.LetGo(AISystem.Pit);
         _spline.ClearPitLateralPath();
@@ -1093,6 +1202,7 @@ public class PitStopController : MonoBehaviour
     // player drove round the cool-down lap before the AI took it (RaceEndPitIn).
     public void ParkNow()
     {
+        EndSpinOut();
         _raceOver = true;
         _coolDownMetres = float.MaxValue;
         _parking = true;
@@ -1136,6 +1246,7 @@ public class PitStopController : MonoBehaviour
         if (_state == State.Servicing && _crew != null) _crew.EndService();
         _crew = null;
         _repair.Stop();
+        EndSpinOut();
         _stoppedWide = false;
         if (_spline != null)
         {
@@ -1159,6 +1270,7 @@ public class PitStopController : MonoBehaviour
         if (_state == State.Servicing && _crew != null) _crew.EndService();
         _crew = null;
         _repair.Stop();
+        EndSpinOut();
         if (_ai != null) _ai.enabled = false;
         _raceOver = true;
         _parking = true;
@@ -1733,6 +1845,7 @@ public class PitStopController : MonoBehaviour
         if (_state != State.Leaving || !(_pullingOut || _pulledOut) || _lane < 0) return false;
         float myHalfW = HalfExtents.x, halfLen = HalfExtents.y;
         float toTail = gap - 2f * halfLen;   // m my centre rolls before my nose reaches its tail
+        if (_spinningOut && (toTail > 0f || _stoodInExit < ExitStandoffSeconds)) return SpinOutClears(gap, lat, halfAcross);
         float myLat, myReach;
         if (toTail > 0f)
         {

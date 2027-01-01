@@ -462,8 +462,8 @@ public class SplineInputDriver : MonoBehaviour
         else if (_recovering || _rejoining) lookahead = Mathf.Max(lookahead, recoveryAimM);
         Vector2 aheadLocal;
         // Turning into a pit box: aim pitBoxAimM down the lane from the car itself, on the move it is making.
-        if (_spline.PitLateralPathActive && _spline.ProjectOntoPit(transform.position, out float carPitD, out _))
-            aheadLocal = _spline.PitPathPoint(carPitD + pitBoxAimM);
+        if (_spline.PitLateralPathActive && _spline.ProjectOntoPit(transform.position, out float carPitD, out float carPitLat))
+            aheadLocal = _spline.PitAimPoint(carPitD, carPitLat, pitBoxAimM);
         else
             aheadLocal = _spline.PathPointAhead(lookahead);
         Vector3 targetWorld = _spline.track.transform.TransformPoint(new Vector3(aheadLocal.x, aheadLocal.y, 0f));
@@ -531,7 +531,7 @@ public class SplineInputDriver : MonoBehaviour
             // slip reads its aim point as nearly dead ahead, so the damping asked for too little rotation, held
             // the car a metre wide of its line, and put it off at Watkins Glen's bus stop.
             float yawDeg = 0f;
-            if (yawRateGain > 0f && !_recovering)
+            if (yawRateGain > 0f && !_recovering && _car.pitSpin <= 0f)   // the spin out of a pit box is meant
             {
                 float courseErrorDeg = Mathf.DeltaAngle(_car.HeadingDeg + slipDeg, bearingDeg);
                 float wantYaw = 2f * speed * Mathf.Sin(courseErrorDeg * Mathf.Deg2Rad) / Mathf.Max(toTarget.magnitude, 1f) * Mathf.Rad2Deg;

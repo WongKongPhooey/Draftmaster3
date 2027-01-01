@@ -265,6 +265,13 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     [Range(0.1f, 1f)] public float wheelspinRearGrip = 0.45f;
     [Tooltip("How hard the front tyres hold their line in a crawl-speed donut (m/s² of lateral correction). High = the car pivots tightly about its front wheels; low = the whole car drifts.")]
     public float donutFrontGrip = 30f;
+    // An AI driver sliding the tail round to get out of its pit box (PitStopController, Draftmaster.Sim.PitSpinOut): the
+    // rears are lit up to `pitSpin` (0..1, 0 = not), whatever enableWheelspin and the pit limiter say, and the car turns
+    // about its front axle at pitSpinYawDeg (deg/s, + = left).
+    [System.NonSerialized] public float pitSpin;
+    [System.NonSerialized] public float pitSpinYawDeg;
+    // How far (m) the front axle is ahead of the car's centre.
+    public float FrontAxleM => _a;
     [Tooltip("Lay tyre smoke from the rear wheels while they're spinning (TyreSmoke).")]
     public bool tyreSmoke = true;
 
@@ -846,6 +853,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             wheelspin = Mathf.Clamp01(
                 ((throttleIn - wheelspinThrottle) / Mathf.Max(1f - wheelspinThrottle, 0.01f))
                 * (1f - speedNow / Mathf.Max(wheelspinSpeed, 0.01f)));
+        bool pitSpinning = pitSpin > 0f && externalInput && throttleIn > 0f;
+        if (pitSpinning) wheelspin = Mathf.Max(wheelspin, pitSpin);
         Wheelspin = wheelspin;
 
         // --- Aero draft. Tow: tucked behind a car, the hole in the air frees up drag → extra accel + a raised
@@ -1107,7 +1116,8 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
                 {
                     // Rear tyres lit up: pivot toward steering lock so a donut can be held from near standstill.
                     float lockFrac = Mathf.Clamp(_steerDeg / Mathf.Max(vehicleInfo.maxSteeringAngle, 1f), -1f, 1f);
-                    float targetR = rKin + lockFrac * wheelspinYawRate * Mathf.Deg2Rad * wheelspin;
+                    float targetR = pitSpinning ? pitSpinYawDeg * Mathf.Deg2Rad
+                                                : rKin + lockFrac * wheelspinYawRate * Mathf.Deg2Rad * wheelspin;
                     _r = Mathf.MoveTowards(_r, targetR, wheelspinYawAccel * Mathf.Deg2Rad * h);
                     // The fronts still grip and roll where they point, so the rotation is about the FRONT axle
                     // and the lit-up rears swing wide around it. Front-axle lateral velocity is _vy + _a*_r; the
