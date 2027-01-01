@@ -265,6 +265,13 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     [Range(0.1f, 1f)] public float wheelspinRearGrip = 0.45f;
     [Tooltip("How hard the front tyres hold their line in a crawl-speed donut (m/s² of lateral correction). High = the car pivots tightly about its front wheels; low = the whole car drifts.")]
     public float donutFrontGrip = 30f;
+    [Tooltip("Top speed (mph) of a donut held on the gas and brake together, at half steering lock or more (Draftmaster.Sim.PowerDonut). 0 = off: the car pivots almost on the spot.")]
+    public float donutMaxMph = 20f;
+    [Tooltip("How fast a gas-and-brake donut turns at full lock (deg/sec). More = a tighter ring; 200 is a turn every 1.8 s.")]
+    public float donutYawRate = 200f;
+    [Tooltip("How quickly a gas-and-brake donut picks up speed (m/s²).")]
+    public float donutAccel = 6f;
+    bool _donut;   // in a gas-and-brake donut this step
     // An AI driver sliding the tail round to get out of its pit box (PitStopController, Draftmaster.Sim.PitSpinOut): the
     // rears are lit up to `pitSpin` (0..1, 0 = not), whatever enableWheelspin and the pit limiter say, and the car turns
     // about its front axle at pitSpinYawDeg (deg/s, + = left).
@@ -849,10 +856,13 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         // rears. Floored out of the pit box with the limiter on (how every formation lap and pit stop starts), the
         // wheelspin pivot swung the tail round the front axle the moment the driver steered out of the box.
         float wheelspin = 0f;
-        if (enableWheelspin && float.IsPositiveInfinity(pitLimiterMps) && throttleIn > wheelspinThrottle && speedNow < wheelspinSpeed)
-            wheelspin = Mathf.Clamp01(
-                ((throttleIn - wheelspinThrottle) / Mathf.Max(1f - wheelspinThrottle, 0.01f))
-                * (1f - speedNow / Mathf.Max(wheelspinSpeed, 0.01f)));
+        float spinPedal = enableWheelspin && float.IsPositiveInfinity(pitLimiterMps)
+            ? Mathf.Clamp01((throttleIn - wheelspinThrottle) / Mathf.Max(1f - wheelspinThrottle, 0.01f)) : 0f;
+        if (speedNow < wheelspinSpeed) wheelspin = spinPedal * (1f - speedNow / Mathf.Max(wheelspinSpeed, 0.01f));
+        // Gas and brake held together: the rears stay lit however fast the car is swinging round. Faded with speed as
+        // above, a donut's own swing counted against it and it never got past about 6 mph.
+        _donut = !_spinSliding && Draftmaster.Sim.PowerDonut.Holds(spinPedal, brakeIn, speedNow, donutMaxMph / 2.237f);
+        if (_donut) wheelspin = spinPedal;
         bool pitSpinning = pitSpin > 0f && externalInput && throttleIn > 0f;
         if (pitSpinning) wheelspin = Mathf.Max(wheelspin, pitSpin);
         Wheelspin = wheelspin;
@@ -1064,7 +1074,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             float fyF, fyR;
             float rearDriveShare = 1f;   // share of the rear tyres' grip left for the engine (friction circle)
             float stepSpeed = Mathf.Sqrt(_vx * _vx + _vy * _vy);
-            if (_vx > lowSpeedKinematic || stepSpeed > kinematicMaxSpeed)
+            if (!_donut && (_vx > lowSpeedKinematic || stepSpeed > kinematicMaxSpeed))
             {
                 // Slip angles: difference between where each axle points and where it's actually travelling.
                 // Measured against the way each axle rolls, forwards or backwards: a tyre's sideways force opposes its
@@ -1117,6 +1127,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
                     // Rear tyres lit up: pivot toward steering lock so a donut can be held from near standstill.
                     float lockFrac = Mathf.Clamp(_steerDeg / Mathf.Max(vehicleInfo.maxSteeringAngle, 1f), -1f, 1f);
                     float targetR = pitSpinning ? pitSpinYawDeg * Mathf.Deg2Rad
+                                  : _donut ? Draftmaster.Sim.PowerDonut.YawRateDeg(lockFrac, spinPedal, donutYawRate) * Mathf.Deg2Rad
                                                 : rKin + lockFrac * wheelspinYawRate * Mathf.Deg2Rad * wheelspin;
                     _r = Mathf.MoveTowards(_r, targetR, wheelspinYawAccel * Mathf.Deg2Rad * h);
                     // The fronts still grip and roll where they point, so the rotation is about the FRONT axle
@@ -1134,6 +1145,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
                     _vy = Mathf.MoveTowards(_vy, _b * _r, 12f * h);
                 }
                 _alphaF = 0f; _alphaR = 0f;
+                if (_donut) _lastAy = 0f;   // no tyre forces worked out here: don't leave the last corner's behind
             }
 
             // Engine/brake along the nose. Engine drives forward only; brake + coast oppose the current travel
@@ -1147,9 +1159,20 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             // (Draftmaster.Sim.DraftCarry). Was a hard clamp to topMps, so pulling out of a tow to pass lost every mph of
             // the run in one step. Never more than the car was doing coming into this substep (a hit, a wall).
             float ceilingMps = Draftmaster.Sim.DraftCarry.Ceiling(topMps, Mathf.Min(_carriedMps, _vx), h, carrySeconds);
-            _vx += (spun ? accel * rearDriveShare : accel) * h;
-            _vx += reverseDrive * h;
             float resist = decel * h;
+            if (_donut)
+            {
+                // The engine against the brakes: up to the donut's own speed for this much lock, or braked down to it.
+                float lockNow = _steerDeg / Mathf.Max(vehicleInfo.maxSteeringAngle, 1f);
+                float roll = Draftmaster.Sim.PowerDonut.RollMps(lockNow, spinPedal, donutMaxMph / 2.237f) * surfPower * Mathf.Cos(delta);
+                _vx = Mathf.MoveTowards(_vx, roll, _vx > roll ? resist : donutAccel * h);
+                resist = 0f;
+            }
+            else
+            {
+                _vx += (spun ? accel * rearDriveShare : accel) * h;
+                _vx += reverseDrive * h;
+            }
             if (_vx > 0f) _vx = Mathf.Max(0f, _vx - resist);
             else if (_vx < 0f) _vx = Mathf.Min(0f, _vx + resist);
             _vx = Mathf.Clamp(_vx, -topMps, ceilingMps);
