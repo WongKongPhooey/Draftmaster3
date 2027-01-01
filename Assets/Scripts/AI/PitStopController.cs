@@ -23,7 +23,7 @@ public class PitStopController : MonoBehaviour
 {
     [Tooltip("Pit when average tyre wear exceeds this (0..1). A small random spread is added per car so the field doesn't all stop together.")]
     [Range(0.2f, 0.95f)] public float wearThreshold = 0.6f;
-    [Tooltip("Shortest time (s) stationary in the box being serviced. The car also waits for its crew to change all four tyres — the right-hand pair, then the left-hand pair after they run round the car — so a stop runs to whichever is longer.")]
+    [Tooltip("Shortest time (s) stationary in the box being serviced. The car also waits for its crew to change all four tyres — the pair furthest from the paddock, then the other pair after they run round the car — so a stop runs to whichever is longer.")]
     public float serviceSeconds = 6f;
     // How long the last car to be serviced was stopped in its box: what the crew chief quotes for a stop. 0 = none yet.
     public static float LastStopSeconds { get; private set; }
@@ -888,7 +888,7 @@ public class PitStopController : MonoBehaviour
     // ---- State.Servicing --------------------------------------------------------------------------------------
 
     // Fuel and the stop's floor take serviceSeconds; the tyres take as long as the crew need for
-    // the right side, the run round the car and the left side. Then they straighten the bodywork, for as
+    // one side, the run round the car and the other side. Then they straighten the bodywork, for as
     // long as there is damage to put right. All of it, before the car goes.
     void WaitForService()
     {

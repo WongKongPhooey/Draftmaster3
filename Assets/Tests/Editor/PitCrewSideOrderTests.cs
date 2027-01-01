@@ -4,9 +4,11 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
-// A NASCAR stop is worked one side of the car at a time. The crew go over the wall onto the RIGHT-hand
-// corners, two men to a wheel, get that pair on, and only then run round the car — past the nose or the
-// tail — for the left-hand pair. The fueller never moves: the filler is on the left rear.
+// A NASCAR stop is worked one side of the car at a time. The crew go over the wall onto the corners FURTHEST
+// FROM THE PADDOCK, two men to a wheel, get that pair on, and only then run round the car — past the nose or the
+// tail — for the pair on the paddock side. On an anti-clockwise oval that is right side first (the rig's default:
+// paddock on the left); at a clockwise track like Watkins Glen it is left side first. The fueller never moves: the
+// filler is on the left rear.
 //
 // The crew used to appear at all four corners at once, which is not a pit stop anybody would recognise.
 // These tests pin the order, the hand-off between the two sides, and the backstops around it (a stop cut
@@ -39,13 +41,14 @@ public class PitCrewSideOrderTests
         public readonly Component[] Members = new Component[5];
         public readonly SpriteRenderer[] Gear = new SpriteRenderer[5];
 
-        public Rig(float carrierOffset = 0.7f)
+        public Rig(float carrierOffset = 0.7f, float paddockSide = -1f)
         {
             BoxGo = new GameObject("PitCrewBox");
             Box = BoxGo.AddComponent(Runtime("PitCrewBox"));
             SetField(Box, "wheelLateral", WheelLateral);
             SetField(Box, "wheelLongitudinal", WheelLongitudinal);
             SetField(Box, "carrierOffset", carrierOffset);
+            SetField(Box, "paddockSide", paddockSide);
 
             CarGo = new GameObject("Car");
             CarGo.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 0f, 90f));
@@ -79,6 +82,7 @@ public class PitCrewSideOrderTests
         public void End() => Invoke(Box, "EndService");
         public void StepBox(float dt) => Invoke(Box, "StepService", dt);
         public bool OnLeftSide => (bool)Property(Box, "WorkingLeftSide");
+        public bool OnSecondSide => (bool)Property(Box, "OnSecondSide");
         public bool TyresDone => (bool)Property(Box, "TyresDone");
 
         public Vector3 Station(int i) => (Vector3)Property(Members[i], "WorkStation");
@@ -221,6 +225,62 @@ public class PitCrewSideOrderTests
             Assert.GreaterOrEqual(rig.Where(i).x, 0f, $"Wheel man {i} has no business on the left yet.");
     }
 
+    // ---- which side is first ------------------------------------------------------------------------
+
+    [Test]
+    public void With_the_paddock_on_the_right_the_left_side_is_done_first()
+    {
+        // Watkins Glen: clockwise, so pit road and the paddock are on the driver's right.
+        using var rig = new Rig(paddockSide: 1f);
+        rig.Begin();
+        for (int i = 0; i < 4; i++)
+            Assert.AreEqual(-WheelLateral, rig.Station(i).x, Tolerance, $"Wheel man {i} opened on the paddock side.");
+        Assert.IsTrue(rig.OnLeftSide, "The callout reads left side tyres from the start.");
+        Assert.IsFalse(rig.OnSecondSide);
+        Assert.AreEqual(-WheelLateral, rig.Station(4).x, Tolerance, "The filler is on the left rear at every track.");
+
+        float elapsed = 0f;
+        while (!rig.OnSecondSide && elapsed < 6f) { rig.Run(0.02f); elapsed += 0.02f; }
+        Assert.IsTrue(rig.OnSecondSide, "They never went round.");
+        Assert.IsFalse(rig.OnLeftSide, "...and then right side tyres.");
+        Assert.IsFalse(rig.TyresDone, "Only one side is on.");
+        for (int i = 0; i < 4; i++)
+            Assert.AreEqual(WheelLateral, rig.Station(i).x, Tolerance, $"Wheel man {i} did not go round to the right.");
+
+        while (!rig.TyresDone && elapsed < 12f) { rig.Run(0.02f); elapsed += 0.02f; }
+        Assert.IsTrue(rig.TyresDone, "A healthy crew finishes inside the 12 s backstop this way round too.");
+
+        rig.End();
+        Assert.IsFalse(rig.OnLeftSide, "No stop running, no side being worked.");
+    }
+
+    // The side the spawner hands the box, on the real packages: clockwise Watkins Glen against the ovals.
+    [TestCase("WatkinsGlen", 1f)]
+    [TestCase("Daytona", -1f)]
+    [TestCase("FortWorth", -1f)]
+    [TestCase("Martinsville", -1f)]
+    public void The_spawner_finds_the_paddock_on_the_right_side_of_pit_road(string trackId, float expected)
+    {
+        var root = UnityEditor.PrefabUtility.LoadPrefabContents($"Assets/Resources/TrackPackages/{trackId}.prefab");
+        try
+        {
+            var builder = root.GetComponentInChildren(Runtime("TrackBuilder"), true);
+            var paddock = new GameObject("Paddock").AddComponent(Runtime("PaddockSpawner"));
+            paddock.transform.SetParent(root.transform, false);
+            SetField(paddock, "track", builder);
+            var args = new object[5];
+            var rect = Runtime("PaddockSpawner").GetMethod("ComputePaddockRect");
+            Assert.IsTrue((bool)rect.Invoke(paddock, args), $"{trackId} has no paddock to read.");
+            Vector3 along = (Vector3)args[1], outward = (Vector3)args[2];
+            var right = new Vector3(along.y, -along.x, 0f);
+            Assert.AreEqual(expected, Mathf.Sign(Vector3.Dot(outward, right)), $"{trackId}'s paddock is on the other side.");
+        }
+        finally { UnityEditor.PrefabUtility.UnloadPrefabContents(root); }
+
+        StringAssert.Contains("box.paddockSide = paddockSign", Source("Scripts/AI/PitCrewSpawner.cs"),
+                              "The box has to be told which side the paddock is on.");
+    }
+
     // ---- the backstops ----------------------------------------------------------------------------
 
     [Test]
@@ -259,7 +319,7 @@ public class PitCrewSideOrderTests
     public void The_sequence_can_be_turned_off_for_a_four_corners_at_once_stop()
     {
         using var rig = new Rig();
-        SetField(rig.Box, "rightSideFirst", false);
+        SetField(rig.Box, "oneSideAtATime", false);
         rig.Begin();
 
         Assert.AreEqual(WheelLateral, rig.Station(0).x, Tolerance);

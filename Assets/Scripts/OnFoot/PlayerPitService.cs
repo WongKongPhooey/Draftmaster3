@@ -3,8 +3,8 @@ using UnityEngine;
 
 // Services the human player's car when they stop in their pit box: a glowing rectangle marks the
 // player's reserved box while they're in the pit lane, and the stop only begins once the car has
-// stopped FULLY inside it. Hold still while the crew fit fresh tyres — the right-hand pair, then
-// the left-hand pair after they run round the car — and then straighten the bodywork, which takes longer the more of
+// stopped FULLY inside it. Hold still while the crew fit fresh tyres — the pair furthest from the paddock, then
+// the other pair after they run round the car — and then straighten the bodywork, which takes longer the more of
 // it is bent (PitBodyRepair). The tyres and fuel are the driver's as soon as they are in: driving off part-way through
 // the bodywork takes the car out with the rest of its dents. Re-arms once the car leaves the pit. If the session gave the player no
 // reserved box (PitLane.PlayerBox = -1, e.g. multiplayer), falls back to the old anywhere-in-the-lane
@@ -16,7 +16,7 @@ public class PlayerPitService : MonoBehaviour
 
     public TrackBuilder track;
     public PlayerVehicleController playerCar;
-    [Tooltip("Shortest time (s) stationary on pit road before the stop completes. The car also waits for its crew to change all four tyres — right side, run round, left side — so a stop runs to whichever is longer.")]
+    [Tooltip("Shortest time (s) stationary on pit road before the stop completes. The car also waits for its crew to change all four tyres — one side, run round, the other side — so a stop runs to whichever is longer.")]
     public float serviceSeconds = 6f;
     [Tooltip("Longest (s) past serviceSeconds the stop waits for the crew to finish the tyres, so a crew that cannot finish never strands the player in the box.")]
     public float crewWaitSeconds = 6f;

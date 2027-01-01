@@ -5,13 +5,14 @@ using UnityEngine;
 // A pit crew servicing one pit box. Five members wait on the wall side of the box; when the assigned car stops
 // in the box the crew run out to their work stations, hold their gear for the duration of the stop, then walk
 // back to standby. The four wheel men work ONE SIDE AT A TIME, the way a NASCAR stop runs: two to a corner on
-// the car's RIGHT-hand side (a changer on the wheel, a carrier a step further out), and once those wheels are
-// on they run round the car and do the left-hand pair. The fueller stays at the left rear — that is where the
+// the side of the car FURTHEST FROM THE PADDOCK (a changer on the wheel, a carrier a step further out), and once
+// those wheels are on they run round the car and do the paddock-side pair. That is right side first on an
+// anti-clockwise oval and left side first at a clockwise track like Watkins Glen. The fueller stays at the left rear — that is where the
 // filler is — and never changes sides. A sixth man — the sign man (PitCrewSignMan) — goes out earlier, on the
 // car's APPROACH, and holds the stop/go board over the nose until the crew are done. The car's own pit logic (PitStopController for the AI, PlayerPitService for the human)
 // calls SignalApproach/BeginService/EndService, and holds the car in the box until the crew report all four
 // wheels on (PitCrewBox.TyresDone, via PitCrewBox.StopComplete) — so a stop lasts as long as both sides take,
-// and the car never drives off with the crew still running round to the left-hand pair.
+// and the car never drives off with the crew still running round to the second pair.
 //
 // Boxes register themselves by box index (= a car's grid / qualifying position) so a pitting car can find its
 // crew with no scene wiring. PitCrewSpawner builds the boxes from the shared PitLane geometry.
@@ -326,8 +327,8 @@ public class PitCrewMember : MonoBehaviour
 // A pit box's crew. Owns its members and toggles them between standby and work on BeginService/EndService.
 // Members are added in station order: 4 wheel men (front changer, rear changer, front carrier, rear carrier),
 // then the fueller — BeginService relies on that order to put a pair on each corner of whichever side is being
-// worked. A stop runs the NASCAR way rather than four corners at once: the car's right-hand wheels first, and
-// the moment those are on, the four wheel men run round the car for the left-hand pair. The sign man is held
+// worked. A stop runs the NASCAR way rather than four corners at once: the wheels furthest from the paddock first,
+// and the moment those are on, the four wheel men run round the car for the pair on the paddock side. The sign man is held
 // separately because he does not keep their timing: he leaves the wall on SignalApproach, before the car is
 // even stopped, and stays out a beat past EndService with the board up.
 public class PitCrewBox : MonoBehaviour
@@ -343,11 +344,13 @@ public class PitCrewBox : MonoBehaviour
     [Tooltip("How far off the car's centreline the sign man stands, as a signed fraction of the wheel station lateral (the spawner signs it with the crew's wall side). He is in front of the car, not in front of the driver.")]
     public float signLateralFrac = 0.6f;
 
-    [Tooltip("Work the car's RIGHT-hand wheels first and then send the crew round for the left-hand pair, the way a NASCAR stop runs. Off = one man on each of the four corners, all at once.")]
-    public bool rightSideFirst = true;
+    [Tooltip("Work the wheels furthest from the paddock first and then send the crew round for the pair on the paddock side, the way a NASCAR stop runs. Off = one man on each of the four corners, all at once.")]
+    public bool oneSideAtATime = true;
+    [Tooltip("Which side of the box the paddock is on, in the box's own X: -1 = left of the lane as the cars drive it (an anti-clockwise oval), +1 = right of it (a clockwise track such as Watkins Glen). The crew open a stop on the other side. Set by PitCrewSpawner.")]
+    public float paddockSide = -1f;
     [Tooltip("Gap (m) along the car between the two men on one corner: the changer on the wheel and the carrier a step further out towards the bumper.")]
     public float carrierOffset = 0.7f;
-    [Tooltip("Send the crew round for the left side after this long (s) even if a wheel man never got his wheel on, so one member who cannot reach his corner can't strand the stop on one side. Kept clear of a slow but healthy first side: a run out from the far wall plus a wheel change is ~4 s.")]
+    [Tooltip("Send the crew round for the second side after this long (s) even if a wheel man never got his wheel on, so one member who cannot reach his corner can't strand the stop on one side. Kept clear of a slow but healthy first side: a run out from the far wall plus a wheel change is ~4 s.")]
     public float sideChangeTimeout = 6f;
 
     [Tooltip("Repair work: how far (m) in front of the nose the fifth man works, clear of the bodywork.")]
@@ -370,10 +373,11 @@ public class PitCrewBox : MonoBehaviour
     bool _dressed;
     Color _primary = Color.white, _secondary = Color.white;
     bool _servicing;         // a stop is running (true even for a stop with no car handed over)
-    bool _onLeftSide;        // the right-hand wheels are on and the crew have gone round
+    bool _onSecondSide;      // the first pair of wheels is on and the crew have gone round
+    bool _leftFirst;         // this stop opened on the car's left: the paddock is on its right
     float _sideTimer;
-    readonly Vector3[] _rightStations = new Vector3[WheelMen];
-    readonly Vector3[] _leftStations = new Vector3[WheelMen];
+    readonly Vector3[] _firstStations = new Vector3[WheelMen];    // the side away from the paddock
+    readonly Vector3[] _secondStations = new Vector3[WheelMen];   // the paddock side
     bool _repairing;         // the crew are out round a parked car straightening it (PitCrewRepair)
     bool _onBodywork;        // the tyres are on and the wheel men are straightening the car (PitBodyRepair)
     Vector3 _fuellerLocal;   // this stop's fuel station (box-local): the car's left rear
@@ -381,11 +385,13 @@ public class PitCrewBox : MonoBehaviour
     public bool IsServicing => _servicingCar != null;
     public bool IsSignDown => _signMan != null && _signMan.IsDown;
     public int BoxIndex => _boxIndex;
-    // The crew have finished the right-hand side and are working the left.
-    public bool WorkingLeftSide => _onLeftSide;
-    // A stop is running and all four wheels are on: the right-hand pair, then the left-hand pair after the
+    // The crew have finished the side away from the paddock and gone round for the other pair.
+    public bool OnSecondSide => _onSecondSide;
+    // The wheel men are on the car's LEFT-hand wheels, whichever half of the stop that is at this track.
+    public bool WorkingLeftSide => _servicing && oneSideAtATime && _leftFirst != _onSecondSide;
+    // A stop is running and all four wheels are on: the first pair, then the second pair after the
     // run round the car (or all four corners at once with the sequence off). The car may leave.
-    public bool TyresDone => _servicing && (_onBodywork || ((!rightSideFirst || _onLeftSide) && AllWheelsFitted));
+    public bool TyresDone => _servicing && (_onBodywork || ((!oneSideAtATime || _onSecondSide) && AllWheelsFitted));
     // The crew are out round a parked car working on its bodywork.
     public bool IsRepairing => _repairing;
 
@@ -605,7 +611,7 @@ public class PitCrewBox : MonoBehaviour
         _servicingCar = car;
         _approaching = false;
         _servicing = true;
-        _onLeftSide = false;
+        _onSecondSide = false;
         _sideTimer = 0f;
 
         // Measure both sides off the serviced car's ACTUAL pose, so the crew run to the car wherever it
@@ -619,8 +625,12 @@ public class PitCrewBox : MonoBehaviour
         Vector3 f = fwd * wheelLongitudinal;
         Vector3 r = side * wheelLateral;
         Vector3 step = fwd * carrierOffset;
-        FillStations(_rightStations, origin, f, r, step);
-        FillStations(_leftStations, origin, f, -r, step);
+        // The side away from the paddock is worked first. Read off the car's own right, so a car that stopped
+        // facing the wrong way still has its far side done first.
+        _leftFirst = Vector3.Dot(side, transform.right * paddockSide) > 0f;
+        Vector3 away = _leftFirst ? -r : r;
+        FillStations(_firstStations, origin, f, away, step);
+        FillStations(_secondStations, origin, f, -away, step);
 
         // Publish the car's footprint so members route around the bumpers instead of over the roof — which
         // is what makes the change of sides a run around the nose or the tail. Half-width sits just inside
@@ -638,10 +648,10 @@ public class PitCrewBox : MonoBehaviour
             if (_members[i] == null) continue;
             _members[i].SetCarRect(carLocal, carHalf);
             if (i < WheelMen)
-                // Right side first, two men to a corner. With the sequence turned off, the old layout:
+                // One side first, two men to a corner. With the sequence turned off, the old layout:
                 // one man on each of the four corners, all of them at once.
-                _members[i].SetWorkTarget(rightSideFirst ? _rightStations[i]
-                                                         : i < 2 ? _rightStations[i] : _leftStations[i - 2]);
+                _members[i].SetWorkTarget(oneSideAtATime ? _firstStations[i]
+                                                         : i < 2 ? _firstStations[i] : _secondStations[i - 2]);
             else if (i == WheelMen)
                 _members[i].SetWorkTarget(fuellerStation);
         }
@@ -707,7 +717,7 @@ public class PitCrewBox : MonoBehaviour
         _servicingCar = null;
         _approaching = false;
         _servicing = false;
-        _onLeftSide = false;
+        _onSecondSide = false;
         _sideTimer = 0f;
         EndBodywork();
         for (int i = 0; i < _members.Count; i++) _members[i]?.SetWorking(false);
@@ -724,26 +734,24 @@ public class PitCrewBox : MonoBehaviour
         _signMan?.Raise();
     }
 
-    // Half way through a stop the right-hand wheels are on, and the four wheel men run round the car for the
-    // left-hand pair, each picking a fresh wheel out of the pit box on the way. The hand-off is driven by the
+    // Half way through a stop the first pair of wheels is on, and the four wheel men run round the car for the
+    // paddock-side pair, each picking a fresh wheel out of the pit box on the way. The hand-off is driven by the
     // men themselves rather than a clock, so it happens when the first side is genuinely finished at whatever
     // pace they are moving; sideChangeTimeout is only the backstop for one who never reaches his corner.
     // Takes its own delta so a test can drive it a frame at a time.
     public void StepService(float dt)
     {
-        if (!rightSideFirst || _onLeftSide || _onBodywork) return;
+        if (!oneSideAtATime || _onSecondSide || _onBodywork) return;
         _sideTimer += dt;
-        if (!RightSideDone && _sideTimer < sideChangeTimeout) return;
+        if (!AllWheelsFitted && _sideTimer < sideChangeTimeout) return;
 
-        _onLeftSide = true;
+        _onSecondSide = true;
         for (int i = 0; i < _members.Count && i < WheelMen; i++)
-            _members[i]?.SendToStation(_leftStations[i], withFreshWheel: true);
+            _members[i]?.SendToStation(_secondStations[i], withFreshWheel: true);
     }
 
-    // Every wheel man has left the wheel he carried out on the car — on the right-hand side, before the
-    // crew go round. Sending them round hands each a fresh wheel, so the same test then reads the left side.
-    bool RightSideDone => AllWheelsFitted;
-
+    // Every wheel man has left the wheel he carried out on the car — on the first side, before the crew go
+    // round. Sending them round hands each a fresh wheel, so the same test then reads the second side.
     bool AllWheelsFitted
     {
         get
@@ -756,7 +764,7 @@ public class PitCrewBox : MonoBehaviour
 
     // Whether a stop that has been running `elapsed` seconds is finished and the car may go: at least
     // `minSeconds` (fuel, the stop's own floor) AND all four tyres on. The tyres are the crew's — the car waits
-    // while they run round for the left-hand pair — unless there is no crew to wait for (a scene without a
+    // while they run round for the second pair — unless there is no crew to wait for (a scene without a
     // pit crew), or they have overrun `minSeconds` by `crewWaitSeconds`, the backstop for a crew that cannot
     // finish (a man who never reaches his corner, a box that is not being ticked). Used by every stop: the
     // AI's (PitStopController) and the player's (PlayerPitService).

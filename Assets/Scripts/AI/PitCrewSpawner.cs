@@ -7,8 +7,8 @@ using UnityEngine;
 // TrackBuilder.
 //
 // Members are paper-doll NPCs (NPCLayeredAppearance, same look as the paddock crowd). Four wheel men work the
-// car two to a corner — the right-hand pair of wheels first and then, once those are on, round the car for the
-// left-hand pair, the way a NASCAR stop runs (PitCrewBox drives that sequence) — with one fueller at the left
+// car two to a corner — the pair of wheels furthest from the paddock first and then, once those are on, round the
+// car for the other pair, the way a NASCAR stop runs (PitCrewBox drives that sequence) — with one fueller at the left
 // rear; a sixth man stands off the nose working the stop/go board (see PitCrewSignMan). Supply the wheel /
 // fuel-can / sign sprites they hold. Anything left unassigned falls back to a coloured placeholder so the
 // scene is visible before the art exists.
@@ -231,15 +231,15 @@ public class PitCrewSpawner : MonoBehaviour
     // it on the paddock side, away from the racing surface, which is where a real one is. It used to be
     // measured from the lane centre and add the car's own offset back on, which put it between the car and
     // the racing line at any track whose box lane was not configured.
-    float StandLateral(Transform box, float fallbackSign) =>
-        standBeyondCar * StandSideSign(box, fallbackSign);
+    float StandLateral(float paddockSign, float crewSign) =>
+        standBeyondCar * (standsOnPaddockSide ? paddockSign : crewSign);
 
     // Which way is the paddock, in a pit box's own local X? +1 = the box's wall side, -1 = the other one.
     // Falls back to the crew's side when a track has no paddock to read (nothing else to go on, and being
     // beside the crew is a better wrong answer than being out on the racing line).
-    float StandSideSign(Transform box, float fallbackSign)
+    // The stand goes on this side, and the crew change the tyres on the other side first.
+    float PaddockSideSign(Transform box, float fallbackSign)
     {
-        if (!standsOnPaddockSide) return fallbackSign;
         if (!PaddockSpawner.TryGetArea(out _, out _, out Vector3 outward, out _, out _)) return fallbackSign;
         if (outward.sqrMagnitude < 1e-4f) return fallbackSign;
 
@@ -277,6 +277,10 @@ public class PitCrewSpawner : MonoBehaviour
         box.carrierOffset = carrierOffset;
         box.signStandoff = signStandoff;
         box.signLateralFrac = signLateralFrac * wallSideSign;
+        // The crew open a stop on the side away from this, so the order flips between an anti-clockwise oval
+        // (right side first) and a clockwise track such as Watkins Glen (left side first).
+        float paddockSign = PaddockSideSign(boxGo.transform, wallSideSign);
+        box.paddockSide = paddockSign;
         box.Configure(idx);
 
         // The team's own pit box, behind the boxes on the paddock side: the one thing on pit road painted
@@ -287,21 +291,22 @@ public class PitCrewSpawner : MonoBehaviour
         // and which way that points depends on which hand the pit lane runs. The paddock already knows:
         // PaddockSpawner picks its own side by probing which way leads away from the track, and everything
         // else in the paddock is placed in that frame.
-        if (spawnStands) PitBoxStand.Build(boxGo.transform, idx, StandLateral(boxGo.transform, wallSideSign), -0.02f);
+        if (spawnStands) PitBoxStand.Build(boxGo.transform, idx, StandLateral(paddockSign, wallSideSign), -0.02f);
 
-        // Five stations: the four wheel men on the car's RIGHT-hand side, two to a corner, plus the fueller
+        // Five stations: the four wheel men on the side away from the paddock, two to a corner, plus the fueller
         // at the left rear where the filler is. x is lateral, y is along the lane; a car parked nose-up the
         // lane has its right-hand side towards box +X whichever side of it the crew's wall happens to be.
         // Only the opening layout — the box re-measures every station off the car that actually turns up,
-        // and moves the wheel men round to the left-hand side part way through the stop.
+        // and moves the wheel men round to the other side part way through the stop.
         float wl = wallSideSign;
+        float firstX = -paddockSign * wheelLateral;
         var work = new[]
         {
-            new Vector3( wheelLateral,  wheelLongitudinal, 0f),                 // right front, changer
-            new Vector3( wheelLateral, -wheelLongitudinal, 0f),                 // right rear, changer
-            new Vector3( wheelLateral,  wheelLongitudinal + carrierOffset, 0f), // right front, carrier
-            new Vector3( wheelLateral, -wheelLongitudinal - carrierOffset, 0f), // right rear, carrier
-            new Vector3(-wheelLateral, -wheelLongitudinal - 1.0f, 0f),          // fueller, left rear
+            new Vector3(firstX,  wheelLongitudinal, 0f),                 // front, changer
+            new Vector3(firstX, -wheelLongitudinal, 0f),                 // rear, changer
+            new Vector3(firstX,  wheelLongitudinal + carrierOffset, 0f), // front, carrier
+            new Vector3(firstX, -wheelLongitudinal - carrierOffset, 0f), // rear, carrier
+            new Vector3(-wheelLateral, -wheelLongitudinal - 1.0f, 0f),   // fueller, left rear
         };
         // Standby: lined up along the wall, a step past the car on the crew's side. Measured from the car
         // now that the box origin is the car — the old clamp pushed this out by the car's own lane offset
