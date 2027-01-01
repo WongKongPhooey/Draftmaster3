@@ -7,7 +7,8 @@ using UnityEngine;
 //
 // The player's flag also goes out the instant a car up the road hits a barrier (VehicleCollision.AnyBarrierHit),
 // for wallHitFlagSeconds after the hit. Waiting for the wreck to come to rest left the flag showing only once
-// the player was already on top of it.
+// the player was already on top of it. So does any car up the road that is wrecking (Wrecks): a crashed AI car brakes,
+// then drives itself round at up to 11 mph (SplineInputDriver.recoveryDriveMps), so it counts as stopped late or not at all.
 //
 // Two readers. The HUD's yellow flag asks whether there is an incident just up the road from the player
 // (CautionAhead). The AI ask whether they are inside any incident's yellow zone (YellowFor), and lift and hold
@@ -85,10 +86,10 @@ public class CautionWatch : MonoBehaviour
     public float SecondsSinceWreck(Transform car) =>
         car != null && _lastWreckAt.TryGetValue(car, out float at) ? _now - at : float.PositiveInfinity;
 
-    // The player's local yellow: a stopped car (or one just into the wall) within lookAheadMetres up the road. Road
-    // courses only - never on an oval.
+    // The player's local yellow: a car stopped, wrecking (Wrecks) or just into the wall within lookAheadMetres up the
+    // road. Road courses only - never on an oval.
     public bool CautionAhead { get; private set; }
-    // Distance (m) along the track to the nearest stopped car ahead; 0 when nothing is flagged.
+    // Distance (m) along the track to the nearest of them; 0 when nothing is flagged.
     public float DistanceToIncident { get; private set; }
 
     readonly Dictionary<Transform, float> _slowSince = new();
@@ -103,6 +104,7 @@ public class CautionWatch : MonoBehaviour
     readonly Dictionary<Transform, float> _lastWreckAt = new();
     readonly Dictionary<Transform, PlayerVehicleController> _pvcOf = new();
     readonly Dictionary<Transform, SplineInputDriver> _inputOf = new();
+    readonly Dictionary<Transform, PitStopController> _pitOf = new();
     float _now;
     float _holdUntil;
     float _lapLength;
@@ -349,6 +351,12 @@ public class CautionWatch : MonoBehaviour
                     float gap = Mathf.Repeat(_incidents[i].distance - myDist, _lapLength);
                     if (gap > 0f && gap <= lookAheadMetres && gap < nearest) nearest = gap;
                 }
+                for (int i = 0; i < _wrecks.Count; i++)
+                {
+                    if (_wrecks[i].car == me.tf) continue;
+                    float gap = Mathf.Repeat(_wrecks[i].distance - myDist, _lapLength);
+                    if (gap > 0f && gap <= lookAheadMetres && gap < nearest && !Pitting(_wrecks[i].car)) nearest = gap;
+                }
                 for (int i = 0; i < _wallHits.Count; i++)
                 {
                     var hit = _wallHits[i];
@@ -374,6 +382,13 @@ public class CautionWatch : MonoBehaviour
             CautionAhead = false;
             DistanceToIncident = 0f;
         }
+    }
+
+    // In the middle of a pit stop: turning into or out of its box it points across the road, which reads as a spin.
+    bool Pitting(Transform car)
+    {
+        if (!_pitOf.TryGetValue(car, out var pit)) _pitOf[car] = pit = car.GetComponent<PitStopController>();
+        return pit != null && pit.IsPitting;
     }
 
     static bool OvalTrack(RacePositionTracker tracker)
@@ -417,6 +432,7 @@ public class CautionWatch : MonoBehaviour
                 _lastWreckAt.Remove(dead[i]);
                 _pvcOf.Remove(dead[i]);
                 _inputOf.Remove(dead[i]);
+                _pitOf.Remove(dead[i]);
             }
         _wrecking.RemoveWhere(t => t == null);
     }

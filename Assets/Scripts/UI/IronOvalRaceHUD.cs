@@ -944,7 +944,7 @@ public class IronOvalRaceHUD : MonoBehaviour
     }
 
     // The flag: a dot right of the lap counter, a little taller than its digits (Josh, 2026-12-16 - it was a square in the
-    // top-right corner, then upright a frame round the LAP; 2026-12-17 - grown from 8 to 14 kit px to match the digits; 2026-12-22 - to 18, and a stronger green). Green while racing; yellow, blinking, for a stopped car or one that just hit the
+    // top-right corner, then upright a frame round the LAP; 2026-12-17 - grown from 8 to 14 kit px to match the digits; 2026-12-22 - to 18, and a stronger green). Green while racing; yellow, blinking, for a car stopped, spinning or just into the
     // wall within CautionWatch's look-ahead and for the whole of a full-course caution. Nothing before the green (the
     // pace laps, the lap reading "-"). A pixel disc on the ink edge, so yellow still reads over pale concrete; blinking,
     // its colour dims and the ink ring stays.
@@ -952,7 +952,7 @@ public class IronOvalRaceHUD : MonoBehaviour
     {
         if (_lapRect.width <= 0f) return;
         var watch = CautionWatch.Instance;
-        // Up for a stopped car ahead (road courses only: CautionWatch), and for the whole of a full-course caution (FullCourseCaution).
+        // Up for a crash or a stopped car ahead (road courses only: CautionWatch), and for the whole of a full-course caution (FullCourseCaution).
         bool yellow = RaceStart.IsCaution || (watch != null && watch.CautionAhead);
         bool green = !yellow && RaceStart.IsGreen;
         if (!yellow && !green) return;
