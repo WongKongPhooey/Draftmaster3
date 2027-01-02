@@ -59,8 +59,10 @@ public class PitStopController : MonoBehaviour
     public float exitSpinYawDeg = 130f;
     [Tooltip("...leaving this much room (m) to the car in front.")]
     public float exitSpinClearanceM = 0.4f;
-    [Tooltip("...at no more than this speed (mph) out of the box, until it is in its lane.")]
-    public float exitSpinMph = 14f;
+    [Tooltip("Dynamic car leaving its box: once it is pointing out at its exit angle it is hard on the throttle, and straightens up onto its lane as it accelerates, on up to this much sideways grip (m/s^2)...")]
+    public float exitLateralAccel = 8f;
+    [Tooltip("...aimed this many seconds down its lane (never less than 6 m).")]
+    public float exitAimSeconds = 0.6f;
     [Tooltip("Braking rate (m/s^2) used to size the approach to the box. The car is capped at the speed it can still stop from, so it arrives AT its own box instead of sailing through it into the next car's.")]
     public float boxApproachDecel = 5f;
     [Tooltip("Speed (mph) the car keeps creeping at over the last few metres into the box.")]
@@ -994,6 +996,7 @@ public class PitStopController : MonoBehaviour
         if (!_tailOut && (_pullingOut || _pulledOut) && _stoodInExit > SpinOutAfterStoodS
             && _spline.CurrentMph < PitLanes.MovingMph && Mathf.Abs(_bodyLat - outLat) > 1f)
             StartSpinOut(outLat, 2f * HalfExtents.y + SpinOutStoodGapM);
+        else if (!_spinningOut && _pullingOut) DriveOutFromTheAngle(myD, outLat);
         if (_spinningOut) SpinOut(outLat);
         else if (_pullingOut)
         {
@@ -1003,8 +1006,11 @@ public class PitStopController : MonoBehaviour
         if (_stoodInExit < ExitStandoffSeconds) _stoodInExit = _spline.CurrentMph < PitLanes.MovingMph ? _stoodInExit + Time.fixedDeltaTime : 0f;
         PitLaneFollowCap();
         FallInForTheExit();
-        // ...and slowly enough to make the turn out, not at full throttle from the box.
-        if (_spinningOut) SpeedLimitMph = Mathf.Min(SpeedLimitMph, _tailOut ? SpinSpeedMph : exitSpinMph);
+        // ...and slowly enough to make the turn out - until it points out at its exit angle. From there it is on the
+        // throttle, held only to what it can still straighten up from.
+        if (_spinningOut)
+            SpeedLimitMph = Mathf.Min(SpeedLimitMph, _tailOut ? SpinSpeedMph
+                : PitSpinOut.StraightenSpeedMps(AngleOut(outLat), SpinAimM, exitAimSeconds, exitLateralAccel) / MphToMps);
         else if (_pullingOut && _spline.MovedByModel)
             SpeedLimitMph = Mathf.Min(SpeedLimitMph,
                                       Mathf.Max(boxCrawlMph, BoxCutSpeedMps(outLat - _pathFrom, _pathLength) / MphToMps));
@@ -1055,12 +1061,14 @@ public class PitStopController : MonoBehaviour
         // And on the paving all the way: the strip ends a few metres past the last boxes (with a short
         // taper), and the gentle curve from one of those - nobody parked further down to fit it to -
         // ran the car out across the grass.
+        float beforePaving = _pathLength;
         if (_spline.track != null)
         {
             Vector2 half = HalfExtents;
             _pathLength = _spline.track.FitPullOutToPaving(myBodyD, _spline.PitLength, _pathFrom, outLat,
                                                            half.x, half.y, pullOutPavingMargin, exitPathMinLength, _pathLength);
         }
+        _pathFitsPaving = _pathLength < beforePaving - 0.1f;
         // As on the way in: a dynamic car steers for where the curve is going, from where it is. Aimed
         // off the brain's point it rolled straight on for metres and into the car in the next box.
         _pullOutLag = CarLagOnPit();
@@ -1084,6 +1092,8 @@ public class PitStopController : MonoBehaviour
     const float SpinRollM = 0.4f;         // m it rolls on down the road as it turns
     const float SpinAimM = 6f;            // m ahead it steers for, onto its lane
     const float SpinWheelspin = 0.8f;
+    const float DriveOutAccel = 6f;       // m/s²: about what the car picks up at from a crawl
+    bool _pathFitsPaving;                 // the pull-out curve was tightened to stay on the paving: kept to, all the way
 
     PitSpinOut.Body SpinBody => new PitSpinOut.Body(HalfExtents.x, HalfExtents.y, _car.FrontAxleM);
 
@@ -1121,7 +1131,32 @@ public class PitStopController : MonoBehaviour
         _spinningOut = _tailOut = _pullingOut = true;
         _pulledOut = false;
         _spinDeg = deg;
-        _spline.SetPitSpinOut(_bodyLat, outLat, deg, SpinAimM);
+        _spline.SetPitSpinOut(_bodyLat, outLat, deg, SpinAimM, exitAimSeconds);
+    }
+
+    // Steered out on grip: past the steepest point of its curve the car has the angle that takes it out, and the rest is
+    // straightening up. From there it drives out as a car that slid its tail round does, on the throttle, instead of
+    // keeping to the speed of the curve's tightest bend until the curve was done. Not before that takes it clear of every
+    // car stopped ahead: until then it is the curve that was fitted round them.
+    void DriveOutFromTheAngle(float myD, float outLat)
+    {
+        if (!_spline.MovedByModel || _car == null || !_hasBody || _spline.track == null || _pathFitsPaving) return;
+        if (myD - _pathStartD + _pullOutLag - CarLagOnPit() < 0.5f * _pathLength) return;
+        float dir = Mathf.Sign(outLat - _bodyLat), room = Mathf.Abs(outLat - _bodyLat), angle = AngleOut(outLat);
+        if (angle < 3f) return;
+        var body = SpinBody;
+        var cars = BoxCars();
+        for (int i = 0; i < cars.Count; i++)
+        {
+            float gap = cars[i].distance - _bodyD, across = (cars[i].lateral - _bodyLat) * dir;
+            if (gap <= 0.5f || gap > ExitFitAheadM || across > room) continue;   // as StartSpinOut
+            if (PitSpinOut.DriveOutClearance(gap, across, cars[i].halfAcross, body, angle, room, _car.SpeedMps, DriveOutAccel,
+                                             SpinAimM, exitAimSeconds) < exitSpinClearanceM) return;
+        }
+        _spinningOut = true;
+        _tailOut = false;
+        _spinDeg = angle;
+        _spline.SetPitSpinOut(_bodyLat, outLat, angle, SpinAimM, exitAimSeconds);
     }
 
     void SpinOut(float outLat)

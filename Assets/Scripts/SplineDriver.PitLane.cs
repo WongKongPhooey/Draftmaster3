@@ -35,15 +35,17 @@ public partial class SplineDriver
     public void ClearPitLateralPath() => _pitLatPath = _pitSpinOut = false;
 
     // Out of the box the other way (PitStopController, Draftmaster.Sim.PitSpinOut): turned to `outDeg` from pit road where
-    // it stands, out at that, and round onto `to` m across. No curve to follow: the car steers for it from where it is.
+    // it stands, out at that, and round onto `to` m across. No curve to follow: the car steers for it from where it is,
+    // `aimM` m down the lane or `aimSeconds` of its own speed, whichever is further.
     bool _pitSpinOut;
-    float _pitSpinDeg, _pitSpinAimM;
-    public void SetPitSpinOut(float from, float to, float outDeg, float aimM)
+    float _pitSpinDeg, _pitSpinAimM, _pitSpinAimSeconds;
+    public void SetPitSpinOut(float from, float to, float outDeg, float aimM, float aimSeconds)
     {
         SetPitLateralPath(from, to, 0f, 1f);
         _pitSpinOut = true;
         _pitSpinDeg = outDeg;
         _pitSpinAimM = aimM;
+        _pitSpinAimSeconds = aimSeconds;
     }
     // What a car making a sideways move on pit road steers at, from where it is itself: `aimM` m down the move.
     public Vector2 PitAimPoint(float carDistance, float carLateral, float aimM)
@@ -52,9 +54,10 @@ public partial class SplineDriver
         var sp = track.SamplePitAt(Mathf.Clamp(carDistance, 0f, _pitLength), _pitSamples);
         Vector2 rp = new Vector2(sp.tangent.y, -sp.tangent.x);
         float across = _pitLatTo - carLateral;
-        float rad = Draftmaster.Sim.PitSpinOut.HeadingDeg(Mathf.Abs(across), _pitSpinDeg, _pitSpinAimM) * Mathf.Deg2Rad;
+        float aim = Draftmaster.Sim.PitSpinOut.AimM(_pitSpinAimM, _pitSpinAimSeconds, externalActualSpeedMps);
+        float rad = Draftmaster.Sim.PitSpinOut.HeadingDeg(Mathf.Abs(across), _pitSpinDeg, aim) * Mathf.Deg2Rad;
         return sp.position + rp * carLateral
-             + (sp.tangent * Mathf.Cos(rad) + rp * (Mathf.Sin(rad) * Mathf.Sign(across))) * _pitSpinAimM;
+             + (sp.tangent * Mathf.Cos(rad) + rp * (Mathf.Sin(rad) * Mathf.Sign(across))) * aim;
     }
     // Making that move now (SplineInputDriver gives the car full steering for it at a crawl).
     public bool PitLateralPathActive => _pitLatPath && _onPit;

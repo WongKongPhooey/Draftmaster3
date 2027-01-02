@@ -83,6 +83,43 @@ namespace Draftmaster.Sim
         public static float HeadingDeg(float remaining, float outDeg, float aimM)
             => Mathf.Min(outDeg, Mathf.Atan2(Mathf.Max(0f, remaining), Mathf.Max(0.5f, aimM)) * Mathf.Rad2Deg);
 
+        // How far down the lane (m) it aims while it straightens up: `minM` at a crawl, `seconds` ahead once that is further.
+        // The faster it is going, the sooner it starts round and the wider the arc - so it need not wait to be straight
+        // before it speeds up.
+        public static float AimM(float minM, float seconds, float speedMps)
+            => Mathf.Max(minM, Mathf.Max(0f, seconds) * Mathf.Max(0f, speedMps));
+
+        // The fastest (m/s) a car pointing `angleDeg` out of pit road can be going and still straighten up onto its lane
+        // (HeadingDeg, aimed AimM down it) on `lateralMps2` of sideways grip. Turning that way from an angle bends the car
+        // hardest by sin(a)·cos²(a) / aim, at the angle it has now or at 35 degrees on the way down from a steeper one.
+        public static float StraightenSpeedMps(float angleDeg, float minM, float seconds, float lateralMps2)
+        {
+            float a = Mathf.Min(Mathf.Abs(angleDeg), 35.26f) * Mathf.Deg2Rad, cos = Mathf.Cos(a);
+            float bend = Mathf.Sin(a) * cos * cos;
+            if (bend < 1e-3f) return float.MaxValue;
+            float grip = Mathf.Max(0.1f, lateralMps2);
+            float crawl = Mathf.Sqrt(grip * minM / bend);   // aimed minM ahead
+            return Mathf.Max(crawl * seconds <= minM ? crawl : 0f, grip * seconds / bend);
+        }
+
+        // Least room (m) to a car stopped ahead (as Clearance) for one that drives out from here at `deg` and straightens up
+        // onto a lane `remaining` m across, speeding up at `accel` m/s² all the way from `speedMps`.
+        public static float DriveOutClearance(float gap, float across, float otherHalfAcross, Body body, float deg, float remaining,
+                                              float speedMps, float accel, float minAimM, float aimSeconds)
+        {
+            Vector2 other = new Vector2(gap, across), otherHalf = new Vector2(body.halfLength, otherHalfAcross), at = Vector2.zero;
+            float past = gap + otherHalf.x + body.halfLength + body.halfWidth, v2 = speedMps * speedMps;
+            float worst = Room(at, deg, body, other, otherHalf);
+            for (int i = 0; i < 400 && at.x < past; i++)
+            {
+                deg = HeadingDeg(remaining - at.y, deg, AimM(minAimM, aimSeconds, Mathf.Sqrt(v2)));
+                at += Forward(deg) * SampleM;
+                v2 += 2f * accel * SampleM;
+                worst = Mathf.Min(worst, Room(at, deg, body, other, otherHalf));
+            }
+            return worst;
+        }
+
         static Vector2 Forward(float deg)
         {
             float r = deg * Mathf.Deg2Rad;

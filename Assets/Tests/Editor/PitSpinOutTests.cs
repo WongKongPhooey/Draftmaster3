@@ -48,6 +48,30 @@ public class PitSpinOutTests
         Assert.AreEqual(0f, PitSpinOut.YawRateDeg(0f, 130f, 300f));
     }
 
+    // Josh, 2027-01-02: cars crawled out of the box and only sped up once fully straightened up.
+    [Test]
+    public void PointingOut_ItNeedNotCrawl_AndTheStraighterItGetsTheFasterItMayGo()
+    {
+        float last = 0f;
+        for (float deg = 60f; deg >= 2f; deg -= 2f)
+        {
+            float v = PitSpinOut.StraightenSpeedMps(deg, 6f, 0.6f, 8f);
+            Assert.GreaterOrEqual(v, last);
+            Assert.Greater(v * 2.237f, 25f);
+            // ...and what it asks for on the way round is what it was given.
+            float bend = Mathf.Sin(deg * Mathf.Deg2Rad) * Mathf.Pow(Mathf.Cos(deg * Mathf.Deg2Rad), 2f) / PitSpinOut.AimM(6f, 0.6f, v);
+            Assert.LessOrEqual(v * v * bend, 8.01f);
+            last = v;
+        }
+    }
+
+    [Test]
+    public void DrivingOutPastACarAhead_IsClearOnlyWithTheAngleForIt()
+    {
+        Assert.Less(PitSpinOut.DriveOutClearance(7.8f, 0f, HalfWidth, Car, 10f, 5f, 3f, 6f, 6f, 0.6f), 0f);
+        Assert.Greater(PitSpinOut.DriveOutClearance(7.8f, 0f, HalfWidth, Car, 45f, 5f, 3f, 6f, 6f, 0.6f), 0.3f);
+    }
+
     // ---- the car ----
 
     static Type Runtime(string name)
@@ -89,10 +113,10 @@ public class PitSpinOutTests
         return best;
     }
 
-    struct Result { public float outIn, closest, steepest, spun, tailPastPaving, wideOfLane; public string trace; }
+    struct Result { public float outIn, closest, steepest, spun, tailPastPaving, wideOfLane, mphTurned, mphOut; public string trace; }
 
-    // The car in box 20 leaves with one stopped `noseToTail` m in front of it (and `outTowardsLane` m out of line), which stays there.
-    static Result Leave(Component track, float noseToTail, float outTowardsLane, bool wheelspin, bool onceStood = false)
+    // The car in `box` leaves with one stopped `noseToTail` m in front of it (and `outTowardsLane` m out of line), which stays there.
+    static Result Leave(Component track, float noseToTail, float outTowardsLane, bool wheelspin, bool onceStood = false, int box = 20)
     {
         Type splineType = Runtime("SplineDriver"), pvcType = Runtime("PlayerVehicleController"),
              inputType = Runtime("SplineInputDriver"), pscType = Runtime("PitStopController"), pitLane = Runtime("PitLane");
@@ -134,7 +158,6 @@ public class PitSpinOutTests
             float park = (float)Get(track, "PitBoxLaneCenterLateral");
             pitLane.GetMethod("Configure").Invoke(null, new object[] { fit.GetType().GetField("exitGap").GetValue(fit),
                                                                        fit.GetType().GetField("spacing").GetValue(fit), 38, park });
-            const int box = 20;
             float boxD = (float)pitLane.GetMethod("BoxDistance", new[] { typeof(int), typeof(float) }).Invoke(null, new object[] { box, pitLen });
             var snap = splineType.GetMethod("SnapToPitBox");
             snap.Invoke(otherSpline, new object[] { boxD + 2f * HalfLength + noseToTail, park - Mathf.Sign(park) * outTowardsLane });
@@ -173,14 +196,21 @@ public class PitSpinOutTests
                 float angle = Vector2.Angle(tan, f);
                 r.closest = Mathf.Min(r.closest, Gap(Local(go.transform.position), f, Local(other.transform.position), Fwd(other)));
                 r.steepest = Mathf.Max(r.steepest, angle);
+                float mph = (float)Get(pvc, "SpeedMps") * 2.237f;
+                if (angle >= 10f) r.mphTurned = Mathf.Max(r.mphTurned, mph);   // still pointing out of its lane
+                r.mphOut = mph;
                 if ((float)Get(pvc, "pitSpin") > 0f) r.spun += dt;
                 float reach = Mathf.Abs(lat) + HalfLength * Mathf.Abs(Vector2.Dot(f, side)) + HalfWidth * Mathf.Abs(Vector2.Dot(f, tan));
                 r.tailPastPaving = Mathf.Max(r.tailPastPaving, reach - (float)paved.Invoke(track, new object[] { d, pitLen }));
-                float outLat = (float)pscType.GetMethod("LaneLat", All).Invoke(psc, new object[] { Mathf.Max(0, (int)Get(psc, "_lane")) });
-                r.wideOfLane = Mathf.Max(r.wideOfLane, (outLat - lat) * Mathf.Sign(park));
+                int lane = (int)Get(psc, "_lane");   // -1 in the box, and again once it is off pit road (the last boxes): no lane to be wide of
+                if (lane >= 0)
+                {
+                    float outLat = (float)pscType.GetMethod("LaneLat", All).Invoke(psc, new object[] { lane });
+                    r.wideOfLane = Mathf.Max(r.wideOfLane, (outLat - lat) * Mathf.Sign(park));
+                }
                 if (i % 10 == 0) trace.Append($"\n    t{i * dt:0.0} d{d - boxD:0.0} lat {lat:0.0} {angle:0} deg {(float)Get(pvc, "SpeedMps"):0.0} m/s spin {Get(pvc, "pitSpin")}");
                 // Out: past the other car, in its lane and pointing down it.
-                if (d > boxD + 2f * HalfLength + noseToTail + 2f * HalfLength + 2f && !(bool)Get(psc, "_pullingOut") && angle < 8f) { r.outIn = i * dt; break; }
+                if (d > boxD + 4f * HalfLength + Mathf.Max(noseToTail, 5.2f) + 2f && !(bool)Get(psc, "_pullingOut") && angle < 8f) { r.outIn = i * dt; break; }
             }
             r.trace = trace.ToString();
             return r;
@@ -213,10 +243,23 @@ public class PitSpinOutTests
             foreach (var c in new[] { (5.2f, 0f), (4f, 0f), (3f, 0f), (2.5f, 0f), (4f, 0.5f) })
             {
                 Result off = Leave(track, c.Item1, c.Item2, false), on = Leave(track, c.Item1, c.Item2, true);
-                string Say(Result r) => $"out in {r.outIn:0.0} s, closest {r.closest:0.00} m, steepest {r.steepest:0} deg, spun {r.spun:0.0} s, tail past the paving {r.tailPastPaving:0.0} m, wide of its lane {r.wideOfLane:0.0} m";
+                string Say(Result r) => $"out in {r.outIn:0.0} s, closest {r.closest:0.00} m, steepest {r.steepest:0} deg, spun {r.spun:0.0} s, tail past the paving {r.tailPastPaving:0.0} m, wide of its lane {r.wideOfLane:0.0} m, {r.mphTurned:0} mph still turned out, {r.mphOut:0} mph once out";
                 log.Append($"\n  {c.Item1:0.0} m in front, {c.Item2:0.0} m out: on grip {Say(off)}\n      wheelspin {Say(on)}");
-                if (on.outIn < 0f || on.outIn > 7f || on.closest < 0.05f || on.spun <= 0f || on.steepest > 70f || on.tailPastPaving > 0f || on.wideOfLane > 0.7f)
+                if (on.outIn < 0f || on.outIn > 7f || on.closest < 0.05f || on.spun <= 0f || on.steepest > 70f || on.tailPastPaving > 0f || on.wideOfLane > 0.7f || on.mphTurned < 18f || on.mphOut < 25f)
                     failed.Append($"\n  {c.Item1:0.0} m, {c.Item2:0.0} out: {Say(on)}{on.trace}");
+            }
+            // The next box down empty - the car in the one after, and nobody near: steered out on grip, and on the throttle from
+            // the curve's steepest point.
+            // And from the last boxes, where the strip of paving ends just past them: one with a car on its mark in the very last,
+            // and the very last with the other car behind it.
+            foreach (var c in new[] { (15.2f, 20), (60f, 20), (5.2f, 1), (-25f, 0) })
+            {
+                float ahead = c.Item1;
+                Result r = Leave(track, ahead, 0f, true, box: c.Item2);
+                string say = $"out in {r.outIn:0.0} s, closest {r.closest:0.00} m, steepest {r.steepest:0} deg, tail past the paving {r.tailPastPaving:0.0} m, wide of its lane {r.wideOfLane:0.0} m, {r.mphTurned:0} mph still turned out, {r.mphOut:0} mph once out";
+                log.Append($"\n  box {c.Item2}, {ahead:0.0} m in front: {say}");
+                if (r.outIn < 0f || r.closest < 0.05f || r.tailPastPaving > 0f || r.wideOfLane > 0.7f || r.spun > 0f != (c.Item2 == 1) || r.mphOut < 25f)
+                    failed.Append($"\n  box {c.Item2}, {ahead:0.0} m in front: {say}{r.trace}");
             }
             // Already part-way out on grip and stood there behind it: round from where it is. It may be pointing out far enough by
             // then to drive out as it stands, with no more turning to do - it has to be out sooner, not to have spun.
