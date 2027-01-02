@@ -43,25 +43,79 @@ public static class MasterDraftCardView
         _ => "CC",
     };
 
-    // The stat lines a card face prints. A driver gets their three highest stats, one per line
+    // Space between the two stat columns on a car or crew chief face.
+    const float StatColumnGap = 10f;
+
+    // The stats a card face prints, as rows of one or two cells. A driver gets their three highest stats, one per row
     // (CardText.DriverFaceStats — at least one is always a Short Track / Speedway / Superspeedway / Road
-    // Course aptitude); cars and crew chiefs get two lines.
-    public static string[] StatLines(CardDefinition d)
+    // Course aptitude); cars and crew chiefs get two rows of up to two.
+    static CardText.FaceStat[][] StatRows(CardDefinition d)
     {
+        static CardText.FaceStat S(string label, int value) => new CardText.FaceStat(label, value, false);
         switch (d.type)
         {
             case CardType.Driver:
             {
                 var stats = CardText.DriverFaceStats(d);
-                var lines = new string[stats.Length];
-                for (int i = 0; i < stats.Length; i++) lines[i] = stats[i].ToString();
-                return lines;
+                var rows = new CardText.FaceStat[stats.Length][];
+                for (int i = 0; i < stats.Length; i++) rows[i] = new[] { stats[i] };
+                return rows;
             }
             case CardType.Car:
-                return new[] { $"PWR {d.power}  HND {d.handling}", $"DRF {d.draft}  REL {d.reliability}" };
+                return new[] { new[] { S("PWR", d.power), S("HND", d.handling) }, new[] { S("DRF", d.draft), S("REL", d.reliability) } };
             default:
-                return new[] { $"PIT {d.pitSpeed}  STR {d.strategy}", $"SET {d.setup}" };
+                return new[] { new[] { S("PIT", d.pitSpeed), S("STR", d.strategy) }, new[] { S("SET", d.setup) } };
         }
+    }
+
+    // Prints the first `rowCount` stat rows at the bottom left of the face: in each column the short names on the left
+    // edge ("Stats") and the values on the right edge ("StatValues"). A second column that doesn't fit (the narrow
+    // small faces) is left off. height 0 = just tall enough for the rows. Returns the height used.
+    static float PrintStats(RectTransform inner, CardText.FaceStat[][] rows, int rowCount, Vector2 offset, float width,
+                            float height = 0f, float lineSpacing = 0f)
+    {
+        var t = PixelUITheme.Instance;
+        var colour = t != null ? t.textDim : Color.grey;
+        int columns = 1;
+        for (int r = 0; r < rowCount; r++) columns = Mathf.Max(columns, rows[r].Length);
+
+        float columnW = width;
+        for (int c = 0; c < columns; c++)
+        {
+            string names = "", values = "";
+            for (int r = 0; r < rowCount; r++)
+            {
+                if (r > 0) { names += "\n"; values += "\n"; }
+                // A space holds an empty cell's line: TMP drops a trailing empty one, which would sink the row above.
+                bool empty = c >= rows[r].Length;
+                names += empty ? " " : rows[r][c].label;
+                values += empty ? " " : rows[r][c].value.ToString();
+            }
+
+            string suffix = c == 0 ? "" : (c + 1).ToString();
+            var name = IronOvalUI.Label(inner, "Stats" + suffix, names, IronOvalUI.Role.Data, colour);
+            var value = IronOvalUI.Label(inner, "StatValues" + suffix, values, IronOvalUI.Role.Data, colour);
+            name.lineSpacing = value.lineSpacing = lineSpacing;
+            name.textWrappingMode = value.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = value.overflowMode = TextOverflowModes.Overflow;
+
+            if (c == 0)
+            {
+                if (height <= 0f) height = Mathf.Round(name.GetPreferredValues(names).y);
+                if (columns > 1)
+                {
+                    float split = Mathf.Floor((width - (columns - 1) * StatColumnGap) / columns);
+                    if (split >= name.GetPreferredValues("PWR 99").x) columnW = split;
+                    else columns = 1;
+                }
+            }
+
+            var at = offset + new Vector2(c * (columnW + StatColumnGap), 0f);
+            BottomLeft(name.rectTransform, at, new Vector2(columnW, height));
+            BottomLeft(value.rectTransform, at, new Vector2(columnW, height));
+            value.alignment = TextAlignmentOptions.BottomRight;
+        }
+        return height;
     }
 
     // Every stat, for the detail view.
@@ -144,22 +198,16 @@ public static class MasterDraftCardView
         name.textWrappingMode = TextWrappingModes.Normal;
         name.overflowMode = TextOverflowModes.Ellipsis;
 
-        var lines = StatLines(d);
+        var stats = StatRows(d);
         if (small && d.type == CardType.Driver)
         {
             // All three stats, stacked at the bottom with the lines pulled 2px closer (caps and digits only,
             // so nothing collides); the name takes what is left above them — two lines on every small size
             // in use (74x90 the tightest), one with an ellipsis if a card is ever smaller.
             float innerH = size.y - 6f;
-            string body = string.Join("\n", lines);
-            var stat = IronOvalUI.Label(inner, "Stats", body, IronOvalUI.Role.Data, t != null ? t.textDim : Color.grey);
-            stat.lineSpacing = SmallStatLineSpacing;
-            stat.textWrappingMode = TextWrappingModes.NoWrap;
-            stat.overflowMode = TextOverflowModes.Overflow;
-            stat.alignment = TextAlignmentOptions.BottomLeft;
-            float statsH = Mathf.Round(stat.GetPreferredValues(body).y);
             const float statsBottom = 3f;
-            BottomLeft(stat.rectTransform, new Vector2(pad, statsBottom), new Vector2(size.x - 6f - 2 * pad, statsH));
+            float statsH = PrintStats(inner, stats, stats.Length, new Vector2(pad, statsBottom), size.x - 6f - 2 * pad,
+                                      lineSpacing: SmallStatLineSpacing);
 
             float line = name.GetPreferredValues("A").y;
             float statsTop = innerH - statsBottom - statsH;
@@ -171,20 +219,18 @@ public static class MasterDraftCardView
         else if (small)
         {
             string boost = PaintBoosts.Short(d);
-            string body = boost.Length > 0 ? boost : lines[0];
-            var stat = IronOvalUI.Label(inner, "Stats", body, IronOvalUI.Role.Data,
-                                        boost.Length > 0 ? MasterDraftCardShine.CalloutColour : t != null ? t.textDim : Color.grey);
-            BottomLeft(stat.rectTransform, new Vector2(pad, pad), new Vector2(size.x - 6f - 2 * pad, 18f));
-            stat.overflowMode = TextOverflowModes.Ellipsis;
-            stat.textWrappingMode = TextWrappingModes.NoWrap;
+            if (boost.Length > 0)
+            {
+                var stat = IronOvalUI.Label(inner, "Stats", boost, IronOvalUI.Role.Data, MasterDraftCardShine.CalloutColour);
+                BottomLeft(stat.rectTransform, new Vector2(pad, pad), new Vector2(size.x - 6f - 2 * pad, 18f));
+                stat.overflowMode = TextOverflowModes.Ellipsis;
+                stat.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+            else PrintStats(inner, stats, 1, new Vector2(pad, pad), size.x - 6f - 2 * pad, 18f);
         }
         else
         {
-            var stat = IronOvalUI.Label(inner, "Stats", string.Join("\n", lines), IronOvalUI.Role.Data, t != null ? t.textDim : Color.grey);
-            BottomLeft(stat.rectTransform, new Vector2(pad, pad + 16f), new Vector2(size.x - 6f - 2 * pad, size.y * 0.45f));
-            stat.alignment = TextAlignmentOptions.BottomLeft;
-            stat.textWrappingMode = TextWrappingModes.Normal;
-            stat.overflowMode = TextOverflowModes.Ellipsis;
+            PrintStats(inner, stats, stats.Length, new Vector2(pad, pad + 16f), size.x - 6f - 2 * pad, size.y * 0.45f);
 
             string alt = PaintBoosts.HasBoost(d) ? "  " + PaintBoosts.Short(d) : d.Shiny ? "  Alt Paint" : "";
             var rarity = IronOvalUI.Label(inner, "Rarity", CardText.RarityName(d.rarity) + alt,

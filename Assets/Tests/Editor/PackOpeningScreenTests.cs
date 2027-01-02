@@ -278,4 +278,47 @@ public class PackOpeningScreenTests
                 Assert.AreEqual(type != CardType.Car, face.Find("Inner/OVR") != null, $"{type} at {size}");
             }
     }
+
+    [Test]
+    public void CardFace_StatNamesSitLeftAndValuesRight()
+    {
+        var build = Type.GetType("MasterDraftCardView, Assembly-CSharp", throwOnError: true).GetMethod("Build");
+        foreach (var size in new[] { new Vector2(74f, 90f), new Vector2(116f, 112f), new Vector2(150f, 200f) })
+            foreach (var type in new[] { CardType.Driver, CardType.Car, CardType.CrewChief })
+            {
+                var def = new CardDefinition
+                {
+                    id = "X", type = type, name = "Card", overall = 74, rarity = Rarity.Rare,
+                    superspeedways = 91, speedways = 88, qualifying = 85,
+                    power = 81, handling = 72, draft = 63, reliability = 54, pitSpeed = 81, strategy = 72, setup = 63,
+                };
+                var face = (Transform)build.Invoke(null, new object[] { _go.transform, def, size, false, null });
+                string at = $"{type} at {size}";
+                var inner = (RectTransform)face.Find("Inner");
+                float right = size.x - 6f - 6f;   // the frame, then the padding
+                float lastRight = 0f;
+                float? topRow = null;
+                foreach (var suffix in new[] { "", "2" })
+                {
+                    var names = inner.Find("Stats" + suffix)?.GetComponent<TMPro.TMP_Text>();
+                    if (names == null) { Assert.AreEqual("2", suffix, at); continue; }
+                    var values = inner.Find("StatValues" + suffix).GetComponent<TMPro.TMP_Text>();
+                    Assert.AreEqual(TMPro.TextAlignmentOptions.BottomLeft, names.alignment, at);
+                    Assert.AreEqual(TMPro.TextAlignmentOptions.BottomRight, values.alignment, at);
+                    StringAssert.IsMatch(@"^[A-Z \n]+$", names.text, at);
+                    StringAssert.IsMatch(@"^[0-9 \n]+$", values.text, at);
+                    Assert.AreEqual(names.text.Split('\n').Length, values.text.Split('\n').Length, at);
+                    Assert.Less(names.GetPreferredValues(names.text).x + values.GetPreferredValues(values.text).x,
+                                names.rectTransform.sizeDelta.x, at + ": name and value don't touch");
+                    foreach (var text in new[] { names, values })
+                    {
+                        text.ForceMeshUpdate();
+                        topRow ??= text.textInfo.lineInfo[0].baseline;
+                        Assert.AreEqual(topRow.Value, text.textInfo.lineInfo[0].baseline, 0.1f, at + ": the top row lines up");
+                    }
+                    lastRight = values.rectTransform.anchoredPosition.x + values.rectTransform.sizeDelta.x;
+                }
+                Assert.AreEqual(right, lastRight, 1f, at + ": values end at the right edge");
+            }
+    }
 }
