@@ -16,16 +16,35 @@ public class MasterDraftRulesTests
     // ------------------------------------------------------------------ packs
 
     [Test]
-    public void StarterPackAlwaysHasEveryCardType()
+    public void StarterPackAlwaysHasEveryCardTypePacksDeal()
     {
         var catalog = Catalog();
         for (long seed = 0; seed < 1500; seed++)
         {
             var cards = PackGenerator.Open(PackKind.Starter, catalog, seed * 7919 + 3);
             Assert.AreEqual(PackGenerator.StarterSize, cards.Count, $"seed {seed}: wrong size");
-            foreach (CardType t in System.Enum.GetValues(typeof(CardType)))
+            foreach (var t in PackGenerator.DealtTypes)
                 Assert.IsTrue(cards.Any(c => c.type == t), $"seed {seed}: no {t} card");
             Assert.IsTrue(cards.All(c => CardText.IsKnown(c.type)), $"seed {seed}: a card of a retired type");
+        }
+    }
+
+    // Crew chiefs are out of the packs for now (2027-01-02), and nobody asks for one in a trade either.
+    [Test]
+    public void NoPackHoldsACrewChief()
+    {
+        var catalog = Catalog();
+        Assert.IsTrue(catalog.HasAny(CardType.CrewChief), "the catalogue still has them, so the packs are what leave them out");
+        for (long seed = 0; seed < 1500; seed++)
+            foreach (var kind in new[] { PackKind.Starter, PackKind.Standard })
+                Assert.IsFalse(PackGenerator.Open(kind, catalog, seed * 7919 + 3).Any(c => c.type == CardType.CrewChief),
+                               $"{kind} pack, seed {seed}");
+
+        for (int i = 0; i < 50; i++)
+        {
+            var p = NewProfile("bots" + i);
+            TradeRules.EnsureBotOffers(p, catalog);
+            Assert.IsFalse(p.botOffers.Any(o => o.wantType == CardType.CrewChief || o.giving.type == CardType.CrewChief));
         }
     }
 
@@ -86,6 +105,7 @@ public class MasterDraftRulesTests
             ProfileOps.ClaimStarter(profile, catalog);
             var problems = TeamRules.Validate(profile.team, profile);
             Assert.IsEmpty(problems, $"profile p{i}: " + string.Join("; ", problems));
+            Assert.Greater(TeamRules.Rating(profile.team, profile), 0, $"profile p{i}: no OVR");
         }
     }
 
@@ -138,6 +158,11 @@ public class MasterDraftRulesTests
         var (p, team) = LegalTeam();
         Assert.IsEmpty(TeamRules.Validate(team, p));
         Assert.Greater(TeamRules.Rating(team, p), 0);
+
+        // The crew chief is optional.
+        team.crewChief = "";
+        Assert.IsEmpty(TeamRules.Validate(team, p));
+        Assert.Greater(TeamRules.Rating(team, p), 0);
     }
 
     [Test]
@@ -180,7 +205,8 @@ public class MasterDraftRulesTests
         Assert.AreSame(d2, build.driver);
         Assert.AreSame(car, build.car);
         Assert.IsNull(build.crewChief);
-        Assert.IsFalse(build.Complete);
+        Assert.IsTrue(build.Complete, "a crew chief is optional");
+        Assert.AreEqual((int)System.Math.Round((91 * 2 + 80) / 3.0), build.Rating);
 
         var chief = p.Add(new CardDefinition { id = "cc", type = CardType.CrewChief, name = "CC", overall = 50 });
         build = TeamRules.BestBuild(p);

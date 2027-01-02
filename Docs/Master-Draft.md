@@ -3,13 +3,18 @@
 > **Being reworked (2026-11-09)** to the Draftmaster 2 model — collect cars, level them, series with restrictions, challenges that unlock cars. Brief and row plan: `Docs/MasterDraft-Rework.md`. This page describes the card mode until that lands.
 
 The collectible-card mode, reached from the title screen's **MASTER DRAFT** row (between SINGLE RACE and
-MULTIPLAYER). Collect drivers, cars and crew chiefs from packs, build a team and race it. Inspired by FIFA
+MULTIPLAYER). Collect drivers and cars from packs, build a team and race it. Inspired by FIFA
 Ultimate Team (squad, packs, trading) and the Pokémon TCG app (pack opening, collection).
 
 **Three card types only: Driver, Car, Crew Chief.** Action cards (and the in-race hand they were played from)
 were removed 2026-11-20. `CardType` value 3 was Action and is never reused; a saved profile that still holds
 type-3 cards has them dropped from the collection, team and trade listings on load
 (`MasterDraftProfile.Sanitise`).
+
+**Crew chiefs are out of the packs for now (2027-01-02).** No pack deals one and no bot trade gives or asks for one, so
+a crew chief is optional: a team or build races with a driver and a car, on stock pit stops, fuel and tyre wear. Crew
+chief cards already collected stay and still work, and the Garage tab and slots are still there. To put them back, set
+the third number of `PackGenerator.TypeWeights` to 25.
 
 Master Draft is meant to be an **online** mode, unlike the career, which plays offline. v1 is
 **offline-playable with online built and switched off** (`MasterDraftOnline.Enabled = false`), so the
@@ -123,7 +128,7 @@ right.
 1. **First visit**: a free **Starter Pack** waits in Packs (Home shows an "Open Starter Pack" shortcut).
    Opening it gives 12 cards and **builds a team automatically** (`TeamRules.AutoBuild`), so GO RACE works
    at once. My Team can change it.
-2. **My Team**: active driver + bench (up to 5 drivers), one car, one crew chief. Hints show the best team driver for each track type the venues cover.
+2. **My Team**: active driver + bench (up to 5 drivers), one car, and a crew chief if they own one. Hints show the best team driver for each track type the venues cover.
 3. **Go Race**: Quick Race only. Pick a track (every built venue, like SINGLE RACE), see each team driver's
    aptitude for that track's type (the best is tagged and preselected), pick one, GO. The **Online** tab is
    visible but says "Coming soon".
@@ -187,11 +192,11 @@ Until then cards are procedural: rarity-coloured frame, OVR (drivers and crew ch
 
 | Pack | Price | Cards | Guarantees |
 | --- | --- | --- | --- |
-| Starter | Free, **once per profile** | 12 | 1 Rare-or-nearest driver, 1 Common driver, 1 car, 1 crew chief (a legal team on its own), 8 wildcards |
+| Starter | Free, **once per profile** | 12 | 1 Rare-or-nearest driver, 1 Common driver, 1 car (a legal team on its own), 9 wildcards |
 | Standard | 500 coins | 6 | Last slot Rare or better |
 
 Ordinary slots: rarity weights Common 60 / Rare 28 / Epic 10 / Legendary 2; type weights Driver 50 / Car 25
-/ Crew Chief 25. Feature slot: 0 / 75 / 20 / 5. Guarantees are built by filling the guaranteed
+/ Crew Chief 0 (out for now), so two drivers to each car. Feature slot: 0 / 75 / 20 / 5. Guarantees are built by filling the guaranteed
 slots first — there is no re-roll loop. A pool with nothing at the wanted rarity falls back to the nearest
 rarity. The seed for a profile's Nth pack is `Hash(playerId) ^ N × 0x5DEECE66D`, so a pack can be re-derived
 and audited. Cards are revealed commons first, then Rare, Epic and
@@ -220,8 +225,9 @@ green with "+N" before it's bought. Tune the tables there. Coverage: `GarageScre
 
 ### Team
 
-Active driver + bench ≤ 4 (5 drivers), exactly 1 car, 1 crew chief, all owned, none used twice
-(`TeamRules.Validate` returns readable reasons). **Team OVR** = driver 50% + car 25% + chief 25%.
+Active driver + bench ≤ 4 (5 drivers), exactly 1 car, at most 1 crew chief, all owned, none used twice
+(`TeamRules.Validate` returns readable reasons). **Team OVR** = driver 50% + car 25% + chief 25%; with no chief,
+driver two thirds + car one third.
 
 ### In the race
 

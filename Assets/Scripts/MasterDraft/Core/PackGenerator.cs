@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Draftmaster.MasterDraft
@@ -13,22 +14,30 @@ namespace Draftmaster.MasterDraft
         public const int StarterSize = 12;
         public const int StandardSize = 6;
 
-        // The Starter's guaranteed slots: enough to field a legal team on its own — a driver, a car and a crew
-        // chief — plus a second driver for the bench; the rest are wildcards.
+        // The Starter's guaranteed slots: enough to field a legal team on its own — a driver and a car (and a crew
+        // chief while packs deal them) — plus a second driver for the bench; the rest are wildcards.
 
         // Rarity odds for an ordinary slot, Common..Legendary.
         public static readonly int[] RarityWeights = { 60, 28, 10, 2 };
         // The last slot of a Standard pack is always Rare or better.
         public static readonly int[] FeatureSlotWeights = { 0, 75, 20, 5 };
-        // Type odds for an ordinary slot, Driver / Car / CrewChief.
-        public static readonly int[] TypeWeights = { 50, 25, 25 };
+        // Type odds for an ordinary slot, Driver / Car / CrewChief. Crew chiefs are out of the packs for now (Josh,
+        // 2027-01-02): 0 is the switch, and 25 puts them back, the Starter's guaranteed one included.
+        public static readonly int[] TypeWeights = { 50, 25, 0 };
+
+        // Whether packs deal this type at all.
+        public static bool Deals(CardType type) => TypeWeights[(int)type] > 0;
+
+        // The types packs deal, in CardType order.
+        public static readonly CardType[] DealtTypes =
+            Array.FindAll(new[] { CardType.Driver, CardType.Car, CardType.CrewChief }, Deals);
 
         public static int SizeOf(PackKind kind) => kind == PackKind.Starter ? StarterSize : StandardSize;
 
         public static string NameOf(PackKind kind) => kind == PackKind.Starter ? "Starter Pack" : "Standard Pack";
 
         // One car card in this many comes out wearing an alternate paint — a shiny card. A Standard pack holds a
-        // car about one time in four a slot, so roughly one Standard pack in four has a shiny in it.
+        // car about one time in three a slot, so roughly two Standard packs in seven have a shiny in them.
         public const int AltPaintOneIn = 6;
 
         // The alt paints roll on their own stream, so a seed's cards are the same with or without a paint catalogue.
@@ -73,8 +82,8 @@ namespace Draftmaster.MasterDraft
                 catalog.Pick(CardType.Driver, Rarity.Rare, rng),
                 catalog.Pick(CardType.Driver, Rarity.Common, rng),
                 catalog.Pick(CardType.Car, Rarity.Common, rng),
-                catalog.Pick(CardType.CrewChief, Rarity.Common, rng),
             };
+            if (Deals(CardType.CrewChief)) cards.Add(catalog.Pick(CardType.CrewChief, Rarity.Common, rng));
 
             while (cards.Count < StarterSize) cards.Add(Wildcard(catalog, rng, RarityWeights));
             cards.RemoveAll(c => c == null);

@@ -38,10 +38,11 @@ namespace Draftmaster.MasterDraft
     {
         public CardInstance driver, car, crewChief;
 
-        public bool Complete => driver != null && car != null && crewChief != null;
+        // A crew chief is optional (packs don't deal them for now).
+        public bool Complete => driver != null && car != null;
 
-        // Same weighting as the team's OVR (TeamRules.Rating); 0 until every slot is filled.
-        public int Rating => Complete ? TeamRules.Rating(driver.def, car.def, crewChief.def) : 0;
+        // Same weighting as the team's OVR (TeamRules.Rating); 0 until there is a driver and a car.
+        public int Rating => Complete ? TeamRules.Rating(driver.def, car.def, crewChief?.def) : 0;
     }
 
     public static class TeamRules
@@ -70,26 +71,29 @@ namespace Draftmaster.MasterDraft
                 problems.Add($"Bench holds {MaxBench} drivers at most ({team.bench.Count} picked).");
             foreach (var b in team.bench) CheckSlot(b, CardType.Driver, "bench driver");
             CheckSlot(team.car, CardType.Car, "car");
-            CheckSlot(team.crewChief, CardType.CrewChief, "crew chief");
+            // No crew chief is fine: packs don't deal them for now, so a new player can't have one.
+            if (!string.IsNullOrEmpty(team.crewChief)) CheckSlot(team.crewChief, CardType.CrewChief, "crew chief");
 
             return problems;
         }
 
         public static bool IsValid(MasterDraftTeam team, MasterDraftProfile profile) => Validate(team, profile).Count == 0;
 
-        // Team OVR: the driver counts for half, the car and the crew chief a quarter each. 0 when a slot is
-        // empty.
+        // Team OVR: the driver counts for half, the car and the crew chief a quarter each. Without a crew chief it
+        // is the driver and car alone, still two to one. 0 with no driver or no car.
         public static int Rating(MasterDraftTeam team, MasterDraftProfile profile)
         {
             var d = profile.Find(team.activeDriver);
             var c = profile.Find(team.car);
             var cc = profile.Find(team.crewChief);
-            if (d == null || c == null || cc == null) return 0;
-            return Rating(d.def, c.def, cc.def);
+            if (d == null || c == null) return 0;
+            return Rating(d.def, c.def, cc?.def);
         }
 
         public static int Rating(CardDefinition driver, CardDefinition car, CardDefinition chief) =>
-            (int)Math.Round(driver.overall * 0.5 + car.overall * 0.25 + chief.overall * 0.25);
+            (int)Math.Round(chief == null
+                ? (driver.overall * 2 + car.overall) / 3.0
+                : driver.overall * 0.5 + car.overall * 0.25 + chief.overall * 0.25);
 
         // The highest rated card of each type in the collection (ties: the earlier uid). Rebuilt from the
         // collection every time, so it follows every pack and trade.
