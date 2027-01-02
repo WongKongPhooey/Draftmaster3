@@ -890,14 +890,16 @@ public class SingleRaceUI : MonoBehaviour
         _lengthPills.Clear();
         float w = Mathf.Min(_W - 24f, 460f), x0 = Mathf.Floor((_W - w) / 2f), y = GridPadY + 4f;
 
-        // The car.
+        // The car, straight on the page: no asphalt slot or outline round it, and no number in front of the name
+        // (it is on the line below, by the team).
         y = SettingsTag("YOUR CAR", x0, y);
         const float artW = 72f, artH = 36f;
-        var art = ArtBox(_content, x0 + 2f, y + 2f, artW, artH);
-        LiveryArt(art, SettingsNumber, artW, artH);
+        var art = NewRect("PlayerCar", _content);
+        Place(art, x0 + 2f, y + 2f, artW, artH);
+        LiveryArt(art, SettingsNumber, artW, artH, asphalt: false);
         float tx = x0 + artW + 14f, tw = w - artW - 14f;
         var name = Mono(_content, "CarName", "", Pal.Cream);
-        name.text = Fit(name, _driver != null ? SeriesRoster.Label(_driver) : PlayerDriver.CareerName, tw);
+        name.text = Fit(name, _driver != null ? SeriesRoster.Name(_driver) : PlayerDriver.CareerName, tw);
         Place(name.rectTransform, tx, y + 2f, tw, Row);
         var number = Mono(_content, "CarNumber", "#" + SettingsNumber, Pal.RedText);
         float nw = Width(number);
@@ -1089,11 +1091,10 @@ public class SingleRaceUI : MonoBehaviour
         return below;
     }
 
-    // Asphalt with the car's livery at native size, centred; its number when it has no paint.
-    void LiveryArt(RectTransform art, int number, float w, float h)
+    // The car's livery at native size, centred, on asphalt unless told otherwise; its number when it has no paint.
+    void LiveryArt(RectTransform art, int number, float w, float h, bool asphalt = true)
     {
-        var asphalt = Raw(art, "Asphalt", RaceFlowArt.Asphalt((int)w, (int)h));
-        Place(asphalt.rectTransform, 0, 0, w, h);
+        if (asphalt) Place(Raw(art, "Asphalt", RaceFlowArt.Asphalt((int)w, (int)h)).rectTransform, 0, 0, w, h);
         string name = LiveryName(_carset ?? CupRoster2026.CarsetPrefix, number);
         var livery = name != null ? Resources.Load<Sprite>(name) : null;
         if (livery != null)

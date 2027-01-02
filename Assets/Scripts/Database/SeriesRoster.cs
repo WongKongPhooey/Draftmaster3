@@ -133,11 +133,18 @@ public static class SeriesRoster
     public static string Label(Driver driver)
     {
         if (driver == null) return "";
+        string name = Name(driver);
+        return driver.CarNumber > 0 ? $"#{driver.CarNumber} {name}" : name;
+    }
+
+    // The same name without the car number, for a screen that shows the number on its own.
+    public static string Name(Driver driver)
+    {
+        if (driver == null) return "";
         string name = string.Join(" ", new[] { driver.FirstName, driver.LastName }
                                        .Where(part => !string.IsNullOrWhiteSpace(part)));
         if (string.IsNullOrWhiteSpace(name)) name = RosterLookup.LabelName(driver);
-        name = name.Trim();
-        return driver.CarNumber > 0 ? $"#{driver.CarNumber} {name}" : name;
+        return name.Trim();
     }
 
     // ------------------------------------------------------------------ plumbing

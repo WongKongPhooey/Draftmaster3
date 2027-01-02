@@ -179,6 +179,9 @@ public class SingleRaceScreenTests
         StringAssert.Contains(" > #", Text(Find("Context")), "No Track > Series > #number breadcrumb.");
         StringAssert.StartsWith("#", Text(Find("CarNumber")));
         Assert.IsFalse(string.IsNullOrEmpty(Text(Find("CarName"))), "The chosen car has no driver name.");
+        StringAssert.DoesNotContain("#", Text(Find("CarName")), "The number is on its own line, not by the driver's name.");
+        Assert.IsNotNull(Find("PlayerCar")?.Find("Livery")?.GetComponent<Image>()?.sprite, "The chosen car has no livery.");
+        Assert.IsNull(Find("PlayerCar").Find("Asphalt"), "The chosen car sits in a grey box.");
 
         // Every team-mate gets a card, or the screen says there are none.
         int mates = Get<int>("TeammateCount"), cards = 0;
