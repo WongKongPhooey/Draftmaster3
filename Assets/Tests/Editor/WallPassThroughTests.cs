@@ -260,6 +260,89 @@ public class WallPassThroughTests
         Assert.Less(Vector2.Distance(before, after), 0.25f, $"A glancing touch now ends at {after}, was {before}.");
     }
 
+    // One car driven into the wall, on or off the throttle: the furthest it swung from the heading it arrived on (deg),
+    // and the furthest its centre came back off the wall (m) from the closest it got. `speedBlind` = the response as it was
+    // before it went by the car's speed: full bounce and spin always, and turned flat however slowly it moves.
+    void Tap(float headingDeg, float mph, float throttle, out float swung, out float cameBack, bool speedBlind = false)
+    {
+        Clear(); BuildWall();
+        var car = MakeCar("A", new Vector2(0f, WallFace - 3.2f), headingDeg, mph / 2.237f);
+        if (speedBlind)
+        {
+            Set(car.pvc, "wallBounceMinMph", -1f);
+            Set(car.pvc, "wallBounceFullMph", -1f);
+            Set(car.pvc, "wallMayPivot", true);
+        }
+        swung = cameBack = 0f;
+        float closest = float.MinValue;
+        for (int s = 0; s < 150; s++)
+        {
+            Run(new List<Car> { car }, 1, throttle, out _);
+            float y = car.go.transform.position.y;
+            closest = Mathf.Max(closest, y);
+            cameBack = Mathf.Max(cameBack, closest - y);
+            swung = Mathf.Max(swung, Mathf.Abs(Mathf.DeltaAngle(headingDeg, car.go.transform.eulerAngles.z)));
+        }
+    }
+
+    [Test]
+    public void ACarThatTapsTheWallHeadOnBelowThirtyMphJustStops()
+    {
+        var log = new StringBuilder("[WallTap] head on");
+        var failures = new StringBuilder();
+        foreach (float mph in new[] { 3f, 6f, 12f, 20f, 28f })
+        foreach (float ang in new[] { 90f, 87f })
+        foreach (float thr in new[] { 0f, 0.3f })
+        {
+            Tap(ang, mph, thr, out float swung, out float cameBack);
+            string line = $"\n  {mph:0} mph at {ang:0} deg, throttle {thr:0.0}: swung {swung:0.0} deg, came back {cameBack:0.00} m";
+            log.Append(line);
+            if (swung > 10f || cameBack > 0.1f) failures.Append(line);
+        }
+        Debug.Log(log.ToString());
+        Assert.IsEmpty(failures.ToString(), "Slow cars thrown about by the wall:" + failures);
+    }
+
+    [Test]
+    public void TheSpinOffTheWallGoesBySpeed()
+    {
+        var log = new StringBuilder("[WallTap] spin, as it is / with the response blind to speed");
+        float Swing(float ang, float mph, float thr, bool blind)
+        {
+            Tap(ang, mph, thr, out float swung, out _, blind);
+            log.Append($"\n  {mph:0} mph at {ang:0} deg, throttle {thr:0.0}{(blind ? ", blind" : "")}: swung {swung:0.0} deg");
+            return swung;
+        }
+        // The fault: a crawl nose first into the wall swung the car round. Now it doesn't.
+        float oldCrawl = Swing(87f, 6f, 0.3f, true), crawl = Swing(87f, 6f, 0.3f, false);
+        // At an angle it slides along the wall and turns a little toward its line, no more.
+        float slow = Swing(60f, 25f, 0f, false);
+        // At racing speed nothing has changed.
+        float oldFast = Swing(45f, 120f, 0f, true), fast = Swing(45f, 120f, 0f, false);
+        Debug.Log(log.ToString());
+        Assert.Greater(oldCrawl, 45f, "The case no longer shows the fault it is here for." + log);
+        Assert.Less(crawl, 10f, log.ToString());
+        Assert.Less(slow, 20f, log.ToString());
+        Assert.Greater(fast, 20f, log.ToString());
+        Assert.AreEqual(oldFast, fast, 15f, log.ToString());
+    }
+
+    [Test]
+    public void TheBounceOffTheWallGrowsWithSpeed()
+    {
+        var log = new StringBuilder("[WallTap] bounce by speed, head on, off the throttle");
+        var back = new List<float>();
+        foreach (float mph in new[] { 25f, 45f, 60f, 100f })
+        {
+            Tap(90f, mph, 0f, out float swung, out float cameBack);
+            log.Append($"\n  {mph:0} mph: swung {swung:0.0} deg, came back {cameBack:0.00} m");
+            back.Add(cameBack);
+        }
+        Debug.Log(log.ToString());
+        Assert.Less(back[0], 0.1f, "no bounce under 30 mph");
+        for (int i = 1; i < back.Count; i++) Assert.Greater(back[i], back[i - 1], log.ToString());
+    }
+
     [Test]
     [Explicit("Diagnostic: a car held against the wall (steering into it) at speed; logs how far its side sits off the face.")]
     public void ScrapeGapTable()

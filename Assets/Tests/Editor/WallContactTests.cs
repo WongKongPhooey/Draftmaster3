@@ -48,6 +48,16 @@ public class WallContactTests
     }
 
     [Test]
+    public void BounceStrength_NoneBelowTheMinimum_FullAtTheTop()
+    {
+        Assert.AreEqual(0f, WallContact.BounceStrength(2f, 13f, 27f));
+        Assert.AreEqual(0f, WallContact.BounceStrength(13f, 13f, 27f));
+        Assert.AreEqual(0.5f, WallContact.BounceStrength(20f, 13f, 27f), 1e-5f);
+        Assert.AreEqual(1f, WallContact.BounceStrength(27f, 13f, 27f), 1e-5f);
+        Assert.AreEqual(1f, WallContact.BounceStrength(80f, 13f, 27f));
+    }
+
+    [Test]
     public void ScrubFollowsHowHardTheCarMeetsTheWall()
     {
         var light = Hit(new Vector2(60f, -1f), out _);

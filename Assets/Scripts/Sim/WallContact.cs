@@ -15,8 +15,18 @@ namespace Draftmaster.Sim
     //     the car's slide along the wall but never reverse it.
     //   * Bounce only comes from a real hit. Below `bounceThreshold` (m/s into the wall) the car simply stays
     //     against it; above, restitution ramps in over `bounceRamp` m/s to its full value.
+    //   * Both the bounce and the spin a hit gives are scaled by how fast the car was going (BounceStrength): a car
+    //     crawling into a wall just stops against it.
     public static class WallContact
     {
+        // How much of the wall's bounce and spin a car travelling at `speedMps` gets: none up to `noneBelowMps`, all of
+        // it from `fullFromMps`, a straight ramp between.
+        public static float BounceStrength(float speedMps, float noneBelowMps, float fullFromMps)
+        {
+            if (speedMps <= noneBelowMps) return 0f;
+            return fullFromMps > noneBelowMps ? Mathf.Clamp01((speedMps - noneBelowMps) / (fullFromMps - noneBelowMps)) : 1f;
+        }
+
         // Restitution actually used for a hit arriving at `closingSpeed` m/s into the wall.
         public static float EffectiveRestitution(float closingSpeed, float restitution, float bounceThreshold, float bounceRamp)
         {

@@ -90,6 +90,10 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     public float wallBounceThreshold = 3f;
     [Tooltip("Speed into the wall (m/s) above the threshold over which bounce ramps up to the full restitution.")]
     public float wallBounceRamp = 10f;
+    [Tooltip("Travelling slower than this (mph) the car never bounces or spins off a wall, however square it meets it: it stops against it, or slides along it.")]
+    public float wallBounceMinMph = 30f;
+    [Tooltip("Travelling at least this fast (mph) a wall hit has its full bounce and spin. Between wallBounceMinMph and this they fade in.")]
+    public float wallBounceFullMph = 60f;
     [Tooltip("Wall friction: speed lost along the wall per m/s of impulse taken across it. Scrub follows how hard the car meets the wall, so a light scrape costs little and a steep hit a lot. 0 = frictionless.")]
     [Range(0f, 1f)] public float wallFriction = 0.2f;
     [Tooltip("How much yaw spin an off-centre hit imparts. 0 = none (slide only), 1 = realistic, >1 = arcadey.")]
@@ -98,10 +102,10 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
     public float maxImpactSpinDeg = 360f;
     [Tooltip("A scrape (into the wall slower than wallBounceThreshold) turns the car flat along the wall over this many seconds instead of kicking it off: the side ends flush with the barrier.")]
     public float wallScrapeSettleSeconds = 0.15f;
-    // Whether a wall turns the car flat however slowly it is moving. Off (SplineInputDriver, for an AI car that is not
-    // stuck) it is turned only as fast as its own movement along the wall carries it round: a crashed car sat with its
-    // nose on the wall swung round on the spot.
-    [System.NonSerialized] public bool wallMayPivot = true;
+    // Whether a wall turns the car flat however slowly it is moving. Only SplineInputDriver turns it on, to free an AI car
+    // that is stuck. Off, the car is turned only as fast as its own movement along the wall carries it round: with it on, a
+    // car that touched the wall nose first at a crawl swung round on the spot.
+    [System.NonSerialized] public bool wallMayPivot;
 
     [Header("Spin Slide (after a car hit)")]
     [Tooltip("Spun by another car past the break angle, the tyres let go and the car slides on its momentum like a real car turned sideways, instead of catching itself. Player and AI alike (Draftmaster.Sim.SpinSlide).")]
@@ -1252,8 +1256,10 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
         Vector2 vel = new Vector2(_vx * cos - _vy * sin, _vx * sin + _vy * cos);
 
         // Moving into the surface — stop it, bounce only a real hit, scrub by friction (see WallContact: this
-        // runs every step the car touches the wall, so the response must not compound along a scrape).
-        vel = Draftmaster.Sim.WallContact.Resolve(vel, n, restitution, wallFriction,
+        // runs every step the car touches the wall, so the response must not compound along a scrape). How much of a
+        // hit it is goes by the speed the car arrived at: nothing below wallBounceMinMph.
+        float strength = Draftmaster.Sim.WallContact.BounceStrength(vel.magnitude, wallBounceMinMph / 2.237f, wallBounceFullMph / 2.237f);
+        vel = Draftmaster.Sim.WallContact.Resolve(vel, n, restitution * strength, wallFriction,
                                                   wallBounceThreshold, wallBounceRamp, out float dvn);
         if (dvn > 0f)
         {
@@ -1264,9 +1270,9 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
 
         Vector2 rArm = contactPoint - (Vector2)transform.position;
         float cap = maxImpactSpinDeg * Mathf.Deg2Rad;
-        if (dvn < wallBounceThreshold)
+        if (dvn < wallBounceThreshold || strength <= 0f)
         {
-            // A scrape: settle flat along the wall rather than being kicked off it every step (WallContact.ScrapeYawRate).
+            // A scrape, or a hit too slow to throw the car: settle flat along the wall rather than being kicked off it every step (WallContact.ScrapeYawRate).
             float swing = wallMayPivot ? cap : Draftmaster.Sim.RecoveryTurn.WallSwingRate(vel.magnitude, cap);
             _r = Draftmaster.Sim.WallContact.ScrapeYawRate(new Vector2(cos, sin), _r, n, rArm, wallScrapeSettleSeconds, swing);
         }
@@ -1275,7 +1281,7 @@ public class PlayerVehicleController : MonoBehaviour, IVehicleSpeedReadout, ICol
             // A real hit: off-centre → yaw torque. Lever arm × normal impulse, divided by yaw inertia → Δ yaw rate.
             float impulse = dvn * Mass; // N·s along the normal
             float crossZ = rArm.x * n.y - rArm.y * n.x;
-            float deltaOmega = (crossZ * impulse / Mathf.Max(_iz, 1f)) * spinSensitivity; // rad/s
+            float deltaOmega = (crossZ * impulse / Mathf.Max(_iz, 1f)) * spinSensitivity * strength; // rad/s
             _r += Mathf.Clamp(deltaOmega, -cap, cap);
             // A real hit on the wall (not a scrape along it) can spin the car loose too (Spin Slide).
             if (dvn >= spinSlideWallArmMps) _spinArmTimer = spinSlideArmSeconds;

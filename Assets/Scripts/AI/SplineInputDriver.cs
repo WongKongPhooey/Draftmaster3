@@ -302,7 +302,7 @@ public class SplineInputDriver : MonoBehaviour
     {
         if (_car == null) return;
         _car.CarImpactApplied -= OnCarImpact;
-        _car.wallMayPivot = true;
+        _car.wallMayPivot = false;
     }
 
     void ForgetRecovery()
