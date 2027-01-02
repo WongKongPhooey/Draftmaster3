@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Draws a card procedurally on the 640x360 kit canvas: a frame in the rarity's colour, the OVR, the type, the
+// Draws a card procedurally on the 640x360 kit canvas: a frame in the rarity's colour, the OVR (not on cars), the type, the
 // name and the stats that matter for that type. No art is needed.
 //
 // ART HOOK: if a sprite exists at Resources/MasterDraft/Cards/<artKey> (CardDefinition.artKey, e.g.
@@ -128,8 +128,12 @@ public static class MasterDraftCardView
             art_.offsetMax = new Vector2(-pad, -pad);
         }
 
-        var ovr = IronOvalUI.Label(inner, "OVR", d.overall.ToString(), IronOvalUI.Role.Header, RarityColour(d.rarity));
-        TopLeft(ovr.rectTransform, new Vector2(pad, -pad), new Vector2(40f, 18f));
+        // Cars, alt paints included, don't print their rating; drivers and crew chiefs do.
+        if (d.type != CardType.Car)
+        {
+            var ovr = IronOvalUI.Label(inner, "OVR", d.overall.ToString(), IronOvalUI.Role.Header, RarityColour(d.rarity));
+            TopLeft(ovr.rectTransform, new Vector2(pad, -pad), new Vector2(40f, 18f));
+        }
 
         var type = IronOvalUI.Label(inner, "Type", d.Shiny ? "ALT" : TypeShort(d.type), IronOvalUI.Role.Data, t != null ? t.textDim : Color.grey);
         TopLeft(type.rectTransform, new Vector2(size.x - 6f - 40f - pad, -pad), new Vector2(40f, 18f));

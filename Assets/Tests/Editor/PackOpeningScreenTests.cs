@@ -242,6 +242,7 @@ public class PackOpeningScreenTests
         var shine = shiny.GetComponent(ShineType);
         Assert.IsNotNull(shiny.Find("Inner/Livery"), "the alt paint is shown on the card");
         Assert.AreEqual("ALT", shiny.Find("Inner/Type").GetComponent<TMPro.TMP_Text>().text);
+        Assert.IsNull(shiny.Find("Inner/OVR"), "no rating on an alt paint");
         Assert.IsNotNull(shiny.Find("Inner/Sheen"), "a sheen layer");
         Assert.IsNotNull(shiny.Find("Inner/Sparkle0"), "glitter");
 
@@ -263,5 +264,18 @@ public class PackOpeningScreenTests
         Assert.GreaterOrEqual(colours.Count, 4, "holo frame cycles");
         Assert.IsTrue(sheenOn && sheenOff, "the sheen comes and goes");
         Assert.Greater(maxSparkles, 0, "glitter twinkles");
+    }
+
+    [Test]
+    public void CardFace_CarsPrintNoRatingButDriversAndCrewChiefsDo()
+    {
+        var build = Type.GetType("MasterDraftCardView, Assembly-CSharp", throwOnError: true).GetMethod("Build");
+        foreach (var size in new[] { new Vector2(74f, 90f), new Vector2(150f, 200f) })   // small and big faces
+            foreach (var type in new[] { CardType.Driver, CardType.Car, CardType.CrewChief })
+            {
+                var def = new CardDefinition { id = "X", type = type, name = "Card", overall = 74, rarity = Rarity.Rare };
+                var face = (Transform)build.Invoke(null, new object[] { _go.transform, def, size, false, null });
+                Assert.AreEqual(type != CardType.Car, face.Find("Inner/OVR") != null, $"{type} at {size}");
+            }
     }
 }
