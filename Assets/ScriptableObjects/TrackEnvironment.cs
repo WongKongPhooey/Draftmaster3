@@ -35,6 +35,10 @@ public class TrackEnvironment : ScriptableObject
     [Tooltip("Hand-drawn barrier spans. Each replaces the auto barrier on one side from a start segment boundary to an end segment boundary, drawing straight lines through the anchors and any hand-placed points between.")]
     public ManualBarrierSection[] manualSections;
 
+    [Header("Tire Walls — straight single rows of tires, drawn by hand")]
+    [Tooltip("Each is one straight line of tires between two points in track-local space. Solid like a barrier, dents a little when hit. Draw them from the Tire Walls section of the Track Environment Builder. Look and softness: Resources/Track/TyreWallStyle.")]
+    public TyreWallLine[] tyreWalls;
+
     [Header("Barrier Gaps — openings for pit lane, service roads, etc.")]
     [Tooltip("Cut openings out of a specific barrier. Pick the barrier (side + segment index, e.g. Inner 2 = Barrier_Inner_2) and the start/end position in metres from the START of that barrier segment. Removes mesh + collider. Works on auto and manual (hand-drawn) sections.")]
     public BarrierGap[] barrierGaps;
@@ -156,6 +160,17 @@ public class TrackEnvironment : ScriptableObject
 
         [Tooltip("Hand-placed track-local points between the two anchors, in order. The barrier is straight lines: startAnchor → points[0] → … → endAnchor.")]
         public Vector2[] manualPoints;
+    }
+
+    [System.Serializable]
+    public struct TyreWallLine
+    {
+        [Tooltip("Optional name, e.g. \"Turn 5 exit\".")]
+        public string label;
+        [Tooltip("One end of the wall's middle line, track-local.")]
+        public Vector2 start;
+        [Tooltip("The other end.")]
+        public Vector2 end;
     }
 
     [System.Serializable]

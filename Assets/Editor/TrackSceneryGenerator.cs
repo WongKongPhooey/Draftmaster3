@@ -20,7 +20,8 @@ public static class TrackSceneryGenerator
 {
     const string PackageDir = "Assets/Resources/TrackPackages";
     const string PaletteAssetPath = "Assets/Resources/Tracks/SceneryPalette.asset";
-    const string GreeneryDir = "Assets/Resources/Environment/Greenery";
+    const string TreeArtDir = "Assets/Textures/Environment";
+    const string TreeArtPrefix = "tree-";      // tree-1.png, tree-2.png…
     public const string SceneryName = "Scenery";
 
     const float SpriteZ = -0.2f;      // towards the camera from the grass (+0.1) and the road (0)
@@ -537,7 +538,7 @@ public static class TrackSceneryGenerator
                 name = "Greenery", look = SceneryPalette.Look.Sprites, sprites = GreenerySprites(),
                 perKm = 0f, perHectare = 4f, minSetback = GreenerySetback.x, maxSetback = GreenerySetback.y, spacing = 1f,
                 facing = SceneryFacing.Fixed,
-                sortingOrder = 3,
+                sortingOrder = 11,      // overhead: the leaves are see-through and hang over the fans (4-10) and the rigs (2)
             },
             new SceneryPalette.Entry
             {
@@ -597,12 +598,12 @@ public static class TrackSceneryGenerator
         scenery.revision = PaletteRevision;
     }
 
-    // Placeholder trees and bushes (top-down, drawn at 12.8 px/m) until real greenery art exists. A Greenery
-    // row with no sprites of its own is given whatever is in GreeneryDir; once the row has art — the real
-    // sprites dropped into its list — this leaves it alone.
+    // The hand-drawn trees (top-down, 12.8 px/m, translucent). A Greenery row with no sprites of its own is given
+    // every tree-*.png in TreeArtDir; a row that has art is left alone.
     static Sprite[] GreenerySprites() =>
-        AssetDatabase.FindAssets("t:Sprite", new[] { GreeneryDir })
+        AssetDatabase.FindAssets(TreeArtPrefix + " t:Sprite", new[] { TreeArtDir })
             .Select(g => AssetDatabase.GUIDToAssetPath(g)).Distinct()
+            .Where(p => Path.GetFileName(p).StartsWith(TreeArtPrefix)).OrderBy(p => p)
             .Select(p => AssetDatabase.LoadAssetAtPath<Sprite>(p))
             .Where(s => s != null).ToArray();
 

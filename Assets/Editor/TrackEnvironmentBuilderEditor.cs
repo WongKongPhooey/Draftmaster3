@@ -24,7 +24,23 @@ public class TrackEnvironmentBuilderEditor : Editor
     float _kerbLength = 20f; // metres along the spline; may run past the start segment's end
     float _kerbWidth = 2f;
 
-    void OnEnable() { _builder = (TrackEnvironmentBuilder)target; }
+    // Tire wall being drawn: waiting for its first click, or for its second.
+    bool _drawingTyres;
+    Vector2? _tyreStart;
+
+    void OnEnable()
+    {
+        _builder = (TrackEnvironmentBuilder)target;
+        Undo.undoRedoPerformed += RebuildAfterUndo;
+    }
+
+    void OnDisable() { Undo.undoRedoPerformed -= RebuildAfterUndo; }
+
+    // Undo puts the environment asset back; the meshes made from it have to follow.
+    void RebuildAfterUndo()
+    {
+        if (_builder != null && _builder.isActiveAndEnabled) _builder.Build();
+    }
 
     public override void OnInspectorGUI()
     {
@@ -38,6 +54,8 @@ public class TrackEnvironmentBuilderEditor : Editor
         int maxSeg = Mathf.Max(0, segCount - 1);
 
         DrawManualBarrierSection(env, maxSeg);
+        EditorGUILayout.Space();
+        DrawTyreWallSection(env);
         EditorGUILayout.Space();
         DrawRunoffSection(env);
         EditorGUILayout.Space();
@@ -126,6 +144,50 @@ public class TrackEnvironmentBuilderEditor : Editor
             "• Click empty space = add a point after the last one\n" +
             "• Drag a point = move • Shift+Click a point = delete\n" +
             "Green spheres are the fixed start/end anchors.",
+            MessageType.None);
+    }
+
+    // ---------------------------------------------------------------- Tire walls
+
+    void DrawTyreWallSection(TrackEnvironment env)
+    {
+        EditorGUILayout.LabelField("Tire Walls", EditorStyles.boldLabel);
+        bool draw = GUILayout.Toggle(_drawingTyres, _drawingTyres ? "Drawing: click both ends in the Scene (Esc to stop)" : "Draw Tire Wall", "Button");
+        if (draw != _drawingTyres)
+        {
+            SetTyreWallEdit(-1);
+            _drawingTyres = draw;
+            SceneView.RepaintAll();
+        }
+
+        var walls = env.tyreWalls;
+        for (int i = 0; walls != null && i < walls.Length; i++)
+        {
+            EditorGUILayout.BeginHorizontal();
+            bool active = _builder.editTyreWallIndex == i;
+            string title = string.IsNullOrEmpty(walls[i].label) ? "Tire wall" : walls[i].label;
+            EditorGUILayout.LabelField($"{(active ? "▶ " : "")}{i}: {title} ({Vector2.Distance(walls[i].start, walls[i].end):0.0} m)");
+            if (GUILayout.Button(active ? "Editing" : "Edit", GUILayout.Width(64)))
+            {
+                SetTyreWallEdit(active ? -1 : i);
+                SceneView.RepaintAll();
+            }
+            bool delete = GUILayout.Button("Delete", GUILayout.Width(60));
+            EditorGUILayout.EndHorizontal();
+            if (!delete) continue;
+            Undo.RecordObject(env, "Delete Tire Wall");
+            ArrayUtility.RemoveAt(ref env.tyreWalls, i);
+            SetTyreWallEdit(-1);
+            EditorUtility.SetDirty(env);
+            _builder.Build();
+            break;
+        }
+
+        EditorGUILayout.HelpBox(
+            "One straight row of tires per wall.\n" +
+            "• Draw Tire Wall, then click one end and the other in the Scene view\n" +
+            "• Edit, then drag either end to move it\n" +
+            "• Ends snap to the ends of other tire walls, to carry a wall on round a bend",
             MessageType.None);
     }
 
@@ -287,8 +349,16 @@ public class TrackEnvironmentBuilderEditor : Editor
     }
 
     // Only one edit mode active at a time.
-    void SetBarrierEdit(int i) { _builder.editManualSectionIndex = i; if (i >= 0) _builder.editRunoffIndex = -1; }
-    void SetRunoffEdit(int i) { _builder.editRunoffIndex = i; if (i >= 0) _builder.editManualSectionIndex = -1; }
+    void SetBarrierEdit(int i) { if (i >= 0) StopEditing(); _builder.editManualSectionIndex = i; }
+    void SetRunoffEdit(int i) { if (i >= 0) StopEditing(); _builder.editRunoffIndex = i; }
+    void SetTyreWallEdit(int i) { StopEditing(); _builder.editTyreWallIndex = i; }
+
+    void StopEditing()
+    {
+        _builder.editManualSectionIndex = _builder.editRunoffIndex = _builder.editTyreWallIndex = -1;
+        _drawingTyres = false;
+        _tyreStart = null;
+    }
 
     static string Short(TrackEnvironment.SegmentEnd e) => e == TrackEnvironment.SegmentEnd.Start ? "s" : "e";
 
@@ -299,13 +369,103 @@ public class TrackEnvironmentBuilderEditor : Editor
         var env = _builder.environment;
         if (env == null || _builder.track == null) return;
 
-        if (_builder.editManualSectionIndex >= 0) EditBarrier(env);
+        if (_drawingTyres) DrawTyreWall(env);
+        else if (_builder.editTyreWallIndex >= 0) EditTyreWall(env);
+        else if (_builder.editManualSectionIndex >= 0) EditBarrier(env);
         else if (_builder.editRunoffIndex >= 0) EditRunoff(env);
         else return;
 
         // Take control so plain clicks don't deselect the builder while editing.
         if (Event.current.type == EventType.Layout)
             HandleUtility.AddDefaultControl(GUIUtility.GetControlID(FocusType.Passive));
+    }
+
+    // First click is one end, second click the other. The new wall is then the one being edited.
+    void DrawTyreWall(TrackEnvironment env)
+    {
+        Event e = Event.current;
+        Transform tf = _builder.track.transform;
+        if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
+        {
+            StopEditing();
+            e.Use();
+            Repaint();
+            return;
+        }
+        if (e.type == EventType.MouseMove) SceneView.RepaintAll();
+        if (!RayToLocal(tf, e.mousePosition, out Vector2 cursor)) return;
+        cursor = SnapToTyreEnd(env, tf, cursor, -1);
+
+        if (e.type == EventType.Repaint) TyreOutline(tf, _tyreStart ?? cursor, cursor);
+        if (e.type != EventType.MouseDown || e.button != 0 || e.alt) return;
+        e.Use();
+        if (!_tyreStart.HasValue) { _tyreStart = cursor; return; }
+        if (Vector2.Distance(_tyreStart.Value, cursor) < 0.5f) return;   // a double click, not a wall
+
+        Undo.RecordObject(env, "Draw Tire Wall");
+        var walls = env.tyreWalls ?? new TrackEnvironment.TyreWallLine[0];
+        ArrayUtility.Add(ref walls, new TrackEnvironment.TyreWallLine { label = "", start = _tyreStart.Value, end = cursor });
+        env.tyreWalls = walls;
+        SetTyreWallEdit(walls.Length - 1);
+        EditorUtility.SetDirty(env);
+        _builder.Build();
+        Repaint();
+    }
+
+    void EditTyreWall(TrackEnvironment env)
+    {
+        int idx = _builder.editTyreWallIndex;
+        if (env.tyreWalls == null || idx >= env.tyreWalls.Length) return;
+        Transform tf = _builder.track.transform;
+        var wall = env.tyreWalls[idx];
+        EditorGUI.BeginChangeCheck();
+        wall.start = TyreEndHandle(env, tf, wall.start, idx);
+        wall.end = TyreEndHandle(env, tf, wall.end, idx);
+        if (EditorGUI.EndChangeCheck())
+        {
+            Undo.RecordObject(env, "Move Tire Wall");
+            env.tyreWalls[idx] = wall;
+            EditorUtility.SetDirty(env);
+            _builder.Build();
+        }
+        if (Event.current.type == EventType.Repaint) TyreOutline(tf, wall.start, wall.end);
+    }
+
+    static Vector2 TyreEndHandle(TrackEnvironment env, Transform tf, Vector2 end, int wall)
+    {
+        Vector3 world = tf.TransformPoint(end);
+        Handles.color = Color.cyan;
+        EditorGUI.BeginChangeCheck();
+        Vector3 moved = Handles.FreeMoveHandle(world, HandleUtility.GetHandleSize(world) * 0.12f, Vector3.zero, Handles.SphereHandleCap);
+        return EditorGUI.EndChangeCheck() ? SnapToTyreEnd(env, tf, tf.InverseTransformPoint(moved), wall) : end;
+    }
+
+    // The end of another tire wall, if the point is within EdgePickPixels of one.
+    static Vector2 SnapToTyreEnd(TrackEnvironment env, Transform tf, Vector2 p, int except)
+    {
+        Vector2 at = HandleUtility.WorldToGUIPoint(tf.TransformPoint(p)), snapped = p;
+        float best = EdgePickPixels;
+        for (int i = 0; env.tyreWalls != null && i < env.tyreWalls.Length; i++)
+        {
+            if (i == except) continue;
+            foreach (Vector2 end in new[] { env.tyreWalls[i].start, env.tyreWalls[i].end })
+            {
+                float px = Vector2.Distance(at, HandleUtility.WorldToGUIPoint(tf.TransformPoint(end)));
+                if (px < best) { best = px; snapped = end; }
+            }
+        }
+        return snapped;
+    }
+
+    static void TyreOutline(Transform tf, Vector2 a, Vector2 b)
+    {
+        float half = (TyreWallStyle.Default != null ? TyreWallStyle.Default.thickness : 1.25f) * 0.5f;
+        Vector2 along = (b - a).sqrMagnitude > 1e-6f ? (b - a).normalized : Vector2.right;
+        Vector2 side = new Vector2(along.y, -along.x) * half;
+        Vector3 W(Vector2 p) => tf.TransformPoint(p);
+        Handles.color = Color.yellow;
+        Handles.DrawAAPolyLine(3f, W(a + side), W(b + side), W(b - side), W(a - side), W(a + side));
+        Handles.Label(W(b), $"  {Vector2.Distance(a, b):0.0} m");
     }
 
     void EditBarrier(TrackEnvironment env)

@@ -13,6 +13,8 @@ public class TrackEnvironmentBuilder : MonoBehaviour
     public int editManualSectionIndex = -1;
     [Tooltip("Index into environment.runoffAreas currently edited in the Scene view. -1 = none.")]
     public int editRunoffIndex = -1;
+    [Tooltip("Index into environment.tyreWalls currently edited in the Scene view. -1 = none.")]
+    public int editTyreWallIndex = -1;
 
     void OnEnable() { Build(); }
 
@@ -44,6 +46,7 @@ public class TrackEnvironmentBuilder : MonoBehaviour
         BuildRunoff();
         BuildStrips(samples, pitSamples);
         BuildBarriers(samples, pitSamples);
+        BuildTyreWalls();
         BuildDecorations(samples, pitSamples);
     }
 
@@ -327,6 +330,24 @@ public class TrackEnvironmentBuilder : MonoBehaviour
 
             BuildBarrierPieceMesh(root, $"Barrier_{sec.side}_Manual_{m}", sec.side, line);
         }
+    }
+
+    // The hand-drawn tyre walls. Named like the barriers, so what looks for a track wall by name (InfieldParking) finds them.
+    void BuildTyreWalls()
+    {
+        var walls = environment.tyreWalls;
+        if (walls == null || walls.Length == 0) return;
+        var style = TyreWallStyle.Default;
+        if (style == null)
+        {
+            Debug.LogWarning($"[TrackEnvironment] No Resources/{TyreWallStyle.ResourcePath}: {walls.Length} tire wall(s) not built.", this);
+            return;
+        }
+        var root = new GameObject("TyreWalls");
+        root.transform.SetParent(transform, false);
+        for (int i = 0; i < walls.Length; i++)
+            TyreWall.Build(root.transform, $"Barrier_Tyre_{i}", walls[i].start, walls[i].end, style,
+                           environment.barrierSortingOrder, environment.barrierColliders);
     }
 
     void BuildBarrierPieceMesh(Transform root, string name, TrackEnvironment.BarrierSide side, List<Vector2> centerline)

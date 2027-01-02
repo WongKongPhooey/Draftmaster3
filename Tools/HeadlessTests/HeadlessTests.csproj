@@ -69,6 +69,7 @@
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\BroadcastShots.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\RevDialScale.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WreckReplayTape.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\TyreWallDents.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\WreckDamageCall.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\LaneCommit.cs" />
     <Compile Include="$(ProjectRoot)Assets\Scripts\Sim\PitLaneMove.cs" />
@@ -111,6 +112,7 @@
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\DownforceTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\BroadcastShotsTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckReplayTests.cs" />
+    <Compile Include="$(ProjectRoot)Assets\Tests\Editor\TyreWallDentsTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\WreckDamageCallTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\StrandedTowRuleTests.cs" />
     <Compile Include="$(ProjectRoot)Assets\Tests\Editor\OutOfFuelRuleTests.cs" />

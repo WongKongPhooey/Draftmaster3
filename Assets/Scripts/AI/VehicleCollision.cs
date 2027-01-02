@@ -443,6 +443,10 @@ public class VehicleCollision : MonoBehaviour
                 pushWorld = SameSidePush(other, pushWorld, d.pointB);
                 _responder?.ApplyContact(pushWorld, d.pointA, severity);
                 if (MovesOnPush(_responder)) NotePushed(pushWorld);
+                // Tyres fold back to the bodywork as it stands against them, so after the push.
+                if (other.TryGetComponent(out TyreWall tyres))
+                    tyres.Press(transform.TransformPoint(_box.offset), transform.right,
+                                Vector2.Scale(_box.size * 0.5f, Abs(transform.lossyScale)), d.normal, severity);
                 BarrierHit?.Invoke(closingSpeed);
                 AnyBarrierHit?.Invoke(transform, closingSpeed);
             }
@@ -469,6 +473,8 @@ public class VehicleCollision : MonoBehaviour
         }
         NoteSafePosition();
     }
+
+    static Vector2 Abs(Vector3 v) => new Vector2(Mathf.Abs(v.x), Mathf.Abs(v.y));
 
     float _turnedAt = -99f;
 
@@ -612,6 +618,8 @@ public class VehicleCollision : MonoBehaviour
 
     // The edge of a polygon wall nearest `contact`: its unit normal facing out of the wall, and whether other solid
     // scenery lies hard against it (a flush join between two pieces of the same wall). False for any other collider.
+    // A tyre wall is drawn anywhere, often in front of a barrier, and covers only part of the edge behind it: then the
+    // edge is buried only where the car is touching it, not because the tyres reach its middle.
     bool NearestWallEdge(Collider2D wall, Vector2 contact, out Vector2 outward, out bool buried)
     {
         outward = Vector2.zero;
@@ -645,9 +653,19 @@ public class VehicleCollision : MonoBehaviour
         const float probe = 0.1f;
         if (wall.OverlapPoint(mid + nrm * probe)) nrm = -nrm;   // the side that is not the inside of the wall
         outward = nrm;
-        int hits = Physics2D.OverlapPoint(mid + nrm * probe, _filter, _edgeHits);
+        const float cornerInset = 0.2f;   // off the edge's corner, where the piece beside it may be a little thinner
+        Vector2 touched = bestA + edge * Mathf.Clamp01(Vector2.Dot(contact - bestA, edge) / edge.sqrMagnitude);
+        touched = Vector2.MoveTowards(touched, mid, cornerInset) + nrm * probe;
+        bool tyres = wall.TryGetComponent(out TyreWall _);
+        int hits = Physics2D.OverlapPoint(tyres ? touched : mid + nrm * probe, _filter, _edgeHits);
         for (int k = 0; k < hits; k++)
-            if (_edgeHits[k] != wall && IsScenery(_edgeHits[k])) { buried = true; break; }
+        {
+            var beside = _edgeHits[k];
+            if (beside == wall || !IsScenery(beside)) continue;
+            if (!tyres && beside.TryGetComponent(out TyreWall _) && !beside.OverlapPoint(touched)) continue;
+            buried = true;
+            break;
+        }
         return true;
     }
 

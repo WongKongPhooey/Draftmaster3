@@ -247,7 +247,7 @@ scatters and saves the selected package. Pieces land under `Environment/Scenery`
 pit lane, paddock, RV, stands, run-off and anything hand-placed, and draw themselves on enable. The
 `Scenery` object's inspector has the seed, density, clearances and Scatter/Clear buttons; tick `locked` on
 a piece to keep it through a re-scatter. What gets scattered is `Resources/Tracks/SceneryPalette` — its
-**Greenery** row holds placeholder sprites from `Resources/Environment/Greenery` — swap real art into its
+**Greenery** row holds the hand-drawn `tree-1` and `tree-2` from `Textures/Environment` — add more trees to its
 list (or a new row) and re-scatter. Every package was scattered 2026-10-24 (seed 1). Detail: `Docs/Tracks.md` § Scenery.
 
 **Daytona is authored, not just dressed.** Its paddock (infield, behind the chord pit road) and Watkins
@@ -747,11 +747,11 @@ and `PadBindingsTests` fails if two shortcuts land on one button in the same con
 | `1` – `4` | A (next screen) | Crew chief only: his Fuel / Tyres / Pace / Damage screens — or tap the console in the pit box. The mouse wheel, a drag or the left stick scrolls the field |
 | `F` | — (FUEL MAN on the chief's button stack) | Fuel man — race only, car on Auto. Walk the pit box; when the car stops a gold marker comes up at its left rear: stand on it and fuel flows (watch the HUD fuel bar). `E` / Space / A pulls the can — how long it was in is how much fuel the car gets; the car waits for it (20 s if you never connect, then leaves dry). CALL IN books the stop, CHIEF swaps back to the headset, `F` again goes back the way you came (`PitFuelMan`, `Draftmaster.Sim.FuelHose`) |
 | `,` / `.` | D-pad left / right | Crew chief only: point the camera at the previous / next car in the running order; past either end it comes back to the chief. The chief stands still while the camera is away |
-| `B` | B | Broadcast mode (your race only; pad: from the seat only) — same as the TV button left of the headset: the camera cuts between cars on its own (battles first, the leader often), jumps to any big hit, every fourth cut plants the camera at a fixed spot up the road so the cars fly past it (`tracksideEvery`), and a TV ticker runs along the top (flag-coloured LAP plate, race clock, running order with gaps). A driving player is put on Auto and gets the car back on a pedal tap when it ends. Under a full-course caution, once the wreck that brought it out is recorded (5 s after the flag), the wreck replays on a loop — full speed, then slow motion — with a REPLAY plate, until the green; each pass follows the next car: the one that started it, then up to three more of the worst hit (damage taken plus hardest hit, `ReplayCast`), then round again (`WreckReplayRecorder` / `WreckReplayPlayer`, rules in `Draftmaster.Sim.WreckReplayTape`: stand-in cars, the live field keeps running unseen). A team-mate going out of the race (broken down, or stuck and retired) is replayed the same way for about a minute, following them, with or without a caution (`WreckReplayRecorder.RetireClip`, `retireReplaySeconds`); a caution's wreck comes first. While either replay is there to see, watching or not, the TV button has the prompts' gold frame, gently pulsing. `BroadcastController`, rules in `Draftmaster.Sim.BroadcastShots` |
+| `B` | B | Broadcast mode (your race only; pad: from the seat only) — same as the TV button left of the headset: the camera cuts between cars on its own (battles first, the leader often), jumps to any big hit, every fourth cut plants the camera at a fixed spot up the road so the cars fly past it (`tracksideEvery`), and a TV ticker runs along the top (flag-coloured LAP plate, race clock, running order with gaps). A driving player is put on Auto and gets the car back on a pedal tap when it ends. Nothing of the player's own car is on screen: no rev counter, no wheel or pedals, no AUTO or PIT button. Under a full-course caution, once the wreck that brought it out is recorded (5 s after the flag), the wreck replays on a loop — full speed, then slow motion — with a REPLAY plate, until the green; each pass follows the next car: the one that started it, then up to three more of the worst hit (damage taken plus hardest hit, `ReplayCast`), then round again (`WreckReplayRecorder` / `WreckReplayPlayer`, rules in `Draftmaster.Sim.WreckReplayTape`: stand-in cars, the live field keeps running unseen). A team-mate going out of the race (broken down, or stuck and retired) is replayed the same way for about a minute, following them, with or without a caution (`WreckReplayRecorder.RetireClip`, `retireReplaySeconds`); a caution's wreck comes first. While either replay is there to see, watching or not, the TV button has the prompts' gold frame, gently pulsing. `BroadcastController`, rules in `Draftmaster.Sim.BroadcastShots` |
 | `Tab` | A | Drive / Auto toggle — AI drives your car, camera stays on it; watch other cars as crew chief (pad: from the seat only) |
 | `A` `D` / `←` `→` | Left stick | **Lanes, on Auto** (Draftmaster 2's scheme; no setting since 2026-12-18 — Auto is the lanes, Manual is steering): with Auto on from the seat each press moves the car one lane — inside / middle (ideal) / outside on ovals, left / middle / right of the racing line on road courses, the pack grooves at the plate tracks. The lane shows on a plate over AUTO (PC) or in the lane row (phone). Auto off (V / the AUTO button, then tap a pedal), these steer; nothing puts a manual car on Auto. Not in an AI-only race being watched. `DriveModeController` → `AIRacingBehaviour.playerLane` / `SplineDriver.forcedOvalLane` |
 | `L` | Y | Pit limiter (car) |
-| `N` | View | Skip the pace lap — only on Auto during the formation lap: fast-forwards (`FormationSkip`, 8x) until the field is closing up and the green is 15 s off (`stopBeforeGreenSeconds`), then back to normal speed. Under a full-course caution the same skip ("Skip the caution") appears once the safety car has picked up the leader and the player has crossed the start/finish line since the flag, and runs to the same point before the restart. Both stay on offer while Auto is off but the AI still waits for the pedal tap (back from the broadcast, or out of a PIT stop), and the caution one through a swap into a teammate (`CautionLineCrossing`). The caution one is not offered in broadcast mode, and switching to the broadcast stops one that is running. Press again to stop; taking the wheel stops it too. Also a tappable prompt along the bottom |
+| `N` | View | Skip the pace lap — only on Auto during the formation lap: fast-forwards (`FormationSkip`, 8x) until the field is closing up and the green is 15 s off (`stopBeforeGreenSeconds`), then back to normal speed. Under a full-course caution the same skip ("Skip the caution") appears once the safety car has picked up the leader and the player has crossed the start/finish line since the flag, and runs to the same point before the restart. Both stay on offer while Auto is off but the AI still waits for the pedal tap (back from the broadcast, or out of a PIT stop), and the caution one through a swap into a teammate (`CautionLineCrossing`). The caution one is not offered in broadcast mode, and switching to the broadcast stops either one if it is running. Press again to stop; taking the wheel stops it too. Also a tappable prompt along the bottom |
 
 Prompts follow the device touched last, not the one plugged in: world-space keycaps (`InputPromptGlyph`),
 the bottom-of-screen hint plate and every panel's key tab swap to the pad's button icon
@@ -934,7 +934,8 @@ Driver Database.
 | Menu | Asset |
 | --- | --- |
 | Racetrack > Track Info V2 | Track geometry (spline system) |
-| Racetrack > Track Environment | Walls, strips, barrier gaps |
+| Racetrack > Track Environment | Walls, tire walls, strips, barrier gaps |
+| Racetrack > Tyre Wall Style | Look and softness of every tire wall (one exists: `Resources/Track/TyreWallStyle`) |
 | Racetrack > New Track | Legacy `TrackInfo` (scrolling system) |
 | Vehicle > New Vehicle | `VehicleInfo` |
 | Quests > Quest | `QuestInfo` |
@@ -943,6 +944,23 @@ Driver Database.
 | Draftmaster > Pixel UI Theme | UI theme |
 | NPC > Part Library | Paper-doll parts |
 | Sounds > Engine Sound Set · Sounds > Clips · Commentary > Lines | Audio |
+
+---
+
+# Tire walls
+
+One straight row of tires per wall, half a car thick, drawn by hand. Solid like a barrier and it never moves; a car
+sinks 20 cm in and leaves a dent (40 cm at most, so it can't open a gap). Dents last until the track is built again.
+
+1. `Draftmaster > Tracks > Edit Selected Package In Context (Race Scene)` and select the object with the
+   **Track Environment Builder**.
+2. **Tire Walls > Draw Tire Wall**, then click one end and the other in the Scene view. `Esc` stops.
+3. **Edit** on a wall, then drag either end. An end snaps to the end of another tire wall, to carry on round a bend.
+4. Save the project: the lines live in the track's `<id>Environment.asset`, as hand-drawn barriers do.
+
+The art is `Assets/Textures/Environment/tyrewall.png`, one tile seen from above that repeats left to right. Draw it
+16 px tall for the project's pixel size; any size is fitted to the wall. Thickness, softness and dent depth are on
+`Resources/Track/TyreWallStyle`.
 
 ---
 
