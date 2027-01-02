@@ -333,6 +333,33 @@ public class MasterDraftRulesTests
     // ------------------------------------------------------------------ race effects
 
     [Test]
+    public void CarsAreNamedBySeriesAndManufacturer()
+    {
+        var cars = CardFactory.Cars().ToList();
+        foreach (var car in cars) StringAssert.StartsWith($"Cup {car.manufacturer} ", car.name);
+        Assert.AreEqual(cars.Count, cars.Select(c => c.name).Distinct().Count(), "each trim has its own name");
+        Assert.AreEqual("Cup FRD Pro", cars.Single(c => c.id == "CAR-FRD-1").name);
+    }
+
+    [Test]
+    public void SavedCarsWithAnOlderNameAreRenamedOnLoad()
+    {
+        var p = MasterDraftProfile.New("rename");
+        var ford = CardFactory.Cars().Single(c => c.id == "CAR-FRD-1");
+        ford.name = "Ford Mustang Pro";
+        ford.power = 50;
+        string uid = p.Add(ford).uid;
+        string other = p.Add(new CardDefinition { id = "DRV-1", type = CardType.Driver, name = "Ford Driver" }).uid;
+        p.botOffers.Add(new TradeOffer { id = "o1", giving = ford.Clone(), wantType = CardType.Car });
+
+        var read = MasterDraftProfile.FromJson(p.ToJson());
+        Assert.AreEqual("Cup FRD Pro", read.Find(uid).def.name);
+        Assert.AreEqual(50, read.Find(uid).def.power, "the card keeps the stats it was pulled with");
+        Assert.AreEqual("Cup FRD Pro", read.botOffers[0].giving.name);
+        Assert.AreEqual("Ford Driver", read.Find(other).def.name);
+    }
+
+    [Test]
     public void CarAndChiefEffectsStayModest()
     {
         foreach (var car in CardFactory.Cars())

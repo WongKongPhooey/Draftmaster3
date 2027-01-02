@@ -217,6 +217,8 @@ namespace Draftmaster.MasterDraft
             cards.RemoveAll(c => !CardText.IsKnown(c.def.type));
             myListings.RemoveAll(o => !CardText.IsKnown(o.wantType) || Find(o.myCardUid) == null);
             botOffers.RemoveAll(o => o.giving == null || !CardText.IsKnown(o.giving.type) || !CardText.IsKnown(o.wantType));
+            foreach (var c in cards) CardFactory.RefreshCarName(c.def);
+            foreach (var o in botOffers) CardFactory.RefreshCarName(o.giving);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             garage.RemoveAll(c => c == null || string.IsNullOrEmpty(c.id) || !seen.Add(c.id));
             foreach (var c in garage) CarProgression.Sanitise(c);

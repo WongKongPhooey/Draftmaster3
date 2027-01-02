@@ -197,7 +197,7 @@ public class PackOpeningScreenTests
         var cards = TestPack();
         cards[4] = new CardInstance("uid4", new CardDefinition
         {
-            id = "CAR-CHV-1", type = CardType.Car, name = "Chevrolet Camaro Pro", overall = 74, rarity = Rarity.Rare,
+            id = "CAR-CHV-1", type = CardType.Car, name = "Cup CHV Pro", overall = 74, rarity = Rarity.Rare,
             power = 78, handling = 73, draft = 73, reliability = 78,
             paint = "cup26_21_alt1", paintLivery = "cup26livery21blankalt1", paintName = "No. 21 alt paint",
             boostTrack = TrackKind.Superspeedway, boost = 2,

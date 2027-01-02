@@ -174,7 +174,7 @@ access, seeded RNG — `DraftRng`, splitmix64, so a seed gives the same pack eve
 | Type | Built from | Stats on the card |
 | --- | --- | --- |
 | Driver | `Draftmaster.Data.Driver` rows (DatabaseManager; `DummyDrivers.Build()` when the DB isn't up). Retired drivers excluded | OVR = `CurrentAbility`; the five aptitudes ShortTracks / Speedways / Superspeedways / RoadCourses / DirtCourses (0-20); Qualifying, Consistency, Aggression, Awareness, TyreManagement |
-| Car | 3 makes × 4 trims, generated (`CardFactory.Cars`) | Power, Handling, Draft, Reliability (0-100). Chevrolet leans power, Ford draft, Toyota handling. Trims Club / Pro / Elite / Champion = Common…Legendary |
+| Car | 3 makes × 4 trims, generated (`CardFactory.Cars`) | Power, Handling, Draft, Reliability (0-100). CHV leans power, FRD draft, TYT handling. Named series + manufacturer code + trim ("Cup FRD Pro"), never a real model; saved cards with an older name are renamed on load. Trims Club / Pro / Elite / Champion = Common…Legendary |
 | Crew Chief | `Staff` rows with `StaffRole.CrewChief`; 16 generated names when there are none | PitSpeed, Strategy, Setup (0-100), spread ±6 around the staff rating, fixed per name |
 
 Every card has a definition id (`DRV-12`, `CAR-FRD-2`, `CC-mike-hutchins`) and every

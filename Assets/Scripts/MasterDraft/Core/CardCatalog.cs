@@ -139,14 +139,17 @@ namespace Draftmaster.MasterDraft
             };
         }
 
-        // Each make leans one way: Chevrolet power, Ford draft, Toyota handling. Four trims per make, one per
-        // rarity.
-        static readonly (string code, string model, int power, int handling, int draft)[] Makes =
+        // Each make leans one way: CHV power, FRD draft, TYT handling. Four trims per make, one per rarity.
+        static readonly (string code, int power, int handling, int draft)[] Makes =
         {
-            ("CHV", "Chevrolet Camaro", +4, -1, -1),
-            ("FRD", "Ford Mustang", -1, -1, +4),
-            ("TYT", "Toyota Camry", -1, +4, -1),
+            ("CHV", +4, -1, -1),
+            ("FRD", -1, -1, +4),
+            ("TYT", -1, +4, -1),
         };
+
+        // Cars go by their Draftmaster name, series then manufacturer code ("Cup FRD"), never a real model name.
+        // Every car card is a Cup car.
+        public const string CarSeries = "Cup";
 
         static readonly (string trim, Rarity rarity, int baseStat, int reliability)[] Trims =
         {
@@ -155,6 +158,19 @@ namespace Draftmaster.MasterDraft
             ("Elite", Rarity.Epic, 83, 85),
             ("Champion", Rarity.Legendary, 91, 92),
         };
+
+        static string CarId(string code, int trim) => $"CAR-{code}-{trim}";
+        static string CarName(string code, int trim) => $"{CarSeries} {code} {Trims[trim].trim}";
+
+        // Saved cards keep their own copy of the name, so a car pulled under an older name ("Ford Mustang Pro")
+        // is renamed when the save is read. Only the name changes; any other card is left alone.
+        public static void RefreshCarName(CardDefinition def)
+        {
+            if (def == null || def.type != CardType.Car) return;
+            foreach (var m in Makes)
+                for (int t = 0; t < Trims.Length; t++)
+                    if (def.id == CarId(m.code, t)) { def.name = CarName(m.code, t); return; }
+        }
 
         public static IEnumerable<CardDefinition> Cars()
         {
@@ -167,10 +183,10 @@ namespace Draftmaster.MasterDraft
                     int draft = Clamp(trim.baseStat + m.draft, 0, 99);
                     yield return new CardDefinition
                     {
-                        id = $"CAR-{m.code}-{t}",
+                        id = CarId(m.code, t),
                         type = CardType.Car,
                         rarity = trim.rarity,
-                        name = $"{m.model} {trim.trim}",
+                        name = CarName(m.code, t),
                         manufacturer = m.code,
                         power = power,
                         handling = handling,
