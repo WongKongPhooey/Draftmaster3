@@ -57,6 +57,12 @@ namespace Draftmaster.Sim
             return lap <= 0f || over <= PassedSafetyCarM ? 0 : (int)System.Math.Ceiling(over / lap);
         }
 
+        // Whole laps a car is behind the safety car in the race, counted in passes of it: `roadBehind` is how far back from it
+        // the car is on the road (0..lap). Goes down by one as the car drives by it - that is how a car waved round gets its
+        // lap back (CautionOrder.StepWave). Rounded, so the two race distances may disagree by anything under half a lap.
+        public static int LapsBehindSafetyCar(float safetyCarRaceDistance, float raceDistance, float roadBehind, float lap) =>
+            lap <= 0f ? 0 : (int)System.Math.Round((safetyCarRaceDistance - raceDistance - roadBehind) / lap);
+
         // The gentle lift (m/s^2) from racing pace down to ApproachPace, and from there down onto the train. A pace or
         // speed cap under a caution never falls faster than this, unless a car right in front calls for more.
         public const float ApproachDecelMps2 = 2f;

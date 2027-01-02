@@ -205,6 +205,9 @@ public class FormationController : MonoBehaviour
     [Tooltip("Sideways rate (m/s) of the move down to the inside, and of the passing car's move out round it.")]
     public float cautionYieldSlewPerSec = 2.5f;
 
+    [Tooltip("Waved round for a lap back (the free pass, a wave-around): how much faster (mph) than the train it goes by it. Clear of the safety car it runs at full racing pace to the back of the field.")]
+    public float cautionWavePassMph = 35f;
+
     [Header("Round a wreck that blocks the road (caution)")]
     [Tooltip("Under a caution, a car stopped behind a wreck with no way round on the road drives round it on the grass or across the infield (SplineDriver.allowGrass, out to the nearest wall). The pack planner only ever swerves round the one car ahead, within the road: behind a pile-up across the track the field stopped and never moved again.")]
     public bool escapeWrecks = true;
@@ -262,7 +265,10 @@ public class FormationController : MonoBehaviour
     SplineInputDriver _input;
     PitStopController _pit;
     readonly PackPlanner _planner = new PackPlanner();
-    SplineDriver _passSc;      // under a caution, the safety car while it is out picking up a leader that isn't me
+    SplineDriver _passSc;      // under a caution, the safety car while I am to drive by it (SafetyCar.PassableBy)
+    bool _waved;               // waved round for a lap back, and not back with the field yet (CautionLineup.IsWavedRound)
+    bool _passingField;        // ...and still getting by the field and the safety car
+    readonly List<int> _wavedNear = new();   // those of _cars that are getting by the field (PackCar.Id)
     PackSettings _closeUpPack; // pack with the close-up headway and buffer
     PackSettings _cautionPack; // the close-up pack with the caution's gentle comfort braking
     float _prevLine;           // last step's racing-line lateral, for how fast the line is swinging across the road
@@ -685,6 +691,7 @@ public class FormationController : MonoBehaviour
         public float fitted;           // the column, kept on the road
         public bool squeezed;          // ...which moved it
         public bool onLines;           // on a racing line of its own (TryColumnLines)
+        public bool onInsideOrOutside; // making way for a car waved round, or being it: held to a place on the road, not off the line
         public bool holdingLane;       // under a caution, still in the lane it was racing in (HoldRacingLane)
         public float lineRate;         // m/s its line is moving across the road
         public float lineMove;         // m it moved since the last step (+ right)
@@ -773,6 +780,15 @@ public class FormationController : MonoBehaviour
         // ...unless it is still a long way back from its slot: then it carries on closing up on the train first.
         // In the close-up too, where the safety car has gone in: short of its row behind the leader.
         step.fieldClosingUp = FormationDirector.Instance != null && FormationDirector.Instance.FieldClosingUp;
+        // Waved round: no place to keep until it is back with the field, whatever its slot says.
+        _waved = step.caution && CautionLineup.IsWavedRound(transform);
+        _passingField = _waved && CautionLineup.IsPassingTheField(transform);
+        if (_waved)
+        {
+            _strungOut = true;
+            step.doubled = false;
+            return;
+        }
         // ...and only with open road in front of it to drive on round. One already queued nose to tail behind the field is
         // short only because the field ahead of it is single file: held out of the line-up it could do nothing but follow,
         // so the queue doubled up one car at a time from its front, and a full field went green with its back half 400-750
@@ -935,7 +951,8 @@ public class FormationController : MonoBehaviour
         }
         // Ease the pace down: the speed falls ~ cautionEaseDecelMps2 (speed scales with pace).
         float v = Mathf.Max(_spline.CurrentMph * PackAvoidance.MphToMps, 10f);
-        _cautionPaceNow = Mathf.MoveTowards(_cautionPaceNow, _racePace * cautionApproachPace,
+        // Waved round, it drives its lap at racing pace.
+        _cautionPaceNow = Mathf.MoveTowards(_cautionPaceNow, _racePace * (_waved ? 1f : cautionApproachPace),
                                             cautionEaseDecelMps2 * _cautionPaceNow / v * step.dt);
     }
 
@@ -948,6 +965,10 @@ public class FormationController : MonoBehaviour
                                               step.aheadMph * PackAvoidance.MphToMps, cautionCloseDecelMps2) * PackAvoidance.MpsToMph
                 : 999f;
             capMph = Mathf.Max(step.cruise, capMph);
+            // Waved round, coming up on the field: by it at a speed the cars beside it can live with.
+            if (_passingField && NextToPass(out float passGap, out _))
+                capMph = Mathf.Min(capMph, CautionRules.ApproachCapMps(passGap, cautionPassScanM,
+                    (step.cruise + cautionWavePassMph) * PackAvoidance.MphToMps, cautionCloseDecelMps2) * PackAvoidance.MpsToMph);
             // Never a stamp on the brakes from the caution itself: the cap falls no faster than the ease, starting
             // from the car's own speed.
             if (float.IsPositiveInfinity(_cautionCapMph)) _cautionCapMph = Mathf.Max(capMph, _spline.CurrentMph);
@@ -1039,7 +1060,7 @@ public class FormationController : MonoBehaviour
     {
         if (_laneHold == LaneHold.Done) return;
         if (!step.caution) { _laneHold = LaneHold.NotPicked; return; }
-        if (!cautionHoldLanes || step.doubled || step.closingUp || step.settling || !OvalLaneDirector.Enabled || !OvalLaneDirector.Applies)
+        if (!cautionHoldLanes || _waved || step.doubled || step.closingUp || step.settling || !OvalLaneDirector.Enabled || !OvalLaneDirector.Applies)
         {
             _laneHold = LaneHold.Done;
             return;
@@ -1106,6 +1127,20 @@ public class FormationController : MonoBehaviour
     // passes.
     void MakeWay(ref Step step)
     {
+        if (_passingField && !step.fieldClosingUp && !step.settling)
+        {
+            float infieldSide = _spline.InfieldSide;
+            if (infieldSide != 0f && NextToPass(out _, out float outermost) && !float.IsNaN(outermost))
+            {
+                // By the field on the outside: clear of the car furthest out of those alongside and coming up.
+                float lineHere = _spline.UntacticalLateral;
+                float clear = outermost - infieldSide * cautionPassClearM;
+                step.column = (infieldSide > 0f ? Mathf.Min(lineHere, clear) : Mathf.Max(lineHere, clear)) - lineHere;
+                step.makingWay = step.onInsideOrOutside = true;
+            }
+            CautionLineup.SetYielding(transform, false);
+            return;
+        }
         if (step.caution && !step.fieldClosingUp && !step.settling)
         {
             float infield = _spline.InfieldSide;
@@ -1154,9 +1189,32 @@ public class FormationController : MonoBehaviour
                     // ...and back to it from wherever that leaves it.
                     if (step.holdingLane && want != mine) _heldLaneOff += _spline.LateralOnTrack - mine;
                 }
+                else if (!step.holdingLane && !_waved && !float.IsInfinity(step.boundLo) && !float.IsInfinity(step.boundHi)
+                         && CautionLineup.WavedCarComingBy(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength))
+                {
+                    // A car waved round for a lap back is coming by: the whole train runs low for it, at its own speed.
+                    float low = infield > 0f ? step.boundHi - cautionYieldEdgeInsetM : step.boundLo + cautionYieldEdgeInsetM;
+                    if (!ClosingOnCarOutsideOf(low))
+                    {
+                        step.column = low - _spline.UntacticalLateral;
+                        step.makingWay = step.onInsideOrOutside = true;
+                    }
+                }
             }
         }
         CautionLineup.SetYielding(transform, step.yielding);
+    }
+
+    // Still coming up fast on the next car, and that car not down at `low` (nor on its way there): stay lined up behind it
+    // until it is. Cars still arriving at 105 mph went low as one and ran up the inside of the cars queueing at 60 behind
+    // the safety car, which then came down onto them (Texas).
+    bool ClosingOnCarOutsideOf(float low)
+    {
+        int next = -1;
+        for (int i = 0; i < _cars.Count; i++)   // as they were gathered last step
+            if (_cars[i].Gap > 0f && !_wavedNear.Contains(_cars[i].Id) && (next < 0 || _cars[i].Gap < _cars[next].Gap)) next = i;
+        if (next < 0 || _spline.CurrentMph < _cars[next].SpeedMph + cautionFallInMph) return false;
+        return Mathf.Abs(_cars[next].PlannedLateral - low) > Mathf.Abs(_cars[next].PlannedLateral - _spline.UntacticalLateral);
     }
 
     // The speed (mph) a yielding car lets the field by from: the train's cruise, or - on its caution approach, still
@@ -1263,12 +1321,24 @@ public class FormationController : MonoBehaviour
     // Not a car going by one caught up in the crash, which is moving over to let it past.
     void FallInSingleFile(ref Step step)
     {
-        bool singleFiling = step.caution && !step.doubled && !step.settling && !step.yielding && !step.makingWay;
+        // A train running low for a car waved round is still a train, and files in the same.
+        bool runningLow = step.onInsideOrOutside && !_waved;
+        bool singleFiling = step.caution && !step.doubled && !step.settling && !step.yielding && (!step.makingWay || runningLow);
         if (!singleFiling) return;
+        float infield = _spline.InfieldSide;
         for (int i = 0; i < _cars.Count; i++)
         {
             var c = _cars[i];
-            if (c.IsPaceCar || c.Gap <= 0f || c.Gap > step.self.HalfLength + c.HalfLength + cautionFallInClearM) continue;
+            float from = 0f, lengths = step.self.HalfLength + c.HalfLength;
+            if (_wavedNear.Contains(c.Id))
+            {
+                // Going by on the outside: nothing to fall in behind. But one still on the inside of me has to come out
+                // past me, as I go in past it: at the same speed the two held each other there until the green
+                // (Martinsville). So I drop back from level with it too, and it goes first.
+                if ((c.Lateral - step.self.Lateral) * infield <= 0f) continue;
+                from = -(lengths + pack.SideWindowBehindM);
+            }
+            if (c.IsPaceCar || c.Gap <= from || c.Gap > lengths + cautionFallInClearM) continue;
             if (_passSc != null && c.Id == _passSc.GetInstanceID()) continue;   // going by it, not in behind it
             if (Mathf.Abs(c.Lateral - step.self.Lateral) < step.self.HalfWidth + c.HalfWidth) continue; // in my lane: followed
             float behind = Mathf.Max(minCapMph, c.SpeedMph - cautionFallInMph);
@@ -1284,7 +1354,9 @@ public class FormationController : MonoBehaviour
         MaxCapMph = step.yielding || step.cautionApproach ? step.baseCap
                   : Mathf.Max(step.baseCap, step.cruise + Mathf.Max(catchUpBonusMph, Mathf.Max(step.farBonus, Mathf.Max(step.anchor, step.cautionBonus)))),
         FloorMph = minCapMph,
-        WantGap = step.closingUp ? rowGap : targetGap,
+        // Waved round and still in behind a car: room to pull out round it. At the train's gap its nose is level with what
+        // it has to cross, and it followed there until the green.
+        WantGap = step.closingUp ? rowGap : _passingField ? Mathf.Max(targetGap, 2f * step.self.HalfLength + pack.SideWindowAheadM + WavePullOutM) : targetGap,
         PaceCarGap = paceCarGap,
         // Keeping station off the pace car is held to cruise so nobody chases its peel-away — but a car with
         // the human out of its lane up ahead follows the pace car too, and held to cruise it could never close
@@ -1296,7 +1368,8 @@ public class FormationController : MonoBehaviour
         // On a line of its own the column is the gap from the racing line to that line: it must keep up with the
         // racing line swinging across the road as the squeezed pair's does.
         ColumnSlew = (step.squeezed && step.closingUp) || step.onLines || (step.holdingLane && !step.makingWay) ? Mathf.Max(weaveSlewPerSec, pack.SwerveSlewPerSec) + step.lineRate
-                   : step.makingWay ? Mathf.Max(weaveSlewPerSec, cautionYieldSlewPerSec) : weaveSlewPerSec,
+                   : step.makingWay ? Mathf.Max(weaveSlewPerSec, cautionYieldSlewPerSec) + (step.onInsideOrOutside ? step.lineRate : 0f)
+                   : weaveSlewPerSec,
         // Never slip sideways mid-merge — that lateral snap is exactly what the settle exists to prevent.
         AllowSwerve = !step.settling,
         // In the close-up too: the rows are stacked tight on purpose, and a car closing on a moving one brakes
@@ -1443,6 +1516,7 @@ public class FormationController : MonoBehaviour
             var d = drivers[i];
             if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled) continue;
             if (Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
+            if (_passingField && !CautionLineup.IsPassingTheField(d.transform)) continue;   // waved round: driven by, not closed up on
             if (passCaught && (LettingMeBy(d.transform) || (iYield && CautionLineup.IsYielding(d.transform)))) continue;
             bool pace = d.qualifyingPosition == FormationOrder.SafetyCarGrid;
             if (pace && d == _passSc) continue;   // picking up the leader: driven past, not closed up on
@@ -1454,6 +1528,7 @@ public class FormationController : MonoBehaviour
         {
             var p = humans[i];
             if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
+            if (_passingField && !CautionLineup.IsPassingTheField(p.transform)) continue;
             if (passCaught && LettingMeBy(p.transform)) continue;
             int pSlot = HumanSlot(p);
             if (DueBehindMe(pSlot, p.TrackDistance)) continue;
@@ -1525,6 +1600,47 @@ public class FormationController : MonoBehaviour
         }
         return best < float.MaxValue;
     }
+
+    // Waved round (_passingField): the nearest car ahead to go by, the safety car among them, and where the car furthest from
+    // the infield is across the track, of those from just behind my tail to as far up the road as I look (NaN with none
+    // that near). Not another car being waved round. False with nobody ahead.
+    bool NextToPass(out float gap, out float outermost)
+    {
+        float near = float.MaxValue, outer = float.NaN;
+        float len = _spline.TrackLength;
+        float myC = _spline.CentreDistanceOnTrack;
+        float infield = _spline.InfieldSide;
+        float scan = Mathf.Max(cautionPassScanM, _planner.ScanAheadM(_spline.CurrentMph, Mathf.Max(avoidScanRange, paceCarGap + 12f)));
+        var drivers = RaceField.Drivers;
+        for (int i = 0; i < drivers.Count; i++)
+        {
+            var d = drivers[i];
+            if (d == null || d == _spline || PitRoad.IsDrivingDown(d) || !d.isActiveAndEnabled || Mathf.Abs(d.TrackLength - len) > 0.5f) continue;
+            Look(d.transform, d.CentreDistanceOnTrack, d.LateralOnTrack);
+        }
+        var humans = RaceObstacles.All;
+        for (int i = 0; i < humans.Count; i++)
+        {
+            var p = humans[i];
+            if (p == null || !p.isActiveAndEnabled || p.ObstacleTrack != _spline.track) continue;
+            Look(p.transform, p.TrackDistance, p.TrackLateral);
+        }
+        gap = near;
+        outermost = outer;
+        return near < float.MaxValue;
+
+        void Look(Transform car, float at, float lat)
+        {
+            if (CautionLineup.IsPassingTheField(car)) return;
+            float g = Mathf.Repeat(at - myC, len);
+            if (g > len - WaveClearBehindM) g -= len;   // just behind: not clear of it yet
+            if (g < near) near = Mathf.Max(0f, g);
+            if (g > scan) return;
+            if (float.IsNaN(outer) || (infield > 0f ? lat < outer : lat > outer)) outer = lat;
+        }
+    }
+    const float WaveClearBehindM = 9f;
+    const float WavePullOutM = 3f;   // m over the room a car needs to move across behind another
 
     // The safety car out picking up the leader (_passSc), on the track from just alongside to as far up the road as the
     // planner looks: where it is across the track, to go by on the outside of it. Looked for as far ahead as the planner
@@ -1870,6 +1986,7 @@ public class FormationController : MonoBehaviour
     void GatherTrack(float len, float ahead, float behind)
     {
         _cars.Clear();
+        _wavedNear.Clear();
         float myC = _spline.CentreDistanceOnTrack;
 
         var drivers = RaceField.Drivers;
@@ -1881,6 +1998,7 @@ public class FormationController : MonoBehaviour
             float gap = PackAvoidance.SignedGap(d.CentreDistanceOnTrack, myC, len);
             if (gap > ahead || gap < -behind) continue;
             _cars.Add(AiCar(d, gap, d.LateralOnTrack, PlannedLateralOf(d)));
+            if (CautionLineup.IsPassingTheField(d.transform)) _wavedNear.Add(_cars[_cars.Count - 1].Id);
         }
 
         var humans = RaceObstacles.All;
@@ -1910,6 +2028,7 @@ public class FormationController : MonoBehaviour
                 BrakeMphPerSec = avoidHardDecelMphPerSec * HumanBrakeFactorNow,
                 IsPaceCar = false,
             });
+            if (CautionLineup.IsPassingTheField(p.transform)) _wavedNear.Add(p.GetInstanceID());
         }
     }
 

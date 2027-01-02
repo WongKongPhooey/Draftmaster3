@@ -389,22 +389,23 @@ public class CautionOrderTests
     }
 
     [Test]
-    public void TheFreePassIsTheFirstCarALapDown_AndGetsItsLapBackAtTheTail()
+    public void TheFreePassIsTheFirstCarALapDown_AndIsWavedRoundToTheTail()
     {
         var o = FieldWithLappedCars();
         Assert.AreEqual(3, o.PickFreePass());
         RunAll(o);
-        var awards = new List<int>();
-        o.SettleRestart(null, awards);
-        CollectionAssert.AreEqual(new[] { 3 }, awards);
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);
+        CollectionAssert.AreEqual(new[] { 3 }, waved);
         Assert.AreEqual(TailReason.FreePass, o.TailReasonOf(3));
-        Assert.IsTrue(o.LapAwarded(3));
+        Assert.AreEqual(WaveStage.Passing, o.WaveOf(3));
+        Assert.AreEqual(1, o.LapsDown(3, 10100), "nothing is added to its race distance: it drives the lap");
         // Lead lap, then the lapped cars, then the free pass at the tail.
         CollectionAssert.AreEqual(new[] { 1, 2, 4, 5, 3 }, o.Queue);
         Assert.IsTrue(o.MustGiveWay(3), "drops back on the road to the tail");
         Assert.IsTrue(o.IsLapped(4));
         Assert.IsTrue(o.IsLapped(5));
-        Assert.IsFalse(o.IsLapped(3), "the free pass is on the lead lap now");
+        Assert.IsFalse(o.IsLapped(3), "the free pass is going round for its lap");
         Assert.IsFalse(o.MustGiveWay(2));
     }
 
@@ -416,18 +417,18 @@ public class CautionOrderTests
         o.Freeze(new[] { -10, -20, -30, 40 }, new double[] { 10000, 9900, 7400, 7200 }, Lap);
         Assert.AreEqual(-30, o.PickFreePass());
         Assert.IsTrue(o.HasFreePass);
-        var awards = new List<int>();
-        o.SettleRestart(null, awards);
-        CollectionAssert.AreEqual(new[] { -30 }, awards);
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);
+        CollectionAssert.AreEqual(new[] { -30 }, waved);
         Assert.AreEqual(TailReason.FreePass, o.TailReasonOf(-30));
         Assert.IsTrue(o.IsLapped(40));
 
         // And the scene's own car (the player's), behind an AI leader.
         o.Freeze(new[] { -10, 40, -30 }, new double[] { 10000, 7400, 7200 }, Lap);
         Assert.AreEqual(40, o.PickFreePass());
-        awards.Clear();
-        o.SettleRestart(null, awards);
-        CollectionAssert.AreEqual(new[] { 40 }, awards);
+        waved.Clear();
+        o.SettleRestart(null, waved);
+        CollectionAssert.AreEqual(new[] { 40 }, waved);
     }
 
     [Test]
@@ -437,9 +438,9 @@ public class CautionOrderTests
         Assert.AreEqual(-1, o.PickFreePass());
         Assert.IsTrue(o.FreePassWithheld);
         RunAll(o);
-        var awards = new List<int>();
-        o.SettleRestart(null, awards);
-        CollectionAssert.IsEmpty(awards, "not passed down to the next car a lap down either");
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);
+        CollectionAssert.IsEmpty(waved, "not passed down to the next car a lap down either");
     }
 
     [Test]
@@ -464,9 +465,9 @@ public class CautionOrderTests
         o.Observe(2, true, 20f, 9950);
         o.Observe(1, false, Racing, 10100);
         o.Observe(2, false, Racing, 10090);
-        var awards = new List<int>();
-        o.SettleRestart(behindPaceCar, awards);
-        CollectionAssert.AreEqual(new[] { 3, 4 }, awards, "free pass first, then the wave-around");
+        var waved = new List<int>();
+        o.SettleRestart(behindPaceCar, waved);
+        CollectionAssert.AreEqual(new[] { 3, 4 }, waved, "free pass first, then the wave-around");
         Assert.AreEqual(TailReason.WaveAround, o.TailReasonOf(4));
         Assert.AreEqual(TailReason.None, o.TailReasonOf(5), "behind the leader on the road: no wave-around");
         Assert.IsTrue(o.IsLapped(5));
@@ -481,10 +482,154 @@ public class CautionOrderTests
         o.Observe(4, true, 20f, 7250);
         o.Observe(4, false, Racing, 7300);
         var behindPaceCar = new Dictionary<int, float> { { 4, 20f }, { 1, 60f }, { 2, 70f }, { 3, 300f }, { 5, 400f } };
-        var awards = new List<int>();
-        o.SettleRestart(behindPaceCar, awards);
-        Assert.IsFalse(awards.Contains(4));
+        var waved = new List<int>();
+        o.SettleRestart(behindPaceCar, waved);
+        Assert.IsFalse(waved.Contains(4));
         Assert.IsTrue(o.IsLapped(4));
+    }
+
+    // The leaders pit and the lapped cars stay out: a car one lap down is then just up the road of the restart leader, so a
+    // little under a lap behind it by race distance. It is still a lap down - it drops back behind them all for the
+    // restart - and was getting nothing (Josh, Texas on the phone, 2027-01-02).
+    [Test]
+    public void TheFreePassLinedUpJustAheadOfTheRestartLeader_IsStillWavedRound()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();   // 3
+        RunAll(o);
+        o.Observe(1, true, 20f, 12000);
+        o.Observe(2, true, 20f, 11990);
+        o.Observe(1, false, Racing, 12600);
+        o.Observe(2, false, Racing, 12590);
+        o.Observe(3, false, Racing, 10160);   // 60 m up the road of the leader, 2440 m behind it in the race
+        o.Observe(4, false, Racing, 10140);   // the same, 20 m back
+        o.Observe(5, false, Racing, 7500);    // two laps down, behind the leader on the road
+        var behindPaceCar = new Dictionary<int, float> { { 3, 20f }, { 4, 40f }, { 1, 80f }, { 2, 90f }, { 5, 180f } };
+        var waved = new List<int>();
+        o.SettleRestart(behindPaceCar, waved);
+        CollectionAssert.AreEqual(new[] { 3, 4 }, waved, "the free pass, then the wave-around");
+        Assert.AreEqual(TailReason.FreePass, o.TailReasonOf(3));
+        Assert.AreEqual(TailReason.WaveAround, o.TailReasonOf(4));
+        Assert.IsTrue(o.IsLapped(5));
+        CollectionAssert.AreEqual(new[] { 1, 2, 5, 3, 4 }, o.Queue);
+    }
+
+    // Really back on the lead lap: the leader lost a whole lap on pit road, and the car is right behind it on the road.
+    [Test]
+    public void ACarBackOnTheLeadLapByItself_IsNotWavedRound()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();   // 3
+        RunAll(o);
+        o.Observe(1, false, Racing, 10500);
+        o.Observe(3, false, Racing, 10300);
+        var behindPaceCar = new Dictionary<int, float> { { 1, 40f }, { 3, 240f } };
+        var waved = new List<int>();
+        o.SettleRestart(behindPaceCar, waved);
+        Assert.IsFalse(waved.Contains(3));
+        Assert.IsFalse(o.IsLapped(3));
+    }
+
+    // Still in its box for a long repair as the order is set: it is waved round all the same, and nobody waits for it there.
+    [Test]
+    public void TheFreePassOnPitRoadAsTheRestartIsSet_GoesRoundOnceItIsOut()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();   // 3
+        RunAll(o);
+        o.Observe(3, true, 0f, 7450);
+        o.SetStaying(3, true);
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);
+        CollectionAssert.AreEqual(new[] { 3 }, waved);
+        CollectionAssert.DoesNotContain(o.Queue, 3, "no place until it is off pit road");
+        Assert.AreEqual(0, o.PassingCount, "the field does not wait to double up for it there");
+        o.Observe(3, false, Racing, 10300);
+        CollectionAssert.AreEqual(new[] { 1, 2, 4, 5, 3 }, o.Queue);
+    }
+
+    // Waved as soon as the safety car has the leader. It goes by the safety car - one lap of it fewer behind - and it is back
+    // with the field when it has the next car ahead close in front of it, and not before it is well away from the front.
+    [Test]
+    public void TheFreePassPassesTheSafetyCarAndDrivesRoundToTheBackOfTheField()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();   // 3
+        RunAll(o);
+        Assert.IsTrue(o.WaveFreePass());
+        Assert.IsFalse(o.WaveFreePass(), "once");
+        Assert.AreEqual(TailReason.FreePass, o.TailReasonOf(3));
+        Assert.AreEqual(1, o.PassingCount);
+
+        // The safety car 30 m up the road of the leader, 10130 m into the race. The car is coming up through the train.
+        const float sc = 10130f;
+        void Step(float raceDistance, float ahead)
+        {
+            float behind = (float)(((sc - raceDistance) % Lap + Lap) % Lap);
+            o.StepWave(3, CautionRules.LapsBehindSafetyCar(sc, raceDistance, behind, Lap), behind, ahead);
+        }
+        Step(sc - Lap - 200f, 10f);
+        Step(sc - Lap - 5f, 5f);
+        Assert.AreEqual(WaveStage.Passing, o.WaveOf(3), "still behind the safety car");
+        Step(sc - Lap + 10f, 2000f);
+        Assert.AreEqual(WaveStage.Passing, o.WaveOf(3), "alongside: not clear of it");
+        Step(sc - Lap + 30f, 2000f);
+        Assert.AreEqual(WaveStage.Rounding, o.WaveOf(3));
+        Assert.AreEqual(0, o.PassingCount);
+        Step(sc - Lap + 100f, 20f);
+        Assert.AreEqual(WaveStage.Rounding, o.WaveOf(3), "a car just off pit road is not the back of the field");
+        Step(sc - 500f, 200f);
+        Assert.AreEqual(WaveStage.Rounding, o.WaveOf(3));
+        Step(sc - 300f, 40f);
+        Assert.AreEqual(WaveStage.Joined, o.WaveOf(3));
+
+        o.Observe(3, false, Racing, sc - 300f);
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);
+        CollectionAssert.DoesNotContain(waved, 3, "one lap back, not two");
+        Assert.AreEqual(0, o.LapsDown(3, 10100));
+        Assert.AreEqual(3, o.Queue[o.Queue.Count - 1]);
+    }
+
+    // Two laps down it gets one of them back.
+    [Test]
+    public void TwoLapsDownTheFreePassGetsOneBack()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();
+        RunAll(o);
+        o.WaveFreePass();
+        o.StepWave(3, 2, 100f, 10f);
+        Assert.AreEqual(WaveStage.Passing, o.WaveOf(3));
+        o.StepWave(3, 1, Lap - 40f, 2000f);
+        Assert.AreEqual(WaveStage.Rounding, o.WaveOf(3));
+    }
+
+    // It drove by the safety car while that was still waiting for the leader: it has its lap already.
+    [Test]
+    public void AFreePassThatIsRoundAlready_IsNotSentRoundAgain()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();
+        RunAll(o);
+        o.WaveFreePass();
+        o.StepWave(3, 0, 400f, 9f);
+        o.StepWave(3, 0, 400f, 9f);
+        Assert.AreEqual(WaveStage.Joined, o.WaveOf(3));
+    }
+
+    [Test]
+    public void AFreePassNotByTheFieldAsItClosesUp_StaysALapDown()
+    {
+        var o = FieldWithLappedCars();
+        o.PickFreePass();
+        RunAll(o);
+        o.WaveFreePass();
+        var ended = new List<int>();
+        o.EndPassing(ended);
+        CollectionAssert.AreEqual(new[] { 3 }, ended);
+        Assert.AreEqual(0, o.PassingCount);
+        Assert.AreEqual(1, o.LapsDown(3, 10100));
     }
 
     [Test]
@@ -493,10 +638,10 @@ public class CautionOrderTests
         var o = FieldWithLappedCars();
         o.PickFreePass();
         RunAll(o);
-        var awards = new List<int>();
-        o.SettleRestart(null, awards);
-        o.SettleRestart(null, awards);
-        CollectionAssert.AreEqual(new[] { 3 }, awards);
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);
+        o.SettleRestart(null, waved);
+        CollectionAssert.AreEqual(new[] { 3 }, waved);
     }
 
     [Test]
@@ -570,8 +715,8 @@ public class CautionOrderTests
         o.PickFreePass();   // 3
         RunAll(o);
         o.SendToTail(2, TailReason.PitSpeeding);   // penalised first...
-        var awards = new List<int>();
-        o.SettleRestart(null, awards);             // ...then the free pass goes to the tail - ahead of it
+        var waved = new List<int>();
+        o.SettleRestart(null, waved);             // ...then the free pass goes to the tail - ahead of it
         CollectionAssert.AreEqual(new[] { 1, 4, 5, 3, 2 }, o.Queue);
     }
 

@@ -350,7 +350,11 @@ public class PaceLapAssist : MonoBehaviour
         // order is set: back to where the restart order has the player (CautionLineup.MustGiveWay). With a car due ahead
         // coming up behind, the player is slowed to let it by. A car moving over to let the player by is not held behind.
         bool meCaught = CautionLineup.IsCaught(pvc.transform);
-        bool meGiveWay = CautionLineup.MustGiveWay(pvc.transform);
+        // Waved round for a lap back (the free pass, a wave-around): nobody to hold behind and no speed limit - by the field
+        // and the safety car, then flat out round to the back of it.
+        bool meWaved = CautionLineup.IsWavedRound(pvc.transform);
+        bool mePassing = meWaved && CautionLineup.IsPassingTheField(pvc.transform);
+        bool meGiveWay = !meWaved && CautionLineup.MustGiveWay(pvc.transform);
         var tailReason = CautionLineup.TailReasonOf(pvc.transform);
         float lap = 0f;
         for (int i = 0; i < field.Count && lap <= 0f; i++) if (field[i] != null) lap = field[i].TrackLength;
@@ -371,7 +375,7 @@ public class PaceLapAssist : MonoBehaviour
         {
             var d = field[i];
             if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || d.TrackLength <= 0f) continue;
-            if (d == passSc) continue;
+            if (d == passSc || mePassing) continue;
             if (infield == 0f && d.GetComponent<SafetyCar>() == null) infield = d.InfieldSide;
             if (partnerSlot >= 0 && CautionLineup.Slot(d.transform) == partnerSlot) { partner = d; continue; }
             if (d.CurrentMph < cautionMovingMph) continue;
@@ -392,7 +396,8 @@ public class PaceLapAssist : MonoBehaviour
             if (d == null || !d.isActiveAndEnabled || PitRoad.IsDrivingDown(d) || d.GetComponent<SafetyCar>() != null) continue;
             raceMph = d.RacePaceMphAt(playerDist);
         }
-        float gov = raceMph > 0f ? raceMph * cautionApproachPace * MphToMps : cautionMaxMph * MphToMps;
+        float gov = meWaved ? float.PositiveInfinity
+                  : raceMph > 0f ? raceMph * cautionApproachPace * MphToMps : cautionMaxMph * MphToMps;
         var paceCar = ahead != null ? ahead.GetComponent<SafetyCar>() : null;
         if (ahead != null)
         {
@@ -403,7 +408,7 @@ public class PaceLapAssist : MonoBehaviour
         }
         var sc = FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
         bool leading = ahead == null || paceCar != null || gap > catchUpGap * 4f;
-        if (sc != null && leading && (sc.ClosingUp || sc.Pitted))
+        if (sc != null && leading && !meWaved && (sc.ClosingUp || sc.Pitted))
             gov = Mathf.Min(gov, FormationDirector.Instance.CloseUpLeaderMph * MphToMps);
         if (letBy) gov = Mathf.Min(gov, Mathf.Max(5f, (FormationDirector.Instance != null ? FormationDirector.Instance.cruiseMph : 60f) - cautionLetBySlowMph) * MphToMps);
         // The governor clamps the car's speed outright, so let it down gently: from the player's own speed as the flag
@@ -416,6 +421,22 @@ public class PaceLapAssist : MonoBehaviour
         _showPrompt = true;
         _outOfPosition = false;
         _promptColor = new Color(1f, 0.85f, 0.2f);
+        if (meWaved)
+        {
+            bool freePass = tailReason == Draftmaster.Sim.TailReason.FreePass;
+            _promptColor = new Color(0.55f, 1f, 0.55f);
+            if (mePassing)
+            {
+                _promptTitle = freePass ? "Free pass: you're waved by" : "Wave-around: you're waved by";
+                _promptText = "Pass the field and the safety car on the outside";
+            }
+            else
+            {
+                _promptTitle = freePass ? "Free pass: lap back" : "Wave-around: lap back";
+                _promptText = "Full speed: catch the back of the field";
+            }
+            return;
+        }
         if (meGiveWay)
         {
             // Why the player is going back: the wreck, the tail rules, or a lap down.
@@ -450,6 +471,7 @@ public class PaceLapAssist : MonoBehaviour
                                           : $"{line} line";
             return;
         }
+        if (CautionLineup.WavedCarComingBy(pvc.transform, playerDist, lap)) { _promptText = "Stay low: a car is being waved by"; return; }
         if (RaceDirector.StageNote is string note) { _promptText = note; return; }
         if (ahead == null) { _promptText = "Hold your position"; return; }
         string who = paceCar != null ? "the safety car" : $"car #{CarNumberOf(ahead.transform)}";

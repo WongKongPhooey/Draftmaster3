@@ -177,8 +177,10 @@ public class SafetyCar : MonoBehaviour
     public bool PickingUp => _caution && _stage != CautionStage.Leading;
     // A car that drives past the safety car rather than keeping station off it, while it is picking the leader up:
     // everybody but the leader, and any car that has got ahead of the leader since the flag (CautionRules.MayPassSafetyCar).
+    // So does a car waved round for a lap back, once it has the leader.
     public bool PassableBy(Transform car)
     {
+        if (_caution && CautionLineup.IsPassingTheField(car)) return true;
         if (!PickingUp || car == null || car == PickupLeader) return false;
         var rt = RacePositionTracker.Instance;
         if (rt == null || !rt.TryRaceDistance(PickupLeader, out float leader) || !rt.TryRaceDistance(car, out float mine)) return true;
@@ -204,6 +206,7 @@ public class SafetyCar : MonoBehaviour
     bool _pitOutRolling;
     float _pitOutFrom, _pitOutTo, _pitOutStartD, _pitOutLength;
     float _huntLat;
+    bool _lettingBy;     // on the inside for a car waved round
     bool _awaitTuckIn;   // picked up the leader, still at crawl until it is tucked in behind
     bool _parkedAtExit;  // its parking spot is the box-side lane at the end of pit road (not the entrance fallback)
     float _sincePitIn;
@@ -290,9 +293,20 @@ public class SafetyCar : MonoBehaviour
         if (_caution) _cautionTime += Time.fixedDeltaTime;
         if (_caution && _stage == CautionStage.PitOut) { StepPitOut(); return; }
         if (_caution && _stage == CautionStage.Hunting) { StepHunt(); return; }
-        // Picked the leader up: back up from the inside onto the racing line in front of it.
-        if (TacticalOffset != 0f)
-            TacticalOffset = Mathf.MoveTowards(TacticalOffset, 0f, huntSlewPerSec * Time.fixedDeltaTime);
+        // A car waved round for a lap back is coming by: down to the inside for it, like the field.
+        if (_caution && !ClosingUp && CautionLineup.WavedCarComingBy(transform, _spline.CentreDistanceOnTrack, _spline.TrackLength))
+        {
+            if (!_lettingBy) _huntLat = _spline.UntacticalLateral + TacticalOffset;
+            _lettingBy = true;
+            HoldInside(Time.fixedDeltaTime);
+        }
+        else
+        {
+            _lettingBy = false;
+            // Picked the leader up: back up from the inside onto the racing line in front of it.
+            if (TacticalOffset != 0f)
+                TacticalOffset = Mathf.MoveTowards(TacticalOffset, 0f, huntSlewPerSec * Time.fixedDeltaTime);
+        }
 
         // Accumulate distance covered on the main spline (ignore once we've dived into the pit).
         float lap = _spline.TrackLength;
@@ -327,7 +341,7 @@ public class SafetyCar : MonoBehaviour
         // whose whole lap is barely longer than the zone still gets one).
         if (_caution && !_repairLapsSet && _travelled >= _pitsOpenUntil) SetRepairLaps(lap);
         if (_caution && !_greenAnnounced && OneToGo
-            && (_extraCautionLaps >= maxExtraCautionLaps || !CautionLineup.StrungOut(restartStrungOutM, 26f, 9f, out _)))
+            && (_extraCautionLaps >= maxExtraCautionLaps || !CautionLineup.AboutToSettle && !CautionLineup.StrungOut(restartStrungOutM, 26f, 9f, out _)))
             _greenAnnounced = true;
         bool wasClosingUp = ClosingUp;
         ClosingUp = false;
@@ -814,13 +828,7 @@ public class SafetyCar : MonoBehaviour
     void StepHunt()
     {
         float dt = Time.fixedDeltaTime;
-        float infield = _spline.InfieldSide;
-        float want = _spline.UntacticalLateral;
-        if (infield != 0f && _spline.GetRoadBounds(out float lo, out float hi))
-            want = infield > 0f ? hi - huntEdgeInsetM : lo + huntEdgeInsetM;
-        // Slewed in the track frame, so the racing line swinging across underneath doesn't drag the car about.
-        _huntLat = Mathf.MoveTowards(_huntLat, want, huntSlewPerSec * dt);
-        TacticalOffset = _huntLat - _spline.UntacticalLateral;
+        HoldInside(dt);
 
         _paceMph = Mathf.MoveTowards(_paceMph, huntMph, waitSlewMphPerSec * dt);
         SpeedLimitMph = Mathf.Min(cruiseMph, _paceMph);
@@ -842,6 +850,18 @@ public class SafetyCar : MonoBehaviour
         Debug.Log(found
             ? $"[Caution] safety car picked up the leader {PickupLeader.name} {_cautionTime:0} s into the caution"
             : $"[Caution] safety car found no leader in {_cautionTime:0} s - leading from here");
+    }
+
+    // Over to the inside edge of the road from _huntLat, and along it.
+    void HoldInside(float dt)
+    {
+        float infield = _spline.InfieldSide;
+        float want = _spline.UntacticalLateral;
+        if (infield != 0f && _spline.GetRoadBounds(out float lo, out float hi))
+            want = infield > 0f ? hi - huntEdgeInsetM : lo + huntEdgeInsetM;
+        // Slewed in the track frame, so the racing line swinging across underneath doesn't drag the car about.
+        _huntLat = Mathf.MoveTowards(_huntLat, want, huntSlewPerSec * dt);
+        TacticalOffset = _huntLat - _spline.UntacticalLateral;
     }
 
     // The leader is close behind, and the move up onto the line in front of it is clear: nobody else alongside or just

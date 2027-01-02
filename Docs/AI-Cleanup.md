@@ -13,6 +13,7 @@ After every cleanup step:
 1. Compile: `python ../Tokenmaxxer/unity_compile.py .`
 2. In Unity, Test Runner > EditMode > `AIRecordedRunTests`. Over MCP: `run_tests` with
    `group_names: ["^AIRecordedRunTests\."]` (poll `get_test_job`; it times out while the editor is busy, so just ask again).
+   (The tests are `[Explicit]`: the recordings on disk are from 2026-12-08 and the AI has changed since, so record first.)
 
 Have a scene with no track in it open, such as `TitleScreen`: test runs keep the open scenes loaded, and the check refuses
 to run with a second road in the physics.
@@ -102,6 +103,16 @@ drives past it, but not a car that is further into the race than that leader (`C
 behind the safety car and lets the leader by. One that gets past all the same has the lap taken off as the safety car
 picks the leader up, and restarts from the tail (`CautionRules.LapsGainedOnSafetyCar`, `TailReason.PassedSafetyCar`);
 the player too. Before this, P2 level with the leader at the flag drove round to the back of the queue a lap up.
+
+**The free pass drives its lap back** (2027-01-02). Nothing is added to a lap count. Once the safety car has the leader, the
+free pass (the first car a lap down at the flag) goes to the tail of the restart order and is waved round: the field and the
+safety car move down to the inside at their own speed, it goes by on the outside (`FormationController.cautionWavePassMph`
+over the train), then runs racing pace round to the back of the field (`CautionOrder.WaveStage`, `CautionLineup.StepWaves`).
+The wave-arounds do the same once pit road has shut. The field does not double up until they are by, and the safety car stays
+out one more lap (`maxExtraCautionLaps`) for one that is not within 100 m of the back of the field yet. The player has no speed
+limit while waved round. Two rules keep it from sticking or causing a touch: a car level with a waved car and outside of it
+drops back so that one can come out (`FallInSingleFile`), and a car still closing fast on the one ahead stays in line behind
+it instead of moving low (`ClosingOnCarOutsideOf`). `FreePassSimTests` drives it at Texas, Daytona and Martinsville.
 
 ## Where they differ on purpose
 

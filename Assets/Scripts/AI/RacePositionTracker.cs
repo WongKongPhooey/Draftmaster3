@@ -90,21 +90,8 @@ public class RacePositionTracker : MonoBehaviour
         if (_byTf.TryGetValue(tf, out var e)) e.hasPrev = false;
     }
 
-    // Give a car a lap back (the free pass or a wave-around under a caution, CautionLineup): its lap count goes up by one
-    // without it crossing the line, so its race distance - and everything scored off it, the running order once green,
-    // laps down, the race finish - counts the lap. False if the car isn't in the field.
-    public bool AwardLap(Transform tf)
-    {
-        if (tf == null || !_byTf.TryGetValue(tf, out var e)) return false;
-        float len = e.spline != null && e.spline.enabled && e.spline.TrackLength > 0f ? e.spline.TrackLength : _len;
-        e.lap++;
-        e.progress += len;
-        e.prevProgress += len;   // not a speed: the car did not drive the lap
-        if (LapTimingManager.Instance != null) LapTimingManager.Instance.ShiftLapCount(tf, 1);
-        return true;
-    }
-
-    // Take back laps a car gained by passing the safety car under a caution (CautionLineup): AwardLap the other way.
+    // Take back laps a car gained by passing the safety car under a caution (CautionLineup). Its lap count goes down without
+    // it crossing the line.
     public void TakeLaps(Transform tf, int laps)
     {
         if (laps <= 0 || tf == null || !_byTf.TryGetValue(tf, out var e)) return;

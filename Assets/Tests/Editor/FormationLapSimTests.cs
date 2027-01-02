@@ -184,19 +184,9 @@ public class FormationLapSimTests
         Debug.Log(Report($"[FormationSim] {trackId} x{cars}", r, 60));
     }
 
-    // One of each thing that used to go wrong: a road course and an oval that were already clean, a short track,
-    // two venues whose pit lane rejoins past the pace car's start (it drove into the cars that came out ahead of
-    // it), and two street/road courses where corners squeezed the pairs together.
+    // The finished tracks only (Josh, 2027-01-02): a road course and two ovals. EveryTrack, above, does the rest by hand.
     [TestCase("WatkinsGlen")]
     [TestCase("Daytona")]
-    [TestCase("Martinsville")]
-    [TestCase("Darlington")]
-    [TestCase("Milwaukee", Ignore = "Known: the pit lane ends 67 m off the main centreline and the boxes sit at the exit, so " +
-                                    "pole and the next car snap onto the track together at walking pace and graze in the merge. " +
-                                    "Hidden until the harness's safety car started from rest like the game's: with it at 88 mph " +
-                                    "this ran clean, from rest the old lead-off touched twice, the new one grazes once at 0.00 m.")]
-    [TestCase("Chicago")]
-    [TestCase("SanDiego")]
     [TestCase("FortWorth")]
     public void AFullFieldFormationLapHasNoContact(string trackId)
     {
@@ -231,7 +221,6 @@ public class FormationLapSimTests
 
     [TestCase("WatkinsGlen")]
     [TestCase("Daytona")]
-    [TestCase("Darlington")]
     [TestCase("FortWorth")]
     public void TheFieldGoesGreenTwoWideNearTheLine(string trackId)
     {
@@ -1390,9 +1379,7 @@ public class FormationLapSimTests
     // pit road at 35. Now it is no faster than the first car out when that car joins the track, and has barely moved.
     [TestCase("Daytona", -1)]
     [TestCase("WatkinsGlen", -1)]
-    [TestCase("Martinsville", -1)]
     [TestCase("Daytona", 0)]
-    [TestCase("Martinsville", 0)]
     public void ThePaceCarWaitsAtThePitExitForTheField(string trackId, int playerBox)
     {
         var r = Run(trackId, FieldSize, maxSeconds: 60f, playerBox: playerBox, playerFormsUp: false, playerDrivesFree: playerBox >= 0);
@@ -1409,7 +1396,6 @@ public class FormationLapSimTests
     [TestCase("WatkinsGlen", Ignore = "Known: a staggered pair squeezes onto the outer bound at the last corner " +
                                       "(both columns clamped) and grazes. Present before the pole fix too.")]
     [TestCase("Daytona")]
-    [TestCase("Martinsville")]
     public void AFieldBehindAPlayerOnPoleHasNoContact(string trackId)
     {
         var r = Run(trackId, 30, playerBox: 0, playerFormsUp: false, playerDrivesFree: true);
@@ -2149,7 +2135,7 @@ public class FormationLapSimTests
 
     // Separating-axis test on two car rectangles. > 0 = overlapping by that much on the least-overlapping axis;
     // < 0 = the clearance between them (m) along the best separating axis.
-    static float Penetration(Vector2 pa, Vector2 fa, Vector2 pb, Vector2 fb)
+    internal static float Penetration(Vector2 pa, Vector2 fa, Vector2 pb, Vector2 fb)
     {
         Vector2 ra = new Vector2(-fa.y, fa.x), rb = new Vector2(-fb.y, fb.x);
         Vector2 d = pb - pa;

@@ -34,6 +34,7 @@ public class AIRecordedRunTests
     static string LocalPath(string file) => Path.Combine(Root, "Library", "AIRecordedRuns", file);
     static string Root => Path.GetDirectoryName(Application.dataPath);
 
+    [Explicit("The recordings are from 2026-12-08 and the AI has changed since: record again just before a clean-up that must change nothing, then compare.")]
     [TestCaseSource(nameof(Names))]
     public void MatchesTheRecording(string name)
     {

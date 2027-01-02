@@ -9,10 +9,12 @@ using UnityEngine;
 //   * once that car is back up to speed (rejoinMph, 30) it takes its place on the road;
 //   * a car that pits loses its place, and takes whatever place it is in on the road when it leaves pit road;
 //   * the NASCAR tail rules: a car that comes onto pit road while it is closed, or speeds on pit road (PitLimiter), restarts
-//     from the tail; and as the field is told the green is coming (UpdateDoubleFile) the free pass - the first car a lap
-//     down at the flag, unless it brought the caution out - and the wave-arounds - lapped cars lined up ahead of the
-//     restart leader that did not pit - get a lap back (RacePositionTracker.AwardLap) and go to the tail too. Lapped
-//     cars line up behind the lead lap;
+//     from the tail; and so do the cars waved round for a lap back: the free pass - the first car a lap down at the flag,
+//     unless it brought the caution out - as soon as the safety car has the leader (StepWaves), and the wave-arounds -
+//     lapped cars lined up ahead of the restart leader that did not pit - as the field is told the green is coming
+//     (UpdateDoubleFile). Nothing is added to their lap count: the field and the safety car move down to the inside, they
+//     go by on the outside and drive on round at racing speed to the back of the train. Lapped cars line up behind the
+//     lead lap;
 //   * an AI car still damaged once pit road has shut goes to the tail, and pits from there (PitStopController).
 //
 // The order is what the position readout and the classification show for as long as the caution lasts
@@ -40,9 +42,11 @@ public static class CautionLineup
     static readonly Dictionary<Transform, int> _violations = new();
     static readonly Dictionary<int, Vector3> _lastPos = new();   // where each car was last step
     static readonly Dictionary<int, float> _behindPaceCar = new();
-    static readonly List<int> _awards = new();
+    static readonly List<int> _waved = new();
+    static readonly List<(Transform car, float at)> _passing = new();   // waved cars getting by the field, and where they are
+    static readonly List<(Transform car, float toTrain)> _rounding = new();   // ...and those by it, and how far (m) they are from the back of it
 
-    // A car has just been sent to the tail or given a lap back (the HUD / commentary can say so).
+    // A car has just been sent to the tail or waved round (the HUD / commentary can say so).
     public static event System.Action<Transform, TailReason> SentToTail;
 
     // A caution's restart queue is frozen and in force.
@@ -65,7 +69,7 @@ public static class CautionLineup
         Begin(running, _scratchDist, rt != null ? rt.TrackLength : 0f, stopped, stoppedMph, rejoinMph);
         _order.PickFreePass();
         if (_order.HasFreePass && _tfOf.TryGetValue(_order.FreePass, out var fp) && fp != null)
-            Debug.Log($"[Caution] free pass: {fp.name} (first car a lap down) gets its lap back at the restart");
+            Debug.Log($"[Caution] free pass: {fp.name} (first car a lap down) is waved round once the safety car has the leader");
         else if (_order.FreePassWithheld)
             Debug.Log("[Caution] no free pass: the first car a lap down brought the caution out");
     }
@@ -96,6 +100,8 @@ public static class CautionLineup
         _order.StopMps = Mathf.Max(0f, stoppedMph) * CautionOrder.MphToMps;
         _order.RejoinMps = Mathf.Max(_order.StopMps, rejoinMph * CautionOrder.MphToMps);
         _yielding.Clear();
+        _passing.Clear();
+        _rounding.Clear();
         _pvcOf.Clear();
         if (stopped != null)
             foreach (var t in stopped)
@@ -106,6 +112,8 @@ public static class CautionLineup
     public static void End()
     {
         Active = false;
+        _passing.Clear();
+        _rounding.Clear();
         _yielding.Clear();
         _pvcOf.Clear();
         _pitOf.Clear();
@@ -142,7 +150,7 @@ public static class CautionLineup
 
     // The field is not together for the green: StrungOutCars or more still on pit road, or more than `strungOutM` short
     // of their places in the line-up (SafetyCar runs another lap for them). A straggler or two is left to catch up: the
-    // whole field doesn't wait a lap for one car.
+    // whole field doesn't wait a lap for one car - except one waved round, which is to be back with it for the green.
     const int StrungOutCars = 3;
 
     // A car in its box with more bodywork than this (s) still to be done is not one the restart waits for: a heavy repair
@@ -150,12 +158,27 @@ public static class CautionLineup
     // until it was done.
     public const float LongRepairSeconds = 15f;
 
+    const float WavedShortM = 100f;   // a car waved round further than this behind the back of the train is not back with it
+
     public static bool StrungOut(float strungOutM, float paceCarGap, float rowGap, out string why)
     {
         why = null;
         if (!Active) return false;
+        // By any distance, not strungOutM: that is half a lap at Martinsville, where the green fell on the free pass still
+        // 200 m short.
+        for (int i = 0; i < _rounding.Count; i++)
+        {
+            if (_rounding[i].toTrain <= WavedShortM) continue;
+            why = $"{_rounding[i].car.name}, waved round, is not back with the field yet ({_rounding[i].toTrain:0} m)";
+            return true;
+        }
         if (!_slots.Latched)
         {
+            if (_order.PassingCount > 0)
+            {
+                why = $"{_order.PassingCount} car(s) waved round still to get by the field";
+                return true;
+            }
             if (_order.OnPitCount < StrungOutCars) return false;
             why = $"{_order.OnPitCount} car(s) still on pit road";
             return true;
@@ -218,17 +241,23 @@ public static class CautionLineup
         bool closingUp = director != null && director.FieldClosingUp && !FullCourseCaution.PitRoadOpen;
         if (!RestartSlots.ShouldLatch(FullCourseCaution.GreenSignalled, _order.OnPitCount, closingUp)) return;
         SettleRestart(director);
+        // Two wide there is no way by: not until the cars waved round are past.
+        if (!closingUp && _order.PassingCount > 0) return;
         _slots.Latch(_order.Queue);
     }
 
-    // The restart order is set: the free pass and the wave-arounds get their lap back and go to the tail, and the lapped
-    // cars are marked to drop in behind the lead lap (CautionOrder.SettleRestart).
+    // Pit road has shut and emptied, and the restart order is about to be set (this step or the next): who is waved round is
+    // not known until it is.
+    public static bool AboutToSettle => Active && !_order.Settled && _order.OnPitCount <= 0;
+
+    // The restart order is set: the wave-arounds are waved round and go to the tail, and the lapped cars are marked to
+    // drop in behind the lead lap (CautionOrder.SettleRestart).
     static void SettleRestart(FormationDirector director)
     {
         if (_order.Settled) return;
         var rt = RacePositionTracker.Instance;
         _behindPaceCar.Clear();
-        _awards.Clear();
+        _waved.Clear();
         if (rt != null && rt.TrackLength > 0f)
         {
             float len = rt.TrackLength;
@@ -253,15 +282,101 @@ public static class CautionLineup
                 if (paceAt >= 0f) _behindPaceCar[e.tf.GetInstanceID()] = Mathf.Repeat(paceAt - e.trackDistance, len);
             }
         }
-        _order.SettleRestart(_behindPaceCar, _awards);
-        for (int i = 0; i < _awards.Count; i++)
+        _order.SettleRestart(_behindPaceCar, _waved);
+        for (int i = 0; i < _waved.Count; i++) SayWaved(_waved[i]);
+    }
+
+    static void SayWaved(int id)
+    {
+        if (!_tfOf.TryGetValue(id, out var t) || t == null) return;
+        var reason = _order.TailReasonOf(id);
+        Debug.Log($"[Caution] {(reason == TailReason.FreePass ? "free pass" : "wave-around")}: {t.name} waved round, restarts from the tail");
+        SentToTail?.Invoke(t, reason);
+    }
+
+    // The cars waved round for a lap back: the free pass goes as soon as the safety car has the leader, and each is followed
+    // by the safety car and round to the back of the train (CautionOrder.StepWave).
+    static void StepWaves(RacePositionTracker rt)
+    {
+        _passing.Clear();
+        _rounding.Clear();
+        var director = FormationDirector.Instance;
+        var sc = director != null ? director.SafetyCarInstance : null;
+        var drv = sc != null ? sc.Driver : null;
+        float len = rt.TrackLength;
+        if (drv == null || len <= 0f || sc.PickingUp) return;
+        if (director.FieldClosingUp && !FullCourseCaution.PitRoadOpen)
         {
-            if (!_tfOf.TryGetValue(_awards[i], out var t) || t == null) continue;
-            var reason = _order.TailReasonOf(_awards[i]);
-            rt?.AwardLap(t);
-            Debug.Log($"[Caution] {(reason == TailReason.FreePass ? "free pass" : "wave-around")}: {t.name} gets its lap back, restarts from the tail");
-            SentToTail?.Invoke(t, reason);
+            _waved.Clear();
+            _order.EndPassing(_waved);
+            for (int i = 0; i < _waved.Count; i++)
+                Debug.Log($"[Caution] {(_tfOf.TryGetValue(_waved[i], out var t) && t != null ? t.name : "?")} never got by the field: stays a lap down");
         }
+        else if (sc.CautionLap && _order.WaveFreePass()) SayWaved(_order.FreePass);
+        // Off the track for the green: nobody gets by it any more, but a car on its way round still has the train to reach.
+        bool paceGone = !sc.CautionLap || !drv.isActiveAndEnabled || PitRoad.IsDrivingDown(drv);
+
+        float paceAt = drv.DistanceOnTrack, paceRace = 0f;
+        var order = rt.Order;
+        if (!paceGone && !sc.TryRaceDistance(out paceRace))
+        {
+            // It never picked a leader up: count from the restart leader, on the road behind it.
+            var leader = RestartLeader();
+            paceRace = -1f;
+            for (int i = 0; i < order.Count && leader != null; i++)
+                if (order[i] != null && order[i].tf == leader) paceRace = order[i].progress + Mathf.Repeat(paceAt - order[i].trackDistance, len);
+            if (paceRace < 0f) return;
+        }
+        for (int i = 0; i < order.Count; i++)
+        {
+            var e = order[i];
+            if (e == null || e.tf == null) continue;
+            int id = e.tf.GetInstanceID();
+            var stage = _order.WaveOf(id);
+            if ((stage != WaveStage.Passing || paceGone) && stage != WaveStage.Rounding || _order.IsOnPit(id) || _order.IsDropped(id)) continue;
+            float ahead = float.MaxValue;
+            for (int j = 0; j < order.Count; j++)
+            {
+                var o = order[j];
+                if (j == i || o == null || o.tf == null || IsWavedRound(o.tf)) continue;
+                int oid = o.tf.GetInstanceID();
+                if (_order.IsOnPit(oid) || _order.IsDropped(oid)) continue;
+                ahead = Mathf.Min(ahead, Mathf.Repeat(o.trackDistance - e.trackDistance, len));
+            }
+            float behind = paceGone ? 0f : Mathf.Repeat(paceAt - e.trackDistance, len);   // 0: a whole lap on from it
+            _order.StepWave(id, CautionRules.LapsBehindSafetyCar(paceRace, e.progress, behind, len), behind, ahead);
+            var now = _order.WaveOf(id);
+            if (now == WaveStage.Passing) _passing.Add((e.tf, e.trackDistance));
+            else if (now == WaveStage.Rounding) _rounding.Add((e.tf, ahead));
+            if (now != stage)
+                Debug.Log($"[Caution] {e.tf.name} {(now == WaveStage.Rounding ? "is by the safety car, lap back: on round to the back of the field" : "is back with the field")}");
+        }
+    }
+
+    // Waved round and not back with the field yet: still getting by it (IsPassingTheField), or by and on its way round.
+    public static bool IsWavedRound(Transform t)
+    {
+        if (!Active || t == null) return false;
+        var stage = _order.WaveOf(t.GetInstanceID());
+        return stage == WaveStage.Passing || stage == WaveStage.Rounding;
+    }
+
+    // Waved round, and going by the field and the safety car.
+    public static bool IsPassingTheField(Transform t) =>
+        Active && t != null && _order.WaveOf(t.GetInstanceID()) == WaveStage.Passing;
+
+    // A car waved round is coming by a car at `distance` round the lap: up to `behindM` behind it, or `aheadM` past it. Give
+    // it the outside.
+    public static bool WavedCarComingBy(Transform self, float distance, float lap, float behindM = 180f, float aheadM = 25f)
+    {
+        if (!Active || _passing.Count == 0 || lap <= 0f) return false;
+        for (int i = 0; i < _passing.Count; i++)
+        {
+            if (_passing[i].car == self) return false;
+            float behind = PackAvoidance.SignedGap(distance, _passing[i].at, lap);
+            if (behind < behindM && behind > -aheadM) return true;
+        }
+        return false;
     }
 
     // Once a step under the caution: every car's speed, pit road and race distance into the queue (CautionOrder.Observe)
@@ -275,7 +390,8 @@ public static class CautionLineup
         _order.PitRoadClosed = pitEntryPenalised;
         var pace = FormationDirector.Instance != null ? FormationDirector.Instance.SafetyCarInstance : null;
         float paceDistance = 0f;
-        // Until the restart order is set: from then on the free pass and the wave-arounds go round it for their lap back.
+        // Until the restart order is set: from then on the wave-arounds go round it for their lap back. (The free pass is a
+        // lap down as it goes by, so it never gets further into the race than the safety car.)
         bool paceKnown = !_order.Settled && pace != null && pace.TryRaceDistance(out paceDistance);
         var order = rt.Order;
         var track = rt.track;
@@ -315,6 +431,7 @@ public static class CautionLineup
                 SentToTail?.Invoke(e.tf, after);
             }
         }
+        StepWaves(rt);
         _slots.Update(_order.Queue);
         _yielding.RemoveWhere(t => t == null);
         if (Time.time >= _nextOrderLog) { _nextOrderLog = Time.time + 2f; LogOutOfOrder(rt); }
@@ -387,8 +504,8 @@ public static class CautionLineup
     // What sent a car to the tail, in a few words.
     public static string Describe(TailReason reason) => reason switch
     {
-        TailReason.FreePass => "free pass, lap back",
-        TailReason.WaveAround => "wave-around, lap back",
+        TailReason.FreePass => "free pass, waved round",
+        TailReason.WaveAround => "wave-around, waved round",
         TailReason.PitRoadClosed => "pitted with pit road closed",
         TailReason.PitSpeeding => "speeding on pit road",
         TailReason.Damaged => "damaged, to pit before the restart",
@@ -463,7 +580,7 @@ public static class CautionLineup
 
     public static bool ShouldYield(Transform self, float selfDistance, float lapLength, TrackBuilder road, float behindM)
     {
-        if (!Active || self == null || lapLength <= 0f) return false;
+        if (!Active || self == null || lapLength <= 0f || IsWavedRound(self)) return false;
         bool must = MustGiveWay(self);
         long myKey = Key(self);
         if (!must && myKey >= NoPlaceKey) return false;   // holds no place (pit road, stopped): not in anyone's way by order

@@ -3,16 +3,26 @@ using System.Collections.Generic;
 namespace Draftmaster.Sim
 {
     // Why a car restarts from the tail of the field (CautionOrder.SendToTail). The NASCAR caution rules: the free pass
-    // and the wave-arounds get a lap back and line up at the end of the field, and the penalised line up behind them.
+    // and the wave-arounds are waved round for a lap back and line up at the end of the field, and the penalised line up
+    // behind them.
     public enum TailReason
     {
         None = 0,
-        FreePass = 1,       // "lucky dog": the first car a lap down when the caution came out gets its lap back
-        WaveAround = 2,     // a lapped car lined up ahead of the restart leader that did not pit: waved round, lap back
+        FreePass = 1,       // "lucky dog": the first car a lap down when the caution came out is waved round
+        WaveAround = 2,     // a lapped car lined up ahead of the restart leader that did not pit: waved round too
         PitRoadClosed = 3,  // came onto pit road while it was closed
         PitSpeeding = 4,    // over the pit-road speed limit under the caution
         Damaged = 5,        // pit road has shut and it is still bent: out of the pack's way until it pits (CautionPitGate)
         PassedSafetyCar = 6, // went by the safety car and round to the back of the train: the lap it gained is taken off
+    }
+
+    // A car waved round for a lap back (CautionOrder.WaveRound). Nothing is added to its lap count: it drives the lap.
+    public enum WaveStage
+    {
+        None = 0,
+        Passing = 1,   // by the field and the safety car
+        Rounding = 2,  // by them, a lap better off: on round at racing speed to the back of the train
+        Joined = 3,    // there
     }
 
     // The restart order under a full-course caution: a queue, taken from the running order the moment the caution comes
@@ -30,11 +40,14 @@ namespace Draftmaster.Sim
     //     first, then the penalised, each group in the order it was sent there. A tail car that pits, stops or rejoins
     //     stays in the tail. Pit road entered while it is closed (PitRoadClosed, over the pit entry line) sends a car
     //     there, as does speeding on pit road (the caller's call);
-    //   * as the restart order is settled for the green (SettleRestart): the free pass - the first car a lap or more
-    //     down when the flag flew (PickFreePass), unless it is what brought the caution out - and every lapped car
-    //     lined up on the road ahead of the restart leader that did not pit (the wave-around) get a lap back and go to
-    //     the tail. Race distance counts the laps, so lapped cars already queue behind the lead lap; from here they
-    //     also drop back on the road (MustGiveWay) to line up there.
+    //   * the free pass - the first car a lap or more down when the flag flew (PickFreePass), unless it is what brought
+    //     the caution out - goes to the tail and is waved round (WaveFreePass) as soon as the safety car has the leader:
+    //     it passes the field and the safety car and drives on round at racing speed to the back of the train, and so
+    //     gets its lap back by driving it (Josh, 2027-01-02: it used to be added to its lap count where it was);
+    //   * as the restart order is settled for the green (SettleRestart) every lapped car lined up on the road ahead of the
+    //     restart leader that did not pit (the wave-around) is waved round the same way - and the free pass, if it was on
+    //     pit road until then. Race distance counts the laps, so lapped cars already queue behind the lead lap; from here
+    //     they also drop back on the road (MustGiveWay) to line up there.
     //
     // Cars not holding a place sort after every car that does: on pit road first, then cars the queue never saw, then
     // stopped cars. Ids are opaque ints (instance ids at runtime), so this stays testable without a scene.
@@ -69,7 +82,8 @@ namespace Draftmaster.Sim
         readonly HashSet<int> _offPitSeen = new();          // seen off pit road under this caution
         readonly HashSet<int> _pastPitLine = new();         // drove in over the pit entry line, this visit
         readonly HashSet<int> _lapped = new();              // a lap or more down when the restart order was settled
-        readonly HashSet<int> _awarded = new();             // given a lap back under this caution
+        readonly Dictionary<int, WaveStage> _wave = new();  // waved round under this caution
+        readonly Dictionary<int, int> _waveFrom = new();    // laps behind the safety car as it was waved (StepWave)
 
         // Metres in a lap, for counting laps down (Freeze). 0 = unknown: no lap rules.
         public float LapLength { get; private set; }
@@ -79,7 +93,7 @@ namespace Draftmaster.Sim
         public int FreePass { get; private set; } = -1;
         // The first car a lap down brought the caution out itself, so there is no free pass this time.
         public bool FreePassWithheld { get; private set; }
-        // The restart order has been settled (SettleRestart): free pass and wave-arounds awarded.
+        // The restart order has been settled (SettleRestart): free pass and wave-arounds waved.
         public bool Settled { get; private set; }
 
         public int Count => _snapshot.Count;
@@ -107,10 +121,21 @@ namespace Draftmaster.Sim
         // Sent to the tail, and why (None if not).
         public TailReason TailReasonOf(int id) => _tailReason.TryGetValue(id, out var r) ? r : TailReason.None;
         public bool InTail(int id) => _tailReason.ContainsKey(id);
-        // A lap or more down when the restart order was settled (and not given one back): lines up behind the lead lap.
+        // A lap or more down when the restart order was settled (and not waved round): lines up behind the lead lap.
         public bool IsLapped(int id) => _lapped.Contains(id);
-        // Given a lap back under this caution (free pass or wave-around).
-        public bool LapAwarded(int id) => _awarded.Contains(id);
+        // Waved round for a lap back under this caution (free pass or wave-around), and how far it has got.
+        public WaveStage WaveOf(int id) => _wave.TryGetValue(id, out var w) ? w : WaveStage.None;
+        // Waved cars still to get by the safety car, out on the track and running: the field does not double up in front
+        // of them.
+        public int PassingCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (var kv in _wave) if (kv.Value == WaveStage.Passing && Holding(kv.Key)) n++;
+                return n;
+            }
+        }
 
         // This car has to drop back on the road to the place it restarts from: it lets every car due ahead of it by.
         // A car caught up in the crash, one sent to the tail, and - once the order is settled - a lapped car.
@@ -137,7 +162,8 @@ namespace Draftmaster.Sim
             _offPitSeen.Clear();
             _pastPitLine.Clear();
             _lapped.Clear();
-            _awarded.Clear();
+            _wave.Clear();
+            _waveFrom.Clear();
             HasFreePass = false;
             FreePass = -1;
             FreePassWithheld = false;
@@ -163,6 +189,20 @@ namespace Draftmaster.Sim
             if (LapLength <= 0f || !_distance.TryGetValue(id, out double d)) return 0;
             double down = (leaderDistance - d) / LapLength;
             return down < 1.0 - 1e-6 ? 0 : (int)System.Math.Floor(down + 1e-6);
+        }
+
+        // The same as the cars line up behind the safety car, `behind` metres back from it against the leader's
+        // `leaderBehind`: a car a lap down that is just up the road of the leader is a little UNDER a lap behind it by race
+        // distance, but still a lap down - it has to drop back behind it for the restart. Counted by distance alone it was
+        // owed nothing: once the leaders had pitted, the free pass and every wave-around one lap down got no lap back
+        // (Josh, Texas on the phone, 2027-01-02).
+        int LapsDownInLine(int id, double leaderDistance, IReadOnlyDictionary<int, float> roadBehindPaceCar, int leader)
+        {
+            if (roadBehindPaceCar == null || LapLength <= 0f || !_distance.TryGetValue(id, out double d)
+                || !roadBehindPaceCar.TryGetValue(id, out float behind)
+                || !roadBehindPaceCar.TryGetValue(leader, out float leaderBehind)) return LapsDown(id, leaderDistance);
+            int laps = (int)System.Math.Round((leaderDistance - d - (behind - leaderBehind)) / LapLength);
+            return laps > 0 ? laps : 0;
         }
 
         // Choose the free pass from the order at the flag: the highest-running car a lap or more down. If that car is one
@@ -283,12 +323,55 @@ namespace Draftmaster.Sim
             _queue.Add(id);
         }
 
-        // Set the restart order for the green (once per caution, as the field is told the green is coming): the free pass
-        // and the wave-arounds get a lap back and go to the tail; the lapped cars left are marked to line up behind the
-        // lead lap. `roadBehindPaceCar`: how far (m) each car is behind the safety car on the road, for the wave-around -
-        // a lapped car closer behind it than the restart leader is lined up ahead of the leader. Cars given a lap back
-        // are added to `lapAwards` (may be null), for the caller to add the lap to their scoring.
-        public void SettleRestart(IReadOnlyDictionary<int, float> roadBehindPaceCar, List<int> lapAwards)
+        // The safety car has the leader: the free pass goes round now, while there is time to drive a lap before the green -
+        // if it is on the track and running. Call every step until the restart is settled. True as it is waved.
+        public bool WaveFreePass()
+        {
+            if (!HasFreePass || Settled || _wave.ContainsKey(FreePass) || _queue.Count == 0 || _queue[0] == FreePass
+                || !IsQueued(FreePass)) return false;
+            return WaveRound(FreePass, TailReason.FreePass);
+        }
+
+        bool WaveRound(int id, TailReason reason)
+        {
+            if (!_wave.TryAdd(id, WaveStage.Passing)) return false;
+            SendToTail(id, reason);
+            return true;
+        }
+
+        // Where a waved car has got to. `lapsBehindPace`: CautionRules.LapsBehindSafetyCar. `roadBehindPace`: how far back
+        // from the safety car it is on the road (0..lap) - most of a lap once it is by. `roadToCarAhead`: to the next car
+        // round that is not being waved itself. Not while it is stopped or on pit road.
+        public void StepWave(int id, int lapsBehindPace, float roadBehindPace, float roadToCarAhead)
+        {
+            if (!_wave.TryGetValue(id, out var stage) || !Holding(id) || LapLength <= 0f) return;
+            float pastPace = LapLength - roadBehindPace;
+            if (stage == WaveStage.Passing)
+            {
+                if (!_waveFrom.TryGetValue(id, out int from)) _waveFrom[id] = from = System.Math.Max(1, lapsBehindPace);
+                if (lapsBehindPace < from && pastPace > WaveClearM) _wave[id] = WaveStage.Rounding;
+            }
+            else if (stage == WaveStage.Rounding && pastPace > WaveAwayM && roadToCarAhead < WaveJoinedM)
+                _wave[id] = WaveStage.Joined;
+        }
+
+        // By the safety car with this much road (m) between them: round it. Nothing is the back of the train until it is well
+        // away from the front of it. And within this of the car ahead, it is there.
+        public const float WaveClearM = 20f, WaveAwayM = 300f, WaveJoinedM = 60f;
+
+        // The field is closing up for the green: a car that has not got by it by now stays a lap down, at the back.
+        public void EndPassing(List<int> ended)
+        {
+            foreach (var kv in _wave) if (kv.Value == WaveStage.Passing) ended.Add(kv.Key);
+            for (int i = 0; i < ended.Count; i++) _wave[ended[i]] = WaveStage.Joined;
+        }
+
+        // Set the restart order for the green (once per caution, as the field is told the green is coming): the
+        // wave-arounds, and a free pass not waved yet, go to the tail and round for their lap; the lapped cars left are
+        // marked to line up behind the lead lap. `roadBehindPaceCar`: how far (m) each car is behind the safety car on the
+        // road, for the wave-around - a lapped car closer behind it than the restart leader is lined up ahead of the
+        // leader. Cars waved now are added to `waved` (may be null).
+        public void SettleRestart(IReadOnlyDictionary<int, float> roadBehindPaceCar, List<int> waved)
         {
             if (Settled) return;
             Settled = true;
@@ -296,9 +379,12 @@ namespace Draftmaster.Sim
             int head = _queue[0];
             if (LapLength <= 0f || !_distance.TryGetValue(head, out double lead)) return;
 
-            // The free pass, if it is still running: a lap down or more, holding a place (not stopped, not in the pits).
+            // The free pass, if it is still a lap down or more and still running (not stopped on the track). On pit road it
+            // goes round once it is out: a car in its box for a long repair is not waited for (SetStaying), so the order is
+            // set without it.
             int fp = FreePass;
-            if (HasFreePass && fp != head && IsQueued(fp) && LapsDown(fp, lead) >= 1) Award(fp, TailReason.FreePass, lapAwards);
+            if (HasFreePass && fp != head && (IsQueued(fp) || _onPit.Contains(fp))
+                && LapsDownInLine(fp, lead, roadBehindPaceCar, head) >= 1 && WaveRound(fp, TailReason.FreePass)) waved?.Add(fp);
 
             // Wave-arounds: lapped, did not pit, lined up on the road between the safety car and the restart leader.
             if (roadBehindPaceCar != null && roadBehindPaceCar.TryGetValue(head, out float headBehind))
@@ -307,25 +393,18 @@ namespace Draftmaster.Sim
                 for (int i = 0; i < _queue.Count; i++)
                 {
                     int id = _queue[i];
-                    if (id == head || _pitted.Contains(id) || LapsDown(id, lead) < 1) continue;
+                    if (id == head || _pitted.Contains(id) || LapsDownInLine(id, lead, roadBehindPaceCar, head) < 1) continue;
                     if (roadBehindPaceCar.TryGetValue(id, out float b) && b < headBehind) wave.Add(id);
                 }
                 wave.Sort((a, b) => roadBehindPaceCar[a].CompareTo(roadBehindPaceCar[b]));
-                for (int i = 0; i < wave.Count; i++) Award(wave[i], TailReason.WaveAround, lapAwards);
+                for (int i = 0; i < wave.Count; i++)
+                    if (WaveRound(wave[i], TailReason.WaveAround)) waved?.Add(wave[i]);
             }
 
             // Everyone else a lap or more down lines up behind the lead lap.
             foreach (var kv in _distance)
-                if (!_awarded.Contains(kv.Key) && LapsDown(kv.Key, lead) >= 1) _lapped.Add(kv.Key);
+                if (!_wave.ContainsKey(kv.Key) && LapsDownInLine(kv.Key, lead, roadBehindPaceCar, head) >= 1) _lapped.Add(kv.Key);
             _dirty = true;
-        }
-
-        void Award(int id, TailReason reason, List<int> lapAwards)
-        {
-            if (!_awarded.Add(id)) return;
-            if (_distance.TryGetValue(id, out double d)) _distance[id] = d + LapLength;
-            SendToTail(id, reason);
-            lapAwards?.Add(id);
         }
 
         bool Holding(int id) => !_onPit.Contains(id) && !_dropped.Contains(id);

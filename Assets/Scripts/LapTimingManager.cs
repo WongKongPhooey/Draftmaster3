@@ -273,9 +273,8 @@ public class LapTimingManager : MonoBehaviour
         c.resync = true;
     }
 
-    // A car was given laps, or had them taken back, without driving them (RacePositionTracker.AwardLap / TakeLaps). Its
-    // count moves but it has crossed no line: without this a free pass was timed as a lap, seconds long, and could stand
-    // as the car's best.
+    // A car had laps taken back (RacePositionTracker.TakeLaps). Its count moves but it has crossed no line, so nothing is
+    // timed.
     public void ShiftLapCount(Transform car, int laps)
     {
         if (car != null && _cars.TryGetValue(car, out var c)) c.prevLap += laps;
