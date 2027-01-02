@@ -152,21 +152,6 @@ public class MasterDraftRetentionTests
         Assert.AreEqual(3, p.retention.missionsCompleted);
     }
 
-    [Test]
-    public void RerollSwapsOnceAndAvoidsDuplicates()
-    {
-        var p = Profile();
-        Missions.Refresh(p, 7);
-        string before = p.retention.missions[1].id;
-        Assert.IsTrue(Missions.Reroll(p, 1));
-        Assert.AreNotEqual(before, p.retention.missions[1].id);
-        var kinds = p.retention.missions.Select(m => Missions.Def(m.id).kind).ToList();
-        Assert.AreEqual(kinds.Count, kinds.Distinct().Count());
-        Assert.IsFalse(Missions.Reroll(p, 0), "one a day");
-        Missions.Refresh(p, 8);
-        Assert.IsTrue(Missions.CanReroll(p.retention, 0), "fresh reroll tomorrow");
-    }
-
     // ------------------------------------------------------------------ free packs
 
     [Test]
@@ -323,8 +308,6 @@ public class MasterDraftRetentionTests
         Assert.AreEqual(1, badges.freePacks);
         Assert.AreEqual(1, badges.Packs - badges.packsOwned);
         Assert.IsTrue(RetentionOps.Claim(p, ClaimKind.FreePack, 0, null, Monday, utc).ok);
-        Assert.IsTrue(RetentionOps.Claim(p, ClaimKind.MissionReroll, 0, null, Monday, utc).ok);
-        Assert.IsFalse(RetentionOps.Claim(p, ClaimKind.MissionReroll, 1, null, Monday, utc).ok);
 
         var welcome = Retention.Refresh(p, Monday.AddDays(1), utc.AddDays(1));
         Assert.IsTrue(welcome.newDay);

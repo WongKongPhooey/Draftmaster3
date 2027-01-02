@@ -112,11 +112,10 @@ namespace Draftmaster.MasterDraft
         public int loginBestStreak;
         public int loginDaysTotal;
 
-        // --- Daily missions
+        // --- Daily Challenges (still "missions" in the save file)
         public int missionDay = int.MinValue;     // the day the list was rolled for
         public List<MissionState> missions = new();
         public bool missionBonusClaimed;
-        public int missionRerolls;                // used today
         public int missionsCompleted;             // lifetime, claimed
 
         // --- Free pack timer and the unopened pile
@@ -153,7 +152,6 @@ namespace Draftmaster.MasterDraft
             loginStreak = Math.Max(0, loginStreak);
             loginBestStreak = Math.Max(loginBestStreak, loginStreak);
             loginDaysTotal = Math.Max(0, loginDaysTotal);
-            missionRerolls = Math.Max(0, missionRerolls);
             missionsCompleted = Math.Max(0, missionsCompleted);
             foreach (var m in missions) m.progress = Math.Max(0, m.progress);
             freePacksBanked = Math.Max(0, Math.Min(FreePacks.MaxBanked, freePacksBanked));
@@ -171,7 +169,7 @@ namespace Draftmaster.MasterDraft
     }
 
     // Which claim a backend call is for (IMasterDraftBackend.Claim).
-    public enum ClaimKind { Daily = 0, Mission = 1, MissionBonus = 2, MissionReroll = 3, FreePack = 4, SeasonTier = 5, Trophy = 6 }
+    public enum ClaimKind { Daily = 0, Mission = 1, MissionBonus = 2, /* 3 was the swap */ FreePack = 4, SeasonTier = 5, Trophy = 6 }
 
     // How many things are waiting to be claimed - the red count badges on the menu's tabs.
     public struct RetentionBadges

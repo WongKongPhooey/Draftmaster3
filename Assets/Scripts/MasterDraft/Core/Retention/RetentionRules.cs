@@ -80,14 +80,13 @@ namespace Draftmaster.MasterDraft
                                || kind == MissionKind.Superspeedway || kind == MissionKind.RoadCourse;
     }
 
-    // Three missions a day, rolled from the pool by the profile's seed and the day (so the same player sees the same
-    // three all day, wherever they look). No two of a kind, at most one "race on a ..." mission (which needs the right
-    // kind of track on the player's series). One free reroll a day swaps a mission that hasn't been claimed. Claiming
-    // all three pays the bonus.
+    // The Daily Challenges, as the player sees them ("mission" is the code and save-file name). Three a day, rolled
+    // from the pool by the profile's seed and the day (so the same player sees the same three all day, wherever they
+    // look). No two of a kind, at most one "race on a ..." mission (which needs the right kind of track on the
+    // player's series). The three are fixed for the day. Claiming all three pays the bonus.
     public static class Missions
     {
         public const int PerDay = 3;
-        public const int FreeRerolls = 1;
         public static readonly RewardBundle Bonus = new RewardBundle(0, packs: 1, seasonXp: 300);
 
         public static readonly MissionDef[] Pool =
@@ -121,25 +120,23 @@ namespace Draftmaster.MasterDraft
             r.missionDay = today;
             r.missions.Clear();
             r.missionBonusClaimed = false;
-            r.missionRerolls = 0;
             var rng = new DraftRng(p.Seed() ^ (long)today * 0x2545F4914F6CDD1DL);
             for (int i = 0; i < PerDay; i++)
             {
-                var d = Pick(rng, r.missions, null);
+                var d = Pick(rng, r.missions);
                 if (d == null) break;
                 r.missions.Add(new MissionState { id = d.id });
             }
             return true;
         }
 
-        // A weighted pick from the pool, skipping kinds already in `taken`, a second venue mission, and `except`.
-        static MissionDef Pick(DraftRng rng, List<MissionState> taken, string except)
+        // A weighted pick from the pool, skipping kinds already in `taken` and a second venue mission.
+        static MissionDef Pick(DraftRng rng, List<MissionState> taken)
         {
             var kinds = new HashSet<MissionKind>();
             bool venue = false;
             foreach (var m in taken)
             {
-                if (m.id == except) continue;
                 var d = Def(m.id);
                 if (d == null) continue;
                 kinds.Add(d.kind);
@@ -158,7 +155,7 @@ namespace Draftmaster.MasterDraft
             }
             return null;
 
-            bool Allowed(MissionDef d) => d.id != except && !kinds.Contains(d.kind) && !(venue && d.IsVenue);
+            bool Allowed(MissionDef d) => !kinds.Contains(d.kind) && !(venue && d.IsVenue);
         }
 
         public static bool Complete(MissionState m)
@@ -203,22 +200,6 @@ namespace Draftmaster.MasterDraft
             if (!BonusReady(r)) return null;
             r.missionBonusClaimed = true;
             return Retention.Grant(p, Bonus.Clone(), paints, "missionbonus", r.missionDay);
-        }
-
-        public static bool CanReroll(RetentionState r, int index) =>
-            r.missionRerolls < FreeRerolls && index >= 0 && index < r.missions.Count && !r.missions[index].claimed;
-
-        // Swap mission `index` for one of a kind not already on the list. False if it can't (no reroll left, claimed).
-        public static bool Reroll(MasterDraftProfile p, int index)
-        {
-            var r = p.retention;
-            if (!CanReroll(r, index)) return false;
-            var rng = new DraftRng(p.Seed() ^ (long)r.missionDay * 0x2545F4914F6CDD1DL ^ (long)(r.missionRerolls + 1) * 0x9E3779B9L);
-            var d = Pick(rng, r.missions, r.missions[index].id);
-            if (d == null) return false;
-            r.missions[index] = new MissionState { id = d.id };
-            r.missionRerolls++;
-            return true;
         }
     }
 
@@ -375,7 +356,7 @@ namespace Draftmaster.MasterDraft
             new TrophyDef("collector", "Collector", "cards", new[] { 25, 75, 200 }, p => p.cards.Count),
             new TrophyDef("painter", "Painter", "paints", new[] { 3, 10, 25 }, p => p.paints.Count),
             new TrophyDef("mechanic", "Mechanic", "upgrades", new[] { 1, 10, 30 }, p => p.retention.upgrades),
-            new TrophyDef("taskmaster", "Taskmaster", "missions", new[] { 5, 25, 100 }, p => p.retention.missionsCompleted),
+            new TrophyDef("taskmaster", "Taskmaster", "daily challenges", new[] { 5, 25, 100 }, p => p.retention.missionsCompleted),
             new TrophyDef("regular", "Regular", "day streak", new[] { 3, 7, 30 }, p => p.retention.loginBestStreak),
         };
 
@@ -594,7 +575,7 @@ namespace Draftmaster.MasterDraft
     {
         public bool ok;
         public string error;
-        public RewardBundle reward;   // as granted; null for a reroll
+        public RewardBundle reward;   // as granted
 
         public static ClaimResult Fail(string why) => new ClaimResult { ok = false, error = why };
     }
@@ -617,13 +598,10 @@ namespace Draftmaster.MasterDraft
                     return reward != null ? Ok(reward) : ClaimResult.Fail("Today's reward is already claimed. Back tomorrow!");
                 case ClaimKind.Mission:
                     reward = Missions.Claim(p, index, paints);
-                    return reward != null ? Ok(reward) : ClaimResult.Fail("That mission isn't finished yet.");
+                    return reward != null ? Ok(reward) : ClaimResult.Fail("That daily challenge isn't finished yet.");
                 case ClaimKind.MissionBonus:
                     reward = Missions.ClaimBonus(p, paints);
-                    return reward != null ? Ok(reward) : ClaimResult.Fail("Claim all three missions first.");
-                case ClaimKind.MissionReroll:
-                    return Missions.Reroll(p, index) ? new ClaimResult { ok = true }
-                                                     : ClaimResult.Fail("No rerolls left today.");
+                    return reward != null ? Ok(reward) : ClaimResult.Fail("Claim all three daily challenges first.");
                 case ClaimKind.FreePack:
                     reward = FreePacks.Claim(p, utc);
                     return reward != null ? Ok(reward)

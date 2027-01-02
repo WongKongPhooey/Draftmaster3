@@ -13,7 +13,7 @@ using UnityEngine.UI;
 //  * The chrome: a header bar (screen title on the left, unopened packs and coins on the right) and a bottom tab
 //    bar with an icon per screen and a red count badge where something is waiting to be claimed.
 //  * Home, the hub the mode opens on: the player plate (level, streak), the seven-day reward calendar, the free-pack
-//    timer, a big Go Racing button, today's three missions, the season track and the trophy cabinet.
+//    timer, a big Go Racing button, the three daily challenges, the season track and the trophy cabinet.
 //  * Packs: the free pack, the unopened pile, the Standard Pack to buy, the Starter Pack until it's opened.
 //  * Overlays: Daily (the welcome popup on the first visit of a day), Reward (what a claim paid, the coins counting
 //    up), Season (all thirty tiers) and Trophies.
@@ -405,7 +405,6 @@ public partial class MasterDraftUI
             Rebuild();
             return;
         }
-        if (kind == ClaimKind.MissionReroll) SetStatus("New mission rolled.");
         if (r.reward != null && !r.reward.IsEmpty) ShowReward(title, r.reward);
         else Rebuild();
     }
@@ -644,24 +643,23 @@ public partial class MasterDraftUI
         AddItem(rt, "home.race", () => SetTab(Tab.Series));
     }
 
-    // ---- missions
+    // ---- daily challenges ("missions" in the code and the save)
 
     void BuildMissionsPanel(MasterDraftProfile p, Vector2 pos, Vector2 size)
     {
         var panel = Panel(_content, "Missions", pos, size);
         var r = p.retention;
-        PanelTitle(panel, "Daily Missions", new Vector2(8f, -7f));
+        PanelTitle(panel, "Daily Challenges", new Vector2(8f, -7f));
         Live(RightText(panel, "", CollectionStyle.Meta, size.x - 8f, -7f),
              () => "New in " + DraftClock.Short(DraftClock.UntilNextDay(LocalNow)));
 
         bool current = r.missionDay == Today;
         if (!current || r.missions.Count == 0)
         {
-            Small(panel, "Rolling today's missions…", CollectionStyle.Meta, new Vector2(8f, -26f), new Vector2(260f, 10f));
+            Small(panel, "Rolling the daily challenges…", CollectionStyle.Meta, new Vector2(8f, -26f), new Vector2(260f, 10f));
             return;
         }
 
-        bool canReroll = r.missionRerolls < Missions.FreeRerolls;
         for (int i = 0; i < r.missions.Count; i++)
         {
             var m = r.missions[i];
@@ -688,10 +686,7 @@ public partial class MasterDraftUI
             }
             else if (done)
                 DetailButton(row, "ms." + i, "Claim", bpos, new Vector2(50f, 14f), HubStyle.Red, PackStyle.Cream,
-                             () => ClaimRetention(ClaimKind.Mission, index, null, "Mission Complete", "ms." + index), true);
-            else if (canReroll)
-                DetailButton(row, "ms." + i, "Swap", bpos, new Vector2(50f, 14f), HubStyle.Grey, PackStyle.Cream,
-                             () => ClaimRetention(ClaimKind.MissionReroll, index, null, "", "ms." + index), true);
+                             () => ClaimRetention(ClaimKind.Mission, index, null, "Daily Challenge Complete", "ms." + index), true);
             if (done && !m.claimed)
             {
                 var glow = Plate(row, "Glow", Color.clear, Vector2.zero, row.sizeDelta);
@@ -707,7 +702,7 @@ public partial class MasterDraftUI
               r.missionBonusClaimed ? CollectionStyle.Ready : CollectionStyle.Meta, new Vector2(24f, by - 4f), new Vector2(200f, 10f));
         if (Missions.BonusReady(r))
             DetailButton(panel, "ms.bonus", "Claim", new Vector2(size.x - 62f, by - 3f), new Vector2(50f, 12f), HubStyle.Red, PackStyle.Cream,
-                         () => ClaimRetention(ClaimKind.MissionBonus, 0, null, "All Missions Done", "ms.bonus"), true);
+                         () => ClaimRetention(ClaimKind.MissionBonus, 0, null, "Daily Challenges Done", "ms.bonus"), true);
     }
 
     // ---- season
@@ -783,7 +778,7 @@ public partial class MasterDraftUI
         float x0 = Mathf.Round((600f - (tiles.Count * pitch - 18f)) / 2f);
         for (int i = 0; i < tiles.Count; i++) tiles[i](new Vector2(x0 + i * pitch, -6f));
 
-        var note = Small(_content, "Packs come from the daily reward, missions, the season track and trophies",
+        var note = Small(_content, "Packs come from the daily reward, daily challenges, the season track and trophies",
                          CollectionStyle.Meta, new Vector2(0f, -252f), new Vector2(600f, 10f));
         note.alignment = TextAlignmentOptions.Top;
     }
