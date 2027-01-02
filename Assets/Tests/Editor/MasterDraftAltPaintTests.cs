@@ -10,16 +10,20 @@ public class MasterDraftAltPaintTests
 {
     static CardCatalog Catalog() => new CardCatalog(null, null);
 
-    static PaintDef Paint(string id, int number, int alt) =>
-        new PaintDef { id = id, carset = "cup26", number = number, alt = alt, livery = "cup26livery" + number + (alt > 0 ? "blankalt" + alt : "blank"), rarity = 2 };
+    static PaintDef Paint(string id, int number, int alt)
+    {
+        string carset = id.Substring(0, id.IndexOf('_'));
+        return new PaintDef { id = id, carset = carset, number = number, alt = alt, livery = carset + "livery" + number + (alt > 0 ? "blankalt" + alt : "blank"), rarity = 2 };
+    }
 
-    // Two alternates among three main schemes.
+    // Two Cup alternates among three main schemes, and one for each other series but Indy.
     static PaintCatalog Paints() => new PaintCatalog(new PaintsFile
     {
         paints = new List<PaintDef>
         {
             Paint("cup26_9", 9, 0), Paint("cup26_21", 21, 0), Paint("cup26_21_alt1", 21, 1),
             Paint("cup26_24", 24, 0), Paint("cup26_24_alt1", 24, 1),
+            Paint("xfi25_18_alt1", 18, 1), Paint("cts25_11_alt1", 11, 1),
         },
     });
 
@@ -28,13 +32,13 @@ public class MasterDraftAltPaintTests
     {
         var catalog = Catalog();
         var paints = Paints();
-        int cars = 0, shiny = 0;
+        int cars = 0, shiny = 0;   // cars of a series that has an alt here
         var seen = new HashSet<string>();
         for (long seed = 0; seed < 3000; seed++)
         {
             foreach (var c in PackGenerator.Open(PackKind.Standard, catalog, seed, paints))
             {
-                if (c.type == CardType.Car) cars++;
+                if (c.type == CardType.Car && CardSeries.Of(c) != CardSeries.Indy) cars++;
                 if (!c.Shiny)
                 {
                     Assert.IsTrue(string.IsNullOrEmpty(c.paint), $"seed {seed}: {c.id} has a paint but isn't shiny");
@@ -44,6 +48,7 @@ public class MasterDraftAltPaintTests
                 Assert.AreEqual(CardType.Car, c.type, $"seed {seed}: only cars wear paints");
                 var p = paints.Get(c.paint);
                 Assert.IsNotNull(p, $"seed {seed}: {c.paint} isn't in the catalogue");
+                Assert.AreEqual(CardSeries.Of(c).Carset, p.carset, $"seed {seed}: {c.name} wears another series' paint");
                 Assert.Greater(p.alt, 0, $"seed {seed}: {c.paint} is a main scheme, not an alt");
                 Assert.AreEqual(p.livery, c.paintLivery);
                 Assert.AreEqual(p.DisplayName, c.paintName);
@@ -51,10 +56,10 @@ public class MasterDraftAltPaintTests
             }
         }
 
-        // One car in AltPaintOneIn, give or take; both alts turn up.
+        // One car in AltPaintOneIn, give or take; every alt turns up.
         double rate = (double)shiny / cars;
         Assert.AreEqual(1.0 / PackGenerator.AltPaintOneIn, rate, 0.03, $"{shiny} shiny of {cars} cars");
-        CollectionAssert.AreEquivalent(new[] { "cup26_21_alt1", "cup26_24_alt1" }, seen);
+        CollectionAssert.AreEquivalent(new[] { "cup26_21_alt1", "cup26_24_alt1", "xfi25_18_alt1", "cts25_11_alt1" }, seen);
     }
 
     [Test]

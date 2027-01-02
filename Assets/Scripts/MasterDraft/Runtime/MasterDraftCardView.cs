@@ -43,6 +43,10 @@ public static class MasterDraftCardView
         _ => "CC",
     };
 
+    // The top right corner of a face: a driver's series ("TRK"; a car has its own in its name), "ALT" on a shiny car.
+    static string Corner(CardDefinition d) =>
+        d.Shiny ? "ALT" : d.type == CardType.Driver ? CardSeries.Of(d).Code : TypeShort(d.type);
+
     // Space between the two stat columns on a car or crew chief face.
     const float StatColumnGap = 10f;
 
@@ -124,7 +128,7 @@ public static class MasterDraftCardView
         switch (d.type)
         {
             case CardType.Driver:
-                return $"#{d.carNumber}  {d.team}\n" +
+                return $"{CardSeries.Of(d).Name}  #{d.carNumber}  {d.team}\n" +
                        $"Short Tracks {d.shortTracks}   Speedways {d.speedways}\n" +
                        $"Superspeedways {d.superspeedways}   Road Courses {d.roadCourses}\n" +
                        $"Dirt {d.dirtCourses}\n" +
@@ -189,7 +193,7 @@ public static class MasterDraftCardView
             TopLeft(ovr.rectTransform, new Vector2(pad, -pad), new Vector2(40f, 18f));
         }
 
-        var type = IronOvalUI.Label(inner, "Type", d.Shiny ? "ALT" : TypeShort(d.type), IronOvalUI.Role.Data, t != null ? t.textDim : Color.grey);
+        var type = IronOvalUI.Label(inner, "Type", Corner(d), IronOvalUI.Role.Data, t != null ? t.textDim : Color.grey);
         TopLeft(type.rectTransform, new Vector2(size.x - 6f - 40f - pad, -pad), new Vector2(40f, 18f));
         type.alignment = TextAlignmentOptions.TopRight;
 
@@ -197,6 +201,9 @@ public static class MasterDraftCardView
         TopLeft(name.rectTransform, new Vector2(pad, -pad - 20f), new Vector2(size.x - 6f - 2 * pad, 36f));
         name.textWrappingMode = TextWrappingModes.Normal;
         name.overflowMode = TextOverflowModes.Ellipsis;
+        // Two lines is all there is: "National FRD Champion" takes three on most faces and would lose its trim.
+        if (d.type == CardType.Car && name.GetPreferredValues(d.name, name.rectTransform.sizeDelta.x, 1000f).y > 2.5f * name.GetPreferredValues("A").y)
+            name.text = CardSeries.ShortName(d);
 
         var stats = StatRows(d);
         if (small && d.type == CardType.Driver)

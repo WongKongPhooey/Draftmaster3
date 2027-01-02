@@ -8,13 +8,13 @@ namespace Draftmaster.MasterDraft
     // copy, edited by hand (Assets/Resources/MasterDraft/Paints.json). The first set is every Cup '26 blank paint in
     // Resources (cup26livery9blank.png, cup26livery21blankalt1.png...): a blank is the car's scheme with the real
     // sponsor art taken off. Rarity is the DM2 star rating of the car the paint came from — the same number in
-    // DM2's newest Cup carset that has it (cup24, else cup23, cup22, cup20); rarityFrom records which. Public fields
-    // for JsonUtility.
+    // DM2's newest Cup carset that has it (cup24, else cup23, cup22, cup20); rarityFrom records which. The other series
+    // packs deal (CardSeries) have their alternates here too, for their shiny cars. Public fields for JsonUtility.
     [Serializable]
     public class PaintDef
     {
         public string id;          // "cup26_9", an alternate "cup26_21_alt1"
-        public string carset;      // "cup26"
+        public string carset;      // "cup26", a CardSeries.Carset
         public int number;         // the number it was painted for
         public int alt;            // 0 = the car's main scheme, 1+ = its alternate
         public string livery;      // Resources sprite, "cup26livery9blank"

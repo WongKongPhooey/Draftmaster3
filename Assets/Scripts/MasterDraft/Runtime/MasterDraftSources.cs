@@ -2,9 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Draftmaster.Data;
 using Draftmaster.MasterDraft;
+using Draftmaster.Weekend;
 
-// Turns the game's own data into the plain sources Master Draft's catalogue is built from: driver cards from
-// the Drivers table, crew chief cards from the Staff table. Read-only — nothing here writes the career DB.
+// Turns the game's own data into the plain sources Master Draft's catalogue is built from: Cup driver cards from
+// the Drivers table, National, Truck and Indy ones from their entry lists (SimulatedField), crew chief cards from the Staff table. Read-only — nothing here writes the career DB.
 //
 // When the database isn't up (Master Draft can be entered before DatabaseManager has finished), the drivers
 // come from the same seed list the database is filled from (DummyDrivers.Build), numbered in insertion order
@@ -29,7 +30,22 @@ public static class MasterDraftSources
             for (int i = 0; i < rows.Count; i++) if (rows[i].Id == 0) rows[i].Id = i + 1;
         }
 
-        return rows.Select(ToSource).ToList();
+        var list = rows.Select(ToSource).ToList();
+        AddField(list, CardSeries.National, SimulatedField.Drivers(RacingSeries.National));
+        AddField(list, CardSeries.Truck, SimulatedField.Drivers(RacingSeries.Trucks));
+        AddField(list, CardSeries.Indy, SimulatedField.IndyDrivers());
+        return list;
+    }
+
+    // Somebody who races in two series has a card in each.
+    static void AddField(List<DriverSource> list, CardSeries series, List<Driver> field)
+    {
+        foreach (var d in field)
+        {
+            var source = ToSource(d);
+            source.series = series.Name;
+            list.Add(source);
+        }
     }
 
     public static DriverSource ToSource(Driver d) => new DriverSource

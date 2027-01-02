@@ -43,7 +43,8 @@ cycler on the right, next to Sort (and the carset Set, on Builds).
 
 * **Cars** are paint schemes, each named after a fictional primary sponsor: `Assets/Resources/MasterDraft/Paints.json`
   (Core `PaintCatalog`), hand-authored. The first 53 are every Cup '26 blank paint in Resources
-  (`cup26livery9blank.png`, the `alt1` blanks too). `sponsor` is empty until named; the card reads "No. 9 paint"
+  (`cup26livery9blank.png`, the `alt1` blanks too); after them come the 13 National, Truck and Indy alternates, for those
+  series' shiny cars. `sponsor` is empty until named; the card reads "No. 9 paint"
   until then. `rarity` is the DM2 star rating of the same number in DM2's newest Cup carset that has it
   (`rarityFrom`, "cup24_9"); #35 and #40 had none and are Common. The profile's `paints` list holds the ids collected.
   **Alt paints come out of packs (2026-11-21):** each car card a pack deals has a one-in-six chance
@@ -52,10 +53,10 @@ cycler on the right, next to Sort (and the carset Set, on Builds).
   `paintLivery` / `paintName`): `MasterDraftCardView` shows the paint's livery and "ALT", and
   `MasterDraftCardShine` gives it a holo frame, a sweeping sheen and twinkling glitter; the pack reveal holds on it
   and calls out "Shiny Alt Paint!". Opening it adds the paint to `profile.paints` (a duplicate is just the card).
-  Only alt paints are awarded this way.
+  Only alt paints are awarded this way. A car wears an alt of its own series.
   **An alt paint boosts its driver (2026-12-26):** `boostTrack` / `boost` in `Paints.json` add aptitude points at one
   kind of track to whichever driver is used with that car card, in a build or in My Team (Core `PaintBoosts`). The
-  #21 alt gives +2 at Superspeedways; #77 the same, #22 and #45 Speedways, #24 Road Courses, #41 Short Tracks. It goes
+  #21 alt gives +2 at Superspeedways; #77 the same, #22 and #45 Speedways, #24 Road Courses, #41 Short Tracks; the other series' alts are +2 each, spread over the four. It goes
   on top of the 0-20 scale (20 becomes 22). The shiny card prints it ("SSW +2"), the Cars tab shows it even before the
   paint is collected, Builds shows the driver's boosted figure ("SSW 16 (+2)"), and Auto Fill uses it to split cars
   level on OVR. Cards already pulled pick up changes to `Paints.json` on load. A paint paid as a reward only joins the
@@ -173,11 +174,21 @@ access, seeded RNG — `DraftRng`, splitmix64, so a seed gives the same pack eve
 
 | Type | Built from | Stats on the card |
 | --- | --- | --- |
-| Driver | `Draftmaster.Data.Driver` rows (DatabaseManager; `DummyDrivers.Build()` when the DB isn't up). Retired drivers excluded | OVR = `CurrentAbility`; the five aptitudes ShortTracks / Speedways / Superspeedways / RoadCourses / DirtCourses (0-20); Qualifying, Consistency, Aggression, Awareness, TyreManagement |
-| Car | 3 makes × 4 trims, generated (`CardFactory.Cars`) | Power, Handling, Draft, Reliability (0-100). CHV leans power, FRD draft, TYT handling. Named series + manufacturer code + trim ("Cup FRD Pro"), never a real model; saved cards with an older name are renamed on load. Trims Club / Pro / Elite / Champion = Common…Legendary |
+| Driver | Cup: `Draftmaster.Data.Driver` rows (DatabaseManager; `DummyDrivers.Build()` when the DB isn't up), retired drivers excluded. National, Truck and Indy: their entry lists, rated by `SimulatedField` | OVR = `CurrentAbility`; the five aptitudes ShortTracks / Speedways / Superspeedways / RoadCourses / DirtCourses (0-20); Qualifying, Consistency, Aggression, Awareness, TyreManagement |
+| Car | The makes in each series (`CardSeries.Makes`) × 4 trims, generated (`CardFactory.Cars`): 44 | Power, Handling, Draft, Reliability (0-100). CHV leans power, FRD draft, TYT handling, HON handling and draft; a trim is worth the same in every series. Named series + manufacturer code + trim ("Cup FRD Pro"), never a real model; saved cards with an older name are renamed on load. Trims Club / Pro / Elite / Champion = Common…Legendary |
 | Crew Chief | `Staff` rows with `StaffRole.CrewChief`; 16 generated names when there are none | PitSpeed, Strategy, Setup (0-100), spread ±6 around the staff rating, fixed per name |
 
-Every card has a definition id (`DRV-12`, `CAR-FRD-2`, `CC-mike-hutchins`) and every
+**Series (2027-01-02, Core `CardSeries`):** packs deal drivers and cars from Cup, National, Truck and Indy. `series` on
+the card names it (empty on cards saved before, = Cup). A driver card prints the series code in its top right corner
+(CUP / NAT / TRK / IND); a car has it in its name, cut to the code where the name would take three lines. Somebody who
+races in two series (K. Larson: Cup and Indy) has a card in each. Nobody is weighted: a pack picks type and rarity, then
+any card that fits. The Truck field and most of the National one rate below Rare, so they are Common; about 38% of driver
+cards are Cup, 27% Indy, 20% National and 15% Truck. Cars are 27% each for the three-make series and 18% Indy.
+Coverage: `MasterDraftRulesTests`, `MasterDraftAltPaintTests`, `MasterDraftPaintTests` (headless), `PackSeriesFieldsTests`
+(the real fields, Unity only).
+
+Every card has a definition id (`DRV-12`, `CAR-FRD-2`, `CC-mike-hutchins`; outside the Cup `DRV-TRK-11`, by car number,
+and `CAR-TRK-FRD-2`) and every
 copy a per-profile uid (`c17`). A copy stores a **snapshot** of its definition, so a collection doesn't
 change when the career database ages its drivers.
 
@@ -185,7 +196,7 @@ change when the career database ages its drivers.
 (`CardFactory.RarityFor`). Cars use their trim's rarity.
 
 **Card art hook**: drop a sprite at `Resources/MasterDraft/Cards/<artKey>` (`driver_<id>`,
-`car_<MAKE>_<trim>`, `chief_<slug>`) and `MasterDraftCardView` draws it on the card.
+`car_<MAKE>_<trim>`, outside the Cup `driver_trk_<number>` / `car_trk_<MAKE>_<trim>`, `chief_<slug>`) and `MasterDraftCardView` draws it on the card.
 Until then cards are procedural: rarity-coloured frame, OVR (drivers and crew chiefs only, not cars or alt paints), type, name, stat lines — a driver card prints their three highest stats (track aptitudes and craft), at least one always Short Track, Speedway, Superspeedway or Road Course (`CardText.DriverFaceStats`); cars and crew chiefs two lines. Stat names sit on the left, their values on the right.
 
 ### Packs
@@ -304,6 +315,7 @@ outcome.
 | `Assets/Scripts/MasterDraft/Core/` (asmdef `Draftmaster.MasterDraft`) | Pure rules |
 | `  CardModel.cs` | `CardType`, `Rarity`, `TrackKind` (mirrors `Draftmaster.Data.TrackType`), `CardDefinition`, `CardInstance` |
 | `  CardCatalog.cs` | `DriverSource` / `CrewChiefSource` DTOs, `CardCatalog` pools, `CardFactory` |
+| `  CardSeries.cs` | Cup / National / Truck / Indy: names, codes, makes, paint set |
 | `  PackGenerator.cs` | Starter / Standard packs |
 | `  PackReveal.cs` | The reveal's order and pace |
 | `  PaintBoosts.cs` | What a shiny car adds to its driver |

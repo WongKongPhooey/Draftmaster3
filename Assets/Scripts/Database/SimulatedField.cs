@@ -47,7 +47,7 @@ public static class SimulatedField
         return TryRacingSeries(row, out var racing) ? Drivers(racing) : new List<Driver>();
     }
 
-    static List<Driver> IndyDrivers()
+    public static List<Driver> IndyDrivers()
     {
         var entries = IndyEntryList2024.Entries;
         var list = new List<Driver>(entries.Count);

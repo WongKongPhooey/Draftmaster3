@@ -42,10 +42,33 @@ public class MasterDraftPaintTests
             .Where(n => n.Contains("blank"))
             .ToList();
         Assert.Greater(blanks.Count, 0);
-        CollectionAssert.AreEquivalent(blanks, paints.Paints.Select(p => p.livery).ToList());
+        CollectionAssert.AreEquivalent(blanks, paints.Paints.Where(p => p.carset == "cup26").Select(p => p.livery).ToList());
         foreach (var p in paints.Paints)
             Assert.IsTrue(File.Exists(Path.Combine(resources, p.livery + ".png")), $"{p.id}: no sprite {p.livery}");
         Assert.AreEqual(paints.Count, paints.Paints.Select(p => p.id).Distinct().Count());
+    }
+
+    // The other series' cars come out of packs shiny too, in the alternates their carsets have.
+    [Test]
+    public void EverySeriesInThePacksHasItsBlankAlternates()
+    {
+        var paints = Load();
+        string resources = Path.Combine(ProjectRoot(), "Assets", "Resources");
+        foreach (var series in CardSeries.All)
+        {
+            var blanks = Directory.GetFiles(resources, series.Carset + "livery*.png")
+                .Select(Path.GetFileNameWithoutExtension)
+                .Where(n => n.Contains("blank") && n.Contains("alt"))
+                .ToList();
+            Assert.Greater(blanks.Count, 0, series.Name);
+            CollectionAssert.AreEquivalent(blanks, paints.Paints.Where(p => p.carset == series.Carset && p.alt > 0).Select(p => p.livery).ToList(), series.Name);
+        }
+        foreach (var p in paints.Paints)
+            Assert.IsTrue(CardSeries.All.Any(s => s.Carset == p.carset), $"{p.id}: no series in the packs races {p.carset}");
+        Assert.AreEqual("Cup '26", CardSeries.SetName("cup26"));
+        Assert.AreEqual("Indy '24", CardSeries.SetName("irl24"));
+        Assert.AreEqual("IND '24", CardSeries.SetName("irl24", brief: true));
+        Assert.AreEqual("Cup '26", CardSeries.SetName("cup26", brief: true));
     }
 
     [Test]

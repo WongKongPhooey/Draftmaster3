@@ -23,7 +23,7 @@ namespace Draftmaster.MasterDraft
     [Serializable]
     public class CardDefinition
     {
-        public string id;          // definition id, e.g. "DRV-12", "CAR-FRD-2", "CC-mike-hutchins"
+        public string id;          // definition id, e.g. "DRV-12", "DRV-TRK-11", "CAR-FRD-2", "CC-mike-hutchins"
         public CardType type;
         public Rarity rarity;
         public string name;
@@ -33,10 +33,13 @@ namespace Draftmaster.MasterDraft
         // it in the portrait box instead of the procedural type badge. Empty = procedural only.
         public string artKey;
 
+        // Drivers and cars: the championship they race in, CardSeries.Name. Empty = Cup.
+        public string series;
+
         // --- Driver ---
         public int carNumber;
         public string team;
-        public string manufacturer;    // CHV / FRD / TYT (drivers and cars)
+        public string manufacturer;    // CHV / FRD / TYT / HON (drivers and cars)
         // Track-type aptitudes, 0-20, indexed by TrackKind.
         public int shortTracks, speedways, superspeedways, roadCourses, dirtCourses;
         // Craft, 0-20.

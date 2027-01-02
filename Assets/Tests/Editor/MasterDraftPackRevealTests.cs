@@ -31,7 +31,7 @@ public class MasterDraftPackRevealTests
     {
         var paints = new PaintCatalog(new PaintsFile
         {
-            paints = new List<PaintDef> { new PaintDef { id = "cup26_21_alt1", number = 21, alt = 1, livery = "l", rarity = 1 } },
+            paints = new List<PaintDef> { new PaintDef { id = "cup26_21_alt1", carset = "cup26", number = 21, alt = 1, livery = "l", rarity = 1 } },
         });
         var catalog = new CardCatalog(null, null);
         var p = MasterDraftProfile.New("reveal-order");

@@ -62,7 +62,8 @@ namespace Draftmaster.MasterDraft
             return alts;
         }
 
-        // Each car card rolls once: one in AltPaintOneIn wears an alt paint, picked evenly. The cards are the
+        // Each car card rolls once: one in AltPaintOneIn wears an alt paint of its own series (a truck never comes out in
+        // a Cup car's paint), picked evenly. A series with no alts in the catalogue has no shiny cars. The cards are the
         // catalogue's clones, so painting one never touches the catalogue.
         static void PaintAlts(List<CardDefinition> cards, PaintCatalog paints, DraftRng rng)
         {
@@ -71,7 +72,9 @@ namespace Draftmaster.MasterDraft
             foreach (var c in cards)
             {
                 if (c.type != CardType.Car || rng.Next(AltPaintOneIn) != 0) continue;
-                PaintBoosts.Wear(c, rng.Pick(alts));
+                string carset = CardSeries.Of(c).Carset;
+                var own = alts.FindAll(p => p.carset == carset);
+                if (own.Count > 0) PaintBoosts.Wear(c, rng.Pick(own));
             }
         }
 

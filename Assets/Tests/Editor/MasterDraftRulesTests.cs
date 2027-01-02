@@ -336,9 +336,73 @@ public class MasterDraftRulesTests
     public void CarsAreNamedBySeriesAndManufacturer()
     {
         var cars = CardFactory.Cars().ToList();
-        foreach (var car in cars) StringAssert.StartsWith($"Cup {car.manufacturer} ", car.name);
+        foreach (var car in cars) StringAssert.StartsWith($"{car.series} {car.manufacturer} ", car.name);
         Assert.AreEqual(cars.Count, cars.Select(c => c.name).Distinct().Count(), "each trim has its own name");
         Assert.AreEqual("Cup FRD Pro", cars.Single(c => c.id == "CAR-FRD-1").name);
+        Assert.AreEqual("Truck FRD Pro", cars.Single(c => c.id == "CAR-TRK-FRD-1").name);
+        Assert.AreEqual(cars.Count, cars.Select(c => c.id).Distinct().Count());
+        Assert.AreEqual(cars.Count, cars.Select(c => c.artKey).Distinct().Count());
+        Assert.AreEqual("NAT FRD Champion", CardSeries.ShortName(cars.Single(c => c.id == "CAR-NAT-FRD-3")));
+        Assert.AreEqual("Cup FRD Pro", CardSeries.ShortName(cars.Single(c => c.id == "CAR-FRD-1")));
+    }
+
+    [Test]
+    public void EverySeriesRacesItsOwnMakesAtEveryRarity()
+    {
+        var cars = CardFactory.Cars().ToList();
+        foreach (var series in CardSeries.All)
+        {
+            var own = cars.Where(c => CardSeries.Of(c) == series).ToList();
+            CollectionAssert.AreEquivalent(series.Makes, own.Select(c => c.manufacturer).Distinct().ToList(), series.Name);
+            foreach (string make in series.Makes)
+                Assert.AreEqual(4, own.Where(c => c.manufacturer == make).Select(c => c.rarity).Distinct().Count(), $"{series.Name} {make}");
+        }
+        CollectionAssert.Contains(CardSeries.Indy.Makes, "HON");
+        CollectionAssert.DoesNotContain(CardSeries.Cup.Makes, "HON");
+
+        // Same trim and make, same car: a series is not an advantage.
+        foreach (var car in cars.Where(c => c.manufacturer == "CHV"))
+        {
+            var cup = cars.Single(c => c.id == "CAR-CHV-" + (int)car.rarity);
+            Assert.AreEqual((cup.power, cup.handling, cup.draft, cup.reliability, cup.overall),
+                            (car.power, car.handling, car.draft, car.reliability, car.overall), car.name);
+        }
+    }
+
+    [Test]
+    public void DriversFromEverySeriesAreTheirOwnCards()
+    {
+        // The same number in two series, one of them on a Drivers row numbered alike.
+        DriverSource D(string series, int id, string last) => new DriverSource
+            { id = id, series = series, firstName = "A.", lastName = last, carNumber = 11, currentAbility = 60, manufacturer = "CHV" };
+        var catalog = new CardCatalog(new[] { D(null, 11, "Cup"), D("National", 0, "National"), D("Truck", 0, "Truck"), D("Indy", 0, "Indy") });
+
+        Assert.AreEqual("A. Cup", catalog.Find("DRV-11").name, "Cup cards keep the ids saved cards hold");
+        Assert.AreEqual("A. National", catalog.Find("DRV-NAT-11").name);
+        Assert.AreEqual("A. Truck", catalog.Find("DRV-TRK-11").name);
+        Assert.AreEqual("A. Indy", catalog.Find("DRV-IND-11").name);
+        Assert.AreSame(CardSeries.Truck, CardSeries.Of(catalog.Find("DRV-TRK-11")));
+        Assert.AreSame(CardSeries.Cup, CardSeries.Of(new CardDefinition()), "a card saved before the other series came in");
+
+        var seen = new HashSet<string>();
+        for (long seed = 0; seed < 300; seed++)
+            foreach (var c in PackGenerator.Open(PackKind.Standard, catalog, seed))
+                seen.Add(c.type + " " + c.series);
+        foreach (var series in CardSeries.All)
+        {
+            CollectionAssert.Contains(seen, "Driver " + series.Name);
+            CollectionAssert.Contains(seen, "Car " + series.Name);
+        }
+    }
+
+    [Test]
+    public void ACardKeepsItsSeriesThroughASave()
+    {
+        var p = MasterDraftProfile.New("series");
+        string uid = p.Add(CardFactory.Cars().Single(c => c.id == "CAR-IND-HON-3")).uid;
+        var read = MasterDraftProfile.FromJson(p.ToJson()).Find(uid).def;
+        Assert.AreSame(CardSeries.Indy, CardSeries.Of(read));
+        Assert.AreEqual("Indy HON Champion", read.name);
     }
 
     [Test]

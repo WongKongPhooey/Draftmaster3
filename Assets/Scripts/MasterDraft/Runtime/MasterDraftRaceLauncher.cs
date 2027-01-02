@@ -43,9 +43,11 @@ public static class MasterDraftRaceLauncher
         if (!string.IsNullOrWhiteSpace(driver.def.name)) PlayerPrefs.SetString(PlayerDriver.NameKey, driver.def.name);
         PlayerPrefs.Save();
 
-        // A card race runs the field at the OPTIONS strength in the scene's own paint scheme family.
+        // A card race runs the field at the OPTIONS strength in the scene's own paint scheme family. A driver from
+        // another series brings their own car's paint: their number in the Cup's is somebody else's.
         AIDifficulty.MasterDraftStrengthScale = 0f;
-        PlayerCarLivery.MasterDraftLivery = null;
+        var series = CardSeries.Of(driver.def);
+        PlayerCarLivery.MasterDraftLivery = series == CardSeries.Cup ? null : $"{series.Carset}livery{driver.def.carNumber}";
 
         session.Pending = new MasterDraftSession.PendingRace { trackId = trackId, driverUid = driver.uid };
         session.LastRace = null;

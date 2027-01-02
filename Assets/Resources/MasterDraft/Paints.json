@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "Hand-authored master copy: the Garage's Cars tab. First filled from every Cup '26 blank paint in Resources; rarity = the DM2 star rating of the same number in DM2's newest Cup carset that has it (rarityFrom), Common where none does. Fill in each sponsor. An alternate boosts its driver at one kind of track: boostTrack = ShortTrack, Speedway, Superspeedway, RoadCourse or DirtCourse, boost = aptitude points.",
+  "source": "Hand-authored master copy: the Garage's Cars tab. First filled from every Cup '26 blank paint in Resources; rarity = the DM2 star rating of the same number in DM2's newest Cup carset that has it (rarityFrom), Common where none does. The National (xfi25), Truck (cts25) and Indy (irl24) alternates are here for the shiny cars of those series in packs. Fill in each sponsor. An alternate boosts its driver at one kind of track: boostTrack = ShortTrack, Speedway, Superspeedway, RoadCourse or DirtCourse, boost = aptitude points.",
   "paints": [
     {"id": "cup26_1", "carset": "cup26", "number": 1, "alt": 0, "livery": "cup26livery1blank", "sponsor": "", "rarity": 3, "rarityFrom": "cup24_1"},
     {"id": "cup26_2", "carset": "cup26", "number": 2, "alt": 0, "livery": "cup26livery2blank", "sponsor": "", "rarity": 2, "rarityFrom": "cup24_2"},
@@ -54,6 +54,19 @@
     {"id": "cup26_84", "carset": "cup26", "number": 84, "alt": 0, "livery": "cup26livery84blank", "sponsor": "", "rarity": 2, "rarityFrom": "cup24_84"},
     {"id": "cup26_88", "carset": "cup26", "number": 88, "alt": 0, "livery": "cup26livery88blank", "sponsor": "", "rarity": 2, "rarityFrom": "cup20_88"},
     {"id": "cup26_97", "carset": "cup26", "number": 97, "alt": 0, "livery": "cup26livery97blank", "sponsor": "", "rarity": 1, "rarityFrom": "cup24_97"},
-    {"id": "cup26_99", "carset": "cup26", "number": 99, "alt": 0, "livery": "cup26livery99blank", "sponsor": "", "rarity": 2, "rarityFrom": "cup24_99"}
+    {"id": "cup26_99", "carset": "cup26", "number": 99, "alt": 0, "livery": "cup26livery99blank", "sponsor": "", "rarity": 2, "rarityFrom": "cup24_99"},
+    {"id": "xfi25_2_alt1", "carset": "xfi25", "number": 2, "alt": 1, "livery": "xfi25livery2blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "Speedway", "boost": 2},
+    {"id": "xfi25_18_alt1", "carset": "xfi25", "number": 18, "alt": 1, "livery": "xfi25livery18blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "ShortTrack", "boost": 2},
+    {"id": "xfi25_21_alt1", "carset": "xfi25", "number": 21, "alt": 1, "livery": "xfi25livery21alt1blank", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "Superspeedway", "boost": 2},
+    {"id": "xfi25_25_alt1", "carset": "xfi25", "number": 25, "alt": 1, "livery": "xfi25livery25blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "RoadCourse", "boost": 2},
+    {"id": "cts25_11_alt1", "carset": "cts25", "number": 11, "alt": 1, "livery": "cts25livery11blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "ShortTrack", "boost": 2},
+    {"id": "cts25_20_alt1", "carset": "cts25", "number": 20, "alt": 1, "livery": "cts25livery20blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "Superspeedway", "boost": 2},
+    {"id": "cts25_22_alt1", "carset": "cts25", "number": 22, "alt": 1, "livery": "cts25livery22blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "", "boostTrack": "Speedway", "boost": 2},
+    {"id": "irl24_3_alt1", "carset": "irl24", "number": 3, "alt": 1, "livery": "irl24livery3blankalt1", "sponsor": "", "rarity": 3, "rarityFrom": "irl24_3", "boostTrack": "RoadCourse", "boost": 2},
+    {"id": "irl24_3_alt2", "carset": "irl24", "number": 3, "alt": 2, "livery": "irl24livery3blankalt2", "sponsor": "", "rarity": 3, "rarityFrom": "irl24_3", "boostTrack": "Speedway", "boost": 2},
+    {"id": "irl24_10_alt1", "carset": "irl24", "number": 10, "alt": 1, "livery": "irl24livery10blankalt1", "sponsor": "", "rarity": 4, "rarityFrom": "irl24_10", "boostTrack": "RoadCourse", "boost": 2},
+    {"id": "irl24_14_alt1", "carset": "irl24", "number": 14, "alt": 1, "livery": "irl24livery14blankalt1", "sponsor": "", "rarity": 2, "rarityFrom": "irl24_14", "boostTrack": "Superspeedway", "boost": 2},
+    {"id": "irl24_15_alt1", "carset": "irl24", "number": 15, "alt": 1, "livery": "irl24livery15blankalt1", "sponsor": "", "rarity": 2, "rarityFrom": "irl24_15", "boostTrack": "Speedway", "boost": 2},
+    {"id": "irl24_41_alt1", "carset": "irl24", "number": 41, "alt": 1, "livery": "irl24livery41blankalt1", "sponsor": "", "rarity": 1, "rarityFrom": "irl24_41", "boostTrack": "ShortTrack", "boost": 2}
   ]
 }

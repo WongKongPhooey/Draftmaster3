@@ -834,7 +834,7 @@ public partial class MasterDraftUI
 
         // An alternate's boost shows before it's collected: a reason to chase it.
         string boost = PaintBoosts.Short(def);
-        var set = Small(body, boost.Length > 0 ? $"Cup '26  {boost}" : "Cup '26", CollectionStyle.Meta, new Vector2(5f, -82f), new Vector2(inner, 10f));
+        var set = Small(body, boost.Length > 0 ? $"{CardSeries.SetName(def.carset, brief: true)}  {boost}" : CardSeries.SetName(def.carset), CollectionStyle.Meta, new Vector2(5f, -82f), new Vector2(inner, 10f));
         set.name = "Set";
         if (owned)
         {
@@ -859,7 +859,7 @@ public partial class MasterDraftUI
         if (def == null) return;
         string boost = PaintBoosts.Short(def);
         if (boost.Length > 0) boost = $"  Driver boost {boost}";
-        if (!owned) { SetStatus($"Not collected yet: a {CardCollection.RarityName(def.rarity)} Cup '26 paint.{boost}"); return; }
+        if (!owned) { SetStatus($"Not collected yet: a {CardCollection.RarityName(def.rarity)} {CardSeries.SetName(def.carset)} paint.{boost}"); return; }
         SetStatus($"{def.DisplayName}  {CardCollection.RarityName(def.rarity)}  No. {def.number}{(def.alt > 0 ? " alt" : "")}{boost}  {PaintOrigin(def)}");
     }
 

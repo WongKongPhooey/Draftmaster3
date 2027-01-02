@@ -4,11 +4,13 @@ using System.Collections.Generic;
 namespace Draftmaster.MasterDraft
 {
     // A driver as the card factory needs it — filled by the runtime from Draftmaster.Data.Driver rows
-    // (DatabaseManager, seeded by DummyDrivers.Build). Kept as a plain copy so Core never touches sqlite.
+    // (DatabaseManager, seeded by DummyDrivers.Build) for the Cup, and from the other series' entry lists
+    // (SimulatedField). Kept as a plain copy so Core never touches sqlite.
     [Serializable]
     public class DriverSource
     {
-        public int id;
+        public int id;                // the Drivers row; not used outside the Cup
+        public string series;         // CardSeries.Name; empty = Cup
         public string firstName, lastName;
         public int carNumber;
         public string team, manufacturer;
@@ -114,15 +116,19 @@ namespace Draftmaster.MasterDraft
         {
             int ovr = Clamp(d.currentAbility, 1, 99);
             string name = $"{d.firstName} {d.lastName}".Trim();
+            // Nobody outside the Cup has a row, so they go by car number: one driver to a number in each entry list.
+            var series = CardSeries.Get(d.series);
+            int key = series == CardSeries.Cup ? d.id : d.carNumber;
             if (name.Length == 0) name = d.carNumber > 0 ? $"Driver #{d.carNumber}" : "Unknown Driver";
             return new CardDefinition
             {
-                id = "DRV-" + d.id,
+                id = $"DRV-{series.IdPart}{key}",
                 type = CardType.Driver,
                 rarity = RarityFor(ovr),
                 name = name,
                 overall = ovr,
-                artKey = "driver_" + d.id,
+                artKey = $"driver_{series.ArtPart}{key}",
+                series = series.Name,
                 carNumber = d.carNumber,
                 team = d.team ?? "",
                 manufacturer = d.manufacturer ?? "",
@@ -139,18 +145,17 @@ namespace Draftmaster.MasterDraft
             };
         }
 
-        // Each make leans one way: CHV power, FRD draft, TYT handling. Four trims per make, one per rarity.
+        // Each make leans one way: CHV power, FRD draft, TYT handling, HON handling and draft. Four trims per make, one
+        // per rarity, in every series the make races in: a trim is worth the same whichever series it is from.
         static readonly (string code, int power, int handling, int draft)[] Makes =
         {
             ("CHV", +4, -1, -1),
             ("FRD", -1, -1, +4),
             ("TYT", -1, +4, -1),
+            ("HON", -1, +2, +1),
         };
 
         // Cars go by their Draftmaster name, series then manufacturer code ("Cup FRD"), never a real model name.
-        // Every car card is a Cup car.
-        public const string CarSeries = "Cup";
-
         static readonly (string trim, Rarity rarity, int baseStat, int reliability)[] Trims =
         {
             ("Club", Rarity.Common, 64, 70),
@@ -159,22 +164,26 @@ namespace Draftmaster.MasterDraft
             ("Champion", Rarity.Legendary, 91, 92),
         };
 
-        static string CarId(string code, int trim) => $"CAR-{code}-{trim}";
-        static string CarName(string code, int trim) => $"{CarSeries} {code} {Trims[trim].trim}";
+        static string CarId(CardSeries series, string code, int trim) => $"CAR-{series.IdPart}{code}-{trim}";
+        static string CarName(CardSeries series, string code, int trim) => $"{series.Name} {code} {Trims[trim].trim}";
 
         // Saved cards keep their own copy of the name, so a car pulled under an older name ("Ford Mustang Pro")
         // is renamed when the save is read. Only the name changes; any other card is left alone.
         public static void RefreshCarName(CardDefinition def)
         {
             if (def == null || def.type != CardType.Car) return;
-            foreach (var m in Makes)
-                for (int t = 0; t < Trims.Length; t++)
-                    if (def.id == CarId(m.code, t)) { def.name = CarName(m.code, t); return; }
+            foreach (var s in CardSeries.All)
+                foreach (string code in s.Makes)
+                    for (int t = 0; t < Trims.Length; t++)
+                        if (def.id == CarId(s, code, t)) { def.name = CarName(s, code, t); return; }
         }
 
         public static IEnumerable<CardDefinition> Cars()
         {
-            foreach (var m in Makes)
+            foreach (var s in CardSeries.All)
+            foreach (string code in s.Makes)
+            {
+                var m = Array.Find(Makes, x => x.code == code);
                 for (int t = 0; t < Trims.Length; t++)
                 {
                     var trim = Trims[t];
@@ -183,19 +192,21 @@ namespace Draftmaster.MasterDraft
                     int draft = Clamp(trim.baseStat + m.draft, 0, 99);
                     yield return new CardDefinition
                     {
-                        id = CarId(m.code, t),
+                        id = CarId(s, m.code, t),
                         type = CardType.Car,
                         rarity = trim.rarity,
-                        name = CarName(m.code, t),
+                        name = CarName(s, m.code, t),
+                        series = s.Name,
                         manufacturer = m.code,
                         power = power,
                         handling = handling,
                         draft = draft,
                         reliability = trim.reliability,
                         overall = (power + handling + draft + trim.reliability + 2) / 4,
-                        artKey = $"car_{m.code}_{t}",
+                        artKey = $"car_{s.ArtPart}{m.code}_{t}",
                     };
                 }
+            }
         }
 
         public static CardDefinition CrewChief(CrewChiefSource c)
