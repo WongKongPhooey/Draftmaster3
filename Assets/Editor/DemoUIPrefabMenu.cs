@@ -50,9 +50,6 @@ public static class DemoUIPrefabMenu
         var title = NewText("Title", panel.transform, "Car Setup", 40, HeadingFont, Ink, TextAnchor.MiddleLeft);
         TopLeft(title.rectTransform, 44f, -34f, 500f, 56f);
 
-        var subtitle = NewText("Subtitle", panel.transform, "Chief's waiting on your call", 18, BodyFont, Muted, TextAnchor.MiddleLeft);
-        TopLeft(subtitle.rectTransform, 46f, -84f, 500f, 28f);
-
         // --- Grille tape (0..20 = 0..100% in 5% steps; CarSetupPanelUI sets the range)
         var tape = NewGroup("Tape", panel.transform);
         TopLeft(tape, 0f, -140f, 780f, 130f);
@@ -74,7 +71,7 @@ public static class DemoUIPrefabMenu
         TopLeft(fuelSlider.GetComponent<RectTransform>(), 260f, -18f, 340f, 24f);
         var fuelValue = NewText("Value", fuel, "12 L", 24, HeadingFont, Ink, TextAnchor.MiddleRight);
         TopLeft(fuelValue.rectTransform, 620f, -10f, 110f, 36f);
-        var fuelHint = NewText("Hint", fuel, "Every litre is weight. Take what the run needs.", 15, BodyFont, Muted, TextAnchor.MiddleLeft);
+        var fuelHint = NewText("Hint", fuel, Draftmaster.Sim.FuelPlan.LapLabel(8f), 15, BodyFont, Muted, TextAnchor.MiddleLeft);
         TopLeft(fuelHint.rectTransform, 262f, -52f, 460f, 28f);
 
         // --- Balance

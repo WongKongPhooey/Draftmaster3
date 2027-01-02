@@ -36,6 +36,8 @@ public class CarSetupAdjustTests
         Assert.IsNotNull(slider, "CarSetupPanel has no Panel/Tape/Slider.");
         Assert.IsNotNull(prefab.transform.Find("Panel/Tape/Value")?.GetComponent<Text>(), "CarSetupPanel has no Panel/Tape/Value.");
         Assert.IsNotNull(prefab.transform.Find("Panel/Tape/Note")?.GetComponent<Text>(), "CarSetupPanel has no Panel/Tape/Note.");
+        Assert.IsNotNull(prefab.transform.Find("Panel/Fuel/Hint")?.GetComponent<Text>(), "CarSetupPanel has nowhere to show the litres per lap.");
+        Assert.IsNull(prefab.transform.Find("Panel/Subtitle"), "The line under the setup panel's title is back.");
         Assert.IsNull(prefab.transform.Find("Panel/Tyres"), "The soft/hard tyre row is still on the setup panel.");
 
         var setupType = System.Type.GetType("CarSetup, Assembly-CSharp");

@@ -341,7 +341,7 @@ public class WeekendVenueHost : NPCInteractable
                 _planSheetOpen = false;
                 setup?.SaveAsRacePlan(RaceWeekend.WeekendId);
                 WeekendDirector.Finish(a, outcome, inWorld: true);
-            }, "Race Plan", remember: false);
+            }, "Race Plan", remember: false, litresPerLap: FuelEstimate.ForRace());
             return;
         }
 

@@ -413,7 +413,7 @@ public class CrewChiefConsole : MonoBehaviour
         if (_tank == null) return 0f;
         if (_tank.Planned) return _tank.GreenLitresPerMetre * _lapLength;
         float lap = LastLap(_us, out _);
-        return lap > 0f ? _tank.litresPerSecAtFull * 0.75f * _tank.driverBurnScale * TrackConditions.FuelUseMultiplier * lap : 0f;
+        return FuelEstimate.PracticeLitresPerLap(lap, _tank.litresPerSecAtFull, _tank.driverBurnScale);
     }
 
     // Fuel, then tyres, then one table of the field with both.

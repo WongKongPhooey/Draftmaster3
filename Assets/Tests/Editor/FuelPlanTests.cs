@@ -17,6 +17,16 @@ public class FuelPlanTests
         Assert.AreEqual(7f, Tank / (perMetre * Lap), 1e-3f);
     }
 
+    // The line under the setup sheet's fuel slider.
+    [TestCase(8.2f, "1 Lap = 8L")]
+    [TestCase(24.1f, "1 Lap = 24L")]
+    [TestCase(2.66f, "1 Lap = 2.7L")]
+    [TestCase(3f, "1 Lap = 3L")]
+    [TestCase(0.02f, "1 Lap = 0.1L")]
+    [TestCase(0f, "")]
+    public void TheSetupSheetSaysWhatALapBurns(float litres, string expected)
+        => Assert.AreEqual(expected, FuelPlan.LapLabel(litres));
+
     [Test]
     public void OneRequiredStopHalvesTheStint()
     {

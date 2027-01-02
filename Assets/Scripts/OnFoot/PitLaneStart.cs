@@ -480,7 +480,7 @@ public class PitLaneStart : MonoBehaviour
         if (showSetupPanel)
         {
             SetPhase(EntryPhase.Setup);
-            CarSetupPanelUI.Open(opening, StartDriving);
+            CarSetupPanelUI.Open(opening, StartDriving, litresPerLap: FuelEstimate.ForSession(car));
         }
         else StartDriving(opening);
     }
@@ -1106,7 +1106,7 @@ public class PitLaneStart : MonoBehaviour
             {
                 setup?.ApplyChangesTo(car.gameObject, before);
                 StartDriving(null);
-            }, "Adjust Setup");
+            }, "Adjust Setup", litresPerLap: FuelEstimate.ForSession(car));
             return;
         }
 
@@ -1117,7 +1117,7 @@ public class PitLaneStart : MonoBehaviour
         }
 
         SetPhase(EntryPhase.Setup);
-        CarSetupPanelUI.Open(CarSetup.Load(), StartDriving);
+        CarSetupPanelUI.Open(CarSetup.Load(), StartDriving, litresPerLap: FuelEstimate.ForSession(car));
     }
 
     // A completed stop in practice or qualifying: the car is held in the box with the controls off while the
@@ -1145,7 +1145,7 @@ public class PitLaneStart : MonoBehaviour
             SetPhase(EntryPhase.Driving);
             ParkedCarPin.Release(car);
             car.enabled = true;
-        }, "Pit Stop Setup");
+        }, "Pit Stop Setup", litresPerLap: FuelEstimate.ForSession(car));
     }
 
     // Everything is settled — apply the setup, hand the car over, and tell the rest of the scene we're driving.

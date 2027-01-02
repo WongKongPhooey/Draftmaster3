@@ -14,7 +14,8 @@ public class FuelTank : MonoBehaviour
     [Tooltip("Current fuel in litres.")]
     public float fuelLitres = TankLitres;
     [Tooltip("Burn (litres/sec) at full throttle and racing speed.")]
-    public float litresPerSecAtFull = 0.06f;
+    public float litresPerSecAtFull = DefaultLitresPerSecAtFull;
+    public const float DefaultLitresPerSecAtFull = 0.06f;
     [Tooltip("Idle/part-throttle burn (litres/sec).")]
     public float idleBurn = 0.004f;
     [Tooltip("Mass per litre (kg). Race fuel ≈ 0.75.")]
@@ -78,11 +79,13 @@ public class FuelTank : MonoBehaviour
             var binding = GetComponent<AIDriverBinding>();
             if (binding != null) d = binding.driver;
         }
-        driverBurnScale = d != null
-            ? Draftmaster.Sim.FuelPlan.DriverBurnScale(d.FuelManagement, Draftmaster.Data.Driver.StatMax)
-            : 1f;
+        driverBurnScale = BurnScaleOf(d);
         _driverResolved = true;
     }
+
+    public static float BurnScaleOf(Draftmaster.Data.Driver d) => d != null
+        ? Draftmaster.Sim.FuelPlan.DriverBurnScale(d.FuelManagement, Draftmaster.Data.Driver.StatMax)
+        : 1f;
 
     public void ClearPlan() { _litresPerMetreFull = 0f; LitresPerLapFull = 0f; _greenLitres = _greenMetres = 0f; }
 
@@ -140,7 +143,8 @@ public class FuelTank : MonoBehaviour
     // What this car really burns per metre under green - lifts, drafting and all - since the race began: how far its tank
     // goes, which is how long its tyres have to (TireModel, TyrePlan). Starts from a typical share of flat out and is
     // the car's own after a few laps.
-    const float TypicalBurnShare = 0.9f, TypicalMetres = 4000f;
+    public const float TypicalBurnShare = 0.9f;
+    const float TypicalMetres = 4000f;
     float _greenLitres, _greenMetres;
     public float GreenLitresPerMetre => !Planned ? 0f
         : (_greenLitres + _litresPerMetreFull * TypicalBurnShare * TrackConditions.FuelUseMultiplier * TypicalMetres)

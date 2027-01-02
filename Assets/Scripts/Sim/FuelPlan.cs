@@ -73,6 +73,15 @@ namespace Draftmaster.Sim
         // Multiplier on the burn per metre that gives that range.
         public static float DriverBurnScale(int fuelManagement, int statMax) => 1f / DriverRange(fuelManagement, statMax);
 
+        // "1 Lap = 8L", for the setup sheet. Under 5 L it keeps a decimal: a lap of Martinsville is less than a litre.
+        // Empty when the burn is not known.
+        public static string LapLabel(float litresPerLap)
+        {
+            if (!(litresPerLap > 0f) || float.IsInfinity(litresPerLap)) return "";
+            return litresPerLap >= 5f ? $"1 Lap = {Mathf.RoundToInt(litresPerLap)}L"
+                                      : $"1 Lap = {Mathf.Max(0.1f, litresPerLap):0.#}L";
+        }
+
         // Share of the full-throttle burn at this throttle.
         public static float BurnShare(float throttle01) => IdleShare + (1f - IdleShare) * Mathf.Clamp01(throttle01);
 
