@@ -823,7 +823,8 @@ public class DriveModeController : MonoBehaviour
     {
         if (_buttonRoot == null) return;
         bool broughtIn = PracticeDirector.BringingPlayerIn || RaceEndPitIn.HandedOverAtLine;
-        bool show = !PadInput.OnFoot && !PadInput.ModalOpen &&
+        // Not in broadcast mode: the picture is the race's, not the player's car (the keys still work).
+        bool show = !PadInput.OnFoot && !PadInput.ModalOpen && !BroadcastController.IsBroadcasting &&
                     (broughtIn || PlayerVehicleController.Human != null || !_driving);
         if (_buttonRoot.activeSelf != show) _buttonRoot.SetActive(show);
         if (_autoButton != null && _autoButton.interactable == broughtIn) _autoButton.interactable = !broughtIn;

@@ -240,7 +240,9 @@ public class RaceTutorialDirector : MonoBehaviour
             if (!booked && !_sequence.Interject(RaceTutorialScript.PitStop())) return;
 
             _pitCall = PitCall.Called;
-            _pitTookWheel = drive.IsDriving;
+            // The broadcast view has no PIT button to hit, and the player may well be there: the replay prompt sent them.
+            if (!booked && BroadcastController.IsBroadcasting) BroadcastController.Current.Toggle();
+            _pitTookWheel = drive.IsDriving || drive.HandBackPending;
             if (drive.IsDriving || drive.HandBackPending) drive.SetDriving(false);   // Auto makes the stop
             Debug.Log($"[TutorialPit] caution pit call {toEntry:0} m from the pit entry" +
                       (_pitTookWheel ? " - car put on Auto" : "") + (booked ? " - stop already booked" : ""));

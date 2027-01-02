@@ -12,6 +12,9 @@ using UnityEngine.InputSystem;
 // switch to its buttons (InputGlyphs); touching the screen brings them back. PlayerVehicleController reads
 // Steer / Throttle / Brake while Active.
 //
+// In broadcast mode only the pause button is drawn and takes a finger (OnAir). Active stays on, so the headset and TV
+// buttons that are laid out against the controls keep their places.
+//
 // Rules — who each finger belongs to and what it is pressing — are TouchDriveState in Draftmaster.Controls,
 // where the EditMode tests read them. This reads the fingers and draws.
 //
@@ -129,11 +132,14 @@ public class TouchDriveControls : MonoBehaviour
     {
         if (!Active) return;
         var mode = _state.SteerMode;
-        if (mode == TouchSteerMode.Buttons) { into.Add(_layout.steerLeft); into.Add(_layout.steerRight); }
-        else into.Add(_layout.wheel);
-        into.Add(_layout.brake);
-        into.Add(_layout.throttle);
-        if (LaneSteering || UprightLaneRow) into.Add(_layout.UprightLane(mode));
+        if (!OnAir)
+        {
+            if (mode == TouchSteerMode.Buttons) { into.Add(_layout.steerLeft); into.Add(_layout.steerRight); }
+            else into.Add(_layout.wheel);
+            into.Add(_layout.brake);
+            into.Add(_layout.throttle);
+            if (LaneSteering || UprightLaneRow) into.Add(_layout.UprightLane(mode));
+        }
         if (Upright) into.Add(_layout.UprightRow(mode, UprightLaneRow, UprightTeammatesOpen));
     }
 
@@ -186,6 +192,9 @@ public class TouchDriveControls : MonoBehaviour
     // DRIVE) or a phone could never take the car back.
     static bool Broadcasting => DriveModeController.Current != null && !DriveModeController.Current.IsDriving;
 
+    // The TV view (BroadcastController), not the AI having the car: nothing of the player's car is on screen.
+    static bool OnAir => BroadcastController.IsBroadcasting;
+
     // Draftmaster 2's lane controls have the car on Auto: the steer buttons stay up to pick the lane, with the lane
     // shown on a plate over them, the brake reads Lift, the gas fades, and the AUTO button reads Auto, lit (tapping it takes the car back).
     static bool LaneSteering => DriveModeController.Current != null && DriveModeController.Current.LaneSteering;
@@ -226,12 +235,13 @@ public class TouchDriveControls : MonoBehaviour
         // Auto switched off but waiting for a pedal tap to hand the car back: the pedals (and wheel) come up so
         // there is something to tap; the AUTO button stays, and tapping it keeps Auto on.
         bool lanes = LaneSteering;
-        _state.ButtonsOnly = Broadcasting && !DriveModeController.Current.HandBackPending && !lanes;
-        _state.LimiterShown = limiter != null && !Broadcasting;
+        bool onAir = OnAir;
+        _state.ButtonsOnly = onAir || (Broadcasting && !DriveModeController.Current.HandBackPending && !lanes);
+        _state.LimiterShown = limiter != null && !Broadcasting && !onAir;
         // Off pit road while a race is on, the limiter's place is the PIT button's.
         var drive = DriveModeController.Current;
-        _state.PitShown = !_state.LimiterShown && drive != null && drive.PitButtonShown;
-        _state.BroadcastShown = DriveModeController.Current != null;
+        _state.PitShown = !onAir && !_state.LimiterShown && drive != null && drive.PitButtonShown;
+        _state.BroadcastShown = !onAir && DriveModeController.Current != null;
         _state.SteerMode = SteerButtons || lanes ? TouchSteerMode.Buttons : TouchSteerMode.Wheel;
         _state.UprightRowShown = UnityEngine.Device.Screen.height > UnityEngine.Device.Screen.width;
         _state.UprightLaneRow = UprightLaneRow;
@@ -279,7 +289,7 @@ public class TouchDriveControls : MonoBehaviour
     {
         if (!TopRowUp || Event.current.type != EventType.Repaint) return;
         GUI.depth = -10;   // over the race HUD's panels
-        if (_pauseOnly)
+        if (_pauseOnly || OnAir)
         {
             if (!RacePauseMenu.IsPaused) DrawPause();
             return;

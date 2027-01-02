@@ -23,7 +23,8 @@ using UnityEngine.InputSystem;
 // there is no restart to stop at, so it stops as the player takes the chequered flag (RaceDirector.TookChequer).
 //
 // Not under a caution while broadcast mode is up (BroadcastController): that is the time the wreck is being replayed.
-// Switching to the broadcast mid-skip stops the skip, and it is on offer again on the way back.
+// Switching to the broadcast mid-skip stops the skip, on the pace lap too; there it can be pressed again from the
+// broadcast, under a caution it is on offer again on the way back.
 //
 // Press again to stop skipping. Switching Auto off stops it too - but while the AI drives on waiting for the pedal tap
 // that hands the car back (DriveModeController.HandBackPending), the skip is still on offer: that is how a player who was
@@ -56,6 +57,7 @@ public class FormationSkip : MonoBehaviour
     readonly Draftmaster.Sim.CautionLineCrossing<Transform> _line = new Draftmaster.Sim.CautionLineCrossing<Transform>();
     bool _inCaution;
     bool _handBackWasPending;
+    bool _wasBroadcasting;
 
     // Is the skip on offer? On the formation lap, until the green is near (the field closing up for it); or under a
     // caution once the safety car has the leader and the player has crossed the line since it came out, until the
@@ -138,6 +140,11 @@ public class FormationSkip : MonoBehaviour
         bool handBack = drive != null && drive.HandBackPending;
         if (handBack && !_handBackWasPending) SetSkipping(false);
         _handBackWasPending = handBack;
+
+        // Gone to the broadcast mid-skip: that is to watch, so back to normal speed.
+        bool broadcasting = BroadcastController.IsBroadcasting;
+        if (broadcasting && !_wasBroadcasting) SetSkipping(false);
+        _wasBroadcasting = broadcasting;
 
         bool asked = _pressed;
         _pressed = false;
