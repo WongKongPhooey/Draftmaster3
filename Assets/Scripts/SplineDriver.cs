@@ -256,6 +256,8 @@ public partial class SplineDriver : MonoBehaviour, IVehicleSpeedReadout, ICollis
     public float convergeCloseMetres = 14f;
     [Tooltip("How far ahead (m) the ideal is checked for running into a close car's lane (convergeCloseMetres).")]
     public float convergeLookMetres = 120f;
+    [Tooltip("...and at least this many seconds at the car's speed: a lane move takes about 3 s, so 120 m (1.5 s at 180 mph) saw the lines meet too late to get out of the way. A car about to fold back onto the ideal also gives a closing car this many seconds of closing speed on top of convergeCloseMetres. 0 = the metres alone.")]
+    public float convergeLookSeconds = 3.5f;
     [Tooltip("Share of the grip limit this driver takes corners at (1 = right on the limit). Set per driver by AIDriverBinding from their skill, so the field differs in the corners and not just on the straights. Baked into the speed profile at Rebuild.")]
     [Range(0.5f, 1f)] public float cornerCommitment = 1f;
     [Tooltip("The driver's own grip out of the car (AIRatings.DriverGrip): scales the corner speeds planned here, the grip governor and the car's physics alike.")]

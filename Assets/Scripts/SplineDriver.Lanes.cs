@@ -169,7 +169,12 @@ public partial class SplineDriver
             }
             // Or, folding from the player's chosen lane onto the ideal, the next turn coming up before the move is done:
             // back into the lane for it, from wherever the move has got to.
-            if (ChosenFoldMustTurnBack()
+            // Or, folding onto the ideal, a car now close by in a side lane the ideal is about to run into.
+            bool foldMeetsCar = !_laneMoveByPlayer && !_laneSplit && !_laneAborting
+                                && ovalLane == Draftmaster.Tracks.OvalLanes.Lane.Ideal
+                                && Draftmaster.Sim.LaneChange.CanAbort(spec, _laneP, _laneRate, spacing)
+                                && TryFindConvergingNeighbour(out _, out _);
+            if (ChosenFoldMustTurnBack() || foldMeetsCar
                 || !_laneAborting && !_laneSplit && Draftmaster.Sim.LaneChange.CanAbort(spec, _laneP, _laneRate, spacing)
                 && !(_pitMoveShare > 0f ? OvalPass.TargetLaneClear(this, ovalLane, 0f, _pitMoveShare * spec.abortShare, true)
                      : _laneMoveByPlayer ? PlayerLaneHasRoom(ovalLane, _playerMoveRoom, out _, out _)
@@ -736,7 +741,7 @@ public partial class SplineDriver
             _pairPassing = null;
         }
         if (_laneCooldown > 0f || TrainEmergency || !MayMoveAfterGreen()) return false;
-        if (TryFindConvergingNeighbour(out _, out _)) return false;
+        if (TryFindConvergingNeighbour(out _, out _, true)) return false;
         var spec = OvalPass.Spec;
         float spacing = Mathf.Abs(LaneLateralAt(Ideal, here) - LaneLateralAt(ovalLane, here));
         // Single file again: back onto the ideal where the ideal crosses this car's lane - a step of a few tens of cm,
@@ -766,15 +771,22 @@ public partial class SplineDriver
     }
 
     // A lane car close by (within convergeCloseMetres along) in a side lane whose line is apart from the ideal here
-    // but meets it within convergeLookMetres - a car the ideal would carry us into. Not one on the ideal's own line
-    // already: that is a car in our train, not one beside us.
-    bool TryFindConvergingNeighbour(out Draftmaster.Tracks.OvalLanes.Lane lane, out float lateral)
+    // but meets it within convergeLookMetres / convergeLookSeconds - a car the ideal would carry us into. Not one on the
+    // ideal's own line already: that is a car in our train, not one beside us.
+    //
+    // folding: asked by a car still in a side lane, about to move onto the ideal. It cannot pick another lane until that
+    // move has landed, so a car the two are closing on counts from further off. Two identical cautions at Texas turn 1
+    // (phone, 2027-01-02): a car in the Middle 9 m behind a slower one on the Inside folded onto the ideal, and drew level
+    // as the ideal came down across the Inside lane (Bell into McDowell, van Gisbergen into Buescher).
+    bool TryFindConvergingNeighbour(out Draftmaster.Tracks.OvalLanes.Lane lane, out float lateral, bool folding = false)
     {
         lane = Draftmaster.Tracks.OvalLanes.Lane.None;
         lateral = 0f;
         float len = TrackLength;
         if (len <= 0f || _idealLaneLine == null) return false;
         float myD = CentreDistanceOnTrack;
+        float myV = OvalTrain.SpeedOf(this);
+        float look = Mathf.Max(convergeLookMetres, myV * convergeLookSeconds);
         var drivers = RaceField.Drivers;
         for (int i = 0; i < drivers.Count; i++)
         {
@@ -784,12 +796,13 @@ public partial class SplineDriver
             var theirs = d.ovalLane;
             if (theirs == Draftmaster.Tracks.OvalLanes.Lane.None || theirs == Draftmaster.Tracks.OvalLanes.Lane.Ideal) continue;
             float along = Mathf.Repeat(d.CentreDistanceOnTrack - myD + len * 0.5f, len) - len * 0.5f;
-            if (Mathf.Abs(along) >= convergeCloseMetres) continue;
+            float closing = folding ? Mathf.Max(0f, along >= 0f ? myV - OvalTrain.SpeedOf(d) : OvalTrain.SpeedOf(d) - myV) : 0f;
+            if (Mathf.Abs(along) >= convergeCloseMetres + closing * convergeLookSeconds) continue;
             float from = myD + Mathf.Min(0f, along);
             if (Mathf.Abs(LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Ideal, from) - LaneLateralAt(theirs, from)) < OvalTrain.LineClearance
                 || Mathf.Abs(LaneLateralAt(Draftmaster.Tracks.OvalLanes.Lane.Ideal, myD) - LaneLateralAt(theirs, myD)) < OvalTrain.LineClearance)
                 continue;   // one line already: a train
-            if (!OvalTrain.LinesMeet(this, Draftmaster.Tracks.OvalLanes.Lane.Ideal, d, myD, myD + convergeLookMetres)) continue;
+            if (!OvalTrain.LinesMeet(this, Draftmaster.Tracks.OvalLanes.Lane.Ideal, d, myD, myD + look)) continue;
             lane = theirs;
             lateral = d.CarLateral;
             return true;

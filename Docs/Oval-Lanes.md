@@ -657,6 +657,10 @@ grooves, untouched). It replaces "single file on the ideal, side by side inside 
   straight, the ideal leaves the Outside line for the apex across the nose of a car just behind on the Inside. On a
   straight that move costs nothing (ideal = Outside). The same check stops a car folding back onto the ideal there.
   A car behind whose line meets ours still lifts in the train (`OvalTrain.LinesMeet`).
+  The look ahead is at least `convergeLookSeconds` (3.5 s) at the car's speed, because a lane move takes about 3 s, and a
+  car about to fold adds the closing speed over that time to the 14 m. With 120 m alone (1.5 s), a car in the Middle 9 m
+  behind a slower one on the Inside folded onto the ideal and turned in across it as they drew level: two identical
+  cautions at Texas turn 1 (phone, 2027-01-02). `OvalPassingTests.ACarClosingOnTheInsideLaneDoesNotTurnInAcrossIt`.
 - **Lane spacing**: `OvalLanes.Spec.threeWide` (default on) keeps the Inside and Outside lanes at least two
   `laneSpacing`s (6.4 m) apart before the spread, so a Middle lane fits 3.2 m+ off each. `frontStretchOutsideEdgeRelief`
   is 0 now: single file runs the Outside line down the front stretch, so it keeps the full 1.8 m off the edge there.
