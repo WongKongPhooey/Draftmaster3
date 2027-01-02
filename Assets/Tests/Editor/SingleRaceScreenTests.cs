@@ -210,6 +210,35 @@ public class SingleRaceScreenTests
     }
 
     [Test]
+    public void RaceSettingsOfferTheRaceAloneQualifyingOrTheFullWeekend()
+    {
+        for (int i = 0; i < 3; i++) Call("ConfirmSelection");
+        Assert.AreEqual("Settings", Step);
+        Assert.AreEqual("Sessions", Get<string>("SettingName"), "The cursor opens on the top setting.");
+        foreach (var format in Draftmaster.Sim.RaceFormatRules.All)
+        {
+            Find("Format_" + format).GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(format, Get<Draftmaster.Sim.RaceFormat>("Format"));
+            Assert.AreEqual(Draftmaster.Sim.RaceFormatRules.Note(format), Text(Find("FormatNote")), "The note is cut short.");
+        }
+
+        // Left / right step through them and stop at the ends; up / down leave for the next setting.
+        Call("MoveCursor", 1, 0);
+        Assert.AreEqual(Draftmaster.Sim.RaceFormat.FullWeekend, Get<Draftmaster.Sim.RaceFormat>("Format"));
+        Call("MoveCursor", -1, 0);
+        Assert.AreEqual(Draftmaster.Sim.RaceFormat.QualifyingAndRace, Get<Draftmaster.Sim.RaceFormat>("Format"));
+        Call("MoveCursor", 0, 1);
+        Assert.AreEqual("Length", Get<string>("SettingName"));
+        Call("MoveCursor", 0, -1);
+        Assert.AreEqual("Sessions", Get<string>("SettingName"));
+
+        // BACK to the cars and in again keeps the choice.
+        Call("GoBack");
+        Call("ConfirmSelection");
+        Assert.AreEqual(Draftmaster.Sim.RaceFormat.QualifyingAndRace, Get<Draftmaster.Sim.RaceFormat>("Format"));
+    }
+
+    [Test]
     public void RaceSettingsOfferTheLengthsAndStagesFromAFifthOfTheDistance()
     {
         for (int i = 0; i < 3; i++) Call("ConfirmSelection");

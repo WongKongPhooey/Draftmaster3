@@ -344,6 +344,7 @@ public class PitLaneStart : MonoBehaviour
             _entered = true;
             _briefed = true;   // nobody to brief: this is a race, not a race weekend
             AmbienceLoop.Play(ambienceClip, ambienceVolume);
+            PlayerPitService.Serviced += OnPitServiced;   // the setup sheet at a stop in a single race's practice
             StartCoroutine(DriveOnceTheFieldIsUp());
             return;
         }
@@ -471,11 +472,11 @@ public class PitLaneStart : MonoBehaviour
             yield break;
         }
 
-        // A single race has no practice or qualifying to work on the car in, so — unlike a career race day,
-        // which runs the race-morning plan — the setup sheet comes up here, sat in the box with the field
-        // waiting, and the hand-over happens on CONFIRM. A SINGLE RACE always opens on the same defaults, not
-        // on what was last run; a Master Draft race still opens on the last setup.
-        var opening = GameSession.IsSingleRace ? CarSetup.SessionDefaults() : CarSetup.Load();
+        // Unlike a career race day, which runs the race-morning plan, a one-off race has the setup sheet come up
+        // here, sat in the box with the field waiting, and the hand-over happens on CONFIRM. A SINGLE RACE always
+        // opens on the same defaults, not on what was last run - bar the balance and steering from its own practice
+        // and qualifying, when it has them; a Master Draft race still opens on the last setup.
+        var opening = GameSession.IsSingleRace ? SingleRaceWeekend.OpeningSetup() : CarSetup.Load();
         if (showSetupPanel)
         {
             SetPhase(EntryPhase.Setup);
@@ -1124,9 +1125,12 @@ public class PitLaneStart : MonoBehaviour
     // whole setup goes on — a fresh set, and the tank filled to the chosen load rather than brimmed.
     void OnPitServiced(PlayerVehicleController serviced)
     {
-        if (serviced == null || serviced != car || !showSetupPanel || _challengeDrive || _player == null) return;
+        if (serviced == null || serviced != car || !showSetupPanel || _challengeDrive) return;
+        if (_player == null && GameSession.OnFootAllowed) return;
         if (_phase != EntryPhase.Driving || CarSetupPanelUI.IsOpen || !RaceWeekend.SessionLive) return;
-        if (RaceWeekend.Current == RaceWeekend.Session.Race) return;
+        if (RaceWeekend.IsRaceSession) return;
+        // Under the chequered flag with nobody to climb out, this stop is the end of the session.
+        if (!GameSession.OnFootAllowed && PracticeDirector.SessionOver) return;
 
         car.enabled = false;
         var body = car.GetComponent<Rigidbody2D>();

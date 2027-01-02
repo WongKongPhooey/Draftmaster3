@@ -166,7 +166,7 @@ public class OptionsScreenTests
     public void ARestartKeepsTheSettings()
     {
         var kept = (string[])Game("CareerReset").GetField("KeptInts", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-        foreach (string key in new[] { "AIStrengthPercent", "AIAggressionPercent", "SingleRaceDifficultyPercent", "SingleRaceLengthPercent", "SingleRaceStages",
+        foreach (string key in new[] { "AIStrengthPercent", "AIAggressionPercent", "SingleRaceDifficultyPercent", "SingleRaceLengthPercent", "SingleRaceStages", "SingleRaceFormat",
                                        "TouchSteerButtons", "CameraMode" })
             CollectionAssert.Contains(kept, key);
     }

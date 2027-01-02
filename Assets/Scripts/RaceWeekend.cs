@@ -13,8 +13,10 @@ public static class RaceWeekend
 
     // CareerActive, not IsSinglePlayer: the competitive lobby race has no weekend around it and is always
     // a race, but co-op runs the full career and its practice and qualifying are real sessions.
-    public static bool IsPractice => Current == Session.Practice && GameSession.CareerActive;
-    public static bool IsQualifying => Current == Session.Qualifying && GameSession.CareerActive;
+    // A single race has them too when its settings ask for them (SingleRaceWeekend).
+    static bool HasSessions => GameSession.CareerActive || GameSession.IsSingleRace;
+    public static bool IsPractice => Current == Session.Practice && HasSessions;
+    public static bool IsQualifying => Current == Session.Qualifying && HasSessions;
     // Practice-style sessions: no formation lap or safety car, AI run stints from their boxes.
     public static bool IsPracticeLike => IsPractice || IsQualifying;
     public static bool IsRaceSession => !IsPracticeLike;
@@ -56,6 +58,18 @@ public static class RaceWeekend
             else UnityEngine.PlayerPrefs.SetString(GridKey, UnityEngine.JsonUtility.ToJson(
                      new SavedGrid { weekendId = WeekendId, entries = value }));
             UnityEngine.PlayerPrefs.Save();
+        }
+    }
+
+    // The qualifying grid of the event being run: the career weekend's, or a single race's own, which is never saved.
+    // Null in the other modes, which have no qualifying.
+    public static List<GridEntry> SessionGrid
+    {
+        get => GameSession.CareerActive ? GridOrder : GameSession.IsSingleRace ? SingleRaceWeekend.Grid : null;
+        set
+        {
+            if (GameSession.CareerActive) GridOrder = value;
+            else if (GameSession.IsSingleRace) SingleRaceWeekend.Grid = value;
         }
     }
 

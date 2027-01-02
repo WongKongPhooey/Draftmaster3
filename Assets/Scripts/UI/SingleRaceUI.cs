@@ -46,13 +46,14 @@ using UnityEngine.UI;
 //    6 x 92, phone 5 x 150 / 7 x 100, fewer when the canvas is narrower.
 //  * Tapping a tile selects it; tapping the selected tile again (or the confirm button) moves on.
 //  * Race settings (not in the handoff; built from the same parts): the car picked, the team-mates the player can
-//    take over in the race (TeamSwitchController), how much of the real distance to run and whether in stages
+//    take over in the race (TeamSwitchController), which sessions to run (race only, qualifying too, or practice as
+//    well - RaceFormatRules), how much of the real distance to run and whether in stages
 //    (RaceLengthRules; stages greyed out and off under 20%), and the AI difficulty for this race, 50-100% in 5% steps
 //    (RaceDifficultyRules). Up / down picks a setting, left / right changes it, or tap. Difficulty only changes the AI.
 public class SingleRaceUI : MonoBehaviour
 {
     public enum Step { Track, Series, Car, Settings }
-    public enum Setting { Length, Stages, Difficulty }
+    public enum Setting { Sessions, Length, Stages, Difficulty }
 
     [Tooltip("Scene the flow ends in. Must be in the build settings.")]
     public string raceSceneName = "RaceScene";
@@ -110,7 +111,8 @@ public class SingleRaceUI : MonoBehaviour
     int _difficulty = -1;                     // race settings: held here, saved only when RACE is pressed
     int _length = -1;                         // share of the real distance, %
     bool _stages = true;                      // as picked; StagesOn is what the race gets
-    Setting _setting = Setting.Length;        // the one left / right changes
+    RaceFormat _format;                       // race only, qualifying too, or the full weekend
+    Setting _setting = Setting.Sessions;      // the one left / right changes
     List<Driver> _mates = new();              // race settings: the chosen car's team-mates
 
     // Option sources.
@@ -173,6 +175,7 @@ public class SingleRaceUI : MonoBehaviour
     public int RaceLaps => RaceLengthRules.Laps(TrackCatalog.DefaultLaps(_trackId), _length);
     public bool StagesOn => RaceLengthRules.StagesOn(_length, _stages);
     public bool StagesOffered => RaceLengthRules.StagesOffered(_length);
+    public RaceFormat Format => _format;
     public string SettingName => _setting.ToString();
     public int TeammateCount => _mates.Count;
     public int SelectedIndex => _index;
@@ -335,8 +338,13 @@ public class SingleRaceUI : MonoBehaviour
             case Step.Settings:
                 _mates = Teammates(_drivers, _driver);
                 if (_difficulty < 0) _difficulty = RaceDifficulty.Percent;
-                if (_length < 0) { _length = RaceLength.Percent; _stages = RaceLength.StagesWanted; }
-                _setting = Setting.Length;
+                if (_length < 0)
+                {
+                    _length = RaceLength.Percent;
+                    _stages = RaceLength.StagesWanted;
+                    _format = SingleRaceWeekend.Format;
+                }
+                _setting = Setting.Sessions;
                 _index = 0;
                 break;
         }
@@ -428,6 +436,7 @@ public class SingleRaceUI : MonoBehaviour
     {
         switch (_setting)
         {
+            case Setting.Sessions: SetFormat(RaceFormatRules.StepBy(_format, dir)); break;
             case Setting.Length: SetLength(RaceLengthRules.StepBy(_length, dir)); break;
             case Setting.Stages: SetStages(dir > 0); break;
             default: StepDifficulty(dir); break;
@@ -439,6 +448,14 @@ public class SingleRaceUI : MonoBehaviour
         _setting = setting;
         RefreshSettings();
         ScrollToSetting();
+    }
+
+    public void SetFormat(RaceFormat format)
+    {
+        if (_loading || _step != Step.Settings) return;
+        _format = format;
+        _setting = Setting.Sessions;
+        RefreshSettings();
     }
 
     public void SetLength(int percent)
@@ -522,11 +539,12 @@ public class SingleRaceUI : MonoBehaviour
         }
         if (!Application.isPlaying) return;   // EditMode tests stop at the commit
 
-        string problem = Launch(_trackId, _series, _driver, raceSceneName);
+        string problem = Launch(_trackId, _series, _driver, raceSceneName, _format);
         if (problem != null) { SetStatus(problem); return; }
         RaceDifficulty.Percent = _difficulty;
         RaceLength.Percent = _length;
         RaceLength.StagesWanted = _stages;
+        SingleRaceWeekend.Format = _format;
         _loading = true;
     }
 
@@ -535,7 +553,7 @@ public class SingleRaceUI : MonoBehaviour
     // picks already made — the title screen's TUTORIAL row (TutorialRace) does. Returns null once the load has
     // started, else why it could not.
     public static string Launch(string trackId, Draftmaster.Data.Series series, Driver driver,
-                                string raceSceneName = "RaceScene")
+                                string raceSceneName = "RaceScene", RaceFormat format = RaceFormat.RaceOnly)
     {
         if (!TrackCatalog.HasGeometry(trackId)) return "That track has no layout built.";
         // Checked before anything is written, so a race that cannot load leaves the prefs alone.
@@ -580,10 +598,10 @@ public class SingleRaceUI : MonoBehaviour
             if (livery != null && Resources.Load<Sprite>(livery) != null) PlayerCarLivery.SingleRaceLivery = livery;
         }
 
-        // A single race is one race: no practice, no qualifying, live the moment the scene loads — and not a race
-        // weekend: the mode switches the career layer off (no paddock, no sheet, no walking).
+        // Live the moment the scene loads, on the first session asked for, and not a career weekend: the mode
+        // switches the career layer off (no paddock, no sheet, no walking).
         GameSession.CurrentMode = GameSession.Mode.SingleRace;
-        RaceWeekend.Current = RaceWeekend.Session.Race;
+        SingleRaceWeekend.Begin(format);
         RaceWeekend.SessionLive = true;
 
         LoadingScreen.Load(raceSceneName);
@@ -878,16 +896,18 @@ public class SingleRaceUI : MonoBehaviour
 
     readonly List<(Image face, TMP_Text caption)> _lengthPills = new();
     (Image face, TMP_Text caption) _stagesOff, _stagesOnPill;
-    TextMeshProUGUI _lengthNote, _stagesNote;
-    readonly TextMeshProUGUI[] _settingTags = new TextMeshProUGUI[3];
-    readonly float[] _settingTop = new float[3], _settingBottom = new float[3];
+    readonly List<(Image face, TMP_Text caption)> _formatPills = new();
+    TextMeshProUGUI _formatNote, _lengthNote, _stagesNote;
+    readonly TextMeshProUGUI[] _settingTags = new TextMeshProUGUI[4];
+    readonly float[] _settingTop = new float[4], _settingBottom = new float[4];
 
-    // One column, top to bottom: the car, the team-mates, the length, the stages, the difficulty. Scrolls when the canvas
-    // is too short.
+    // One column, top to bottom: the car, the team-mates, the sessions, the length, the stages, the difficulty. Scrolls
+    // when the canvas is too short.
     void BuildSettings()
     {
         _difficultyBars.Clear();
         _lengthPills.Clear();
+        _formatPills.Clear();
         float w = Mathf.Min(_W - 24f, 460f), x0 = Mathf.Floor((_W - w) / 2f), y = GridPadY + 4f;
 
         // The car, straight on the page: no asphalt slot or outline round it, and no number in front of the name
@@ -944,10 +964,29 @@ public class SingleRaceUI : MonoBehaviour
             y += rows * (cardH + 8f) + 6f;
         }
 
-        // The length: a pill per share of the real distance, and the laps it comes to here.
+        // The sessions: just the race, qualifying too, or the full weekend.
         const float choiceH = 20f, choiceGap = 8f;
-        y = SettingsTag("RACE LENGTH", x0, y, Setting.Length);
+        y = SettingsTag("RACE WEEKEND", x0, y, Setting.Sessions);
         float px = x0 + 2f;
+        foreach (var format in RaceFormatRules.All)
+        {
+            var value = format;
+            var pill = Pill(_content, "Format_" + value, RaceFormatRules.Label(value), 0f, choiceH, Pal.ChipOff, Pal.Sand, () => SetFormat(value));
+            if (px > x0 + 2f && px + pill.sizeDelta.x > x0 + w) { px = x0 + 2f; y += choiceH + choiceGap; }
+            Place(pill, px, y + 2f, pill.sizeDelta.x, choiceH);
+            _formatPills.Add(Parts(pill));
+            px += pill.sizeDelta.x + choiceGap;
+        }
+        y += choiceH + 8f;
+        _formatNote = Mono(_content, "FormatNote", "", Pal.Slate);
+        Place(_formatNote.rectTransform, x0, y, w, Row);
+        y += Row;
+        _settingBottom[(int)Setting.Sessions] = y;
+        y += 14f;
+
+        // The length: a pill per share of the real distance, and the laps it comes to here.
+        y = SettingsTag("RACE LENGTH", x0, y, Setting.Length);
+        px = x0 + 2f;
         foreach (int percent in RaceLengthRules.Percents)
         {
             int value = percent;
@@ -1035,6 +1074,9 @@ public class SingleRaceUI : MonoBehaviour
         // With keys, the setting left / right changes has the gold heading; by touch they all do.
         for (int i = 0; i < _settingTags.Length; i++)
             _settingTags[i].color = !ShowKeys || i == (int)_setting ? Pal.Gold : Pal.Slate;
+
+        for (int i = 0; i < _formatPills.Count; i++) Paint(_formatPills[i], RaceFormatRules.All[i] == _format);
+        _formatNote.text = Fit(_formatNote, RaceFormatRules.Note(_format), _formatNote.rectTransform.sizeDelta.x);
 
         for (int i = 0; i < _lengthPills.Count; i++) Paint(_lengthPills[i], RaceLengthRules.Percents[i] == _length);
         _lengthNote.text = Fit(_lengthNote, RaceLengthRules.Note(_length, RaceLaps), _lengthNote.rectTransform.sizeDelta.x);

@@ -8,8 +8,8 @@
 //
 //   SinglePlayer — solo career. No network.
 //   SingleRace   — one race, picked off SINGLE RACE or EXHIBITION. No network and no career either: no
-//                  paddock, no weekend, no money, no on-foot. The player starts in the car and that is
-//                  the whole event.
+//                  paddock, no weekend sheet, no money, no on-foot. The player starts in the car. It can have
+//                  practice and qualifying of its own in front of it (SingleRaceWeekend).
 //   MasterDraft  — a Quick Race out of the MASTER DRAFT card mode. A one-off race exactly like SingleRace
 //                  (IsOneOffRace), plus the action-card hand and team effects (MasterDraftRaceHost), and
 //                  its results screen leads back to the Master Draft menu.

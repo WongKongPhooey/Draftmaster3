@@ -30,6 +30,7 @@ public static class CareerReset
         AIDifficulty.KeyStrength, AIDifficulty.KeyAggression,   // OPTIONS > AI DRIVERS
         RaceDifficulty.Key,                     // SINGLE RACE > difficulty
         RaceLength.PercentKey, RaceLength.StagesKey,   // SINGLE RACE > length, stages
+        SingleRaceWeekend.FormatKey,            // SINGLE RACE > race weekend
         TouchDriveControls.SteerButtonsPref,    // pause menu > Steer buttons
         "ShowRacingLine", "ShowMiniMap", "hud.leaderboard",   // HUD toggles
         Draftmaster.Weekend.CareerModes.PrefKey,  // OPTIONS > CAREER > CAREER MODE: how much of the weekend to play

@@ -50,11 +50,16 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
   (`PlayerCarLivery.SingleRaceLivery`) against that championship's own cars and drivers (`SingleRaceField`, read by
   `GridSpawner` and `RosterLookup`); Challenger and National are both the xfi25 field. Indy Open Wheel is the irl24
   cars and their 2024 drivers (`IndyEntryList2024`), and on a road course it races a car of its own (below). Preview the phone layout with `SingleRaceUI.ForceHandheld`.
-  The last screen is **RACE SETTINGS**: race length (3, 5, 10, 20, 25, 33, 50 or 100% of the Cup race's laps at that track; 10%
+  The last screen is **RACE SETTINGS**: race weekend (**RACE ONLY**, **QUALIFYING AND RACE**, or **FULL WEEKEND** with
+  practice as well), race length (3, 5, 10, 20, 25, 33, 50 or 100% of the Cup race's laps at that track; 10%
   to start with, Daytona 20 laps), stages on or off (greyed out and off under 20%; one stage end up to 33%, two over it) and the AI difficulty. From 10% up a
   tank doesn't last the race, so there is a stop to make, under green if no caution comes along; at 3% and 5% there is
   none. With stages on there is one to make between the last stage end and the flag, on top of any under the stage caution. Rules in `Draftmaster.Sim.RaceLengthRules`, kept by `RaceLength`. The career, the tutorial and Master Draft
   keep their own distances.
+  The sessions are the career's (`PracticeDirector`: 20 min practice, 10 min qualifying), each a load of `RaceScene`. One
+  ends on its clock or from the pause menu (GO TO QUALIFYING / GO TO RACE) and the next loads; `SingleRaceWeekend` runs
+  them and keeps the grid, in memory and apart from the career's saved one. No time set starts last; with no qualifying
+  the slot is drawn at random. Race Again keeps the qualifying grid.
 * **OPTIONS** opens `Assets/Scenes/Options.unity` (`OptionsUI`), which is where the player sets their
   first and last name. Both halves are saved, and so is the joined name in `career.drivername` — the one
   key the garage plate, the timing tower and every `{playerfirst}` an NPC speaks already read, so nothing
@@ -87,7 +92,7 @@ TitleScreen  ──NEW SEASON / CONTINUE / EXHIBITION──▶  RaceScene   (bui
 * **A SINGLE RACE always opens the setup sheet on the same defaults** (`CarSetup.SessionDefaults`): full tank,
   every other slider in the middle (tape 50%, balance neutral, steering 1:18), whatever was run last. So does the
   first session of a career weekend; after it balance and steering carry through the weekend, while fuel and tape
-  go back to the defaults each session. Master Draft still opens on the last setup.
+  go back to the defaults each session. A Single Race run with practice or qualifying does the same. Master Draft still opens on the last setup.
 * **Indy Open Wheel has its own car on road courses**: `Resources/Vehicles/IndyRoad.asset`, handed to the field and
   the player by `SeriesVehicle` when `GridSpawner` wakes. Lighter, 190 mph, much stronger brakes, and downforce:
   `VehicleInfo.downforce` is grip that grows with speed squared (`Draftmaster.Sim.Downforce`), used by the physics, the

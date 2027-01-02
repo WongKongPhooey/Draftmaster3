@@ -83,6 +83,7 @@ public static class OneOffRacePrefs
         // RaceWeekend.Current is a static the one-off race set to Race; the career's own session is
         // re-derived from the sheet when CAREER is pressed (WeekendDirector.ResumeRoutedSession).
         RaceWeekend.Current = RaceWeekend.Session.Practice;
+        SingleRaceWeekend.Clear();
     }
 
     // A one-off race never outlives the run it was started in.

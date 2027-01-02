@@ -7,9 +7,11 @@ using UnityEngine;
 // so the track never holds more than maxOnTrack cars. Also owns lap timing (LapTimingManager). A session
 // ends in the scene it was driven in and hands back to the weekend timetable: the pause menu's END SESSION
 // row, or the clock running out. Qualifying captures the best-lap order as the race grid
-// (RaceWeekend.GridOrder) as it ends. There used to be a standalone flow here (Practice → QUALIFYING →
+// (RaceWeekend.SessionGrid) as it ends. There used to be a standalone flow here (Practice → QUALIFYING →
 // START RACE, each reloading the scene); a session that took it while the sheet still had qualifying live
 // just reloaded into qualifying again, so it is gone. Nothing is drawn over the windscreen but the clock.
+// A SINGLE RACE with practice or qualifying has no timetable to hand back to: there the next session loads
+// (SingleRaceWeekend).
 //
 // Both sessions run on a clock. When it runs out the field runs its last lap and comes in, and the player's
 // car is brought home by SessionEndPitIn: finish the lap and the AI drives it into the box, or pit yourself.
@@ -20,9 +22,9 @@ public class PracticeDirector : MonoBehaviour
 
     [Header("Session clock")]
     [Tooltip("Length (s) of a practice session. When it runs out a driver on track finishes their lap and is brought into their box (SessionEndPitIn); the session ends as they climb out.")]
-    public float practiceSeconds = 1200f;
+    public float practiceSeconds = Draftmaster.Sim.RaceFormatRules.PracticeMinutes * 60f;
     [Tooltip("Length (s) of the qualifying session. The lap a driver is on when it runs out still counts; the grid is captured as the session ends — when the driver climbs out in their box, or END SESSION is chosen in the pause menu.")]
-    public float qualifyingSeconds = 600f;
+    public float qualifyingSeconds = Draftmaster.Sim.RaceFormatRules.QualifyingMinutes * 60f;
 
     [Header("Track activity")]
     [Tooltip("Normal number of AI cars on track (out of their boxes) at once. Raised automatically, up to maxOnTrackCeiling, when the field is too big to all get a run in the session at this rate.")]
@@ -223,6 +225,13 @@ public class PracticeDirector : MonoBehaviour
         // Qualifying always publishes its grid, however the session was reached.
         if (_isQualifying) CaptureGrid();
 
+        // A single race has no weekend sheet: straight on to qualifying, or to the race.
+        if (GameSession.IsSingleRace)
+        {
+            SingleRaceWeekend.LoadNextSession();
+            return;
+        }
+
         // The weekend schedule sent us out here, so the session reports back to it and the player picks what
         // to do with the rest of the day off the timetable.
         if (WeekendRouted)
@@ -266,6 +275,8 @@ public class PracticeDirector : MonoBehaviour
         get
         {
             if (Instance == null || !Instance.enabled || Instance._ended || Coop.IsGuest) return null;
+            // A single race goes straight on to its next session, so the row says which.
+            if (GameSession.IsSingleRace) return Instance._isQualifying ? "Go to Race" : "Go to Qualifying";
             return "End Session";
         }
     }
@@ -337,7 +348,7 @@ public class PracticeDirector : MonoBehaviour
     void CaptureGrid()
     {
         var lt = LapTimingManager.Instance;
-        if (lt == null || lt.Rows.Count == 0) { RaceWeekend.GridOrder = null; return; }
+        if (lt == null || lt.Rows.Count == 0) { RaceWeekend.SessionGrid = null; return; }
 
         var rows = new List<LapTimingManager.CarTimes>();
         lt.RankByBest(rows);
@@ -355,7 +366,7 @@ public class PracticeDirector : MonoBehaviour
                 bestLap = ranked[i].bestLap,
             });
         }
-        RaceWeekend.GridOrder = grid;
+        RaceWeekend.SessionGrid = grid;
     }
 
     void OnGUI()

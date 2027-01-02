@@ -357,23 +357,23 @@ public class GridSpawner : MonoBehaviour
         var director = practice ? PracticeDirector.Ensure() : null;
         if (!practice) RaceDirector.Ensure();   // race sessions get a finish + results screen
 
-        // A single race is one race on its own. There was no qualifying in front of it, so any GridOrder
-        // still sat in memory belongs to a career weekend this race has nothing to do with — reading it
-        // here would pin the field's identities to somebody else's session and hand the player a rank they
-        // earned at another track.
-        bool qualifyingCounts = !practice && !GameSession.IsOneOffRace;
+        // This event's own qualifying, if it had any. A single race run without it has none, and the career's
+        // grid is nothing to do with it: reading that here would pin the field's identities to somebody else's
+        // session and hand the player a rank they earned at another track. SessionGrid keeps the two apart.
+        var sessionGrid = practice ? null : RaceWeekend.SessionGrid;
+        bool qualified = sessionGrid != null && sessionGrid.Count > 0;
 
-        // Race after qualifying: the captured grid fixes each car's identity and slot. GridOrder[g] is
+        // Race after qualifying: the captured grid fixes each car's identity and slot. sessionGrid[g] is
         // grid slot g (pole = 0); the player's rank becomes their reserved pit box, and the AI keep the
         // name/livery they qualified with instead of re-shuffling on the reload.
         List<RaceWeekend.GridEntry> aiGrid = null;
         int playerRank = -1;
-        if (qualifyingCounts && RaceWeekend.GridOrder != null && RaceWeekend.GridOrder.Count > 0)
+        if (qualified)
         {
             aiGrid = new List<RaceWeekend.GridEntry>();
-            for (int g = 0; g < RaceWeekend.GridOrder.Count; g++)
+            for (int g = 0; g < sessionGrid.Count; g++)
             {
-                var entry = RaceWeekend.GridOrder[g];
+                var entry = sessionGrid[g];
                 // A player with no qualifying time has no rank to keep, wherever the grid put them: they
                 // take the unqualified slot below (the back of the field) like a driver who never went out.
                 if (entry.isPlayer) { if (Draftmaster.Sim.StartingGrid.HasTime(entry.bestLap)) playerRank = g; }
@@ -419,7 +419,7 @@ public class GridSpawner : MonoBehaviour
             if (playerRank >= 0) reservedBox = Mathf.Clamp(playerRank, 0, totalBoxes - 1);
             // Race with no qualifying rank for the player. A career weekend that skipped straight to the
             // race, or a driver who never made the timing rows, starts from the very back: no time = no
-            // earned slot. A single race has no qualifying to have missed, so it draws its slot instead —
+            // earned slot. A single race run without qualifying has none to have missed, so it draws its slot instead —
             // the whole point of picking a track and a car is a different race each time, not the same
             // climb from 44th. Either way this replaces the physical fallback above, which maps the
             // default pit parking spot to the front.
@@ -427,7 +427,7 @@ public class GridSpawner : MonoBehaviour
             else if (!practice)
                 reservedBox = TutorialRace.Active
                     ? Draftmaster.Sim.StartingGrid.MidPack(totalBoxes)
-                    : Draftmaster.Sim.StartingGrid.UnqualifiedSlot(totalBoxes, GameSession.IsOneOffRace);
+                    : Draftmaster.Sim.StartingGrid.UnqualifiedSlot(totalBoxes, GameSession.IsOneOffRace && !qualified);
             // Tell the player car its reserved grid slot so the formation order holds the place open for it.
             if (pls.car != null) pls.car.SetFormationGrid(reservedBox);
             // Publish it so the player-facing pit systems (box marker, pit service) know which box is theirs.
