@@ -314,6 +314,24 @@ public static class IronOvalUI
         }
     }
 
+    static Sprite _fadedPlate;
+
+    // PixelGUI.FadeEdges for a canvas, sliced: the left and right PixelGUI.FadeEdgePx units of the Image fade out to
+    // nothing, however wide it is.
+    public static Sprite FadedPlate
+    {
+        get
+        {
+            if (_fadedPlate != null && _fadedPlate.texture != null) return _fadedPlate;
+            var tex = PixelGUI.FadeEdges;
+            _fadedPlate = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
+                                        PixelUITheme.ReferencePixelsPerUnit, 0, SpriteMeshType.FullRect,
+                                        new Vector4(PixelGUI.FadeEdgePx, 0f, PixelGUI.FadeEdgePx, 0f));
+            _fadedPlate.hideFlags = HideFlags.HideAndDontSave;
+            return _fadedPlate;
+        }
+    }
+
     const float KeycapGap = 6f;
 
     // A keycap: the key in Silkscreen 8, ink on cream, over a 2px slate drop. Anchored to its parent's left edge,

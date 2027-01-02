@@ -427,6 +427,9 @@ public class DriveModeController : MonoBehaviour
     RectTransform _hintPlate;
     // The plate over AUTO: 8 px caps with 4 px above and below, 3 px clear of the button's border.
     const float HintPlateH = 16f, HintGap = 3f, HintPadX = 4f;
+    // The plate is not a button, so it has no edges: it fades out to the left and right (IronOvalUI.FadedPlate), starting
+    // in the padding beside the text and running this far past HintPlateWidth each side.
+    const float HintFade = PixelGUI.FadeEdgePx - HintPadX;
 
     // As wide as the AUTO button (its border included) - every lane label fits - or, for a message that does not,
     // the text and its padding, rounded up to a whole even pixel so it stays centred on the kit grid.
@@ -531,15 +534,17 @@ public class DriveModeController : MonoBehaviour
         // Centred over the button while Auto is off but the AI still has the car: what takes it back (or, on Auto,
         // the lane pick). On a plate as wide as the button, border and all, so the lane reads over
         // the track and the two stack as one block (Josh, 2026-12-17); a message too long for it widens the plate
-        // about the same centre (HintPlateWidth).
+        // about the same centre (HintPlateWidth). Its ends fade out past that width (HintFade).
         var plateGo = new GameObject("HandBackHint", typeof(RectTransform), typeof(Image));
         plateGo.transform.SetParent(root, false);
         _hintPlate = (RectTransform)plateGo.transform;
         _hintPlate.anchorMin = _hintPlate.anchorMax = new Vector2(0.5f, 1f);
         _hintPlate.pivot = new Vector2(0.5f, 0f);
         _hintPlate.anchoredPosition = new Vector2(0f, HintGap);
-        _hintPlate.sizeDelta = new Vector2(root.sizeDelta.x, HintPlateH);
+        _hintPlate.sizeDelta = new Vector2(root.sizeDelta.x + HintFade * 2f, HintPlateH);
         var plateImg = plateGo.GetComponent<Image>();
+        plateImg.sprite = IronOvalUI.FadedPlate;
+        plateImg.type = Image.Type.Sliced;
         plateImg.color = ButtonPlate;
         plateImg.raycastTarget = false;
 
@@ -846,7 +851,7 @@ public class DriveModeController : MonoBehaviour
                 if (_hintPlate != null && _buttonRoot != null)
                     _hintPlate.sizeDelta = new Vector2(
                         HintPlateWidth(((RectTransform)_buttonRoot.transform).sizeDelta.x,
-                                       _hintText.GetPreferredValues(hintText).x),
+                                       _hintText.GetPreferredValues(hintText).x) + HintFade * 2f,
                         HintPlateH);
             }
         }

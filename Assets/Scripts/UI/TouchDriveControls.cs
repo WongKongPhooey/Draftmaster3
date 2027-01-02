@@ -349,12 +349,12 @@ public class TouchDriveControls : MonoBehaviour
 
     // The lane pick as the PC HUD shows it over the AUTO button: "INSIDE >", "< MIDDLE >", or "<<< MIDDLE" while it
     // waits for a gap (DriveModeController.LaneLabel), on a plate so it reads over the track. Not a button - the steer
-    // buttons under it pick the lane.
+    // buttons under it pick the lane - so the plate has no edges: it fades out to the left and right.
     void DrawLane(TouchRect r, string label)
     {
         if (string.IsNullOrEmpty(label)) return;
         var rect = ToRect(r);
-        PixelGUI.Fill(rect, Fade(PixelGUI.PlateDeep, 0.55f));
+        PixelGUI.FillFaded(rect, Fade(PixelGUI.PlateDeep, 0.55f));
         Label(rect, label, 1f, big: true);
     }
 

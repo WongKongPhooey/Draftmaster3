@@ -42,7 +42,7 @@ public static class PixelGUI
     static GUIStyle _display;
     static GUIStyle _window, _focusedWindow, _heading, _headingSmall, _row, _rowSelected, _footer,
                     _cursor, _body, _data, _dataDim, _button, _buttonDisabled, _tab, _tabSelected, _label, _labelDim;
-    static Texture2D _flat;
+    static Texture2D _flat, _fadeEdges;
     static int _promptFrame = -1;          // prompt stacking, reset per OnGUI event pass
     static EventType _promptEvent = EventType.Ignore;
     static float _promptStack;
@@ -266,6 +266,31 @@ public static class PixelGUI
                 _flat.Apply();
             }
             return _flat;
+        }
+    }
+
+    // A white strip that fades out to nothing at its left and right ends, for the plate under something that is only
+    // read, not pressed: with no edges it doesn't pass for a button. The fades are FadeEdgePx of its FadeEdgesWidth
+    // texels each, a quarter of the strip when it is stretched whole.
+    public const int FadeEdgesWidth = 64, FadeEdgePx = 16;
+    public static Texture2D FadeEdges
+    {
+        get
+        {
+            if (_fadeEdges != null) return _fadeEdges;
+            _fadeEdges = new Texture2D(FadeEdgesWidth, 1, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            for (int x = 0; x < FadeEdgesWidth; x++)
+            {
+                float fromEnd = Mathf.Min(x, FadeEdgesWidth - 1 - x) + 0.5f;
+                _fadeEdges.SetPixel(x, 0, new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, fromEnd / FadeEdgePx)));
+            }
+            _fadeEdges.Apply();
+            return _fadeEdges;
         }
     }
 
@@ -545,6 +570,15 @@ public static class PixelGUI
         var prev = GUI.color;
         GUI.color = c;
         GUI.DrawTexture(r, Flat);
+        GUI.color = prev;
+    }
+
+    // Fill, with the left and right quarters fading out to nothing (FadeEdges).
+    public static void FillFaded(Rect r, Color c)
+    {
+        var prev = GUI.color;
+        GUI.color = c;
+        GUI.DrawTexture(r, FadeEdges);
         GUI.color = prev;
     }
 

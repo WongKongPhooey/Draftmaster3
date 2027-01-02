@@ -32,4 +32,25 @@ public class AutoHintPlateTests
         Assert.GreaterOrEqual(w, 95.3f + 8f);
         Assert.AreEqual(0f, w % 2f);
     }
+
+    // The lane plate must not pass for a button, on PC or phone: both draw this strip, solid under the text and gone
+    // at its left and right ends.
+    [Test]
+    public void ThePlatesStrip_FadesOutAtBothEnds()
+    {
+        var t = Type.GetType("PixelGUI, Assembly-CSharp");
+        Assert.IsNotNull(t, "PixelGUI not found");
+        var p = t.GetProperty("FadeEdges", BindingFlags.Public | BindingFlags.Static);
+        Assert.IsNotNull(p, "PixelGUI.FadeEdges not found");
+        var tex = (UnityEngine.Texture2D)p.GetValue(null);
+        int last = tex.width - 1;
+        Assert.Less(tex.GetPixel(0, 0).a, 0.02f);
+        Assert.Less(tex.GetPixel(last, 0).a, 0.02f);
+        Assert.AreEqual(1f, tex.GetPixel(tex.width / 2, 0).a);
+        for (int x = 1; x <= last / 2; x++)
+        {
+            Assert.GreaterOrEqual(tex.GetPixel(x, 0).a, tex.GetPixel(x - 1, 0).a, "the fade must only rise inwards");
+            Assert.AreEqual(tex.GetPixel(x, 0).a, tex.GetPixel(last - x, 0).a, 0.005f, "the two ends must match");
+        }
+    }
 }
