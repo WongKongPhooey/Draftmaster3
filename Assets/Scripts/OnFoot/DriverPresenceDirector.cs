@@ -225,7 +225,7 @@ public class DriverPresenceDirector : MonoBehaviour
         talk.allowFights = allowFights;
 
         // The relationship identity MUST be the name this driver races under (their DriverLabel), not their
-        // full name: DriverRelationships keys on the label, so "Ross Chastain" and "Chastain" are two
+        // full name: DriverRelationships keys on the label, so "R. Chastain" and "Chastain" are two
         // different people to it and a feud earned on track would never reach the paddock.
         var d = RosterLookup.ByCarNumber(slot.carNumber);
         string label = RosterLookup.LabelName(d);

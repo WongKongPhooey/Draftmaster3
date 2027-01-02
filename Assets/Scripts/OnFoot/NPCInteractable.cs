@@ -60,7 +60,7 @@ public class NPCInteractable : MonoBehaviour
     // stand still and turn toward whoever stopped it.
     public Transform Interactor => _interactor;
 
-    // Name shown over the driver's own bubble on "#player" lines: the player's FULL name ("Kyle Busch"),
+    // Name shown over the driver's own bubble on "#player" lines: the player's FULL name ("K. Busch"),
     // from the same resolver the {player} tokens use. Not the position tracker's name — that is the
     // timing tower's short label ("Busch"), and reads "You" until the car has been labelled. The neutral
     // label is only for a save and scene where nothing names the player at all.

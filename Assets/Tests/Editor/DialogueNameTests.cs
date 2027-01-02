@@ -74,6 +74,15 @@ public class DialogueNameTests
     }
 
     [Test]
+    public void FirstName_OfADriverOnFileByInitialIsTheirSurname()
+    {
+        // "Morning, K." is not something anybody says.
+        Assert.AreEqual("Larson", SpeakerIdentity.FirstNameOf("K. Larson"));
+        Assert.AreEqual("Stenhouse Jr.", SpeakerIdentity.FirstNameOf("R. Stenhouse Jr."));
+        Assert.AreEqual("J.J.", SpeakerIdentity.FirstNameOf("J.J. Yeley"));
+    }
+
+    [Test]
     public void FirstName_OfAOneWordNameIsThatName()
     {
         Assert.AreEqual("Sting", SpeakerIdentity.FirstNameOf("Sting"));

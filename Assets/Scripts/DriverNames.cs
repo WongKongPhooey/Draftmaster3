@@ -1011,7 +1011,7 @@ public class DriverNames : MonoBehaviour {
 	
 	public static void cup20(){
 		cup2020Names[0] = "Houff";
-		cup2020Names[1] = "Ku.Busch";
+		cup2020Names[1] = "K.Busch";
 		cup2020Names[2] = "Keselowski";
 		cup2020Names[3] = "A.Dillon";
 		cup2020Names[4] = "Harvick";
@@ -1028,7 +1028,7 @@ public class DriverNames : MonoBehaviour {
 		cup2020Names[15] = "Poole";
 		cup2020Names[16] = "Haley";
 		cup2020Names[17] = "Buescher";
-		cup2020Names[18] = "Ky.Busch";
+		cup2020Names[18] = "K.Busch";
 		cup2020Names[19] = "Truex Jr";
 		cup2020Names[20] = "Jones";
 		cup2020Names[21] = "Dibenedetto";
@@ -1294,7 +1294,7 @@ public class DriverNames : MonoBehaviour {
 		cup2022Names[15] = "Preece";
 		cup2022Names[16] = "Allmendinger";
 		cup2022Names[17] = "Buescher";
-		cup2022Names[18] = "Ky.Busch";
+		cup2022Names[18] = "K.Busch";
 		cup2022Names[19] = "Truex Jr";
 		cup2022Names[20] = "Bell";
 		cup2022Names[21] = "Burton";
@@ -1310,7 +1310,7 @@ public class DriverNames : MonoBehaviour {
 		cup2022Names[42] = "T.Dillon";
 		cup2022Names[43] = "Jones";
 		cup2022Names[44] = "Biffle";
-		cup2022Names[45] = "Ku.Busch";
+		cup2022Names[45] = "K.Busch";
 		cup2022Names[47] = "Stenhouse Jr.";
 		cup2022Names[48] = "Bowman";
 		cup2022Names[50] = "Grala";
@@ -2498,7 +2498,7 @@ public class DriverNames : MonoBehaviour {
 		dmc2015Names[15] = "M.Walnutz";
 		dmc2015Names[16] = "Biffman";
 		dmc2015Names[17] = "Kenstone";
-		dmc2015Names[18] = "Ky.Bush";
+		dmc2015Names[18] = "K.Bush";
 		dmc2015Names[19] = "Truman.Jr";
 		dmc2015Names[20] = "Toney";
 		dmc2015Names[21] = "Peartree";
@@ -2518,7 +2518,7 @@ public class DriverNames : MonoBehaviour {
 		dmc2015Names[46] = "Speed";
 		dmc2015Names[48] = "Seventine";
 		dmc2015Names[50] = "Brodine";
-		dmc2015Names[51] = "Ku.Bush";
+		dmc2015Names[51] = "K.Bush";
 		dmc2015Names[52] = "Smutt";
 		dmc2015Names[55] = "Minilund";
 		dmc2015Names[66] = "Dick";

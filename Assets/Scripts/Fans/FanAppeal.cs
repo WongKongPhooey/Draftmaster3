@@ -13,7 +13,7 @@ namespace Draftmaster.Fans
 
         public const float Min = 0f;
         public const float Max = 100f;
-        // Where a fresh save sits before anything moves it. High for the demo: the player is Ace Emerson, a
+        // Where a fresh save sits before anything moves it. High for the demo: the player is A. Emerson, a
         // Cup veteran the crowd already knows (18/20 Fan Appeal on the laptop), so the paddock is busy with
         // autograph-seekers from the first morning. Drop it when a career starts from nobody.
         public const float Default = 90f;

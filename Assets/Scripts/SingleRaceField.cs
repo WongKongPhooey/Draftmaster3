@@ -29,7 +29,7 @@ public static class SingleRaceField
         var surnames = new Dictionary<string, int>();
         foreach (var d in drivers)
         {
-            // #0 is a real car here (Sheldon Creed's), so only a negative number is no number.
+            // #0 is a real car here (S. Creed's), so only a negative number is no number.
             if (d == null || d.CarNumber < 0 || _byNumber.ContainsKey(d.CarNumber)) continue;
             _drivers.Add(d);
             _byNumber[d.CarNumber] = d;

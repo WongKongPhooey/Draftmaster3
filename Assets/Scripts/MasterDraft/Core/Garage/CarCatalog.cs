@@ -12,7 +12,7 @@ namespace Draftmaster.MasterDraft
         public string id;            // "{carset}_{number}", e.g. "cup22_26"
         public string carset;        // series prefix, "cup22"
         public int number;
-        public string driver;        // DM2 short name, "Ky.Busch"
+        public string driver;        // DM2 short name, "K.Busch"
         public string team;          // three-letter code, "JGR"
         public string manufacturer;  // "CHV" / "FRD" / "TYT" / "HON" / "PNT" / "DDG" / "OLD"
         public int rarity;           // stars, 1-4

@@ -29,8 +29,17 @@ public static class ScoutingLedger
 
     public static int Total => Labels.Length;
 
-    static string Key(Driver d) =>
-        Prefix + ((d.FirstName ?? "") + " " + (d.LastName ?? "")).Trim().ToUpperInvariant();
+    static string Key(Driver d) => Key((d.FirstName ?? "") + " " + (d.LastName ?? ""));
+    static string Key(string name) => Prefix + name.Trim().ToUpperInvariant();
+
+    // A driver is now on file under another name: what was scouted about them goes with it.
+    public static void Rename(string from, string to)
+    {
+        string old = Key(from), now = Key(to);
+        if (old == now || !PlayerPrefs.HasKey(old)) return;
+        PlayerPrefs.SetInt(now, PlayerPrefs.GetInt(now, 0) | PlayerPrefs.GetInt(old, 0));
+        PlayerPrefs.DeleteKey(old);
+    }
 
     public static int Mask(Driver d) => d == null ? 0 : PlayerPrefs.GetInt(Key(d), 0);
 

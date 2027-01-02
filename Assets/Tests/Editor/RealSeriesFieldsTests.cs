@@ -72,30 +72,58 @@ public class RealSeriesFieldsTests
         }
     }
 
-    // A driver's numbers are kept per series: Kyle Larson's Cup career is not his Xfinity career.
+    // A driver's numbers are kept per series: K. Larson's Cup career is not his Xfinity career.
     [Test]
     public void CareersAreKeptPerSeries()
     {
-        Assert.IsTrue(SeriesCareers2025.TryGet("Kyle Larson", RacingSeries.Cup, out var cup));
+        Assert.IsTrue(SeriesCareers2025.TryGet("K. Larson", RacingSeries.Cup, out var cup));
         Assert.AreEqual(402, cup.Starts);
         Assert.AreEqual(32, cup.Wins);
         CollectionAssert.AreEqual(new[] { 2021, 2025 }, cup.TitleYears);
 
-        Assert.IsTrue(SeriesCareers2025.TryGet("Kyle Larson", RacingSeries.National, out var national));
+        Assert.IsTrue(SeriesCareers2025.TryGet("K. Larson", RacingSeries.National, out var national));
         Assert.AreNotEqual(cup.Starts, national.Starts);
 
-        Assert.IsTrue(SeriesCareers2025.TryGet("Jimmie Johnson", RacingSeries.Cup, out var jj));
+        Assert.IsTrue(SeriesCareers2025.TryGet("J. Johnson", RacingSeries.Cup, out var jj));
         Assert.AreEqual(7, jj.Titles);
 
-        Assert.IsFalse(SeriesCareers2025.TryGet("Layne Riggs", RacingSeries.Cup, out _), "no Cup start before 2026");
-        Assert.IsTrue(SeriesCareers2025.TryGet("Layne Riggs", RacingSeries.Trucks, out _));
+        Assert.IsFalse(SeriesCareers2025.TryGet("L. Riggs", RacingSeries.Cup, out _), "no Cup start before 2026");
+        Assert.IsTrue(SeriesCareers2025.TryGet("L. Riggs", RacingSeries.Trucks, out _));
+    }
+
+    // Drivers go by an initial and a surname, never a first name.
+    [Test]
+    public void NoDriverIsNamedByFirstName()
+    {
+        foreach (var series in new[] { RacingSeries.Cup, RacingSeries.National, RacingSeries.Trucks })
+            foreach (var name in SeriesSimulator.RosterFor(series))
+                Assert.AreEqual(DriverInitials.Shorten(name), name, $"{series} field");
+
+        var seen = new HashSet<(string, RacingSeries)>();
+        foreach (var (name, series, _) in SeriesCareers2025.All())
+        {
+            Assert.AreEqual(DriverInitials.Shorten(name), name, "career row");
+            Assert.IsTrue(seen.Add((SeriesCareers2025.Key(name), series)), $"{name} has two {series} careers");
+        }
+    }
+
+    [Test]
+    public void FirstNamesShortenToAnInitial()
+    {
+        Assert.AreEqual("K.", DriverInitials.Of("Kyle"));
+        Assert.AreEqual("K.", DriverInitials.Of("K."));
+        Assert.AreEqual("J.", DriverInitials.Of("J.J."));
+        Assert.AreEqual("", DriverInitials.Of(null));
+        Assert.AreEqual("K. Larson", DriverInitials.Shorten("Kyle Larson"));
+        Assert.AreEqual("S. van Gisbergen", DriverInitials.Shorten("S. van Gisbergen"));
+        Assert.AreEqual("Prost", DriverInitials.Shorten("Prost"));
     }
 
     [Test]
     public void NamesMatchWithoutAccentsOrDots()
     {
-        Assert.AreEqual(SeriesCareers2025.Key("Daniel Suárez"), SeriesCareers2025.Key("Daniel Suarez"));
-        Assert.AreEqual(SeriesCareers2025.Key("J. J. Yeley"), SeriesCareers2025.Key("J.J. Yeley"));
-        Assert.IsTrue(SeriesCareers2025.TryGet("Daniel Suarez", RacingSeries.Cup, out _));
+        Assert.AreEqual(SeriesCareers2025.Key("D. Suárez"), SeriesCareers2025.Key("D. Suarez"));
+        Assert.AreEqual(SeriesCareers2025.Key("J. Yeley"), SeriesCareers2025.Key("J Yeley"));
+        Assert.IsTrue(SeriesCareers2025.TryGet("D. Suarez", RacingSeries.Cup, out _));
     }
 }

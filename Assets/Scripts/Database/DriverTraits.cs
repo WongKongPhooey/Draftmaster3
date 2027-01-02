@@ -11,7 +11,7 @@ public static class DriverTraits
 {
     static readonly Dictionary<string, DriverTrait[]> ByDriver = new()
     {
-        { SeriesCareers2025.Key("Ace Emerson"), new[] { DriverTrait.Icon, DriverTrait.FanFavourite, DriverTrait.Aggressive } },
+        { SeriesCareers2025.Key("A. Emerson"), new[] { DriverTrait.Icon, DriverTrait.FanFavourite, DriverTrait.Aggressive } },
     };
 
     static readonly DriverTrait[] None = new DriverTrait[0];

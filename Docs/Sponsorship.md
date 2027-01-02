@@ -50,7 +50,7 @@ open TeamGarage scene. It only fills in what's missing and stays out of `TeamGar
 
 ## Starting sponsor
 
-A new career starts with **Aces & Spades** already signed onto the hood of Ace Emerson's #89
+A new career starts with **Aces & Spades** already signed onto the hood of A. Emerson's #89
 (`StarterSponsor`, 36 races at the brand's base value). It is handed out the first time the brand catalogue
 loads (`SponsorCatalog.All`), once per career: `SponsorBook.GiveStarter` keeps a `sponsors.starterGiven` flag,
 which `CareerReset` and `SponsorBook.ClearAll` both clear. It only takes the hood if the hood is free. Brands

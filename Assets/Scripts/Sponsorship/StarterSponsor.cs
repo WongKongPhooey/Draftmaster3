@@ -3,7 +3,7 @@ using Draftmaster.Data;
 using Draftmaster.Sponsors;
 using UnityEngine;
 
-// The sponsor a new career starts with: Aces & Spades on the hood of Ace Emerson's #89. Signed the first time
+// The sponsor a new career starts with: Aces & Spades on the hood of A. Emerson's #89. Signed the first time
 // the brand catalogue loads in a career (SponsorCatalog.All), so it is on the car from the first scene that
 // paints one. SponsorBook keeps the once-per-career flag; CareerReset clears it with everything else.
 public static class StarterSponsor

@@ -206,7 +206,7 @@ namespace Draftmaster.Tracks
             if (!string.IsNullOrWhiteSpace(label))
             {
                 string l = label.Trim();
-                // "#62 Anthony Alfredo" -> drop the number.
+                // "#62 A. Alfredo" -> drop the number.
                 if (l.StartsWith("#"))
                 {
                     int space = l.IndexOf(' ');

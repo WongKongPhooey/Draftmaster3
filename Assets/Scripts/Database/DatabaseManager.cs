@@ -96,6 +96,7 @@ public class DatabaseManager : MonoBehaviour
 
         // Real careers per driver per series, seeded to the end of 2025; results are added here from now on.
         db.CreateTable<Draftmaster.Data.DriverSeriesStats>();
+        ShortenFirstNames(db);
         if (db.Table<Draftmaster.Data.DriverSeriesStats>().Count() == 0) db.InsertAll(SeriesCareers.SeedRows());
     }
 
@@ -107,7 +108,7 @@ public class DatabaseManager : MonoBehaviour
             return;
         }
 
-        // A save seeded before a car joined the roster (Ace Emerson's #89) would never meet it, because
+        // A save seeded before a car joined the roster (A. Emerson's #89) would never meet it, because
         // seeding only runs on an empty table. Add any roster car the table has no row for — additive only,
         // so a driver edited in the Driver Database window keeps its edits.
         var have = new System.Collections.Generic.HashSet<int>();
@@ -116,6 +117,41 @@ public class DatabaseManager : MonoBehaviour
         foreach (var d in DummyDrivers.Build())
             if (d.CarNumber > 0 && !have.Contains(d.CarNumber)) missing.Add(d);
         if (missing.Count > 0) db.InsertAll(missing);
+    }
+
+    // A save made before drivers went by an initial ("K. Larson") still has their first names: shorten them, and
+    // carry over what is filed under the old name (scouted stats, the player's own name when it is a driver's).
+    static void ShortenFirstNames(SQLiteConnection db)
+    {
+        bool renamed = false;
+        foreach (var d in db.Table<Driver>().ToList())
+        {
+            string initial = Draftmaster.Weekend.DriverInitials.Of(d.FirstName);
+            if (initial == (d.FirstName ?? "")) continue;
+            Rename(d.FirstName + " " + d.LastName, initial + " " + d.LastName);
+            d.FirstName = initial;
+            db.Update(d);
+            renamed = true;
+        }
+
+        // The careers are keyed by name. Nothing adds to them yet, so old rows are dropped and seeded again.
+        bool stale = false;
+        foreach (var row in db.Table<Draftmaster.Data.DriverSeriesStats>().ToList())
+        {
+            string shortened = Draftmaster.Weekend.DriverInitials.Shorten(row.DriverName);
+            if (shortened == row.DriverName) continue;
+            Rename(row.DriverName, shortened);
+            stale = true;
+        }
+        if (stale) db.DeleteAll<Draftmaster.Data.DriverSeriesStats>();
+
+        if (renamed || stale) PlayerPrefs.Save();
+    }
+
+    static void Rename(string from, string to)
+    {
+        ScoutingLedger.Rename(from, to);
+        if (PlayerDriver.CareerName == from.Trim()) PlayerPrefs.SetString(PlayerDriver.NameKey, to.Trim());
     }
 
     static void SeedSeriesIfEmpty(SQLiteConnection db)

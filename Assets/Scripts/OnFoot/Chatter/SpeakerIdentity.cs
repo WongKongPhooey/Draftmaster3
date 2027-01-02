@@ -60,16 +60,23 @@ namespace Draftmaster.Chatter
         public static string CrewChiefFullName => Or(CrewChiefName, ChiefFallback);
         public static string CrewChiefFirstName => Or(FirstNameOf(CrewChiefName), ChiefFirstFallback);
 
-        // "Kyle Larson" -> "Kyle". A one-word name is its own first name; anything blank stays blank.
+        // What to call somebody to their face: "Ron Doyle" -> "Ron". Drivers are on file by initial only
+        // ("K. Larson"), and nobody says "Morning, K.", so they answer to their surname: "Larson".
+        // A one-word name is its own first name; anything blank stays blank.
         public static string FirstNameOf(string fullName)
         {
             if (string.IsNullOrWhiteSpace(fullName)) return "";
             string trimmed = fullName.Trim();
             int space = trimmed.IndexOfAny(new[] { ' ', '\t' });
-            return space < 0 ? trimmed : trimmed.Substring(0, space);
+            if (space < 0) return trimmed;
+            string first = trimmed.Substring(0, space);
+            return IsInitial(first) ? LastNameOf(trimmed) : first;
         }
 
-        // "Kyle Larson" -> "Larson", and "Ricky Stenhouse Jr" -> "Stenhouse Jr": everything after the
+        // "K." is an initial; "Kyle", "K" and "J.J." are names.
+        static bool IsInitial(string word) => word.Length == 2 && char.IsLetter(word[0]) && word[1] == '.';
+
+        // "K. Larson" -> "Larson", and "R. Stenhouse Jr" -> "Stenhouse Jr": everything after the
         // first name, so a suffix travels with the surname rather than being dropped. A one-word name is
         // its own surname too, which is what a mononym driver should answer to.
         public static string LastNameOf(string fullName)
@@ -82,7 +89,7 @@ namespace Draftmaster.Chatter
         }
 
         // Turn the name a driver competes under — "Busch", "T.Dillon", the label the timing tower and the
-        // position tracker carry — back into the whole name ("Kyle Busch") by finding it in a roster of
+        // position tracker carry — back into the whole name ("K. Busch") by finding it in a roster of
         // (label, full name) pairs. A full name matches itself, so a career name passes straight through.
         // Case is ignored. No match hands the name back as it came, since a surname beats no name at all.
         public static string FullNameFor(string name, IEnumerable<(string label, string fullName)> roster)

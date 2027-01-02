@@ -49,6 +49,8 @@ namespace Draftmaster.Data
             };
         }
 
+        // Drivers go by an initial, never a first name (DriverInitials).
+        //
         // Ordered roughly by team. Entries flagged VERIFY are seats that moved (or open/part-time rides)
         // — correct the name/team here if the real 2026 entry list differs.
         //
@@ -59,81 +61,81 @@ namespace Draftmaster.Data
         static readonly Entry[] Field =
         {
             // Hendrick Motorsports
-            E( 5, "Kyle",    "Larson",         "Larson",       "Hendrick Motorsports",     "CHV", 33, 96, 96, 15, 20, 17, 18, 15, 19),
-            E( 9, "Chase",   "Elliott",        "Elliott",      "Hendrick Motorsports",     "CHV", 30, 90, 92, 12, 16, 19, 19, 16, 16),
-            E(24, "William", "Byron",          "Byron",        "Hendrick Motorsports",     "CHV", 28, 92, 95, 12, 18, 19, 15, 19, 16),
-            E(48, "Alex",    "Bowman",         "Bowman",       "Hendrick Motorsports",     "CHV", 32, 82, 83, 11, 15, 15, 15, 14, 16),
+            E( 5, "K.",      "Larson",         "Larson",       "Hendrick Motorsports",     "CHV", 33, 96, 96, 15, 20, 17, 18, 15, 19),
+            E( 9, "C.",      "Elliott",        "Elliott",      "Hendrick Motorsports",     "CHV", 30, 90, 92, 12, 16, 19, 19, 16, 16),
+            E(24, "W.",      "Byron",          "Byron",        "Hendrick Motorsports",     "CHV", 28, 92, 95, 12, 18, 19, 15, 19, 16),
+            E(48, "A.",      "Bowman",         "Bowman",       "Hendrick Motorsports",     "CHV", 32, 82, 83, 11, 15, 15, 15, 14, 16),
 
             // Joe Gibbs Racing
-            E(11, "Denny",   "Hamlin",         "Hamlin",       "Joe Gibbs Racing",         "TYT", 45, 92, 92, 16, 17, 18, 15, 17, 18),
-            E(19, "Chase",   "Briscoe",        "Briscoe",      "Joe Gibbs Racing",         "TYT", 31, 86, 88, 13, 18, 15, 16, 14, 15),
-            E(20, "Christopher","Bell",         "Bell",         "Joe Gibbs Racing",         "TYT", 31, 92, 94, 13, 18, 18, 17, 14, 18),
-            E(54, "Ty",      "Gibbs",          "Gibbs",        "Joe Gibbs Racing",         "TYT", 23, 82, 92, 15, 16, 13, 15, 14, 14),
+            E(11, "D.",      "Hamlin",         "Hamlin",       "Joe Gibbs Racing",         "TYT", 45, 92, 92, 16, 17, 18, 15, 17, 18),
+            E(19, "C.",      "Briscoe",        "Briscoe",      "Joe Gibbs Racing",         "TYT", 31, 86, 88, 13, 18, 15, 16, 14, 15),
+            E(20, "C.",         "Bell",         "Bell",         "Joe Gibbs Racing",         "TYT", 31, 92, 94, 13, 18, 18, 17, 14, 18),
+            E(54, "T.",      "Gibbs",          "Gibbs",        "Joe Gibbs Racing",         "TYT", 23, 82, 92, 15, 16, 13, 15, 14, 14),
 
             // Team Penske
-            E( 2, "Austin",  "Cindric",        "Cindric",      "Team Penske",              "FRD", 27, 79, 84, 13, 14, 14, 15, 18, 13),
-            E(12, "Ryan",    "Blaney",         "Blaney",       "Team Penske",              "FRD", 32, 91, 92, 14, 17, 17, 15, 19, 17),
-            E(22, "Joey",    "Logano",         "Logano",       "Team Penske",              "FRD", 35, 89, 89, 18, 15, 16, 14, 18, 18),
+            E( 2, "A.",      "Cindric",        "Cindric",      "Team Penske",              "FRD", 27, 79, 84, 13, 14, 14, 15, 18, 13),
+            E(12, "R.",      "Blaney",         "Blaney",       "Team Penske",              "FRD", 32, 91, 92, 14, 17, 17, 15, 19, 17),
+            E(22, "J.",      "Logano",         "Logano",       "Team Penske",              "FRD", 35, 89, 89, 18, 15, 16, 14, 18, 18),
 
             // Trackhouse Racing
-            E( 1, "Ross",    "Chastain",       "Chastain",     "Trackhouse Racing",        "CHV", 33, 85, 86, 18, 14, 14, 15, 18, 15),
-            E(88, "Shane",   "van Gisbergen",  "vanGisbergen", "Trackhouse Racing",        "CHV", 37, 82, 85, 14, 16, 13, 20,  9, 13),
-            E(97, "Connor",  "Zilisch",        "Zilisch",      "Trackhouse Racing",        "CHV", 20, 76, 95, 14, 17, 12, 18, 12, 14), // VERIFY number
-            E(99, "Justin",  "Haley",          "Haley",        "Trackhouse Racing",        "CHV", 27, 70, 74, 12, 12, 12, 13, 16, 12), // VERIFY seat
+            E( 1, "R.",      "Chastain",       "Chastain",     "Trackhouse Racing",        "CHV", 33, 85, 86, 18, 14, 14, 15, 18, 15),
+            E(88, "S.",      "van Gisbergen",  "vanGisbergen", "Trackhouse Racing",        "CHV", 37, 82, 85, 14, 16, 13, 20,  9, 13),
+            E(97, "C.",      "Zilisch",        "Zilisch",      "Trackhouse Racing",        "CHV", 20, 76, 95, 14, 17, 12, 18, 12, 14), // VERIFY number
+            E(99, "J.",      "Haley",          "Haley",        "Trackhouse Racing",        "CHV", 27, 70, 74, 12, 12, 12, 13, 16, 12), // VERIFY seat
 
             // 23XI Racing
-            E(23, "Bubba",   "Wallace",        "Wallace",      "23XI Racing",              "TYT", 32, 82, 84, 14, 15, 14, 12, 18, 14),
-            E(35, "Riley",   "Herbst",         "Herbst",       "23XI Racing",              "TYT", 27, 68, 76, 12, 12, 11, 12, 13, 12),
-            E(45, "Tyler",   "Reddick",        "Reddick",      "23XI Racing",              "TYT", 30, 89, 91, 15, 17, 16, 18, 15, 16),
-            E(67, "Corey",   "Heim",           "Heim",         "23XI Racing",              "TYT", 23, 76, 90, 13, 15, 14, 14, 13, 16), // VERIFY full-time
+            E(23, "B.",      "Wallace",        "Wallace",      "23XI Racing",              "TYT", 32, 82, 84, 14, 15, 14, 12, 18, 14),
+            E(35, "R.",      "Herbst",         "Herbst",       "23XI Racing",              "TYT", 27, 68, 76, 12, 12, 11, 12, 13, 12),
+            E(45, "T.",      "Reddick",        "Reddick",      "23XI Racing",              "TYT", 30, 89, 91, 15, 17, 16, 18, 15, 16),
+            E(67, "C.",      "Heim",           "Heim",         "23XI Racing",              "TYT", 23, 76, 90, 13, 15, 14, 14, 13, 16), // VERIFY full-time
 
             // Richard Childress Racing
-            E( 3, "Austin",  "Dillon",         "A.Dillon",     "Richard Childress Racing", "CHV", 36, 72, 72, 15, 12, 12, 11, 16, 13),
-            E( 8, "Kyle",    "Busch",          "Busch",        "Richard Childress Racing", "CHV", 40, 84, 84, 17, 15, 14, 16, 13, 18),
-            P(33, "Austin",  "Hill",           "Hill",         "Richard Childress Racing", "CHV", 31, 66, 72, 14, 12, 11, 11, 14, 12),
+            E( 3, "A.",      "Dillon",         "A.Dillon",     "Richard Childress Racing", "CHV", 36, 72, 72, 15, 12, 12, 11, 16, 13),
+            E( 8, "K.",      "Busch",          "Busch",        "Richard Childress Racing", "CHV", 40, 84, 84, 17, 15, 14, 16, 13, 18),
+            P(33, "A.",      "Hill",           "Hill",         "Richard Childress Racing", "CHV", 31, 66, 72, 14, 12, 11, 11, 14, 12),
 
             // RFK Racing
-            E( 6, "Brad",    "Keselowski",     "Keselowski",   "RFK Racing",               "FRD", 42, 83, 83, 15, 14, 15, 12, 19, 16),
-            E(17, "Chris",   "Buescher",       "Buescher",     "RFK Racing",               "FRD", 33, 82, 83, 11, 15, 17, 15, 16, 15),
-            E(60, "Ryan",    "Preece",         "Preece",       "RFK Racing",               "FRD", 35, 74, 75, 15, 13, 12, 12, 16, 15),
+            E( 6, "B.",      "Keselowski",     "Keselowski",   "RFK Racing",               "FRD", 42, 83, 83, 15, 14, 15, 12, 19, 16),
+            E(17, "C.",      "Buescher",       "Buescher",     "RFK Racing",               "FRD", 33, 82, 83, 11, 15, 17, 15, 16, 15),
+            E(60, "R.",      "Preece",         "Preece",       "RFK Racing",               "FRD", 35, 74, 75, 15, 13, 12, 12, 16, 15),
 
             // Spire Motorsports
-            E( 7, "Daniel",  "Suarez",         "Suarez",       "Spire Motorsports",        "CHV", 34, 74, 75, 14, 13, 12, 15, 16, 12), // VERIFY seat
-            E(71, "Michael", "McDowell",       "McDowell",     "Spire Motorsports",        "CHV", 41, 78, 78, 11, 14, 14, 18, 17, 12),
-            E(77, "Carson",  "Hocevar",        "Hocevar",      "Spire Motorsports",        "CHV", 23, 80, 90, 18, 16, 11, 13, 15, 16),
+            E( 7, "D.",      "Suarez",         "Suarez",       "Spire Motorsports",        "CHV", 34, 74, 75, 14, 13, 12, 15, 16, 12), // VERIFY seat
+            E(71, "M.",      "McDowell",       "McDowell",     "Spire Motorsports",        "CHV", 41, 78, 78, 11, 14, 14, 18, 17, 12),
+            E(77, "C.",      "Hocevar",        "Hocevar",      "Spire Motorsports",        "CHV", 23, 80, 90, 18, 16, 11, 13, 15, 16),
 
             // Front Row Motorsports
-            E( 4, "Noah",    "Gragson",        "Gragson",      "Front Row Motorsports",    "FRD", 27, 71, 76, 16, 12, 11, 12, 15, 13),
-            E(34, "Todd",    "Gilliland",      "Gilliland",    "Front Row Motorsports",    "FRD", 26, 71, 76, 12, 13, 12, 13, 15, 13),
-            E(36, "Layne",   "Riggs",          "Riggs",        "Front Row Motorsports",    "FRD", 24, 64, 78, 13, 12, 10, 11, 13, 14), // VERIFY seat
-            E(38, "Zane",    "Smith",          "Z.Smith",      "Front Row Motorsports",    "FRD", 27, 70, 76, 12, 12, 12, 12, 14, 14),
+            E( 4, "N.",      "Gragson",        "Gragson",      "Front Row Motorsports",    "FRD", 27, 71, 76, 16, 12, 11, 12, 15, 13),
+            E(34, "T.",      "Gilliland",      "Gilliland",    "Front Row Motorsports",    "FRD", 26, 71, 76, 12, 13, 12, 13, 15, 13),
+            E(36, "L.",      "Riggs",          "Riggs",        "Front Row Motorsports",    "FRD", 24, 64, 78, 13, 12, 10, 11, 13, 14), // VERIFY seat
+            E(38, "Z.",      "Smith",          "Z.Smith",      "Front Row Motorsports",    "FRD", 27, 70, 76, 12, 12, 12, 12, 14, 14),
 
             // Legacy Motor Club
-            E(42, "John Hunter","Nemechek",    "Nemechek",     "Legacy Motor Club",        "TYT", 29, 73, 77, 12, 13, 12, 12, 13, 15),
-            E(43, "Erik",    "Jones",          "Jones",        "Legacy Motor Club",        "TYT", 30, 76, 78, 11, 13, 14, 12, 17, 14),
-            E(84, "Jimmie",  "Johnson",        "Johnson",      "Legacy Motor Club",        "TYT", 50, 72, 72, 13, 12, 14, 12, 15, 16),
+            E(42, "J.",         "Nemechek",    "Nemechek",     "Legacy Motor Club",        "TYT", 29, 73, 77, 12, 13, 12, 12, 13, 15),
+            E(43, "E.",      "Jones",          "Jones",        "Legacy Motor Club",        "TYT", 30, 76, 78, 11, 13, 14, 12, 17, 14),
+            E(84, "J.",      "Johnson",        "Johnson",      "Legacy Motor Club",        "TYT", 50, 72, 72, 13, 12, 14, 12, 15, 16),
 
             // Kaulig Racing
-            E(10, "Ty",      "Dillon",         "T.Dillon",     "Kaulig Racing",            "CHV", 34, 66, 67, 12, 11, 12, 11, 14, 12),
-            E(16, "AJ",      "Allmendinger",   "Allmendinger", "Kaulig Racing",            "CHV", 44, 78, 78, 13, 14, 14, 19, 12, 14),
+            E(10, "T.",      "Dillon",         "T.Dillon",     "Kaulig Racing",            "CHV", 34, 66, 67, 12, 11, 12, 11, 14, 12),
+            E(16, "A.",      "Allmendinger",   "Allmendinger", "Kaulig Racing",            "CHV", 44, 78, 78, 13, 14, 14, 19, 12, 14),
 
             // Single-car and part-time entries
-            E(21, "Josh",    "Berry",          "Berry",        "Wood Brothers Racing",     "FRD", 35, 77, 79, 12, 15, 13, 13, 15, 16),
-            E(41, "Cole",    "Custer",         "Custer",       "Haas Factory Team",        "FRD", 28, 72, 76, 12, 13, 13, 12, 13, 14),
-            E(47, "Ricky",   "Stenhouse Jr.",  "Stenhouse",    "Hyak Motorsports",         "CHV", 38, 74, 74, 16, 12, 12, 11, 18, 13),
-            E(51, "Cody",    "Ware",           "Ware",         "Rick Ware Racing",         "FRD", 30, 55, 58, 10,  8,  9, 10, 11,  9),
-            E(40, "Kaz",     "Grala",          "Grala",        "Rick Ware Racing",         "FRD", 27, 58, 64, 11, 10,  9, 14, 12, 10), // VERIFY seat
-            P(44, "J.J.",    "Yeley",          "Yeley",        "NY Racing Team",           "CHV", 49, 50, 50, 10,  7,  9,  9, 12,  9),
-            P(50, "Josh",    "Bilicki",        "Bilicki",      "Garage 66",                "FRD", 31, 50, 55,  9,  7,  9, 12, 11,  8),
-            P(62, "Anthony", "Alfredo",        "Alfredo",      "Beard Motorsports",        "CHV", 26, 54, 62, 10,  9,  9, 10, 14,  9),
-            P(66, "Chad",    "Finchum",        "Finchum",      "Garage 66",                "FRD", 31, 46, 50,  9,  6,  8,  8, 11,  8),
-            P(78, "Katherine","Legge",         "Legge",        "Live Fast Motorsports",    "CHV", 45, 52, 54,  9,  8,  9, 15, 10,  8),
+            E(21, "J.",      "Berry",          "Berry",        "Wood Brothers Racing",     "FRD", 35, 77, 79, 12, 15, 13, 13, 15, 16),
+            E(41, "C.",      "Custer",         "Custer",       "Haas Factory Team",        "FRD", 28, 72, 76, 12, 13, 13, 12, 13, 14),
+            E(47, "R.",      "Stenhouse Jr.",  "Stenhouse",    "Hyak Motorsports",         "CHV", 38, 74, 74, 16, 12, 12, 11, 18, 13),
+            E(51, "C.",      "Ware",           "Ware",         "Rick Ware Racing",         "FRD", 30, 55, 58, 10,  8,  9, 10, 11,  9),
+            E(40, "K.",      "Grala",          "Grala",        "Rick Ware Racing",         "FRD", 27, 58, 64, 11, 10,  9, 14, 12, 10), // VERIFY seat
+            P(44, "J.",      "Yeley",          "Yeley",        "NY Racing Team",           "CHV", 49, 50, 50, 10,  7,  9,  9, 12,  9),
+            P(50, "J.",      "Bilicki",        "Bilicki",      "Garage 66",                "FRD", 31, 50, 55,  9,  7,  9, 12, 11,  8),
+            P(62, "A.",      "Alfredo",        "Alfredo",      "Beard Motorsports",        "CHV", 26, 54, 62, 10,  9,  9, 10, 14,  9),
+            P(66, "C.",      "Finchum",        "Finchum",      "Garage 66",                "FRD", 31, 46, 50,  9,  6,  8,  8, 11,  8),
+            P(78, "K.",       "Legge",         "Legge",        "Live Fast Motorsports",    "CHV", 45, 52, 54,  9,  8,  9, 15, 10,  8),
 
             // Fictional — the demo's own driver, the one the player is. A veteran in the last seasons of a
             // championship-winning career, raced the Earnhardt Sr. way: maximum aggression, a master of the
             // draft and the short tracks, still consistent, but the one-lap speed has gone and his ability
             // has peaked (potential = current). Paint: Resources/cup26livery89.
-            E(89, "Ace",     "Emerson",        "Emerson",      "Emerson Motorsports",      "CHV", 48, 84, 84, 20, 13, 16, 12, 20, 18),
+            E(89, "A.",      "Emerson",        "Emerson",      "Emerson Motorsports",      "CHV", 48, 84, 84, 20, 13, 16, 12, 20, 18),
         };
 
         public static IReadOnlyList<Entry> Entries => Field;

@@ -236,7 +236,7 @@ namespace Draftmaster.MasterDraft
                 yield return new CrewChiefSource { name = ChiefNames[i], rating = 60 + i * 34 / (ChiefNames.Length - 1) };
         }
 
-        static readonly string[] DriverFirst = { "Cody", "Rex", "Dana", "Tyler", "Jesse", "Lane", "Brock", "Kim", "Reid", "Shane", "Mack", "Toni" };
+        static readonly string[] DriverFirst = { "C.", "R.", "D.", "T.", "J.", "L.", "B.", "K.", "R.", "S.", "M.", "T." };
         static readonly string[] DriverLast = { "Waller", "Hobbs", "Garrity", "Pace", "Lowry", "Struthers", "Kemp", "Ochoa", "Varney", "Delacroix", "Bishop", "Yates" };
         static readonly string[] MakeCodes = { "CHV", "FRD", "TYT" };
 

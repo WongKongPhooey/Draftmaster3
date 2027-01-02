@@ -96,10 +96,10 @@ namespace Draftmaster.Weekend
 
         static readonly string[] CupField =
         {
-            "Wade Corliss", "Ronnie Tate", "Beau Danville", "Casey Ruhl", "Marcus Pell", "Dale Overstreet",
-            "Nate Kirkham", "Sonny Vaughn", "Ty Brannigan", "Jesse Hollis", "Ford McKenna", "Ricky Dunmore",
-            "Curtis Yarrow", "Vince Ottoway", "Hank Salter", "Chip Devereaux", "Lonnie Frayne", "Gus Whitlock",
-            "Trey Mullins", "Brady Corso", "Shane Peltier", "Eli Rasmussen", "Cal Winterburn", "Rex Amundsen",
+            "W. Corliss", "R. Tate", "B. Danville", "C. Ruhl", "M. Pell", "D. Overstreet",
+            "N. Kirkham", "S. Vaughn", "T. Brannigan", "J. Hollis", "F. McKenna", "R. Dunmore",
+            "C. Yarrow", "V. Ottoway", "H. Salter", "C. Devereaux", "L. Frayne", "G. Whitlock",
+            "T. Mullins", "B. Corso", "S. Peltier", "E. Rasmussen", "C. Winterburn", "R. Amundsen",
         };
 
         static string[] _national, _trucks;

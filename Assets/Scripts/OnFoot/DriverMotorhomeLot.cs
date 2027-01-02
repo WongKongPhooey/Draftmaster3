@@ -29,7 +29,7 @@ public class DriverMotorhomeLot : MonoBehaviour
     public class Slot
     {
         public int carNumber;
-        public string fullName;      // "Taylor Emerson" — what an NPC is called in dialogue
+        public string fullName;      // "T. Emerson" — what an NPC is called in dialogue
         public string shortName;     // "Emerson" — what fits on a name board
         public string teamName;
         public GameObject car;       // the driver's car in the scene (null for a driver with no entry)

@@ -190,7 +190,7 @@ menu item, and both ends pick it up. The four lifecycle columns (`DebutSeason`, 
 | Car slot | 72 px tall, so a 64x32 car fills it at 2x. The viewed car's paint at a whole-pixel scale: the player's own scheme + placed sponsor decals (`PaintShop.RenderPlayerCar`), anyone else's `<carset>livery<N>` for the series being browsed (`cup26` / `xfi25` / `cts25`) |
 | CAREER | the player: `PlayerStatsLedger` starts / wins / top 10s. A real driver: their real career **in the series being browsed**, to the end of 2025 (`SeriesCareers` → `DriverSeriesStats` table, seeded from `Draftmaster.Weekend.SeriesCareers2025`) |
 | ACCOLADES | derived from those numbers — titles (gold), poles, "RECORD TO END OF 2025" — so a line only appears once earned |
-| TRAITS | what the driver is known for, authored per driver in `DriverTraits` (Ace Emerson: ICON, FAN FAVOURITE, AGGRESSIVE). Nobody written up reads `NONE KNOWN` |
+| TRAITS | what the driver is known for, authored per driver in `DriverTraits` (A. Emerson: ICON, FAN FAVOURITE, AGGRESSIVE). Nobody written up reads `NONE KNOWN` |
 | RELATIONSHIP | the rivalry score between this driver and the player (`DriverRelationships`, keyed by the player's career name): standing (ally green, rival/furious red), the score and a line on what it means. The player's own sheet reads `N/A` |
 | SERIES / DRIVER pickers | `SeriesRoster` — the `Series` table (or the `DummySeries` seed list when no database is open) and the field entered in the picked one |
 | Roster strip (4 team drivers) | **substituted**: the sheet's roster switching moved to the top bar's two pickers, which reach every driver in the world rather than four; the bottom strip carries the weekend (track + session) and the way out to the track |

@@ -29,7 +29,7 @@ public static class PlayerDriver
     // plate, the timing tower), and a name that overruns is cut mid-word rather than wrapped.
     public const int MaxNameHalfLength = 16;
 
-    // The number the demo car wears when a save has never picked one: Ace Emerson's #89, the demo's own
+    // The number the demo car wears when a save has never picked one: A. Emerson's #89, the demo's own
     // driver (CupRoster2026). Matches the paint on RaceScene's PlayerCar.
     public const int DefaultCarNumber = 89;
 
@@ -81,7 +81,7 @@ public static class PlayerDriver
         SplitFullName(full, out first, out last);
     }
 
-    // "Kyle Larson" -> "Kyle" + "Larson"; "Ricky Stenhouse Jr" -> "Ricky" + "Stenhouse Jr". The first word
+    // "K. Larson" -> "K." + "Larson"; "R. Stenhouse Jr" -> "R." + "Stenhouse Jr". The first word
     // is the first name and everything after it is the surname, which is the only split a single string
     // supports — the halves above exist so a name the player typed does not have to survive this.
     public static void SplitFullName(string full, out string first, out string last)

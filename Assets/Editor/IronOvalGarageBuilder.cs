@@ -306,7 +306,7 @@ public static class IronOvalGarageBuilder
         Head(panel, "PersonalHead", "PERSONAL", 10f, 8f);
         Text(panel, "NameLabel", "Name", 10f, 30f, 28f, DriveScoutStyle.Label);
         // 72px, as the design draws it (a 70px value plus a pixel either side): wide enough for "A. Emerson",
-        // not for "Ace Emerson", so GarageScreenUI.FitName initials the first name exactly as the design does.
+        // a longer name is cut to its surname by GarageScreenUI.FitName.
         ui.driverName = ValueRight(panel, "NameValue", 10f, 30f, 72f);
         ui.driverName.overflowMode = TextOverflowModes.Truncate;
         Text(panel, "AgeLabel", "Age", 10f, 47f, 28f, DriveScoutStyle.Label);

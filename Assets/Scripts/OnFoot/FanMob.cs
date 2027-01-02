@@ -133,9 +133,8 @@ public class FanMob : MonoBehaviour
 
     static string FirstName(string full)
     {
-        if (string.IsNullOrEmpty(full)) return "Hey";
-        int sp = full.IndexOf(' ');
-        return sp > 0 ? full.Substring(0, sp) : full;
+        string first = Draftmaster.Chatter.SpeakerIdentity.FirstNameOf(full);
+        return first.Length > 0 ? first : "Hey";
     }
 
     // Two rings round the driver, both leaving the same mouth open.

@@ -343,7 +343,7 @@ public class GarageScreenUI : MonoBehaviour
         bool mine = ViewingPlayer(row);
 
         int number = row != null ? row.CarNumber : (mine ? PlayerDriver.CarNumber : 0);
-        // #0 is a real number (Sheldon Creed's Xfinity car), so "has a car" is having a row, not number > 0.
+        // #0 is a real number (S. Creed's Xfinity car), so "has a car" is having a row, not number > 0.
         bool hasCar = row != null || number > 0;
         FillCar(mine, hasCar, number);
         // Only the player's own name is overridden by their career name; a rival keeps theirs.
@@ -362,7 +362,7 @@ public class GarageScreenUI : MonoBehaviour
         // whatever they did in the Cup.
         bool careers = !mine && !SimulatedField.IsIndy(_fieldSeries);
         bool real = careers && SeriesCareers.TryGet(row, browsing, out record);
-        // A real driver who had not started a race in this series before 2026 (Layne Riggs in the Cup) reads
+        // A real driver who had not started a race in this series before 2026 (L. Riggs in the Cup) reads
         // as a clean sheet, not as unrecorded.
         if (!real && careers && IsRealDriver(row))
         {
@@ -505,7 +505,7 @@ public class GarageScreenUI : MonoBehaviour
     }
 
     // The Name value shares its line with a label in a column only as wide as the car, so a full name often
-    // will not fit: "Ace Emerson" becomes "A. Emerson", then "Emerson", and anything still too long is clipped
+    // will not fit: "Josh Emerson" becomes "J. Emerson", then "Emerson", and anything still too long is clipped
     // by the box (the pixel faces have no ellipsis glyph).
     static void FitName(TextMeshProUGUI box, string name)
     {

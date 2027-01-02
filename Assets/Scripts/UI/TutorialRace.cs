@@ -2,7 +2,7 @@ using Draftmaster.Data;
 using UnityEngine;
 
 // The title screen's TUTORIAL row: a single race with the picks already made — Daytona, the Cup field, the #89
-// (Ace Emerson, the player's own car) — so the first thing a new player does is drive, with prompts over the
+// (A. Emerson, the player's own car) — so the first thing a new player does is drive, with prompts over the
 // race HUD walking them through the controls.
 //
 // It is a SINGLE RACE in every other respect (GameSession.Mode.SingleRace, launched through SingleRaceUI.Launch),

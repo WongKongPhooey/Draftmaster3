@@ -133,7 +133,7 @@ public class PhoneChampionshipApp : PhoneApp
         return Row(x, y, w, left, right, row.isPlayer ? PixelGUI.Gold : PixelGUI.Text);
     }
 
-    // "Wade Corliss" -> "Corliss". The weekend race row has room for a surname, not a name.
+    // "W. Corliss" -> "Corliss". The weekend race row has room for a surname, not a name.
     static string LastName(string full)
     {
         if (string.IsNullOrEmpty(full)) return "";
